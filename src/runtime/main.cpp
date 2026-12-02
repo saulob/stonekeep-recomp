@@ -258,8 +258,64 @@ void SaveSceneOnRetrace() {
     ++saved;
 }
 
+std::atomic<bool> g_scene_capture_requested{false};
+
+// The Enhanced picture of the newest published frame, with the cursor as the GPU draws it, on a WARP device of its own at the
+// size and filter the player has set: the same compositor the window uses.
+bool SaveEnhancedCapture(const std::filesystem::path& path, const uint32_t* palette, const uint8_t* shown) {
+    static present_scene_t* scene = nullptr;
+    if (!scene) scene = present_scene_create_headless();
+    if (!scene) return false;
+    static gs_frame frame;
+    static gs_overlay overlay;
+    if (!gs_acquire(&frame, 0)) return false;
+    const bool cursor = gs_overlay_acquire(&overlay) != 0;
+    const present_scene_size& size = present_scene_sizes[g_present.render_size];
+    present_scene_input input = {&frame, palette, size.width, size.height, g_present.filter != PRESENT_NEAREST ? 1 : 0, shown,
+                                 cursor ? &overlay : nullptr};
+    std::vector<uint32_t> composed(static_cast<size_t>(size.width) * size.height);
+    const bool ok = present_scene_render(scene, &input) && present_scene_readback(scene, composed.data());
+    if (ok) WriteBmp(path, composed.data(), size.width, size.height);
+    if (cursor) gs_overlay_release(&overlay);
+    gs_release(&frame);
+    return ok;
+}
+
+// Alt+F8: the next three retraces of the sprite blits, the guest memory they read and the screen as the game shows it, in a
+// folder of their own next to the log; stonekeep_scene_evidence turns it into the Original and Enhanced pictures.
+void ArmSceneCapture() {
+    static int index = 0;
+    static uint8_t shown[GS_PIXELS];
+    uint32_t palette[256];
+    if (!dos32_frame_indexed(shown, GS_W, GS_H, palette)) {
+        sk::Log().Info("capture: the screen is not a 320x200 picture, nothing captured");
+        return;
+    }
+    const std::filesystem::path folder = sk::Log().path().parent_path() / ("scene_capture_" + std::to_string(++index));
+    sk::EnsureDirectory(folder);
+    std::vector<uint32_t> rgb(GS_PIXELS);
+    std::vector<uint8_t> triples(256 * 3);
+    for (int i = 0; i < 256; ++i) {
+        triples[static_cast<size_t>(i) * 3] = static_cast<uint8_t>(palette[i] >> 16);
+        triples[static_cast<size_t>(i) * 3 + 1] = static_cast<uint8_t>(palette[i] >> 8);
+        triples[static_cast<size_t>(i) * 3 + 2] = static_cast<uint8_t>(palette[i]);
+    }
+    for (int i = 0; i < GS_PIXELS; ++i) rgb[static_cast<size_t>(i)] = palette[shown[i]];
+    std::ofstream(folder / "palette.bin", std::ios::binary).write(reinterpret_cast<const char*>(triples.data()), static_cast<std::streamsize>(triples.size()));
+    WriteBmp(folder / "original.bmp", rgb.data(), GS_W, GS_H);
+    const std::string scene_file = (folder / "scene.bin").string();
+    const bool scene_saved = gs_write_scene(scene_file.c_str(), shown) != 0;
+    const bool enhanced_saved = scene_saved && SaveEnhancedCapture(folder / "enhanced.bmp", palette, shown);
+    const std::string blits = (folder / "blits.bin").string(), memory = (folder / "memory.bin").string();
+    gfx_capture_start(blits.c_str(), memory.c_str(), 1, 3);
+    sk::Log().Info("capture: armed in " + folder.string() + " (blits.bin, memory.bin, palette.bin, original.bmp" +
+                   (scene_saved ? ", scene.bin" : "") + (enhanced_saved ? ", enhanced.bmp" : "") + ")");
+}
+
 // Runs on the guest thread at a retrace, so the framebuffer is never captured mid-frame.
 void CaptureOnRetrace() {
+    gfx_cursor_tick();
+    if (g_scene_capture_requested.exchange(false)) ArmSceneCapture();
     gfx_capture_tick();
     SaveSceneOnRetrace();
     if (g_capture_dir.empty() || ++g_capture_ticks < g_capture_every) return;
@@ -451,7 +507,8 @@ void GameStart() {
 
 struct SceneStats {
     unsigned composed = 0, with_overlay = 0, no_parts = 0, stale = 0, other_mode = 0;
-    unsigned long long overlay_pixels = 0;
+    unsigned unexplained = 0;
+    unsigned long long overlay_pixels = 0, stale_pixels = 0;
 } g_scene_stats;
 
 // More of the screen than this changed since the parts were published and they are not the picture on screen.
@@ -474,6 +531,9 @@ const present_scene_input* SceneFor(int w, int h) {
     static uint8_t shown[GS_PIXELS];
     static uint32_t palette[256];
     static present_scene_input input;
+    static gs_overlay overlays[2];
+    static bool overlay_held[2];
+    static int overlay_slot = 0;
     if (!g_present.renderer || g_present.gdi) return nullptr;
     if (w != GS_W || h != GS_H || !dos32_frame_indexed(shown, w, h, palette)) {
         ++g_scene_stats.other_mode;
@@ -499,6 +559,13 @@ const present_scene_input* SceneFor(int w, int h) {
     const bool lost = best < 0 || best_diff > kMaxOverlayPixels;
     if (lost) {
         ++(best < 0 ? g_scene_stats.no_parts : g_scene_stats.stale);
+        if (best >= 0) {
+            g_scene_stats.stale_pixels += static_cast<unsigned>(best_diff);
+            if (g_detailed_log && g_scene_stats.stale <= 24)
+                sk::Log().Info("video: stale frame " + std::to_string(g_scene_stats.stale) + ": " + std::to_string(best_diff) +
+                               " of " + std::to_string(GS_PIXELS) + " pixels differ from the newest parts, after " +
+                               std::to_string(g_scene_stats.composed) + " composed frames");
+        }
         const unsigned fallbacks = g_scene_stats.no_parts + g_scene_stats.stale;
         if (fallbacks == 1 || (g_detailed_log && fallbacks % 1000 == 0))
             sk::Log().Info(std::string("video: enhanced renderer showed the game's framebuffer: ") +
@@ -507,7 +574,10 @@ const present_scene_input* SceneFor(int w, int h) {
                            " stale, " + std::to_string(g_scene_stats.composed) + " composed)");
         return nullptr;
     }
-    input = {&frames[best], palette, 0, 0, 1, shown};
+    overlay_slot = 1 - overlay_slot;
+    if (overlay_held[overlay_slot]) gs_overlay_release(&overlays[overlay_slot]);
+    overlay_held[overlay_slot] = gs_overlay_acquire(&overlays[overlay_slot]) != 0;
+    input = {&frames[best], palette, 0, 0, 1, shown, overlay_held[overlay_slot] ? &overlays[overlay_slot] : nullptr};
     g_effective_width = present_scene_sizes[g_present.render_size].width;
     g_effective_height = present_scene_sizes[g_present.render_size].height;
     if (++g_scene_stats.composed == 1)
@@ -515,6 +585,7 @@ const present_scene_input* SceneFor(int w, int h) {
                        keys::kRenderResolutions[g_present.render_size].key);
     if (best_diff) {
         ++g_scene_stats.with_overlay;
+        if (!overlay_held[overlay_slot]) ++g_scene_stats.unexplained;
         g_scene_stats.overlay_pixels += static_cast<unsigned>(best_diff);
     }
     return &input;
@@ -527,7 +598,9 @@ void LogSceneSummary() {
                    std::to_string(g_scene_stats.with_overlay) + " with a cursor or other change drawn over them, " +
                    std::to_string(g_scene_stats.composed ? g_scene_stats.overlay_pixels / g_scene_stats.composed : 0) +
                    " pixels on average), " + std::to_string(g_scene_stats.no_parts) + " without parts, " +
-                   std::to_string(g_scene_stats.stale) + " stale, " + std::to_string(g_scene_stats.other_mode) +
+                   std::to_string(g_scene_stats.stale) + " stale (" +
+                   std::to_string(g_scene_stats.stale ? g_scene_stats.stale_pixels / g_scene_stats.stale : 0) +
+                   " pixels differ on average), " + std::to_string(g_scene_stats.other_mode) +
                    " in another video mode; " + std::to_string(stats.untracked_frames) + " of " + std::to_string(stats.frames) +
                    " published frames could not be followed (external " + std::to_string(stats.untracked_by[GS_UNTRACKED_EXTERNAL]) +
                    ", nested " + std::to_string(stats.untracked_by[GS_UNTRACKED_NESTED]) + ", limits " +
@@ -536,6 +609,18 @@ void LogSceneSummary() {
                    std::to_string(stats.untracked_by[GS_UNTRACKED_STORE]) + ", source " +
                    std::to_string(stats.untracked_by[GS_UNTRACKED_SOURCE]) + "), " + std::to_string(present_scene_failures()) +
                    " GPU failures");
+    const present_scene_stats gpu = present_scene_get_stats();
+    sk::Log().Info("video: enhanced sprites: " + std::to_string(gpu.enhanced_draws) + " drawn from the cache, " +
+                   std::to_string(gpu.direct_draws) + " drawn directly (" + std::to_string(gpu.bypass_unfiltered) +
+                   " with nearest filtering, " + std::to_string(gpu.bypass_small) + " too little enlarged, " +
+                   std::to_string(gpu.bypass_large) + " too large, " + std::to_string(gpu.bypass_view) + " without a view, " +
+                   std::to_string(gpu.deferred) + " waiting for a later frame), " + std::to_string(gpu.hits) + " cache hits, " +
+                   std::to_string(gpu.built) + " built, " + std::to_string(gpu.evicted) + " evicted, peak " +
+                   std::to_string(gpu.vram_peak / (1024 * 1024)) + " MiB of video memory");
+    sk::Log().Info("video: cursor: " + std::to_string(stats.cursor_updates) + " changes of the game's cursor followed, " +
+                   std::to_string(gpu.overlay_draws) + " frames drawn by the GPU, " + std::to_string(gpu.cursor_rejected) +
+                   " frames where the screen did not show it; " + std::to_string(g_scene_stats.unexplained) +
+                   " frames had screen changes it does not explain");
 }
 
 int GameFrame(present_frame* frame) {
@@ -689,6 +774,13 @@ void GameAction(int action) {
         g_frame_counter = !g_frame_counter;
         sk::Log().Info(std::string("input: frame counter ") + (g_frame_counter ? "on" : "off"));
         StorePresentSettings();
+    } else if (action == PRESENT_ACTION_SCENE_CAPTURE) {
+        static DWORD last_request = 0;
+        const DWORD now = GetTickCount();
+        if (last_request && now - last_request < 1500) return;
+        last_request = now;
+        g_scene_capture_requested = true;
+        sk::Log().Info("capture: requested");
     } else if (action == PRESENT_ACTION_MENU) {
         if (g_present.gdi) {
             g_gdi_menu_note_until = GetTickCount() + 4000;
@@ -1081,6 +1173,7 @@ int main() {
     StartAudioDiagnostics(audio_diag_dir, headless);
     ApplyAudioLevels();
 
+    dos32_on_retrace = CaptureOnRetrace;
     if (!StartGameThread()) {
         sk::Log().Error("cannot start the game thread");
         return 3;

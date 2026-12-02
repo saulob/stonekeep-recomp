@@ -22,7 +22,9 @@ typedef struct {
     uint8_t globals[GLOBALS_BYTES];
 } blit_record;
 
-enum { SCREEN_W = 320, SCREEN_H = 200, BACKBUFFER = 0x663070 };
+enum { SCREEN_W = 320, SCREEN_H = 200, BACKBUFFER = 0x663070, SURFACE_NONE = 0, SURFACE_BACKBUFFER };
+
+void sk_runtime_log(const char* message);
 
 typedef struct {
     uint32_t source, dest;
@@ -33,10 +35,10 @@ enum { MAX_STORES = 1 << 20 };
 static store_entry g_stores[MAX_STORES];
 static uint32_t g_store_count;
 
-static int g_recording, g_scene_on;
+static int g_recording, g_scene_on, g_surface, g_in_draw;
 
 static void trace_store(uint32_t source, uint8_t pixel, uint8_t stored, uint32_t dest, int count) {
-    if (g_scene_on) gs_store(dest - BACKBUFFER, stored, count);
+    if (g_surface == SURFACE_BACKBUFFER) gs_store(dest - BACKBUFFER, stored, count);
     if (g_recording && g_store_count < MAX_STORES) {
         store_entry* e = &g_stores[g_store_count++];
         e->source = source;
@@ -70,13 +72,38 @@ static void copy_rect(uint8_t* out, uint32_t x, uint32_t y, uint32_t w, uint32_t
 
 enum { SCRATCH_BYTES = 0x40000, CLIP_STRIDE = 0x60A108, CLIP_SKIP_X = 0x60A10C, CLIP_SKIP_Y = 0x60A110 };
 
-static int follow_scene(const uint32_t* d) {
-    const uint32_t offset = d[1] - BACKBUFFER;
-    if (offset >= SCREEN_W * SCREEN_H) return 0; /* drawn into another surface: not part of the picture */
-    const gs_blit blit = {(int)d[6], (int)d[7], (int)d[8], (int)d[9], (int)(d[11] & 1), (int)(offset % SCREEN_W),
-                          (int)(offset / SCREEN_W), (const uint8_t*)dos32_mem(d[10] & ~0xFFu),
-                          (const uint8_t*)dos32_mem(BACKBUFFER)};
-    return gs_blit_begin(&blit);
+/* A sprite drawn into a surface the scene does not follow is reported once per caller and destination, so the log says which
+ * routine draws what (an inventory panel built off screen). */
+static void note_other_surface(uint32_t caller, uint32_t destination, const uint32_t* d) {
+    if (destination - GS_CURSOR_CANVAS_VA < GS_CURSOR_SIZE * GS_CURSOR_SIZE) return;
+    enum { SEEN = 16 };
+    static uint32_t seen[SEEN][2];
+    static int count;
+    const uint32_t region = destination >> 16;
+    for (int i = 0; i < count; ++i)
+        if (seen[i][0] == caller && seen[i][1] == region) return;
+    if (count == SEEN) return;
+    seen[count][0] = caller;
+    seen[count][1] = region;
+    ++count;
+    char line[160];
+    snprintf(line, sizeof line, "gfx: sprite blit from 0x%08X into surface 0x%08X (%ux%u) is not followed", caller, destination, d[8], d[9]);
+    sk_runtime_log(line);
+}
+
+static int follow_scene(const uint32_t* d, uint32_t caller) {
+    gs_blit blit = {(int)d[6], (int)d[7], (int)d[8], (int)d[9], (int)(d[11] & 1), 0, 0,
+                    (const uint8_t*)dos32_mem(d[10] & ~0xFFu), (const uint8_t*)dos32_mem(BACKBUFFER)};
+    const uint32_t back = d[1] - BACKBUFFER;
+    g_surface = SURFACE_NONE;
+    if (back < SCREEN_W * SCREEN_H) {
+        blit.x = (int)(back % SCREEN_W);
+        blit.y = (int)(back / SCREEN_W);
+        if (gs_blit_begin(&blit)) g_surface = SURFACE_BACKBUFFER;
+        return g_surface != SURFACE_NONE;
+    }
+    note_other_surface(caller, d[1], d);
+    return 0;
 }
 
 static int guest_int(uint32_t va) { return (int)*(const uint32_t*)dos32_mem(va); }
@@ -85,6 +112,7 @@ static void finish_scene(const uint32_t* d) {
     const gs_source source = {(const uint8_t*)dos32_mem(d[0]), SCRATCH_BYTES, guest_int(CLIP_STRIDE), guest_int(CLIP_SKIP_X),
                               guest_int(CLIP_SKIP_Y)};
     gs_blit_end(&source);
+    g_surface = SURFACE_NONE;
 }
 
 /* The draw routine, run unchanged: the scene recorder and the capture watch its stores. */
@@ -115,9 +143,11 @@ void gfx_draw_sprite(void (*lifted)(void)) {
         g_source_bytes = d[6] * d[7] <= sizeof g_source ? d[6] * d[7] : 0;
         memcpy(g_source, dos32_mem(d[0]), g_source_bytes);
     }
-    if (g_scene_on) followed = follow_scene(d);
+    if (g_scene_on) followed = follow_scene(d, caller);
     sk_sprite_set_trace(record || followed ? trace_store : NULL);
+    g_in_draw = 1;
     lifted();
+    g_in_draw = 0;
     sk_sprite_set_trace(NULL);
     if (followed) finish_scene(d);
     if (record) {
@@ -132,6 +162,18 @@ void gfx_draw_sprite(void (*lifted)(void)) {
         fwrite(g_source, 1, g_source_bytes, g_trace);
     }
 }
+
+void gfx_cursor_tick(void) {
+    if (!g_scene_on) return;
+    gs_cursor_state state;
+    state.visible = *(const uint16_t*)dos32_mem(GS_CURSOR_DRAWN_VA) != 0 && *(const uint32_t*)dos32_mem(GS_CURSOR_SURFACE_VA) == GS_VGA_VA;
+    state.x = (int)*(const uint32_t*)dos32_mem(GS_CURSOR_X_VA);
+    state.y = (int)*(const uint32_t*)dos32_mem(GS_CURSOR_Y_VA);
+    memcpy(state.canvas, dos32_mem(GS_CURSOR_CANVAS_VA), sizeof state.canvas);
+    gs_cursor_update(&state);
+}
+
+int gfx_inside_draw_sprite(void) { return g_in_draw; }
 
 void gfx_scene_enable(int on) {
     if (on && !g_scene_on) gs_reset();

@@ -52,7 +52,7 @@ typedef struct {
 int present_frame_enhanced(const present_frame* f);
 
 /* Hotkeys the title acts on (hotkeys.h). */
-enum { PRESENT_ACTION_MENU = 1, PRESENT_ACTION_FRAME_COUNTER };
+enum { PRESENT_ACTION_MENU = 1, PRESENT_ACTION_FRAME_COUNTER, PRESENT_ACTION_SCENE_CAPTURE };
 
 /* What the title tells the presenter. A hook left NULL is not called. */
 typedef struct {

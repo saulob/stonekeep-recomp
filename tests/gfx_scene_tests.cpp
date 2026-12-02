@@ -271,7 +271,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     gs_frame frame;
     CHECK(gs_acquire(&frame, 0));
 
-    present_scene_input input = {&frame, palette, 800, 600, 0, nullptr};
+    present_scene_input input = {&frame, palette, 800, 600, 0, nullptr, nullptr};
     CHECK(present_scene_render(scene, &input) != nullptr);
     std::vector<uint32_t> rt(800 * 600);
     CHECK(present_scene_readback(scene, rt.data()));
@@ -298,7 +298,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     // What the game drew on the screen after the frame was published (its cursor) is laid over the composition.
     std::vector<uint8_t> shown(frame.presented, frame.presented + GS_PIXELS);
     shown[100 * GS_W + 150] = 99;
-    present_scene_input with_cursor = {&frame, palette, 800, 600, 0, shown.data()};
+    present_scene_input with_cursor = {&frame, palette, 800, 600, 0, shown.data(), nullptr};
     CHECK(present_scene_render(scene, &with_cursor) != nullptr);
     std::vector<uint32_t> cursor_rt(800 * 600);
     CHECK(present_scene_readback(scene, cursor_rt.data()));
@@ -311,7 +311,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     for (int i = 0; i < PRESENT_SCENE_SIZES; ++i) {
         const present_scene_size& size = present_scene_sizes[i];
         CHECK(size.width * 3 == size.height * 4);
-        present_scene_input sized = {&frame, palette, size.width, size.height, 1, nullptr};
+        present_scene_input sized = {&frame, palette, size.width, size.height, 1, nullptr, nullptr};
         CHECK(present_scene_render(scene, &sized) != nullptr);
         std::vector<uint32_t> big(static_cast<size_t>(size.width) * size.height);
         CHECK(present_scene_readback(scene, big.data()));
@@ -320,7 +320,204 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
         CHECK(Rgb(big[background]) == PaletteColor(5));
         CHECK(Rgb(big[foreign]) == PaletteColor(77));
     }
+    // Filtered, the interface layers keep hard texels and the sprites are reconstructed inside the colours they hold.
+    {
+        const present_scene_size& size = present_scene_sizes[4];
+        present_scene_input filtered = {&frame, palette, size.width, size.height, 1, nullptr, nullptr};
+        CHECK(present_scene_render(scene, &filtered) != nullptr);
+        std::vector<uint32_t> big(static_cast<size_t>(size.width) * size.height);
+        CHECK(present_scene_readback(scene, big.data()));
+        const double sx = size.width / double{GS_W}, sy = size.height / double{GS_H};
+        auto pick = [&](double lx, double ly) { return Rgb(big[static_cast<size_t>(ly * sy) * size.width + static_cast<size_t>(lx * sx)]); };
+        CHECK(pick(22.65, 22.5) == PaletteColor(77) && pick(22.35, 22.5) == PaletteColor(77));
+        CHECK(pick(100.2, 50.5) == PaletteColor(5) && pick(101.5, 50.5) == PaletteColor(40));
+        const int held[] = {5, 70, 90, 77};
+        for (int shift = 0; shift < 24; shift += 8) {
+            int lo = 255, hi = 0;
+            for (int index : held) {
+                const int channel = static_cast<int>(PaletteColor(index) >> shift & 255);
+                lo = std::min(lo, channel);
+                hi = std::max(hi, channel);
+            }
+            int outside = 0;
+            for (int y = 20 * 6; y < 24 * 6; ++y)
+                for (int x = 20 * 5; x < 24 * 5; ++x) {
+                    const int channel = static_cast<int>(big[static_cast<size_t>(y) * size.width + x] >> shift & 255);
+                    outside += channel < lo || channel > hi;
+                }
+            CHECK(outside == 0);
+        }
+    }
     CHECK(!present_scene_render(scene, nullptr)); // no frame, no picture
+    gs_release(&frame);
+    gs_reset();
+    present_scene_destroy(scene);
+}
+
+// The enhanced copy of a sprite is made once per sprite, shading table and palette: it is reused, and it follows each of them.
+void TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames() {
+    Gpu gpu;
+    if (!gpu.device) return;
+    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    CHECK(scene != nullptr);
+    if (!scene) return;
+    uint32_t palette[256];
+    for (int i = 0; i < 256; ++i) palette[i] = PaletteColor(i);
+    uint8_t shaded[256];
+    for (int i = 0; i < 256; ++i) shaded[i] = static_cast<uint8_t>(i);
+    shaded[120] = 130;
+    const present_scene_size& size = present_scene_sizes[4];
+    const double sx = size.width / double{GS_W}, sy = size.height / double{GS_H};
+    std::vector<uint32_t> out(static_cast<size_t>(size.width) * size.height);
+    gs_reset();
+    for (int i = 0; i < 256; ++i) IdentityLut[i] = static_cast<uint8_t>(i);
+    auto render = [&](const uint8_t* lut, int index, const uint32_t* colors, int* built_by) {
+        Surface surface;
+        std::fill(surface.px.begin(), surface.px.end(), 5);
+        const Sprite block = MakeSprite(12, 12, std::vector<int>(144, index));
+        Draw(surface, block, 40, 40, 12, 12, false, lut);
+        gs_present(surface.px.data());
+        gs_frame frame;
+        CHECK(gs_acquire(&frame, 0));
+        const present_scene_stats before = present_scene_get_stats();
+        present_scene_input input = {&frame, colors, size.width, size.height, 1, nullptr, nullptr};
+        CHECK(present_scene_render(scene, &input) != nullptr);
+        CHECK(present_scene_readback(scene, out.data()));
+        *built_by = static_cast<int>(present_scene_get_stats().built - before.built);
+        gs_release(&frame);
+    };
+    auto centre = [&]() { return Rgb(out[static_cast<size_t>(46.0 * sy) * size.width + static_cast<size_t>(46.0 * sx)]); };
+    auto outside = [&]() { return Rgb(out[static_cast<size_t>(60.0 * sy) * size.width + static_cast<size_t>(60.0 * sx)]); };
+    int built = 0;
+    render(IdentityLut, 120, palette, &built);
+    CHECK(built == 1 && centre() == PaletteColor(120) && outside() == PaletteColor(5));
+    const present_scene_stats first = present_scene_get_stats();
+    // A frame drawing the same sprite again with the same table and palette builds nothing: it is a hit.
+    render(IdentityLut, 120, palette, &built);
+    CHECK(built == 0 && present_scene_get_stats().hits > first.hits && centre() == PaletteColor(120));
+    // Another shading table for the same sprite is another copy; the old one is not shown.
+    render(shaded, 120, palette, &built);
+    CHECK(built == 1 && centre() == PaletteColor(130));
+    // A palette change (a fade) is never answered with the colours baked before it.
+    uint32_t faded[256];
+    std::memcpy(faded, palette, sizeof faded);
+    faded[120] = 0x123456;
+    render(IdentityLut, 120, faded, &built);
+    CHECK(built == 1 && centre() == 0x123456);
+    // Another frame of an animation is another picture.
+    render(IdentityLut, 121, palette, &built);
+    CHECK(built == 1 && centre() == PaletteColor(121));
+    const present_scene_stats done = present_scene_get_stats();
+    CHECK(done.enhanced_draws > 0 && done.deferred == 0);
+    gs_reset();
+    present_scene_destroy(scene);
+}
+
+gs_cursor_state HandAt(int x, int y, uint8_t index) {
+    gs_cursor_state state;
+    std::memset(&state, 0, sizeof state);
+    state.visible = 1;
+    state.x = x;
+    state.y = y;
+    for (int j = 10; j < 15; ++j)
+        for (int i = 10; i < 15; ++i) state.canvas[j * GS_CURSOR_SIZE + i] = index;
+    return state;
+}
+
+// The game draws its cursor itself: a canvas whose pixel (10,10) is the mouse position, copied onto the screen. The GPU draws the
+// canvas, and only the screen pixels that are the canvas's own are left out of the foreign layer.
+void TestCursorIsDrawnFromTheGamesOwnCanvas() {
+    Gpu gpu;
+    if (!gpu.device) return;
+    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    CHECK(scene != nullptr);
+    if (!scene) return;
+    uint32_t palette[256];
+    for (int i = 0; i < 256; ++i) palette[i] = PaletteColor(i);
+    gs_reset();
+    Surface surface;
+    std::fill(surface.px.begin(), surface.px.end(), 5);
+    gs_present(surface.px.data());
+    gs_frame frame;
+    CHECK(gs_acquire(&frame, 0));
+
+    const gs_cursor_state hand = HandAt(150, 100, 120);
+    gs_cursor_update(&hand);
+    gs_overlay overlay;
+    CHECK(gs_overlay_acquire(&overlay) == 1);
+    CHECK(overlay.cmds[0].x == 150 && overlay.cmds[0].y == 100 && overlay.cmds[0].dw == 5 && overlay.cmds[0].dh == 5);
+    int covered = 0;
+    for (int i = 0; i < GS_PIXELS; ++i) covered += overlay.mask[i] == 120;
+    CHECK(covered == 25 && overlay.mask[100 * GS_W + 150] == 120 && overlay.mask[104 * GS_W + 154] == 120); // the hotspot is the canvas's (10,10)
+
+    std::vector<uint8_t> shown(frame.presented, frame.presented + GS_PIXELS);
+    for (int j = 0; j < 5; ++j)
+        for (int i = 0; i < 5; ++i) shown[static_cast<size_t>((100 + j) * GS_W + 150 + i)] = 120; // what the game copied onto the screen
+    const present_scene_size& size = present_scene_sizes[4];
+    const double sx = size.width / double{GS_W}, sy = size.height / double{GS_H};
+    std::vector<uint32_t> out(static_cast<size_t>(size.width) * size.height);
+    auto at = [&](double lx, double ly) { return Rgb(out[static_cast<size_t>(ly * sy) * size.width + static_cast<size_t>(lx * sx)]); };
+    auto render = [&](const gs_overlay* with, const uint8_t* screen) {
+        present_scene_input input = {&frame, palette, size.width, size.height, 1, screen, with};
+        CHECK(present_scene_render(scene, &input) != nullptr);
+        CHECK(present_scene_readback(scene, out.data()));
+    };
+    const uint32_t drawn_before = present_scene_get_stats().overlay_draws;
+    render(&overlay, shown.data());
+    CHECK(present_scene_get_stats().overlay_draws == drawn_before + 1); // the GPU drew the sprite, once
+    CHECK(at(152.5, 102.5) == PaletteColor(120) && at(140.0, 102.0) == PaletteColor(5));
+    render(nullptr, shown.data());
+    CHECK(present_scene_get_stats().overlay_draws == drawn_before + 1);
+    CHECK(at(152.5, 102.5) == PaletteColor(120)); // with no sprite the screen's own pixels show the cursor, as before
+
+    // The cursor moved after the canvas was read: the screen does not match it, so nothing is taken from the screen's pixels and
+    // nothing is drawn twice.
+    std::vector<uint8_t> moved(frame.presented, frame.presented + GS_PIXELS);
+    for (int j = 0; j < 5; ++j)
+        for (int i = 0; i < 5; ++i) moved[static_cast<size_t>((100 + j) * GS_W + 200 + i)] = 120;
+    const uint32_t rejected = present_scene_get_stats().cursor_rejected;
+    render(&overlay, moved.data());
+    CHECK(present_scene_get_stats().cursor_rejected == rejected + 1);
+    CHECK(at(202.5, 102.5) == PaletteColor(120) && at(152.5, 102.5) == PaletteColor(5));
+    gs_overlay_release(&overlay);
+
+    // Unchanged, the same cursor is not rebuilt; moved, it keeps its texture; another picture is another texture.
+    const gs_stats before = gs_get_stats();
+    gs_cursor_update(&hand);
+    CHECK(gs_get_stats().cursor_updates == before.cursor_updates);
+    const gs_cursor_state moved_hand = HandAt(60, 40, 120);
+    gs_cursor_update(&moved_hand);
+    CHECK(gs_get_stats().cursor_updates == before.cursor_updates + 1 && gs_get_stats().textures_reused == before.textures_reused + 1);
+    const gs_cursor_state other = HandAt(60, 40, 121);
+    gs_cursor_update(&other);
+    CHECK(gs_get_stats().textures_decoded == before.textures_decoded + 1);
+
+    // Partly off the screen: only the pixels on it are the cursor's.
+    const gs_cursor_state edge = HandAt(318, 198, 120);
+    gs_cursor_update(&edge);
+    CHECK(gs_overlay_acquire(&overlay) == 1 && overlay.cmds[0].clip_r == GS_W && overlay.cmds[0].clip_b == GS_H && overlay.cmds[0].dw == 5);
+    covered = 0;
+    for (int i = 0; i < GS_PIXELS; ++i) covered += overlay.mask[i] != 0;
+    CHECK(covered == 4);
+    gs_overlay_release(&overlay);
+
+    // Hidden, or an empty canvas: no cursor.
+    gs_cursor_state hidden = HandAt(150, 100, 120);
+    hidden.visible = 0;
+    gs_cursor_update(&hidden);
+    CHECK(gs_overlay_acquire(&overlay) == 0);
+    gs_cursor_state empty;
+    std::memset(&empty, 0, sizeof empty);
+    empty.visible = 1;
+    empty.x = 9;
+    gs_cursor_update(&empty);
+    CHECK(gs_overlay_acquire(&overlay) == 0);
+
+    // A published frame does not take the cursor away: it is the screen's, not the frame's.
+    gs_cursor_update(&hand);
+    gs_present(surface.px.data());
+    CHECK(gs_overlay_acquire(&overlay) == 1);
+    gs_overlay_release(&overlay);
     gs_release(&frame);
     gs_reset();
     present_scene_destroy(scene);
@@ -345,6 +542,8 @@ int main() {
     TestRecorderFollowsClippedSprites();
     TestRecorderRefusesWhatItCannotFollow();
     TestGpuComposesSpritesAtTheRenderResolution();
+    TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames();
+    TestCursorIsDrawnFromTheGamesOwnCanvas();
     TestRenderSizes();
     std::printf("gfx scene tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

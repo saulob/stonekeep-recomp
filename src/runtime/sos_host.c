@@ -8,6 +8,7 @@
 
 #include <string.h>
 
+#include "audio/audio_log.h"
 #include "audio/sk_mixer.h"
 #include "audio/sk_speech.h"
 #include "host_calls.h"
@@ -42,6 +43,17 @@ static int g_master = 0x7FFF;
 static int g_next_group = SK_GROUP_SFX;
 static int g_speech_slot = -1;
 static uint32_t g_ended_total; /* length of the speech whose session just ended: later starts of that stream are leftovers */
+
+/* What the game's own speech clock (0x432550 -> 0x430EEF) and its subtitle/gesture stepper (0x430E39) saw during one speech. */
+enum { SPEECH_PAGE_VA = 0x63864C, SPEECH_PAGES_VA = 0x4E4F50 };
+static struct {
+    char name[12];
+    uint32_t total, last_answer, page, pages_seen;
+    uint64_t queries, steps, asked, supplied_blocks;
+    int active;
+} g_sync;
+static void sync_begin(uint32_t total);
+static void sync_end(uint32_t supplied);
 
 static uint32_t m32(uint32_t va) { return *(volatile uint32_t*)dos32_mem(va); }
 static uint16_t m16(uint32_t va) { return *(volatile uint16_t*)dos32_mem(va); }
@@ -129,6 +141,7 @@ static void stop_speech(slot_state* s, int interrupted) {
     if (!s->speech) return;
     s->speech = 0;
     if (g_speech_slot == (int)(s - g_slots)) g_speech_slot = -1;
+    if (interrupted) sync_end(s->played_before + s->length);
     sk_speech_cancel(interrupted);
 }
 
@@ -165,6 +178,7 @@ static int start_speech(slot_state* s, uint32_t sample, uint16_t flags) {
     }
     s->speech = 1;
     s->speech_total = total;
+    sync_begin(total);
     g_speech_slot = (int)(s - g_slots);
     return 1;
 }
@@ -234,21 +248,46 @@ static int resume_after_underrun(slot_state* s, uint32_t sample, uint16_t flags)
     return s->voice != 0;
 }
 
+
+static uint32_t speech_heard_bytes(void) {
+    return sk_speech_playing() ? (uint32_t)(sk_speech_position() * 2) : 0xFFFFFFFFu;
+}
+
+static void sync_begin(uint32_t total) {
+    memset(&g_sync, 0, sizeof g_sync);
+    const char* name = sk_speech_entry_name(sk_speech_current());
+    strncpy(g_sync.name, name, sizeof g_sync.name - 1);
+    g_sync.total = total;
+    g_sync.page = 0xFFFFFFFFu;
+    g_sync.active = 1;
+}
+
+static void sync_end(uint32_t supplied) {
+    if (!g_sync.active) return;
+    g_sync.active = 0;
+    host_log("speech", "dialogue clock %s: %llu position queries answered from the track (last %u of %u bytes), %llu subtitle/gesture steps, "
+             "%u page changes, the game was asked for %llu blocks and supplied %llu, %u of %u bytes",
+             g_sync.name, (unsigned long long)g_sync.queries, g_sync.last_answer, g_sync.total, (unsigned long long)g_sync.steps,
+             g_sync.pages_seen, (unsigned long long)g_sync.asked, (unsigned long long)g_sync.supplied_blocks, supplied, g_sync.total);
+}
+
 /* The game's clock for a speech is the one SDL3_mixer's track really keeps: a block counts as heard when the track has played
  * past it, the next block is asked for just before, and the speech is over when the track is over. */
 static void service_speech(slot_state* s, uint32_t sample, uint16_t flags) {
     sk_speech_set_gain(speech_gain(sample, s->group));
     int playing = sk_speech_playing();
-    uint32_t heard = playing ? (uint32_t)(sk_speech_position() * 2) : 0xFFFFFFFFu;
+    uint32_t heard = speech_heard_bytes();
     uint32_t lead = (uint32_t)rate_of(sample, flags) / 12 * 2;
     for (int blocks = 0; blocks < 8; ++blocks) {
         uint32_t block_end = s->played_before + s->length;
         int exhausted = heard >= block_end;
         if (!s->queued_data && !(flags & SOS_LOOPING) && ((!s->asked_for_more && heard + lead >= block_end) || exhausted)) {
             s->asked_for_more = 1;
+            ++g_sync.asked;
             notify(sample, SOS_CALLBACK_PROCESSED);
             uint32_t next = m32(sample + SOS_SAMPLE_DATA);
             if (next != s->data) {
+                ++g_sync.supplied_blocks;
                 s->queued_data = next;
                 s->queued_length = m32(sample + SOS_SAMPLE_LENGTH);
                 if (sk_audio_diag_active())
@@ -262,6 +301,7 @@ static void service_speech(slot_state* s, uint32_t sample, uint16_t flags) {
         if (!playing && s->asked_for_more && !s->queued_data) {
             uint32_t supplied = s->played_before + s->length;
             g_ended_total = s->speech_total;
+            sync_end(supplied);
             stop_speech(s, 0);
             sk_speech_note_released(supplied >= g_ended_total);
             finish(s, sample, m16(sample + SOS_SAMPLE_FLAGS));
@@ -413,6 +453,33 @@ void sos_digi_bytes_played(void (*lifted)(void)) {
     uint32_t played = 0;
     if (sample && (m16(sample + SOS_SAMPLE_FLAGS) & SOS_ACTIVE)) played = m32(sample + SOS_SAMPLE_PROCESSED);
     near_return(played, 0);
+}
+
+/* The game's speech clock (0x432550) reads the DMA controller's count port and subtracts what is still queued from the bytes the
+ * driver credited; dos32 answers that port with 0xFF, a constant 64 KiB lead. The host knows the exact position of the track. */
+void sos_digi_position(void (*lifted)(void)) {
+    if (g_speech_slot < 0 || !sk_speech_active()) {
+        lifted();
+        return;
+    }
+    uint32_t bytes = sk_speech_playing() ? (uint32_t)(sk_speech_position() * 2) : g_sync.total;
+    if (bytes > g_sync.total) bytes = g_sync.total;
+    ++g_sync.queries;
+    g_sync.last_answer = bytes;
+    near_return(bytes, 0);
+}
+
+/* 0x430E39 turns the speech clock into the subtitle page and the gesture record of that page; only watched here. */
+void sos_speech_step(void (*lifted)(void)) {
+    lifted();
+    if (!g_sync.active) return;
+    ++g_sync.steps;
+    uint32_t page = m32(SPEECH_PAGE_VA);
+    if (page == g_sync.page) return;
+    ++g_sync.pages_seen;
+    host_log_perf("speech", "%s: subtitle page %u of %u at %lld ms of audio, the game had read %u bytes", g_sync.name, page,
+                  m32(SPEECH_PAGES_VA), (long long)(sk_speech_position() * 1000 / 22050), g_sync.last_answer);
+    g_sync.page = page;
 }
 
 static int is_speech_caller(uint32_t function) {

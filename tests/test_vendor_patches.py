@@ -55,7 +55,7 @@ class LiftEntryTests(unittest.TestCase):
     def test_overrides_match_the_host_functions(self):
         lift = read("tools", "run_lift.py")
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

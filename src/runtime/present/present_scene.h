@@ -23,7 +23,16 @@ typedef struct {
     int width, height;
     int filtered;
     const uint8_t* shown;
+    const gs_overlay* overlay; /* the game's cursor as a sprite, or NULL */
 } present_scene_input;
+
+typedef struct {
+    uint32_t enhanced_draws, direct_draws, hits, built, evicted, deferred, overlay_draws;
+    uint32_t bypass_unfiltered, bypass_small, bypass_large, bypass_view; /* direct draws, by why */
+    uint32_t cursor_rejected;
+    uint64_t vram_peak;
+} present_scene_stats;
+present_scene_stats present_scene_get_stats(void);
 
 int present_scene_compile(void);
 /* Times a scene render or its set-up failed, since start. */

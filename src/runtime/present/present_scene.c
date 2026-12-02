@@ -31,12 +31,18 @@ int present_scene_size_index(const char* key) {
 }
 
 enum { TEXTURE_SLOTS = 256, LUT_SLOTS = 64 };
+/* Sprites are digitised art; the framebuffer layers are hard-edged interface and text. */
+enum { SCENE_NEAREST, SCENE_SPRITE, SCENE_SHARP };
+enum { ENHANCED_SLOTS = 192, ENHANCE_PIXEL_BUDGET = 1 << 20, ENHANCED_VRAM_BYTES = 96 << 20, ENHANCED_MAX_EDGE = 4096 };
+static const float k_cas_sharpness = 0.4f;
 
 static const char k_source[] =
-    "cbuffer Draw : register(b0) { float4 quad; float4 dest; float4 win; int4 clip; float4 scale; };\n"
+    "cbuffer Draw : register(b0) { float4 quad; float4 dest; float4 win; int4 clip; float4 scale; float4 enh; };\n"
     "Texture2D<uint> indices : register(t0);\n"
     "Texture2D<uint> shade : register(t1);\n"
     "Texture2D<float4> palette : register(t2);\n"
+    "Texture2D<float4> enhanced : register(t3);\n"
+    "SamplerState linear_clamp : register(s0);\n"
     "float4 vs(uint id : SV_VertexID, out float2 px : TEXCOORD0) : SV_Position {\n"
     "  float2 c = float2(id & 1, id >> 1);\n"
     "  float2 p = float2(lerp(quad.x, quad.z, c.x), lerp(quad.y, quad.w, c.y));\n"
@@ -49,6 +55,44 @@ static const char k_source[] =
     "  uint lit = shade.Load(int3(int(v & 255u), 0, 0));\n"
     "  return float4(palette.Load(int3(int(lit), 0, 0)).rgb, float((v >> 8) & 1u));\n"
     "}\n"
+    "float4 bilinear_texel(float2 u, float2 grow) {\n"
+    "  float2 q = u - 0.5, f = frac(q);\n"
+    "  int2 b = int2(floor(q));\n"
+    "  f = saturate((f - 0.5) * max(grow, 1.0) + 0.5);\n"
+    "  float4 a = texel(b), bb = texel(b + int2(1, 0)), cc = texel(b + int2(0, 1)), d = texel(b + int2(1, 1));\n"
+    "  float4 w = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);\n"
+    "  float4 cover = w * float4(a.a, bb.a, cc.a, d.a);\n"
+    "  float total = cover.x + cover.y + cover.z + cover.w;\n"
+    "  float3 rgb = (a.rgb * cover.x + bb.rgb * cover.y + cc.rgb * cover.z + d.rgb * cover.w) / max(total, 1e-5);\n"
+    "  return float4(rgb, total);\n"
+    "}\n"
+    "float4 smooth_texel(float2 u) {\n"
+    "  float2 t = u - 0.5, a = frac(t);\n"
+    "  int2 b = int2(floor(t));\n"
+    "  float2 w0 = ((-0.5 * a + 1.0) * a - 0.5) * a, w1 = (1.5 * a - 2.5) * a * a + 1.0;\n"
+    "  float2 w2 = ((-1.5 * a + 2.0) * a + 0.5) * a, w3 = (0.5 * a - 0.5) * a * a;\n"
+    "  float4 wx = float4(w0.x, w1.x, w2.x, w3.x), wy = float4(w0.y, w1.y, w2.y, w3.y);\n"
+    "  float4 bw = float4((1.0 - a.x) * (1.0 - a.y), a.x * (1.0 - a.y), (1.0 - a.x) * a.y, a.x * a.y);\n"
+    "  float3 sum = 0.0, lo = 1e9, hi = -1e9, bsum = 0.0;\n"
+    "  float weight = 0.0, cover = 0.0;\n"
+    "  [unroll] for (int j = 0; j < 4; j++) {\n"
+    "    [unroll] for (int k = 0; k < 4; k++) {\n"
+    "      float4 c = texel(b + int2(k - 1, j - 1));\n"
+    "      float w = wx[k] * wy[j] * c.a;\n"
+    "      sum += c.rgb * w;\n"
+    "      weight += w;\n"
+    "      if ((j == 1 || j == 2) && (k == 1 || k == 2)) {\n"
+    "        float bl = bw[(j - 1) * 2 + (k - 1)] * c.a;\n"
+    "        bsum += c.rgb * bl;\n"
+    "        cover += bl;\n"
+    "        if (c.a > 0.0) { lo = min(lo, c.rgb); hi = max(hi, c.rgb); }\n"
+    "      }\n"
+    "    }\n"
+    "  }\n"
+    "  float3 edge = bsum / max(cover, 1e-5);\n"
+    "  float3 rgb = weight > 0.5 ? clamp(sum / weight, lo, hi) : edge;\n"
+    "  return float4(rgb, cover);\n"
+    "}\n"
     "float4 ps(float4 pos : SV_Position, float2 px : TEXCOORD0) : SV_Target {\n"
     "  float2 logical = px * float2(320.0, 200.0) / scale.xy;\n"
     "  int2 cell = int2(floor(logical));\n"
@@ -56,20 +100,41 @@ static const char k_source[] =
     "  float2 u = (logical - dest.xy) / dest.zw * win.zw;\n"
     "  if (scale.w > 0.5) u.x = win.z - u.x;\n"
     "  u += win.xy;\n"
+    "  float2 grow = scale.xy / float2(320.0, 200.0) * dest.zw / win.zw;\n"
     "  float4 c;\n"
     "  if (scale.z < 0.5) c = texel(int2(floor(u)));\n"
-    "  else {\n"
-    "    float2 q = u - 0.5, f = frac(q);\n"
-    "    int2 b = int2(floor(q));\n"
-    "    float4 a = texel(b), bb = texel(b + int2(1, 0)), cc = texel(b + int2(0, 1)), d = texel(b + int2(1, 1));\n"
-    "    float4 w = float4((1.0 - f.x) * (1.0 - f.y), f.x * (1.0 - f.y), (1.0 - f.x) * f.y, f.x * f.y);\n"
-    "    w *= float4(a.a, bb.a, cc.a, d.a);\n"
-    "    float total = w.x + w.y + w.z + w.w;\n"
-    "    float3 rgb = (a.rgb * w.x + bb.rgb * w.y + cc.rgb * w.z + d.rgb * w.w) / max(total, 1e-5);\n"
-    "    c = float4(rgb, total);\n"
-    "  }\n"
+    "  else if (scale.z < 1.5) c = min(grow.x, grow.y) >= 1.5 ? smooth_texel(u) : bilinear_texel(u, float2(1.0, 1.0));\n"
+    "  else c = bilinear_texel(u, grow);\n"
     "  if (c.a <= 0.0) discard;\n"
     "  return c;\n"
+    "}\n"
+    "float4 ps_enhance(float4 pos : SV_Position) : SV_Target {\n"
+    "  float scale_up = enh.x, stride = 1.0 / enh.x;\n"
+    "  float2 u = pos.xy / scale_up;\n"
+    "  float4 e = smooth_texel(u);\n"
+    "  if (e.a <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n"
+    "  float4 nb = smooth_texel(u + float2(0.0, -stride)), nd = smooth_texel(u + float2(-stride, 0.0));\n"
+    "  float4 nf = smooth_texel(u + float2(stride, 0.0)), nh = smooth_texel(u + float2(0.0, stride));\n"
+    "  float3 b = nb.a > 0.0 ? nb.rgb : e.rgb, d = nd.a > 0.0 ? nd.rgb : e.rgb;\n"
+    "  float3 f = nf.a > 0.0 ? nf.rgb : e.rgb, h = nh.a > 0.0 ? nh.rgb : e.rgb;\n"
+    "  float3 mn = min(min(min(d, e.rgb), min(f, b)), h), mx = max(max(max(d, e.rgb), max(f, b)), h);\n"
+    "  float3 amp = sqrt(saturate(min(mn, 1.0 - mx) / max(mx, 1e-4)));\n"
+    "  float w = amp.g * -(1.0 / lerp(8.0, 5.0, enh.w));\n"
+    "  float3 rgb = clamp(saturate((b * w + d * w + f * w + h * w + e.rgb) / (1.0 + 4.0 * w)), mn, mx);\n"
+    "  return float4(rgb * e.a, e.a);\n"
+    "}\n"
+    "float4 ps_draw(float4 pos : SV_Position, float2 px : TEXCOORD0) : SV_Target {\n"
+    "  float2 logical = px * float2(320.0, 200.0) / scale.xy;\n"
+    "  int2 cell = int2(floor(logical));\n"
+    "  if (cell.x < clip.x || cell.y < clip.y || cell.x >= clip.z || cell.y >= clip.w) discard;\n"
+    "  float2 u = (logical - dest.xy) / dest.zw * win.zw;\n"
+    "  if (scale.w > 0.5) u.x = win.z - u.x;\n"
+    "  u += win.xy;\n"
+    "  float inset = 0.5 / enh.x;\n"
+    "  u = clamp(u, win.xy + inset, win.xy + win.zw - inset);\n"
+    "  float4 c = enhanced.SampleLevel(linear_clamp, u / enh.yz, 0.0);\n"
+    "  if (c.a <= 0.0) discard;\n"
+    "  return float4(saturate(c.rgb / c.a), saturate((c.a - 0.5) * 1.5 + 0.5));\n"
     "}\n";
 
 typedef struct {
@@ -84,11 +149,25 @@ typedef struct {
     uint64_t used;
 } lut_slot;
 
+/* A sprite enlarged once (Catmull-Rom inside its neighbourhood, then CAS) with its shading table and the palette baked in. */
+typedef struct {
+    uint32_t texture_id;
+    int scale;
+    uint64_t lut_hash, palette_hash;
+    ID3D11ShaderResourceView* srv;
+    uint64_t used, frame;
+    size_t bytes;
+} enhanced_slot;
+
 struct present_scene {
     ID3D11Device* dev;
     ID3D11DeviceContext* ctx;
     ID3D11VertexShader* vs;
     ID3D11PixelShader* ps;
+    ID3D11PixelShader* ps_enhance;
+    ID3D11PixelShader* ps_draw;
+    ID3D11SamplerState* linear;
+    ID3D11BlendState* replace;
     ID3D11Buffer* cb;
     ID3D11RasterizerState* raster;
     ID3D11BlendState* blend;
@@ -106,21 +185,30 @@ struct present_scene {
     uint64_t clock;
     texture_slot textures[TEXTURE_SLOTS];
     lut_slot luts[LUT_SLOTS];
+    enhanced_slot enhanced[ENHANCED_SLOTS];
+    size_t enhanced_bytes;
+    uint64_t frame;
+    int built_pixels;
 };
 
 typedef struct {
     float quad[4], dest[4], win[4];
     int clip[4];
     float scale[4];
+    float enh[4];
 } draw_constants;
 
-static ID3DBlob* s_code[2];
+enum { SHADER_VS, SHADER_PS, SHADER_ENHANCE, SHADER_DRAW, SHADERS };
+static ID3DBlob* s_code[SHADERS];
 static int s_compiled;
 static char s_error[192];
 
 const char* present_scene_error(void) { return s_error; }
 
 static int s_failures;
+static present_scene_stats s_stats;
+
+present_scene_stats present_scene_get_stats(void) { return s_stats; }
 
 int present_scene_failures(void) { return s_failures; }
 
@@ -133,7 +221,7 @@ static int fail(const char* what, HRESULT hr) {
 int present_scene_compile(void) {
     typedef HRESULT(WINAPI * compile_fn)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*, ID3DInclude*, LPCSTR, LPCSTR,
                                          UINT, UINT, ID3DBlob**, ID3DBlob**);
-    static const char* const entries[2] = { "vs", "ps" };
+    static const char* const entries[SHADERS] = { "vs", "ps", "ps_enhance", "ps_draw" };
     if (s_compiled) return 1;
     HMODULE dll = LoadLibraryA("d3dcompiler_47.dll");
     compile_fn compile = dll ? (compile_fn)(void (*)(void))GetProcAddress(dll, "D3DCompile") : NULL;
@@ -141,7 +229,7 @@ int present_scene_compile(void) {
         snprintf(s_error, sizeof s_error, "d3dcompiler_47.dll has no D3DCompile");
         return 0;
     }
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < SHADERS; i++) {
         ID3DBlob* errors = NULL;
         HRESULT hr = compile(k_source, sizeof k_source - 1, "stonekeep_scene", NULL, NULL, entries[i],
                              i ? "ps_4_0" : "vs_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &s_code[i], &errors);
@@ -193,6 +281,7 @@ void present_scene_destroy(present_scene_t* s) {
     if (!s) return;
     for (int i = 0; i < TEXTURE_SLOTS; i++) drop(&s->textures[i].srv);
     for (int i = 0; i < LUT_SLOTS; i++) drop(&s->luts[i].srv);
+    for (int i = 0; i < ENHANCED_SLOTS; i++) drop(&s->enhanced[i].srv);
     drop(&s->target_rtv);
     drop(&s->target_srv);
     drop(&s->target);
@@ -204,8 +293,12 @@ void present_scene_destroy(present_scene_t* s) {
     drop(&s->palette_tex);
     drop(&s->identity);
     drop(&s->blend);
+    drop(&s->replace);
+    drop(&s->linear);
     drop(&s->raster);
     drop(&s->cb);
+    drop(&s->ps_draw);
+    drop(&s->ps_enhance);
     drop(&s->ps);
     drop(&s->vs);
     if (s->ctx) ID3D11DeviceContext_Release(s->ctx);
@@ -227,11 +320,12 @@ present_scene_t* present_scene_create(ID3D11Device* device, ID3D11DeviceContext*
     s->ctx = context;
     ID3D11Device_AddRef(device);
     ID3D11DeviceContext_AddRef(context);
-    hr = ID3D11Device_CreateVertexShader(device, ID3D10Blob_GetBufferPointer(s_code[0]),
-                                         ID3D10Blob_GetBufferSize(s_code[0]), NULL, &s->vs);
-    if (SUCCEEDED(hr))
-        hr = ID3D11Device_CreatePixelShader(device, ID3D10Blob_GetBufferPointer(s_code[1]),
-                                            ID3D10Blob_GetBufferSize(s_code[1]), NULL, &s->ps);
+    hr = ID3D11Device_CreateVertexShader(device, ID3D10Blob_GetBufferPointer(s_code[SHADER_VS]),
+                                         ID3D10Blob_GetBufferSize(s_code[SHADER_VS]), NULL, &s->vs);
+    ID3D11PixelShader** const pixel[3] = { &s->ps, &s->ps_enhance, &s->ps_draw };
+    for (int i = 0; i < 3 && SUCCEEDED(hr); i++)
+        hr = ID3D11Device_CreatePixelShader(device, ID3D10Blob_GetBufferPointer(s_code[SHADER_PS + i]),
+                                            ID3D10Blob_GetBufferSize(s_code[SHADER_PS + i]), NULL, pixel[i]);
     if (SUCCEEDED(hr)) {
         memset(&b, 0, sizeof b);
         b.ByteWidth = sizeof(draw_constants);
@@ -257,6 +351,19 @@ present_scene_t* present_scene_create(ID3D11Device* device, ID3D11DeviceContext*
         bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
         bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         hr = ID3D11Device_CreateBlendState(device, &bd, &s->blend);
+    }
+    if (SUCCEEDED(hr)) {
+        D3D11_SAMPLER_DESC sd;
+        memset(&sd, 0, sizeof sd);
+        sd.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        sd.MaxLOD = D3D11_FLOAT32_MAX;
+        hr = ID3D11Device_CreateSamplerState(device, &sd, &s->linear);
+    }
+    if (SUCCEEDED(hr)) {
+        memset(&bd, 0, sizeof bd);
+        bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        hr = ID3D11Device_CreateBlendState(device, &bd, &s->replace);
     }
     if (FAILED(hr)) {
         fail("scene shader or state", hr);
@@ -343,8 +450,8 @@ static ID3D11ShaderResourceView* lut_view(present_scene_t* s, const uint8_t* tab
 
 static void draw_part(present_scene_t* s, ID3D11ShaderResourceView* indices, ID3D11ShaderResourceView* shade,
                       float l, float t, float r, float b, float dx, float dy, float dw, float dh, const float win[4],
-                      int mirror, const int clip[4], int filtered) {
-    ID3D11ShaderResourceView* views[3] = { indices, shade, s->palette_srv };
+                      int mirror, const int clip[4], int mode, ID3D11ShaderResourceView* enhanced, const float enh[4]) {
+    ID3D11ShaderResourceView* views[4] = { indices, shade, s->palette_srv, enhanced };
     draw_constants c;
     const float sx = (float)s->width / GS_W, sy = (float)s->height / GS_H;
     c.quad[0] = l * sx;
@@ -359,11 +466,160 @@ static void draw_part(present_scene_t* s, ID3D11ShaderResourceView* indices, ID3
     memcpy(c.clip, clip, sizeof c.clip);
     c.scale[0] = (float)s->width;
     c.scale[1] = (float)s->height;
-    c.scale[2] = filtered ? 1.0f : 0.0f;
+    c.scale[2] = (float)mode;
     c.scale[3] = (float)mirror;
+    memcpy(c.enh, enh, sizeof c.enh);
     ID3D11DeviceContext_UpdateSubresource(s->ctx, (ID3D11Resource*)s->cb, 0, NULL, &c, 0, 0);
+    ID3D11DeviceContext_PSSetShader(s->ctx, enhanced ? s->ps_draw : s->ps, NULL, 0);
+    ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 4, views);
+    ID3D11DeviceContext_Draw(s->ctx, 4, 0);
+}
+
+static uint64_t hash64(const void* data, size_t n, uint64_t h) {
+    const uint8_t* p = (const uint8_t*)data;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 1099511628211ull;
+    return h;
+}
+
+static void evict_enhanced(present_scene_t* s, int i) {
+    s->enhanced_bytes -= s->enhanced[i].bytes;
+    drop(&s->enhanced[i].srv);
+    memset(&s->enhanced[i], 0, sizeof s->enhanced[i]);
+    ++s_stats.evicted;
+}
+
+static int enhanced_slot_for(present_scene_t* s, size_t need) {
+    for (;;) {
+        int free_slot = -1, oldest = -1;
+        for (int i = 0; i < ENHANCED_SLOTS; i++) {
+            if (!s->enhanced[i].srv) free_slot = free_slot < 0 ? i : free_slot;
+            else if (s->enhanced[i].frame != s->frame && (oldest < 0 || s->enhanced[i].used < s->enhanced[oldest].used)) oldest = i;
+        }
+        if (free_slot >= 0 && s->enhanced_bytes + need <= ENHANCED_VRAM_BYTES) return free_slot;
+        if (oldest < 0) return -1;
+        evict_enhanced(s, oldest);
+    }
+}
+
+static int enhancement_scale(const present_scene_t* s, const gs_cmd* c) {
+    const float gx = (float)s->width / GS_W * (float)c->dw / (float)c->win_w;
+    const float gy = (float)s->height / GS_H * (float)c->dh / (float)c->win_h;
+    const float grow = gx < gy ? gx : gy;
+    return grow >= 4.5f ? 4 : grow >= 2.5f ? 3 : grow >= 1.5f ? 2 : 0;
+}
+
+static int build_enhanced(present_scene_t* s, const gs_texture* t, ID3D11ShaderResourceView* texture,
+                          ID3D11ShaderResourceView* shade, int scale, uint64_t lut_hash, uint64_t palette_hash) {
+    ID3D11ShaderResourceView* none[3] = { NULL, NULL, NULL };
+    ID3D11ShaderResourceView* views[3] = { texture, shade, s->palette_srv };
+    ID3D11ShaderResourceView* srv = NULL;
+    ID3D11RenderTargetView* rtv = NULL;
+    const int w = t->w * scale, h = t->h * scale;
+    const size_t bytes = (size_t)w * (size_t)h * 4;
+    if (w > ENHANCED_MAX_EDGE || h > ENHANCED_MAX_EDGE) return -1;
+    if (s->built_pixels && s->built_pixels + w * h > ENHANCE_PIXEL_BUDGET) {
+        ++s_stats.deferred;
+        return -1;
+    }
+    const int slot = enhanced_slot_for(s, bytes);
+    if (slot < 0) {
+        ++s_stats.deferred;
+        return -1;
+    }
+    if (!make_texture(s, w, h, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET, NULL, 0,
+                      NULL, &srv, &rtv))
+        return -1;
+    draw_constants c;
+    memset(&c, 0, sizeof c);
+    c.quad[2] = (float)w;
+    c.quad[3] = (float)h;
+    c.win[2] = (float)t->w;
+    c.win[3] = (float)t->h;
+    c.clip[2] = GS_W;
+    c.clip[3] = GS_H;
+    c.scale[0] = (float)w;
+    c.scale[1] = (float)h;
+    c.enh[0] = (float)scale;
+    c.enh[1] = (float)t->w;
+    c.enh[2] = (float)t->h;
+    c.enh[3] = k_cas_sharpness;
+    D3D11_VIEWPORT vp = { 0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f };
+    ID3D11DeviceContext_OMSetRenderTargets(s->ctx, 1, &rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(s->ctx, 1, &vp);
+    ID3D11DeviceContext_OMSetBlendState(s->ctx, s->replace, NULL, 0xFFFFFFFFu);
+    ID3D11DeviceContext_UpdateSubresource(s->ctx, (ID3D11Resource*)s->cb, 0, NULL, &c, 0, 0);
+    ID3D11DeviceContext_PSSetShader(s->ctx, s->ps_enhance, NULL, 0);
     ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 3, views);
     ID3D11DeviceContext_Draw(s->ctx, 4, 0);
+    ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 3, none);
+    ID3D11DeviceContext_OMSetRenderTargets(s->ctx, 0, NULL, NULL);
+    drop(&rtv);
+    s->enhanced[slot].texture_id = t->id;
+    s->enhanced[slot].scale = scale;
+    s->enhanced[slot].lut_hash = lut_hash;
+    s->enhanced[slot].palette_hash = palette_hash;
+    s->enhanced[slot].srv = srv;
+    s->enhanced[slot].used = ++s->clock;
+    s->enhanced[slot].frame = s->frame;
+    s->enhanced[slot].bytes = bytes;
+    s->enhanced_bytes += bytes;
+    s->built_pixels += w * h;
+    ++s_stats.built;
+    if (s->enhanced_bytes > s_stats.vram_peak) s_stats.vram_peak = s->enhanced_bytes;
+    return slot;
+}
+
+/* The slot holding this sprite as enlarged under this shading table and palette, built now when it is missing and the frame
+ * still has budget; -1 draws it directly from its indices. */
+static int resolve_enhanced(present_scene_t* s, const gs_cmd* c, uint64_t palette_hash) {
+    const int scale = enhancement_scale(s, c);
+    if (!scale) {
+        ++s_stats.bypass_small;
+        return -1;
+    }
+    if (c->texture->w * scale > ENHANCED_MAX_EDGE || c->texture->h * scale > ENHANCED_MAX_EDGE) {
+        ++s_stats.bypass_large;
+        return -1;
+    }
+    const uint64_t lut_hash = hash64(c->lut, GS_LUT, 1469598103934665603ull);
+    for (int i = 0; i < ENHANCED_SLOTS; i++) {
+        enhanced_slot* e = &s->enhanced[i];
+        if (e->srv && e->texture_id == c->texture->id && e->scale == scale && e->lut_hash == lut_hash && e->palette_hash == palette_hash) {
+            e->used = ++s->clock;
+            e->frame = s->frame;
+            ++s_stats.hits;
+            return i;
+        }
+    }
+    ID3D11ShaderResourceView* texture = texture_view(s, c->texture);
+    ID3D11ShaderResourceView* shade = lut_view(s, c->lut);
+    if (!texture || !shade) {
+        ++s_stats.bypass_view;
+        return -1;
+    }
+    return build_enhanced(s, c->texture, texture, shade, scale, lut_hash, palette_hash);
+}
+
+static int draw_cmd(present_scene_t* s, const gs_cmd* c, int filtered, int enhanced) {
+    static const float k_none[4] = { 0, 0, 0, 0 };
+    const int clip[4] = { c->clip_l, c->clip_t, c->clip_r, c->clip_b };
+    const float window[4] = { (float)c->win_x, (float)c->win_y, (float)c->win_w, (float)c->win_h };
+    if (filtered && enhanced >= 0) {
+        const enhanced_slot* e = &s->enhanced[enhanced];
+        const float enh[4] = { (float)e->scale, (float)c->texture->w, (float)c->texture->h, 0.0f };
+        draw_part(s, NULL, NULL, (float)c->clip_l, (float)c->clip_t, (float)c->clip_r, (float)c->clip_b, (float)c->x,
+                  (float)c->y, (float)c->dw, (float)c->dh, window, c->mirror, clip, SCENE_SPRITE, e->srv, enh);
+        ++s_stats.enhanced_draws;
+        return 1;
+    }
+    ID3D11ShaderResourceView* texture = texture_view(s, c->texture);
+    ID3D11ShaderResourceView* shade = lut_view(s, c->lut);
+    if (!texture || !shade) return 0;
+    draw_part(s, texture, shade, (float)c->clip_l, (float)c->clip_t, (float)c->clip_r, (float)c->clip_b, (float)c->x,
+              (float)c->y, (float)c->dw, (float)c->dh, window, c->mirror, clip, filtered ? SCENE_SPRITE : SCENE_NEAREST, NULL,
+              k_none);
+    ++s_stats.direct_draws;
+    return 1;
 }
 
 static int ensure_target(present_scene_t* s, int w, int h) {
@@ -379,14 +635,30 @@ static int ensure_target(present_scene_t* s, int w, int h) {
     return 1;
 }
 
+static int overlay_matches_screen(const present_scene_input* in) {
+    const gs_overlay* ov = in->overlay;
+    if (!ov || ov->count <= 0 || !in->shown) return 0;
+    int covered = 0, same = 0;
+    for (int i = 0; i < GS_PIXELS; i++) {
+        if (!ov->mask[i]) continue;
+        ++covered;
+        same += in->shown[i] == ov->mask[i];
+    }
+    if (covered > 0 && same * 10 >= covered * 9) return 1;
+    ++s_stats.cursor_rejected;
+    return 0;
+}
+
 ID3D11ShaderResourceView* present_scene_render(present_scene_t* s, const present_scene_input* in) {
     static uint16_t picture[GS_PIXELS], foreign[GS_PIXELS];
     static const float black[4] = { 0, 0, 0, 1 };
+    static const float k_none[4] = { 0, 0, 0, 0 };
     uint32_t palette[GS_LUT];
-    ID3D11ShaderResourceView* none[3] = { NULL, NULL, NULL };
+    ID3D11ShaderResourceView* none[4] = { NULL, NULL, NULL, NULL };
     ID3D11Buffer* cb = s ? s->cb : NULL;
     const int whole[4] = { 0, 0, GS_W, GS_H };
     const float whole_window[4] = { 0.0f, 0.0f, (float)GS_W, (float)GS_H };
+    int slots[GS_MAX_CMDS + GS_MAX_OVERLAYS];
     if (!s || !in || !in->frame || !in->palette || in->width < GS_W || in->height < GS_H) {
         fail("scene input", E_INVALIDARG);
         return NULL;
@@ -394,44 +666,61 @@ ID3D11ShaderResourceView* present_scene_render(present_scene_t* s, const present
     if (!ensure_target(s, in->width, in->height)) return NULL;
     for (int i = 0; i < GS_LUT; i++) palette[i] = 0xFF000000u | in->palette[i];
     ID3D11DeviceContext_UpdateSubresource(s->ctx, (ID3D11Resource*)s->palette_tex, 0, NULL, palette, GS_LUT * 4, 0);
+    const int overlay = overlay_matches_screen(in);
     for (int i = 0; i < GS_PIXELS; i++) picture[i] = (uint16_t)(in->frame->base[i] | SK_TEXEL_OPAQUE);
     ID3D11DeviceContext_UpdateSubresource(s->ctx, (ID3D11Resource*)s->picture_tex, 0, NULL, picture, GS_W * 2, 0);
     for (int i = 0; i < GS_PIXELS; i++) {
         foreign[i] = in->frame->foreign[i];
-        if (in->shown && in->shown[i] != in->frame->presented[i]) foreign[i] = (uint16_t)(in->shown[i] | SK_TEXEL_OPAQUE);
+        if (in->shown && in->shown[i] != in->frame->presented[i] && !(overlay && in->overlay->mask[i] == in->shown[i]))
+            foreign[i] = (uint16_t)(in->shown[i] | SK_TEXEL_OPAQUE);
     }
     ID3D11DeviceContext_UpdateSubresource(s->ctx, (ID3D11Resource*)s->foreign_tex, 0, NULL, foreign, GS_W * 2, 0);
 
     D3D11_VIEWPORT vp = { 0.0f, 0.0f, (float)s->width, (float)s->height, 0.0f, 1.0f };
-    ID3D11DeviceContext_ClearRenderTargetView(s->ctx, s->target_rtv, black);
-    ID3D11DeviceContext_OMSetRenderTargets(s->ctx, 1, &s->target_rtv, NULL);
-    ID3D11DeviceContext_RSSetViewports(s->ctx, 1, &vp);
     ID3D11DeviceContext_RSSetState(s->ctx, s->raster);
-    ID3D11DeviceContext_OMSetBlendState(s->ctx, s->blend, NULL, 0xFFFFFFFFu);
     ID3D11DeviceContext_OMSetDepthStencilState(s->ctx, NULL, 0);
     ID3D11DeviceContext_IASetInputLayout(s->ctx, NULL);
     ID3D11DeviceContext_IASetPrimitiveTopology(s->ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
     ID3D11DeviceContext_VSSetShader(s->ctx, s->vs, NULL, 0);
     ID3D11DeviceContext_VSSetConstantBuffers(s->ctx, 0, 1, &cb);
-    ID3D11DeviceContext_PSSetShader(s->ctx, s->ps, NULL, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(s->ctx, 0, 1, &cb);
+    ID3D11DeviceContext_PSSetSamplers(s->ctx, 0, 1, &s->linear);
 
-    draw_part(s, s->picture_srv, s->identity, 0, 0, GS_W, GS_H, 0, 0, GS_W, GS_H, whole_window, 0, whole, in->filtered);
+    ++s->frame;
+    s->built_pixels = 0;
+    const int overlays = overlay ? in->overlay->count : 0;
+    if (in->filtered) {
+        const uint64_t palette_hash = hash64(in->palette, GS_LUT * sizeof in->palette[0], 1469598103934665603ull);
+        for (int k = 0; k < in->frame->count; k++) slots[k] = resolve_enhanced(s, &in->frame->cmds[k], palette_hash);
+        for (int k = 0; k < overlays; k++) slots[GS_MAX_CMDS + k] = resolve_enhanced(s, &in->overlay->cmds[k], palette_hash);
+    } else {
+        for (int k = 0; k < GS_MAX_CMDS + GS_MAX_OVERLAYS; k++) slots[k] = -1;
+        s_stats.bypass_unfiltered += (uint32_t)(in->frame->count + overlays);
+    }
+
+    ID3D11DeviceContext_ClearRenderTargetView(s->ctx, s->target_rtv, black);
+    ID3D11DeviceContext_OMSetRenderTargets(s->ctx, 1, &s->target_rtv, NULL);
+    ID3D11DeviceContext_RSSetViewports(s->ctx, 1, &vp);
+    ID3D11DeviceContext_OMSetBlendState(s->ctx, s->blend, NULL, 0xFFFFFFFFu);
+
+    draw_part(s, s->picture_srv, s->identity, 0, 0, GS_W, GS_H, 0, 0, GS_W, GS_H, whole_window, 0, whole,
+              in->filtered ? SCENE_SHARP : SCENE_NEAREST, NULL, k_none);
     for (int k = 0; k < in->frame->count; k++) {
-        const gs_cmd* c = &in->frame->cmds[k];
-        ID3D11ShaderResourceView* texture = texture_view(s, c->texture);
-        ID3D11ShaderResourceView* shade = lut_view(s, c->lut);
-        if (!texture || !shade) {
-            ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 3, none);
+        if (!draw_cmd(s, &in->frame->cmds[k], in->filtered, slots[k])) {
+            ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 4, none);
             return NULL;
         }
-        const int clip[4] = { c->clip_l, c->clip_t, c->clip_r, c->clip_b };
-        const float window[4] = { (float)c->win_x, (float)c->win_y, (float)c->win_w, (float)c->win_h };
-        draw_part(s, texture, shade, (float)c->clip_l, (float)c->clip_t, (float)c->clip_r, (float)c->clip_b, (float)c->x,
-                  (float)c->y, (float)c->dw, (float)c->dh, window, c->mirror, clip, in->filtered);
     }
-    draw_part(s, s->foreign_srv, s->identity, 0, 0, GS_W, GS_H, 0, 0, GS_W, GS_H, whole_window, 0, whole, 0);
-    ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 3, none);
+    draw_part(s, s->foreign_srv, s->identity, 0, 0, GS_W, GS_H, 0, 0, GS_W, GS_H, whole_window, 0, whole,
+              in->filtered ? SCENE_SHARP : SCENE_NEAREST, NULL, k_none);
+    for (int k = 0; k < overlays; k++) {
+        if (!draw_cmd(s, &in->overlay->cmds[k], in->filtered, slots[GS_MAX_CMDS + k])) {
+            ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 4, none);
+            return NULL;
+        }
+        ++s_stats.overlay_draws;
+    }
+    ID3D11DeviceContext_PSSetShaderResources(s->ctx, 0, 4, none);
     return s->target_srv;
 }
 

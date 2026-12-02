@@ -2,6 +2,7 @@
 
 #include "sprite_decode.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -56,6 +57,11 @@ static void mark_untracked(gs_untracked_reason reason) {
 }
 static uint16_t g_scratch[GS_PIXELS];
 
+static gs_cmd g_overlay[GS_MAX_OVERLAYS];
+static int g_overlay_count;
+static uint8_t g_overlay_mask[GS_PIXELS];
+static gs_cursor_state g_cursor;
+
 static gs_frame g_published;
 static int g_have_published;
 static uint32_t g_serial;
@@ -64,6 +70,8 @@ static gs_stats g_stats;
 static void texture_release_locked(gs_texture* t) {
     if (t && --t->refs == 0) free(t);
 }
+
+static void drop_overlay_locked(void);
 
 static void texture_release(gs_texture* t) {
     LOCK();
@@ -134,6 +142,8 @@ void gs_reset(void) {
     if (g_have_published)
         for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
     g_have_published = 0;
+    drop_overlay_locked();
+    memset(&g_cursor, 0, sizeof g_cursor);
     memset(&g_stats, 0, sizeof g_stats);
     g_serial = 0;
     UNLOCK();
@@ -219,32 +229,123 @@ void gs_store(uint32_t offset, uint8_t value, int count) {
     }
 }
 
+static gs_texture* decode_source(const gs_source* source, int win_w, int win_h, gs_untracked_reason* why) {
+    const int rows = source->skip_y + win_h;
+    const size_t visible = (size_t)(rows - 1) * (size_t)source->stride + (size_t)source->skip_x + (size_t)win_w;
+    *why = GS_UNTRACKED_SOURCE;
+    if (source->stride <= 0 || source->skip_x < 0 || source->skip_y < 0 || source->skip_x + win_w > source->stride ||
+        (size_t)source->stride * (size_t)rows > GS_PIXELS)
+        return NULL;
+    const long used = sk_sprite_decode_prefix(source->stream, source->available, source->stride, rows, visible, g_scratch);
+    if (used < 0) return NULL;
+    gs_texture* texture = texture_for(hash_stream(source->stream, (size_t)used, source->stride, rows), source->stride, rows);
+    *why = GS_UNTRACKED_LIMITS;
+    return texture;
+}
+
 void gs_blit_end(const gs_source* source) {
     if (!g_open) return;
     g_open = 0;
     if (g_untracked) return;
     recorded* r = &g_blits[g_blit_count];
     if (r->store_count == 0) return;
-    const int rows = source->skip_y + r->cmd.win_h;
-    const size_t visible = (size_t)(rows - 1) * (size_t)source->stride + (size_t)source->skip_x + (size_t)r->cmd.win_w;
-    if (source->stride <= 0 || source->skip_x < 0 || source->skip_y < 0 || source->skip_x + r->cmd.win_w > source->stride ||
-        (size_t)source->stride * (size_t)rows > GS_PIXELS) {
-        mark_untracked(GS_UNTRACKED_SOURCE);
-        return;
-    }
-    const long used = sk_sprite_decode_prefix(source->stream, source->available, source->stride, rows, visible, g_scratch);
-    if (used < 0) {
-        mark_untracked(GS_UNTRACKED_SOURCE);
-        return;
-    }
-    r->cmd.texture = texture_for(hash_stream(source->stream, (size_t)used, source->stride, rows), source->stride, rows);
+    gs_untracked_reason why;
+    r->cmd.texture = decode_source(source, r->cmd.win_w, r->cmd.win_h, &why);
     if (!r->cmd.texture) {
-        mark_untracked(GS_UNTRACKED_LIMITS);
+        mark_untracked(why);
         return;
     }
     r->cmd.win_x = source->skip_x;
     r->cmd.win_y = source->skip_y;
     ++g_blit_count;
+}
+
+static void drop_overlay_locked(void) {
+    for (int i = 0; i < g_overlay_count; ++i) texture_release_locked(g_overlay[i].texture);
+    g_overlay_count = 0;
+    memset(g_overlay_mask, 0, sizeof g_overlay_mask);
+}
+
+static void cursor_bounds(const gs_cursor_state* c, int* l, int* t, int* r, int* b) {
+    *l = GS_CURSOR_SIZE;
+    *t = GS_CURSOR_SIZE;
+    *r = *b = -1;
+    for (int y = 0; y < GS_CURSOR_SIZE; ++y)
+        for (int x = 0; x < GS_CURSOR_SIZE; ++x) {
+            if (!c->canvas[y * GS_CURSOR_SIZE + x]) continue;
+            *l = x < *l ? x : *l;
+            *t = y < *t ? y : *t;
+            *r = x > *r ? x : *r;
+            *b = y > *b ? y : *b;
+        }
+}
+
+void gs_cursor_update(const gs_cursor_state* state) {
+    if (g_cursor.visible == state->visible && g_cursor.x == state->x && g_cursor.y == state->y &&
+        memcmp(g_cursor.canvas, state->canvas, sizeof g_cursor.canvas) == 0)
+        return;
+    g_cursor = *state;
+    ++g_stats.cursor_updates;
+    int l, t, r, b;
+    cursor_bounds(state, &l, &t, &r, &b);
+    gs_cmd cmd;
+    memset(&cmd, 0, sizeof cmd);
+    uint8_t mask[GS_PIXELS];
+    memset(mask, 0, sizeof mask);
+    if (state->visible && r >= l) {
+        const int w = r - l + 1, h = b - t + 1;
+        const int left = state->x - GS_CURSOR_HOTSPOT + l, top = state->y - GS_CURSOR_HOTSPOT + t;
+        memset(g_scratch, 0, (size_t)w * (size_t)h * sizeof g_scratch[0]);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const uint8_t v = state->canvas[(t + y) * GS_CURSOR_SIZE + l + x];
+                if (!v) continue;
+                g_scratch[y * w + x] = (uint16_t)(v | SK_TEXEL_OPAQUE);
+                const int sx = left + x, sy = top + y;
+                if (sx >= 0 && sx < GS_W && sy >= 0 && sy < GS_H) mask[sy * GS_W + sx] = v;
+            }
+        cmd.texture = texture_for(hash_stream(state->canvas, sizeof state->canvas, w, h) ^ ((uint64_t)l << 48 | (uint64_t)t << 40), w, h);
+        if (cmd.texture) {
+            for (int i = 0; i < GS_LUT; ++i) cmd.lut[i] = (uint8_t)i;
+            cmd.x = left;
+            cmd.y = top;
+            cmd.dw = cmd.win_w = w;
+            cmd.dh = cmd.win_h = h;
+            cmd.clip_l = left < 0 ? 0 : left;
+            cmd.clip_t = top < 0 ? 0 : top;
+            cmd.clip_r = left + w > GS_W ? GS_W : left + w;
+            cmd.clip_b = top + h > GS_H ? GS_H : top + h;
+        }
+    }
+    LOCK();
+    drop_overlay_locked();
+    if (cmd.texture && cmd.clip_r > cmd.clip_l && cmd.clip_b > cmd.clip_t) {
+        g_overlay[0] = cmd;
+        g_overlay_count = 1;
+        memcpy(g_overlay_mask, mask, sizeof mask);
+    } else if (cmd.texture) {
+        texture_release_locked(cmd.texture);
+    }
+    UNLOCK();
+}
+
+int gs_overlay_acquire(gs_overlay* out) {
+    LOCK();
+    out->count = g_overlay_count;
+    if (g_overlay_count) {
+        memcpy(out->cmds, g_overlay, sizeof g_overlay[0] * (size_t)g_overlay_count);
+        memcpy(out->mask, g_overlay_mask, sizeof out->mask);
+        for (int i = 0; i < g_overlay_count; ++i) ++out->cmds[i].texture->refs;
+    }
+    UNLOCK();
+    return out->count;
+}
+
+void gs_overlay_release(gs_overlay* overlay) {
+    LOCK();
+    for (int i = 0; i < overlay->count; ++i) texture_release_locked(overlay->cmds[i].texture);
+    overlay->count = 0;
+    UNLOCK();
 }
 
 void gs_present(const uint8_t* surface) {
@@ -345,4 +446,37 @@ void gs_raster(const gs_frame* frame, uint8_t* out) {
     }
     for (int at = 0; at < GS_PIXELS; ++at)
         if (frame->foreign[at]) out[at] = (uint8_t)frame->foreign[at];
+}
+
+int gs_write_scene(const char* path, const uint8_t* shown) {
+    gs_frame* frame = (gs_frame*)malloc(sizeof *frame);
+    if (!frame) return 0;
+    if (!gs_acquire(frame, 0)) {
+        free(frame);
+        return 0;
+    }
+    FILE* out = fopen(path, "wb");
+    int ok = out != NULL;
+    if (ok) {
+        const uint32_t head[2] = {frame->serial, (uint32_t)frame->count};
+        fwrite("SKSCENE01", 1, 8, out);
+        fwrite(head, sizeof head[0], 2, out);
+        for (int k = 0; k < frame->count; ++k) {
+            const gs_cmd* c = &frame->cmds[k];
+            const int32_t geometry[15] = {c->x, c->y, c->dw, c->dh, c->win_x, c->win_y, c->win_w, c->win_h, c->mirror,
+                                          c->clip_l, c->clip_t, c->clip_r, c->clip_b, c->texture->w, c->texture->h};
+            fwrite(geometry, sizeof geometry[0], 15, out);
+            fwrite(c->lut, 1, GS_LUT, out);
+            fwrite(c->texture->texels, sizeof c->texture->texels[0], (size_t)c->texture->w * (size_t)c->texture->h, out);
+        }
+        fwrite(frame->base, 1, GS_PIXELS, out);
+        fwrite(frame->foreign, sizeof frame->foreign[0], GS_PIXELS, out);
+        fwrite(frame->presented, 1, GS_PIXELS, out);
+        fwrite(shown, 1, GS_PIXELS, out);
+        fwrite(&g_cursor, sizeof g_cursor, 1, out);
+        ok = fclose(out) == 0;
+    }
+    gs_release(frame);
+    free(frame);
+    return ok;
 }

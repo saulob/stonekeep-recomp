@@ -14,6 +14,7 @@ sk_key_action_t sk_key_policy(unsigned msg, unsigned vk, int repeat, int alt) {
     /* F10 alone is Windows' menu-bar key: its key-up must never reach DefWindowProc either. */
     case SK_VK_F10: return once(down, repeat, SK_KEY_MENU);
     case SK_VK_F6: return once(down, repeat, SK_KEY_FRAME_COUNTER);
+    case SK_VK_F8: return alt ? once(down, repeat, SK_KEY_SCENE_CAPTURE) : SK_KEY_TO_GAME;
     case SK_VK_F9: return once(down, repeat, SK_KEY_VIVID);
     case SK_VK_F12: return once(down, repeat, SK_KEY_NEXT_FILTER);
     case SK_VK_F4: return alt ? SK_KEY_SYSTEM : SK_KEY_TO_GAME;

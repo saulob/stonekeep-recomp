@@ -13,6 +13,10 @@ void gfx_present_screen(void (*lifted)(void));
 
 /* Follows the blits for the enhanced renderer (gfx_scene.h). */
 void gfx_scene_enable(int on);
+/* Once per retrace, on the guest thread: the cursor the game last drew, for the enhanced renderer. */
+void gfx_cursor_tick(void);
+/* 1 while the sprite draw routine (0x419DB0) runs: other users of the generated sprite code are not followed. */
+int gfx_inside_draw_sprite(void);
 
 /* Records the blits drawn from tick `first` for `ticks` retraces into `trace_path`, and writes the guest memory
  * (non-zero pages) to `memory_path` when they end. Both paths may be NULL. */

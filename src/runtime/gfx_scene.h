@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-enum { GS_W = 320, GS_H = 200, GS_PIXELS = GS_W * GS_H, GS_MAX_CMDS = 256, GS_LUT = 256 };
+enum { GS_W = 320, GS_H = 200, GS_PIXELS = GS_W * GS_H, GS_MAX_CMDS = 256, GS_MAX_OVERLAYS = 8, GS_LUT = 256 };
 
 typedef struct gs_texture {
     int refs;
@@ -67,7 +67,28 @@ typedef enum {
 typedef struct {
     uint32_t blits, textures_decoded, textures_reused, frames, untracked_frames;
     uint32_t untracked_by[GS_UNTRACKED_REASONS];
+    uint32_t cursor_updates;
 } gs_stats;
+
+/* The game draws its cursor itself, into the screen after presenting a frame: a 50x50 canvas of palette indices (0 is
+ * transparent) whose pixel (GS_CURSOR_HOTSPOT, GS_CURSOR_HOTSPOT) is the mouse position. The GPU draws the same canvas as a sprite
+ * and the screen pixels the game copied from it are left out of the foreign layer; `mask` holds the index drawn at each. */
+enum { GS_CURSOR_SIZE = 50, GS_CURSOR_HOTSPOT = 10 };
+/* Where the game keeps it (guest addresses): the canvas, the position it last drew at, whether it is drawn, and the screen
+ * it draws into. */
+enum { GS_CURSOR_CANVAS_VA = 0x5040D0, GS_CURSOR_X_VA = 0x504A98, GS_CURSOR_Y_VA = 0x504A94, GS_CURSOR_DRAWN_VA = 0x4E3874,
+       GS_CURSOR_SURFACE_VA = 0x4E3878, GS_VGA_VA = 0xA0000 };
+
+typedef struct {
+    int visible, x, y; /* the position the game last drew the cursor at */
+    uint8_t canvas[GS_CURSOR_SIZE * GS_CURSOR_SIZE];
+} gs_cursor_state;
+
+typedef struct {
+    int count; /* 0 or 1 */
+    gs_cmd cmds[GS_MAX_OVERLAYS];
+    uint8_t mask[GS_PIXELS];
+} gs_overlay;
 
 void gs_reset(void);
 /* Something drew the picture that is not followed: the frame is shown as the game made it. */
@@ -83,7 +104,15 @@ void gs_present(const uint8_t* surface);
 /* The newest frame whose parts are complete; 0 when there is none or it is newer than `have`. Release it after use. */
 int gs_acquire(gs_frame* out, uint32_t have);
 void gs_release(gs_frame* frame);
+/* The cursor as the game has it now, from the guest thread at a retrace; nothing is done when it has not changed. */
+void gs_cursor_update(const gs_cursor_state* state);
+/* The cursor sprite, or 0 when it is hidden or empty. Release it after use. */
+int gs_overlay_acquire(gs_overlay* out);
+void gs_overlay_release(gs_overlay* overlay);
 gs_stats gs_get_stats(void);
+
+/* The newest published frame, the screen as shown and the cursor, as one file (SKSCENE01); 0 when there is no frame. */
+int gs_write_scene(const char* path, const uint8_t* shown);
 
 /* The frame drawn on the CPU at the framebuffer's own resolution: what the GPU draws is this, at a higher one. */
 void gs_raster(const gs_frame* frame, uint8_t* out);

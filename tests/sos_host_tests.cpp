@@ -55,6 +55,8 @@ void sos_digi_init_driver(void (*lifted)(void));
 void sos_digi_caps(void (*lifted)(void));
 void sos_digi_bytes_played(void (*lifted)(void));
 void sos_digi_start(void (*lifted)(void));
+void sos_digi_position(void (*lifted)(void));
+void sos_speech_step(void (*lifted)(void));
 void sos_digi_master_volume(void (*lifted)(void));
 void sos_midi_init_song(void (*lifted)(void));
 void sos_midi_song_done(void (*lifted)(void));
@@ -560,6 +562,102 @@ void TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds() {
     fs::remove_all(folder, ec);
 }
 
+
+int g_lifted_position_calls;
+
+uint32_t AskPosition() {
+    g_esp = kStack;
+    g_eax = 0;
+    g_edx = 1;
+    sos_digi_position([] { ++g_lifted_position_calls; g_eax = 0xDEAD; });
+    return g_eax;
+}
+
+// The game's speech clock must follow the track exactly: the lifted routine would subtract a DMA lead the host does not have.
+void TestSpeechClockFollowsTheTrackAndSurvivesItsEnd() {
+    namespace fs = std::filesystem;
+    constexpr uint32_t kBlock = 4096, kBlocks = 6, kSource = 0x50000, kBytes = kBlock * kBlocks;
+    const fs::path folder = fs::weakly_canonical(fs::temp_directory_path()) / ("stonekeep_sos_clock_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(folder);
+    const std::vector<uint8_t> speech = Speech(0.4, kBytes);
+    {
+        const std::vector<uint8_t> voices = SyntheticVoices({speech});
+        std::ofstream(folder / "VOICES", std::ios::binary).write(reinterpret_cast<const char*>(voices.data()), static_cast<std::streamsize>(voices.size()));
+    }
+    audio_init(1);
+    audio_master(127);
+    sk_audio_settings settings = sk_audio_default_settings();
+    sk_audio_configure(&settings);
+    Check(sk_speech_start() && sk_speech_open_voices((folder / "VOICES").string().c_str()), "the clock test has its resource");
+    for (int i = 0; i < 256; ++i) g_guest[kEvenVa + i] = g_guest[kOddVa + i] = static_cast<uint8_t>(i);
+    Put32(kLengthVa, kBytes);
+    std::memcpy(&g_guest[kSource], speech.data(), kBytes);
+    InitDriver();
+
+    g_lifted_position_calls = 0;
+    AskPosition();
+    Check(g_lifted_position_calls == 1, "with no speech running the game's own routine answers");
+
+    g_cur_func = 0x43129A;
+    g_eax = 1;
+    sos_digi_start([] { g_eax = 1; });
+    Activate(1, 0x10, 0);
+    Put32(Sample(1) + SOS_SAMPLE_DATA, kSource);
+    Put32(Sample(1) + SOS_SAMPLE_LENGTH, kBlock);
+    Put16(Sample(1) + SOS_SAMPLE_CHANNEL, SOS_INTERLEAVED);
+    Put32(Sample(1) + SOS_SAMPLE_CALLBACK, 0x430648);
+    sk_sos_digital_service();
+
+    g_lifted_position_calls = 0;
+    uint32_t previous = 0;
+    bool monotonic = true, exact = true;
+    uint32_t next = 1;
+    for (int pass = 0; pass < 60; ++pass) {
+        std::vector<int16_t> chunk(512 * 2);
+        audio_render(chunk.data(), 512);
+        if (next < kBlocks) {
+            g_continue_sample = Sample(1);
+            g_continue_with = kSource + next * kBlock;
+        }
+        sk_sos_digital_service();
+        if (g_continue_with == 0) ++next;
+        g_continue_sample = 0;
+        g_continue_with = 0;
+        const uint32_t answer = AskPosition();
+        monotonic &= answer >= previous;
+        exact &= answer == static_cast<uint32_t>(sk_speech_position() * 2) || !sk_speech_playing();
+        previous = answer;
+    }
+    Check(g_lifted_position_calls == 0, "while a speech plays the host answers the clock");
+    Check(monotonic && exact, "the clock is the track position in source bytes, never behind it");
+    Check(previous > 0, "the clock moved with the audio");
+
+    for (int pass = 0; pass < 400 && sk_speech_playing(); ++pass) {
+        std::vector<int16_t> chunk(512 * 2);
+        audio_render(chunk.data(), 512);
+        if (!sk_speech_playing()) break;
+        if (next < kBlocks) {
+            g_continue_sample = Sample(1);
+            g_continue_with = kSource + next * kBlock;
+        }
+        sk_sos_digital_service();
+        if (g_continue_with == 0) ++next;
+        g_continue_sample = 0;
+        g_continue_with = 0;
+    }
+    Check(AskPosition() == kBytes && g_lifted_position_calls == 0, "after the track ended the clock reads the whole length until the game is told");
+    sk_sos_digital_service();
+    sk_sos_digital_service();
+    AskPosition();
+    Check(g_lifted_position_calls == 1, "once the game is told the speech is done its own routine answers again");
+
+    sos_speech_step([] {});
+    sk_speech_stop_engine();
+    audio_stop_all();
+    std::error_code ec;
+    fs::remove_all(folder, ec);
+}
+
 std::vector<uint8_t> SyntheticHmp() {
     std::vector<uint8_t> hmp(0x308, 0);
     std::memcpy(hmp.data(), "HMIMIDIP", 8);
@@ -678,6 +776,7 @@ int main() {
     TestSpeechIsContinuedByProcessedNotRestartedByDone();
     TestSpeechSurvivesTheGameReusingItsBuffer();
     TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds();
+    TestSpeechClockFollowsTheTrackAndSurvivesItsEnd();
     TestHmpParserReadsNotesAndTiming();
     TestRevision2HmpStartsItsTracksLater();
     TestRealHmpFromTheGame();

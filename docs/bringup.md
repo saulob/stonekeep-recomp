@@ -181,6 +181,28 @@ General MIDI synth.
   the game starts the next block from that report. Each block therefore chains onto the playing
   voice and is played from a host copy (`src/runtime/sos_host.c`); as separate voices they left
   a gap at every block boundary.
+- The speech clock the game uses for its lip-sync, subtitle pages and gesture records is `0x432550` (read by `0x430EEF`,
+  stepped by `0x430E39`, which splits the speech into equal pages). It subtracts a DMA lead read from the controller's count
+  port, which dos32 answers with 0xFF (64 KiB). While a speech plays, `sos_digi_position` answers it with the SDL3_mixer
+  track position in source bytes instead; `sos_speech_step` only logs the page changes. Both are lift overrides, so
+  `tools/run_lift.py` must run again for them to take effect.
+- The enhanced scene reconstructs each layer by what it holds (`present_scene.c`): sprites with Catmull-Rom kept inside the four nearest
+  opaque texels, the framebuffer layers (interface, text, a cursor drawn on screen) with sharp-bilinear, both from `present_d3d.c`; the
+  base layer used to be plain bilinear and the foreign layer nearest, so text was blurred in one place and blocky in another.
+- Enhanced sprites are enlarged once, not per frame: for each sprite, shading table, palette and scale (2x to 4x from the
+  on-screen growth) `present_scene.c` renders Catmull-Rom (inside the neighbourhood) and CAS into a cached RGBA texture, at most
+  ~1M new pixels a frame and 96 MiB of it; what is not ready yet is drawn directly. A fade changes the palette key, so it
+  is drawn directly until it settles.
+- The mouse cursor is not a followed blit. The game blits the hand or crosshair (and a held item) into a 50x50 canvas of palette
+  indices at 0x5040D0 (0 is transparent; the mouse position is canvas pixel 10,10) with 0x469257 / 0x405381 / 0x41A9A6, and its
+  mouse event handler 0x4A6CE6 copies the non-zero canvas pixels onto the screen at 0xA0000, last position in 0x504A98 (x) and
+  0x504A94 (y), drawn flag at 0x4E3874. `gfx_cursor_tick` reads that at each retrace; the GPU draws the canvas as a sprite and
+  leaves out of the foreign layer only the screen pixels equal to the canvas's, and only while at least 90% of them match.
+  On the real captures the canvas equals the screen on every pixel (194 of 194 for the hand, 25 of 25 for the crosshair).
+- Alt+F8 makes a one-off capture in `scene_capture_N` next to the log: scene.bin (the last published frame, the screen and the
+  cursor of one instant), enhanced.bmp, palette.bin, original.bmp, and three retraces of blits and guest memory. Requests within
+  1.5 s are ignored. `stonekeep_scene_evidence --capture <folder> <out-dir>` redraws it on WARP as A original, B cursor from the
+  framebuffer, C independent cursor, D divergence map; set STONEKEEP_SCENE_CAPTURES to run tests/test_scene_captures.py on them.
 - The launcher follows the Alienation/Trespasser launcher host: logical 16 px fonts, the display
   scale applied once (`FontScaleDpi` and the renderer scale), a window sized by the display's
   content scale, the shared SVG page icons and the TRG gradient header.

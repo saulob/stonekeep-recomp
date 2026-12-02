@@ -29,5 +29,10 @@ LLVM libc++ and libunwind - Apache License 2.0 with LLVM Exceptions (libc++-LLVM
 winpthreads - MIT (winpthreads-MIT.txt)
   Threading runtime of the same toolchain.
 
+FidelityFX CAS 1.20190610 - MIT (FidelityFX-CAS-MIT.txt)
+  The sharpening step of the Enhanced sprite enlargement (the no-scaling CasFilter, without its approximations and with the
+  result kept inside the neighbourhood's range). Copyright (c) 2017-2019 Advanced Micro Devices, Inc.
+  https://github.com/GPUOpen-Effects/FidelityFX-CAS
+
 The pcrecomp runtime, themepark-recomp's HMP parser and HMI SOS boundary, Trespasser's audio mixer, pacer and SDL3 output, Dear
 ImGui, nanosvg and the TRG launcher are MIT or zlib licensed; see NOTICE in the source tree.

@@ -291,6 +291,7 @@ static void act(sk_key_action_t action) {
     case SK_KEY_VIVID: g_present.vivid ^= 1; changed(); break;
     case SK_KEY_NEXT_FILTER: g_present.filter = (g_present.filter + 1) % PRESENT_FILTERS; changed(); break;
     case SK_KEY_FRAME_COUNTER: if (present_title.action) present_title.action(PRESENT_ACTION_FRAME_COUNTER); break;
+    case SK_KEY_SCENE_CAPTURE: if (present_title.action) present_title.action(PRESENT_ACTION_SCENE_CAPTURE); break;
     case SK_KEY_MENU:
         present_release_input(); /* nothing the game holds stays held under the menu */
         if (present_title.action) present_title.action(PRESENT_ACTION_MENU);

@@ -343,6 +343,9 @@ void TestHotkeys() {
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F6, 0, 0) == SK_KEY_FRAME_COUNTER);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F9, 0, 0) == SK_KEY_VIVID);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F12, 0, 0) == SK_KEY_NEXT_FILTER);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F8, 0, 1) == SK_KEY_SCENE_CAPTURE);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F8, 1, 1) == SK_KEY_DROP);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F8, 0, 0) == SK_KEY_TO_GAME); // F8 alone stays the game's
     CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F4, 0, 1) == SK_KEY_SYSTEM);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x72 /* F3 */, 0, 0) == SK_KEY_TO_GAME);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x20 /* Space */, 0, 0) == SK_KEY_TO_GAME);
