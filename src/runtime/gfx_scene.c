@@ -1,0 +1,348 @@
+#include "gfx_scene.h"
+
+#include "sprite_decode.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+static SRWLOCK g_lock = SRWLOCK_INIT;
+#define LOCK() AcquireSRWLockExclusive(&g_lock)
+#define UNLOCK() ReleaseSRWLockExclusive(&g_lock)
+#else
+#define LOCK() ((void)0)
+#define UNLOCK() ((void)0)
+#endif
+
+enum {
+    CACHE_SLOTS = 256,
+    MAX_STORES = 1 << 21,
+    MAX_BEFORE = 1 << 21,
+    MAX_BLITS = GS_MAX_CMDS
+};
+
+typedef struct {
+    gs_texture* texture;
+    uint64_t used;
+} cache_slot;
+
+typedef struct {
+    gs_cmd cmd;
+    uint32_t first_store, store_count, before_offset;
+    int rect_x, rect_y, rect_w, rect_h;
+} recorded;
+
+static cache_slot g_cache[CACHE_SLOTS];
+static uint64_t g_clock;
+static uint32_t g_next_id = 1;
+
+static recorded g_blits[MAX_BLITS];
+static int g_blit_count;
+static uint32_t* g_stores;
+static uint32_t g_store_count;
+static uint8_t* g_before;
+static uint32_t g_before_used;
+static int g_open;
+static int g_untracked;
+static gs_untracked_reason g_reason;
+
+static void mark_untracked(gs_untracked_reason reason) {
+    if (!g_untracked) g_reason = reason;
+    g_untracked = 1;
+}
+static uint16_t g_scratch[GS_PIXELS];
+
+static gs_frame g_published;
+static int g_have_published;
+static uint32_t g_serial;
+static gs_stats g_stats;
+
+static void texture_release_locked(gs_texture* t) {
+    if (t && --t->refs == 0) free(t);
+}
+
+static void texture_release(gs_texture* t) {
+    LOCK();
+    texture_release_locked(t);
+    UNLOCK();
+}
+
+static void drop_recording(void) {
+    for (int i = 0; i < g_blit_count; ++i) texture_release(g_blits[i].cmd.texture);
+    g_blit_count = 0;
+    g_store_count = 0;
+    g_before_used = 0;
+    g_open = 0;
+    g_untracked = 0;
+}
+
+static uint64_t hash_stream(const uint8_t* data, size_t n, int w, int h) {
+    uint64_t hash = 1469598103934665603ull ^ ((uint64_t)w << 32 | (uint32_t)h);
+    for (size_t i = 0; i < n; ++i) hash = (hash ^ data[i]) * 1099511628211ull;
+    return hash;
+}
+
+static gs_texture* texture_for(uint64_t key, int w, int h) {
+    LOCK();
+    for (int i = 0; i < CACHE_SLOTS; ++i) {
+        gs_texture* t = g_cache[i].texture;
+        if (t && t->key == key && t->w == w && t->h == h) {
+            g_cache[i].used = ++g_clock;
+            ++t->refs;
+            ++g_stats.textures_reused;
+            UNLOCK();
+            return t;
+        }
+    }
+    UNLOCK();
+    gs_texture* t = (gs_texture*)malloc(sizeof *t + ((size_t)w * h - 1) * sizeof t->texels[0]);
+    if (!t) return NULL;
+    t->refs = 2;
+    t->id = g_next_id++;
+    t->key = key;
+    t->w = w;
+    t->h = h;
+    memcpy(t->texels, g_scratch, (size_t)w * h * sizeof t->texels[0]);
+    LOCK();
+    int victim = 0;
+    for (int i = 0; i < CACHE_SLOTS; ++i) {
+        if (!g_cache[i].texture) {
+            victim = i;
+            break;
+        }
+        if (g_cache[i].used < g_cache[victim].used) victim = i;
+    }
+    texture_release_locked(g_cache[victim].texture);
+    g_cache[victim].texture = t;
+    g_cache[victim].used = ++g_clock;
+    ++g_stats.textures_decoded;
+    UNLOCK();
+    return t;
+}
+
+void gs_reset(void) {
+    drop_recording();
+    LOCK();
+    for (int i = 0; i < CACHE_SLOTS; ++i) {
+        texture_release_locked(g_cache[i].texture);
+        g_cache[i].texture = NULL;
+    }
+    if (g_have_published)
+        for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
+    g_have_published = 0;
+    memset(&g_stats, 0, sizeof g_stats);
+    g_serial = 0;
+    UNLOCK();
+    free(g_stores);
+    free(g_before);
+    g_stores = NULL;
+    g_before = NULL;
+}
+
+void gs_untracked(void) { mark_untracked(GS_UNTRACKED_EXTERNAL); }
+
+static int ensure_arenas(void) {
+    if (!g_stores) g_stores = (uint32_t*)malloc(MAX_STORES * sizeof *g_stores);
+    if (!g_before) g_before = (uint8_t*)malloc(MAX_BEFORE);
+    return g_stores && g_before;
+}
+
+int gs_blit_begin(const gs_blit* b) {
+    ++g_stats.blits;
+    if (g_untracked) return 0;
+    const int rect_x = b->x < 0 ? 0 : b->x, rect_y = b->y < 0 ? 0 : b->y;
+    const int rect_r = b->x + b->dw > GS_W ? GS_W : b->x + b->dw;
+    const int rect_b = b->y + b->dh > GS_H ? GS_H : b->y + b->dh;
+    const int rect_w = rect_r - rect_x, rect_h = rect_b - rect_y;
+    if (g_open) {
+        mark_untracked(GS_UNTRACKED_NESTED);
+        return 0;
+    }
+    if (b->sw <= 0 || b->sh <= 0 || b->dw <= 0 || b->dh <= 0 || rect_w <= 0 || rect_h <= 0) {
+        mark_untracked(GS_UNTRACKED_GEOMETRY);
+        return 0;
+    }
+    if (g_blit_count >= MAX_BLITS || !ensure_arenas() || g_before_used + (uint32_t)(rect_w * rect_h) > MAX_BEFORE) {
+        mark_untracked(GS_UNTRACKED_LIMITS);
+        return 0;
+    }
+    recorded* r = &g_blits[g_blit_count];
+    r->cmd.texture = NULL;
+    memcpy(r->cmd.lut, b->lut, GS_LUT);
+    r->cmd.x = b->x;
+    r->cmd.y = b->y;
+    r->cmd.dw = b->dw;
+    r->cmd.dh = b->dh;
+    r->cmd.win_w = b->sw;
+    r->cmd.win_h = b->sh;
+    r->cmd.mirror = b->mirror;
+    r->cmd.clip_l = GS_W;
+    r->cmd.clip_t = GS_H;
+    r->cmd.clip_r = 0;
+    r->cmd.clip_b = 0;
+    r->first_store = g_store_count;
+    r->store_count = 0;
+    r->before_offset = g_before_used;
+    r->rect_x = rect_x;
+    r->rect_y = rect_y;
+    r->rect_w = rect_w;
+    r->rect_h = rect_h;
+    for (int row = 0; row < rect_h; ++row)
+        memcpy(g_before + g_before_used + (size_t)row * (size_t)rect_w,
+               b->surface + (size_t)(rect_y + row) * GS_W + (size_t)rect_x, (size_t)rect_w);
+    g_before_used += (uint32_t)(rect_w * rect_h);
+    g_open = 1;
+    return 1;
+}
+
+void gs_store(uint32_t offset, uint8_t value, int count) {
+    if (!g_open) return;
+    recorded* r = &g_blits[g_blit_count];
+    for (int i = 0; i < count; ++i) {
+        const uint32_t at = offset + (uint32_t)i;
+        const int x = (int)(at % GS_W), y = (int)(at / GS_W);
+        if (at >= GS_PIXELS || x < r->rect_x || x >= r->rect_x + r->rect_w || y < r->rect_y ||
+            y >= r->rect_y + r->rect_h || g_store_count >= MAX_STORES) {
+            mark_untracked(g_store_count >= MAX_STORES ? GS_UNTRACKED_LIMITS : GS_UNTRACKED_STORE);
+            return;
+        }
+        g_stores[g_store_count++] = at << 8 | value;
+        ++r->store_count;
+        if (x < r->cmd.clip_l) r->cmd.clip_l = x;
+        if (y < r->cmd.clip_t) r->cmd.clip_t = y;
+        if (x + 1 > r->cmd.clip_r) r->cmd.clip_r = x + 1;
+        if (y + 1 > r->cmd.clip_b) r->cmd.clip_b = y + 1;
+    }
+}
+
+void gs_blit_end(const gs_source* source) {
+    if (!g_open) return;
+    g_open = 0;
+    if (g_untracked) return;
+    recorded* r = &g_blits[g_blit_count];
+    if (r->store_count == 0) return;
+    const int rows = source->skip_y + r->cmd.win_h;
+    const size_t visible = (size_t)(rows - 1) * (size_t)source->stride + (size_t)source->skip_x + (size_t)r->cmd.win_w;
+    if (source->stride <= 0 || source->skip_x < 0 || source->skip_y < 0 || source->skip_x + r->cmd.win_w > source->stride ||
+        (size_t)source->stride * (size_t)rows > GS_PIXELS) {
+        mark_untracked(GS_UNTRACKED_SOURCE);
+        return;
+    }
+    const long used = sk_sprite_decode_prefix(source->stream, source->available, source->stride, rows, visible, g_scratch);
+    if (used < 0) {
+        mark_untracked(GS_UNTRACKED_SOURCE);
+        return;
+    }
+    r->cmd.texture = texture_for(hash_stream(source->stream, (size_t)used, source->stride, rows), source->stride, rows);
+    if (!r->cmd.texture) {
+        mark_untracked(GS_UNTRACKED_LIMITS);
+        return;
+    }
+    r->cmd.win_x = source->skip_x;
+    r->cmd.win_y = source->skip_y;
+    ++g_blit_count;
+}
+
+void gs_present(const uint8_t* surface) {
+    static uint8_t first_before[GS_PIXELS], last_written[GS_PIXELS], touched[GS_PIXELS];
+    ++g_stats.frames;
+    if (g_untracked || g_open) {
+        ++g_stats.untracked_frames;
+        ++g_stats.untracked_by[g_untracked ? g_reason : GS_UNTRACKED_NESTED];
+        drop_recording();
+        LOCK();
+        if (g_have_published)
+            for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
+        g_have_published = 0;
+        UNLOCK();
+        return;
+    }
+    memset(touched, 0, sizeof touched);
+    for (int k = 0; k < g_blit_count; ++k) {
+        const recorded* r = &g_blits[k];
+        for (uint32_t s = 0; s < r->store_count; ++s) {
+            const uint32_t entry = g_stores[r->first_store + s], at = entry >> 8;
+            if (!touched[at]) {
+                const int x = (int)(at % GS_W) - r->rect_x, y = (int)(at / GS_W) - r->rect_y;
+                touched[at] = 1;
+                first_before[at] = g_before[r->before_offset + (uint32_t)(y * r->rect_w + x)];
+            }
+            last_written[at] = (uint8_t)entry;
+        }
+    }
+    LOCK();
+    if (g_have_published)
+        for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
+    gs_frame* f = &g_published;
+    f->serial = ++g_serial;
+    f->count = g_blit_count;
+    for (int k = 0; k < g_blit_count; ++k) f->cmds[k] = g_blits[k].cmd;
+    memcpy(f->presented, surface, GS_PIXELS);
+    memcpy(f->base, surface, GS_PIXELS);
+    memset(f->foreign, 0, sizeof f->foreign);
+    for (int at = 0; at < GS_PIXELS; ++at) {
+        if (!touched[at]) continue;
+        if (surface[at] == last_written[at]) f->base[at] = first_before[at];
+        else f->foreign[at] = (uint16_t)(surface[at] | SK_TEXEL_OPAQUE);
+    }
+    g_have_published = 1;
+    UNLOCK();
+    g_blit_count = 0;
+    g_store_count = 0;
+    g_before_used = 0;
+}
+
+int gs_acquire(gs_frame* out, uint32_t have) {
+    LOCK();
+    if (!g_have_published || g_published.serial == have) {
+        UNLOCK();
+        return 0;
+    }
+    memcpy(out, &g_published, sizeof *out);
+    for (int i = 0; i < out->count; ++i) ++out->cmds[i].texture->refs;
+    UNLOCK();
+    return 1;
+}
+
+void gs_release(gs_frame* frame) {
+    LOCK();
+    for (int i = 0; i < frame->count; ++i) texture_release_locked(frame->cmds[i].texture);
+    frame->count = 0;
+    UNLOCK();
+}
+
+gs_stats gs_get_stats(void) { return g_stats; }
+
+static int source_index(int dest, int source_size, int dest_size) {
+    const int64_t step = (((int64_t)source_size << 16) / dest_size) + 1;
+    const int64_t at = ((int64_t)dest * step) >> 16;
+    return at < source_size ? (int)at : source_size - 1;
+}
+
+void gs_raster(const gs_frame* frame, uint8_t* out) {
+    memcpy(out, frame->base, GS_PIXELS);
+    for (int k = 0; k < frame->count; ++k) {
+        const gs_cmd* c = &frame->cmds[k];
+        const gs_texture* t = c->texture;
+        for (int y = c->clip_t; y < c->clip_b; ++y) {
+            const int ly = y - c->y;
+            if (ly < 0 || ly >= c->dh) continue;
+            const int sy = c->win_y + source_index(ly, c->win_h, c->dh);
+            for (int x = c->clip_l; x < c->clip_r; ++x) {
+                const int lx = x - c->x;
+                if (lx < 0 || lx >= c->dw) continue;
+                int sx = source_index(lx, c->win_w, c->dw);
+                if (c->mirror) sx = c->win_w - 1 - sx;
+                sx += c->win_x;
+                const uint16_t texel = t->texels[sy * t->w + sx];
+                if (texel & SK_TEXEL_OPAQUE) out[y * GS_W + x] = c->lut[texel & 0xFF];
+            }
+        }
+    }
+    for (int at = 0; at < GS_PIXELS; ++at)
+        if (frame->foreign[at]) out[at] = (uint8_t)frame->foreign[at];
+}

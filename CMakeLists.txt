@@ -1,0 +1,362 @@
+cmake_minimum_required(VERSION 3.24)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/VERSION" STONEKEEP_VERSION)
+string(STRIP "${STONEKEEP_VERSION}" STONEKEEP_VERSION)
+project(stonekeep_recompiled VERSION ${STONEKEEP_VERSION} LANGUAGES C CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+option(STONEKEEP_BUILD_GAME "Build stonekeep.exe" ON)
+option(STONEKEEP_BUILD_LAUNCHER "Build stonekeep_launcher.exe" ON)
+option(STONEKEEP_BUILD_TESTS "Build the headless tests" ON)
+
+set(PCRECOMP "${CMAKE_SOURCE_DIR}/third_party/pcrecomp" CACHE PATH "Vendored pcrecomp checkout")
+set(STONEKEEP_RECOMP_DIR "${CMAKE_SOURCE_DIR}/src/recomp/gen" CACHE PATH "Generated recompilation")
+
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+endif()
+
+find_package(Threads REQUIRED)
+
+file(READ "${CMAKE_SOURCE_DIR}/config/game_versions.ini" GAME_VERSIONS_TEXT)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/config/game_versions.ini")
+configure_file("${CMAKE_SOURCE_DIR}/src/core/game_versions_data.h.in"
+               "${CMAKE_BINARY_DIR}/generated/core/game_versions_data.h" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/src/core/version.h.in"
+               "${CMAKE_BINARY_DIR}/generated/core/version.h" @ONLY)
+
+if(MSVC)
+    set(STONEKEEP_WARNINGS /W4 /permissive- /utf-8)
+else()
+    set(STONEKEEP_WARNINGS -Wall -Wextra)
+endif()
+
+add_library(stonekeep_core STATIC
+    src/core/game_version.cpp
+    src/core/ini.cpp
+    src/core/install.cpp
+    src/core/log.cpp
+    src/core/paths.cpp
+    src/core/process.cpp
+    src/core/settings.cpp
+    src/core/sha256.cpp)
+target_include_directories(stonekeep_core PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_BINARY_DIR}/generated")
+target_compile_definitions(stonekeep_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+if(WIN32)
+    target_link_libraries(stonekeep_core PUBLIC shell32 ole32)
+else()
+    target_link_libraries(stonekeep_core PUBLIC Threads::Threads)
+endif()
+target_compile_options(stonekeep_core PRIVATE ${STONEKEEP_WARNINGS})
+
+# Shared by the game, the launcher and the tests: display arithmetic, the monitors, the graphics cards and the pad's
+# bindings (Trespasser's jpt_display, jpt_monitors and jpt_gpu).
+add_library(stonekeep_common STATIC
+    src/common/sk_display.c
+    src/common/sk_gpu.c
+    src/common/sk_monitors.c
+    src/runtime/gamepad.c)
+target_include_directories(stonekeep_common PUBLIC "${CMAKE_SOURCE_DIR}/src")
+target_compile_definitions(stonekeep_common PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(stonekeep_common PRIVATE ${STONEKEEP_WARNINGS})
+target_link_libraries(stonekeep_common PUBLIC user32 d3d11 dxgi dxguid)
+
+add_library(stonekeep_imgui_core STATIC
+    third_party/imgui/imgui.cpp
+    third_party/imgui/imgui_draw.cpp
+    third_party/imgui/imgui_tables.cpp
+    third_party/imgui/imgui_widgets.cpp)
+target_include_directories(stonekeep_imgui_core PUBLIC
+    "${CMAKE_SOURCE_DIR}/third_party/imgui"
+    "${CMAKE_SOURCE_DIR}/third_party/imgui/backends")
+target_compile_definitions(stonekeep_imgui_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+# The game's presenter (pcrecomp's runtime/present, without its Win32 menu) and its Dear ImGui overlay on the same
+# Direct3D 11 device (Trespasser's debug_menu_panel).
+add_library(stonekeep_present STATIC
+    src/runtime/present/present.c
+    src/runtime/present/present_d3d.c
+    src/runtime/present/present_pad.c
+    src/runtime/present/present_scene.c
+    src/runtime/present/present_video.c
+    src/runtime/present/present_win.c
+    src/runtime/fps_counter.c
+    src/runtime/hotkeys.c
+    src/runtime/menu_layout.c
+    src/runtime/overlay_panel.cpp
+    src/runtime/settings_menu.c
+    third_party/imgui/backends/imgui_impl_dx11.cpp)
+target_include_directories(stonekeep_present PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime")
+target_compile_definitions(stonekeep_present PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(stonekeep_present PUBLIC stonekeep_common stonekeep_imgui_core user32 gdi32 d3d11 dxgi dxguid
+                      d3dcompiler)
+set_source_files_properties(
+    src/runtime/present/present.c src/runtime/present/present_d3d.c src/runtime/present/present_pad.c
+    src/runtime/present/present_win.c src/runtime/fps_counter.c src/runtime/hotkeys.c src/runtime/menu_layout.c
+    src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
+    src/runtime/present/present_scene.c
+    PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+
+find_package(SDL3 CONFIG REQUIRED)
+
+# FluidSynth (LGPL-2.1+), built from the pinned source as a small DLL of its own: no GLib (its C++11 OS layer), no audio
+# drivers (the mixer's SDL3 output plays what it renders), no readline, libsndfile or PortAudio. The SoundFont it plays is
+# fetched by tools/fetch-soundfont.ps1 (third_party/soundfont).
+include(FetchContent)
+set(STONEKEEP_FLUIDSYNTH_COMMIT cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b CACHE STRING "FluidSynth 2.6.3")
+foreach(option alsa aufile dbus ipv6 jack ladspa libsndfile midishare network oss dsound wasapi waveout winmidi sdl3
+               pulseaudio pipewire portaudio readline openmp opensles oboe coreaudio coremidi systemd)
+    set(enable-${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(enable-threads ON CACHE BOOL "" FORCE)
+set(osal cpp11 CACHE STRING "" FORCE)
+set(BUILD_SHARED_LIBS ON)
+FetchContent_Declare(fluidsynth
+    GIT_REPOSITORY https://github.com/FluidSynth/fluidsynth.git
+    GIT_TAG ${STONEKEEP_FLUIDSYNTH_COMMIT}
+    GIT_SHALLOW FALSE
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(fluidsynth)
+set(BUILD_SHARED_LIBS OFF)
+foreach(fluid_target libfluidsynth libfluidsynth-OBJ)
+    if(TARGET ${fluid_target})
+        target_compile_options(${fluid_target} PRIVATE -w)
+    endif()
+endforeach()
+set_target_properties(libfluidsynth PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+# SDL3_mixer (zlib), static, as a memory mixer for whole speech clips: raw PCM only, so every decoder and loader is off.
+set(STONEKEEP_SDL_MIXER_COMMIT 72a81869b45e249e8e67102db4e98dd2441f05a1 CACHE STRING "SDL_mixer release-3.2.4")
+foreach(option AIFF WAVE VOC AU FLAC GME MOD MP3 MIDI OPUS VORBIS_STB VORBIS_VORBISFILE WAVPACK TESTS EXAMPLES INSTALL)
+    set(SDLMIXER_${option} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDLMIXER_VENDORED ON CACHE BOOL "" FORCE)
+set(SDLMIXER_DEPS_SHARED OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(sdl_mixer
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL_mixer.git
+    GIT_TAG ${STONEKEEP_SDL_MIXER_COMMIT}
+    EXCLUDE_FROM_ALL)
+set(BUILD_SHARED_LIBS OFF)
+FetchContent_MakeAvailable(sdl_mixer)
+
+# The sound: Trespasser's SDL3 output, pacer and float mixer, and the game's voice API on top of them (src/runtime/audio).
+add_library(stonekeep_audio STATIC
+    src/runtime/audio/audio_mixer.c
+    src/runtime/audio/audio_pacer.c
+    src/runtime/audio/audio_policy.c
+    src/runtime/audio/audio_sync.c
+    src/runtime/audio/sdl_audio.c
+    src/runtime/audio/sk_mixer.c
+    src/runtime/audio/sk_synth.c
+    src/runtime/audio/sk_speech.c)
+target_include_directories(stonekeep_audio PUBLIC "${CMAKE_SOURCE_DIR}/src/runtime")
+target_link_libraries(stonekeep_audio PUBLIC SDL3::SDL3 SDL3_mixer::SDL3_mixer libfluidsynth)
+target_compile_options(stonekeep_audio PRIVATE ${STONEKEEP_WARNINGS})
+
+if(STONEKEEP_BUILD_GAME)
+    if(NOT WIN32)
+        message(FATAL_ERROR "stonekeep.exe is Windows x64 only (Direct3D 11 presenter)")
+    endif()
+    file(GLOB STONEKEEP_GENERATED CONFIGURE_DEPENDS
+        "${STONEKEEP_RECOMP_DIR}/recomp_*.c"
+        "${STONEKEEP_RECOMP_DIR}/image_data.c")
+    if(NOT STONEKEEP_GENERATED)
+        message(FATAL_ERROR
+            "No generated recompilation in ${STONEKEEP_RECOMP_DIR}. Run:\n"
+            "  py -3 tools/run_lift.py --exe \"<path to SK.EXE>\"")
+    endif()
+
+    add_executable(stonekeep
+        ${STONEKEEP_GENERATED}
+        src/runtime/gfx_scene.c
+        src/runtime/gfx_trace.c
+        src/runtime/sk_audio_diag.c
+        src/runtime/hmi_host.c
+        src/runtime/sprite_code.c
+        src/runtime/sprite_decode.c
+        src/runtime/sprite_host.c
+        src/runtime/host_calls.c
+        src/runtime/menu_state.c
+        src/runtime/midi_out.c
+        src/runtime/sk_audio.c
+        src/runtime/sk_music.c
+        src/runtime/sos_host.c
+        src/runtime/main.cpp
+        src/stonekeep.rc
+        "${PCRECOMP}/runtime/dos32/dos32.c")
+    target_include_directories(stonekeep PRIVATE
+        "${CMAKE_SOURCE_DIR}/src"
+        "${CMAKE_SOURCE_DIR}/src/runtime"
+        "${PCRECOMP}/runtime/recomp32"
+        "${PCRECOMP}/runtime/dos32")
+    target_compile_definitions(stonekeep PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_link_libraries(stonekeep PRIVATE stonekeep_core stonekeep_present stonekeep_audio winmm shell32)
+
+    set_source_files_properties(${STONEKEEP_GENERATED} PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    if(MSVC)
+        set_source_files_properties(${STONEKEEP_GENERATED} PROPERTIES COMPILE_OPTIONS "/w")
+    endif()
+    set_source_files_properties(src/runtime/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+endif()
+
+if(STONEKEEP_BUILD_LAUNCHER OR STONEKEEP_BUILD_TESTS)
+    file(GLOB STONEKEEP_PAGE_ICONS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/launcher/icons/*.svg")
+    list(SORT STONEKEEP_PAGE_ICONS)
+    list(APPEND STONEKEEP_PAGE_ICONS "${CMAKE_SOURCE_DIR}/assets/launcher/sponsor-heart.svg")
+    set(STONEKEEP_PAGE_ICON_LIST "${CMAKE_BINARY_DIR}/generated/page_icons.txt")
+    file(CONFIGURE OUTPUT "${STONEKEEP_PAGE_ICON_LIST}" CONTENT "${STONEKEEP_PAGE_ICONS}")
+    set(STONEKEEP_PAGE_ICON_SOURCE "${CMAKE_BINARY_DIR}/generated/page_icon_data.cpp")
+    add_custom_command(OUTPUT "${STONEKEEP_PAGE_ICON_SOURCE}"
+        COMMAND ${CMAKE_COMMAND} -DINPUT_LIST=${STONEKEEP_PAGE_ICON_LIST} -DOUTPUT=${STONEKEEP_PAGE_ICON_SOURCE}
+                -DSYMBOL=kPageIconFiles -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+        DEPENDS "${STONEKEEP_PAGE_ICON_LIST}" ${STONEKEEP_PAGE_ICONS} "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+        COMMENT "Embedding the page icons")
+
+    find_package(SDL3 CONFIG REQUIRED)
+
+    add_library(stonekeep_imgui STATIC
+        third_party/imgui/backends/imgui_impl_sdl3.cpp
+        third_party/imgui/backends/imgui_impl_sdlrenderer3.cpp)
+    target_link_libraries(stonekeep_imgui PUBLIC stonekeep_imgui_core SDL3::SDL3)
+    target_compile_definitions(stonekeep_imgui PRIVATE _CRT_SECURE_NO_WARNINGS)
+
+    add_library(stonekeep_trg STATIC
+        third_party/trg-launcher/src/headers.cpp
+        third_party/trg-launcher/src/launcher.cpp
+        third_party/trg-launcher/src/platform.cpp
+        third_party/trg-launcher/src/settings.cpp)
+    target_include_directories(stonekeep_trg PUBLIC
+        "${CMAKE_SOURCE_DIR}/third_party/trg-launcher/include")
+    target_link_libraries(stonekeep_trg PUBLIC stonekeep_imgui)
+    set_target_properties(stonekeep_trg PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+    if(MSVC)
+        target_compile_options(stonekeep_trg PRIVATE /w)
+    else()
+        target_compile_options(stonekeep_trg PRIVATE -w)
+    endif()
+    if(WIN32)
+        target_link_libraries(stonekeep_trg PRIVATE shell32 ole32 comdlg32)
+    endif()
+
+    # The launcher's pages without its window, for the launcher and the headless tests.
+    add_library(stonekeep_launcher_pages STATIC
+        src/launcher/launcher_pages.cpp
+        src/launcher/page_icons.cpp
+        src/launcher/settings_store.cpp
+        "${STONEKEEP_PAGE_ICON_SOURCE}")
+    target_include_directories(stonekeep_launcher_pages PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
+                               "${CMAKE_SOURCE_DIR}/third_party")
+    target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg)
+    target_compile_definitions(stonekeep_launcher_pages PRIVATE _CRT_SECURE_NO_WARNINGS)
+    set_source_files_properties(src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp PROPERTIES
+                                COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+endif()
+
+if(STONEKEEP_BUILD_LAUNCHER)
+    add_executable(stonekeep_launcher WIN32
+        src/launcher/main.cpp
+        src/stonekeep.rc)
+    target_include_directories(stonekeep_launcher PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
+                               "${CMAKE_SOURCE_DIR}/third_party")
+    target_link_libraries(stonekeep_launcher PRIVATE stonekeep_launcher_pages SDL3::SDL3)
+    target_compile_definitions(stonekeep_launcher PRIVATE _CRT_SECURE_NO_WARNINGS)
+    set_source_files_properties(src/launcher/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+endif()
+
+add_executable(stonekeep_validate tools/validate.cpp)
+target_link_libraries(stonekeep_validate PRIVATE stonekeep_core)
+
+if(STONEKEEP_BUILD_TESTS)
+    enable_testing()
+    add_executable(stonekeep_core_tests tests/core_tests.cpp)
+    target_link_libraries(stonekeep_core_tests PRIVATE stonekeep_core)
+    add_test(NAME core COMMAND stonekeep_core_tests)
+
+    # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (the Direct3D 11 and Win32
+    # code included) and tested headless; nothing opens a window, a device or a controller.
+    add_executable(stonekeep_present_tests tests/present_tests.cpp)
+    target_link_libraries(stonekeep_present_tests PRIVATE stonekeep_present stonekeep_core)
+    target_compile_definitions(stonekeep_present_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_present_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME present COMMAND stonekeep_present_tests)
+
+    add_executable(stonekeep_video_evidence tools/video_evidence.cpp)
+    target_link_libraries(stonekeep_video_evidence PRIVATE stonekeep_present)
+
+    add_executable(stonekeep_scene_evidence tools/scene_evidence.cpp src/runtime/gfx_scene.c src/runtime/sprite_decode.c)
+    target_include_directories(stonekeep_scene_evidence PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(stonekeep_scene_evidence PRIVATE stonekeep_present)
+
+    add_executable(stonekeep_sprite_tests tests/sprite_code_tests.cpp src/runtime/sprite_code.c)
+    target_include_directories(stonekeep_sprite_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    add_test(NAME sprite_code COMMAND stonekeep_sprite_tests)
+
+    add_executable(stonekeep_gfx_tests tests/gfx_scene_tests.cpp src/runtime/gfx_scene.c src/runtime/sprite_decode.c)
+    target_include_directories(stonekeep_gfx_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(stonekeep_gfx_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_gfx_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME gfx_scene COMMAND stonekeep_gfx_tests)
+
+    add_executable(stonekeep_hmi_tests tests/hmi_host_tests.cpp src/runtime/hmi_host.c)
+    target_include_directories(stonekeep_hmi_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    add_test(NAME hmi_host COMMAND stonekeep_hmi_tests)
+
+    add_executable(stonekeep_audio_tests tests/audio_tests.cpp src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c)
+    target_include_directories(stonekeep_audio_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(stonekeep_audio_tests PRIVATE stonekeep_audio)
+    if(WIN32)
+        target_link_libraries(stonekeep_audio_tests PRIVATE winmm)
+    endif()
+    add_test(NAME audio COMMAND stonekeep_audio_tests)
+
+    add_executable(stonekeep_synth_tests tests/synth_tests.cpp)
+    target_include_directories(stonekeep_synth_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
+    target_link_libraries(stonekeep_synth_tests PRIVATE stonekeep_audio)
+    target_compile_definitions(stonekeep_synth_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_synth_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME synth COMMAND stonekeep_synth_tests)
+
+    add_executable(stonekeep_speech_wav tools/speech_wav.cpp)
+    target_include_directories(stonekeep_speech_wav PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
+    target_link_libraries(stonekeep_speech_wav PRIVATE stonekeep_audio)
+
+    add_executable(stonekeep_speech_tests tests/speech_tests.cpp)
+    target_include_directories(stonekeep_speech_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
+    target_link_libraries(stonekeep_speech_tests PRIVATE stonekeep_audio)
+    target_compile_options(stonekeep_speech_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME speech COMMAND stonekeep_speech_tests)
+
+    foreach(audio_test audio_pacer audio_backend audio_portable)
+        add_executable(stonekeep_${audio_test}_tests tests/${audio_test}_tests.c)
+        target_include_directories(stonekeep_${audio_test}_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime/audio")
+        target_link_libraries(stonekeep_${audio_test}_tests PRIVATE stonekeep_audio)
+        add_test(NAME ${audio_test} COMMAND stonekeep_${audio_test}_tests)
+    endforeach()
+
+    add_executable(stonekeep_sos_tests tests/sos_host_tests.cpp src/runtime/sos_host.c src/runtime/sk_music.c
+                   src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c)
+    target_include_directories(stonekeep_sos_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_sos_tests PRIVATE stonekeep_audio)
+    if(WIN32)
+        target_link_libraries(stonekeep_sos_tests PRIVATE winmm)
+    endif()
+    add_test(NAME sos_host COMMAND stonekeep_sos_tests)
+
+    add_executable(stonekeep_launcher_tests tests/launcher_tests.cpp)
+    target_link_libraries(stonekeep_launcher_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_launcher_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_launcher_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME launcher COMMAND stonekeep_launcher_tests)
+endif()

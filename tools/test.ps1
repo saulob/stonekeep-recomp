@@ -1,0 +1,69 @@
+<#
+.SYNOPSIS
+  Runs the headless checks. It never opens a window or builds the game/launcher
+  targets. With -BootGamePath it also runs the headless boot check on a private
+  copy of the game files, using an already built stonekeep.exe.
+#>
+[CmdletBinding()]
+param(
+    [string]$BootGamePath,
+    [string]$BootExecutable
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$env:PATH = "C:\msys64\clang64\bin;$env:PATH"
+$env:MSYSTEM = 'CLANG64'
+
+$logDir = Join-Path $root 'build\logs\test'
+New-Item -ItemType Directory -Force $logDir | Out-Null
+$index = 1
+while (Test-Path (Join-Path $logDir ('test_{0:D3}.log' -f $index))) { $index++ }
+$log = Join-Path $logDir ('test_{0:D3}.log' -f $index)
+Start-Transcript -Path $log | Out-Null
+
+try {
+    $python = Get-Command py -ErrorAction SilentlyContinue
+    if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+    else { $pythonExe = 'python'; $pythonArgs = @() }
+
+    Write-Host '== Python identity tests =='
+    & $pythonExe @pythonArgs -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v
+    if ($LASTEXITCODE -ne 0) { throw 'Python tests failed' }
+
+    Write-Host '== Application icon =='
+    & $pythonExe @pythonArgs (Join-Path $PSScriptRoot 'make-app-icon.py') --check
+    if ($LASTEXITCODE -ne 0) { throw 'The application icon does not match its SVG and the launcher colours' }
+
+    Write-Host '== SoundFont =='
+    & (Join-Path $PSScriptRoot 'fetch-soundfont.ps1')
+
+    Write-Host '== CMake test targets =='
+    & cmake --preset windows-clang64-tests
+    if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+    & cmake --build --preset windows-clang64-tests
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    if ($BootGamePath) {
+        $env:STONEKEEP_HMP = Join-Path $BootGamePath 'CD\IDATA\TESTMIDI.HMP'
+        $voices = Join-Path $BootGamePath 'CD\DATA\VOICES'
+        if (Test-Path -LiteralPath $voices) { $env:STONEKEEP_VOICES = $voices }
+    }
+    & ctest --preset windows-clang64-tests
+    if ($LASTEXITCODE -ne 0) { throw 'CTest failed' }
+
+    if ($BootGamePath) {
+        Write-Host '== Headless boot check =='
+        $bootArgs = @{ GamePath = $BootGamePath }
+        if ($BootExecutable) { $bootArgs.Executable = $BootExecutable }
+        & (Join-Path $PSScriptRoot 'boot_check.ps1') @bootArgs
+    }
+
+    Write-Host '== git diff --check =='
+    git -C $root diff --check
+    if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+
+    Write-Host "Tests passed. Log: $log" -ForegroundColor Green
+}
+finally {
+    Stop-Transcript | Out-Null
+}

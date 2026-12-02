@@ -1,0 +1,675 @@
+// The presenter's arithmetic, the frame counter, the F10 menu, the hotkeys and the controller, headless: no window,
+// no Direct3D device, no controller is opened.
+#include <windows.h>
+#include <d3d11.h>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <vector>
+#include <algorithm>
+
+#include "common/sk_display.h"
+#include "common/sk_options.h"
+#include "common/sk_video_pass.h"
+#include "fps_counter.h"
+#include "gamepad.h"
+#include "hotkeys.h"
+#include "menu_layout.h"
+#include "present/present.h"
+extern "C" int present_d3d_shader_check(void);
+#include "present/present_scene.h"
+#include "present/present_video.h"
+#include "settings_menu.h"
+
+namespace {
+
+int g_checks = 0;
+int g_failures = 0;
+
+#define CHECK(condition)                                                                \
+    do {                                                                                \
+        ++g_checks;                                                                     \
+        if (!(condition)) {                                                             \
+            ++g_failures;                                                               \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #condition);           \
+        }                                                                               \
+    } while (0)
+
+std::string ReadSource(const char* path) {
+    std::ifstream file(std::string(STONEKEEP_SOURCE_DIR) + "/" + path, std::ios::binary);
+    std::stringstream text;
+    text << file.rdbuf();
+    return text.str();
+}
+
+present_frame Frame(const sk_frame_view_t& view) {
+    present_frame f{};
+    f.w = view.w;
+    f.h = view.h;
+    f.bpp = 32;
+    f.aspect_w = view.aspect_w;
+    f.aspect_h = view.aspect_h;
+    return f;
+}
+
+// The bars on opposite sides differ by at most one pixel (an odd remainder).
+bool Symmetric(const present_rect& r, int cw, int ch) {
+    return std::abs(r.left - (cw - r.right)) <= 1 && std::abs(r.top - (ch - r.bottom)) <= 1 && r.left >= 0 &&
+           r.top >= 0 && r.right <= cw && r.bottom <= ch;
+}
+
+double Shape(const present_rect& r) { return double(r.right - r.left) / double(r.bottom - r.top); }
+
+void TestMovieViewIsTheDecodersPicture() {
+    const sk_frame_view_t movie = sk_frame_view(640, 480, SK_MOVIE_MODE);
+    CHECK(movie.x == 32 && movie.y == 15 && movie.w == 576 && movie.h == 320);
+    CHECK(movie.aspect_w == 576 && movie.aspect_h == 320);
+    CHECK(movie.x + movie.w <= 640 && movie.y + movie.h <= 480);
+    // The player centres it across (32 + 576 + 32) but draws it at the top (15 above, 145 below): the view takes the
+    // picture alone, so the empty rows never reach the scale.
+    CHECK(movie.x == 640 - movie.x - movie.w);
+    CHECK(movie.y < 480 - movie.y - movie.h);
+    const sk_frame_view_t gameplay = sk_frame_view(320, 200, 0x13);
+    CHECK(gameplay.x == 0 && gameplay.y == 0 && gameplay.w == 320 && gameplay.h == 200);
+    CHECK(gameplay.aspect_w == 4 && gameplay.aspect_h == 3);
+    const sk_frame_view_t other = sk_frame_view(640, 480, 0x12);
+    CHECK(other.w == 640 && other.h == 480 && other.aspect_w == 4 && other.aspect_h == 3);
+    const sk_frame_view_t low_movie = sk_frame_view(320, 200, SK_MOVIE_MODE);
+    CHECK(low_movie.w == 320 && low_movie.h == 200);
+}
+
+void TestDestinationIsCentredAndKeepsTheShape() {
+    const present_frame movie = Frame(sk_frame_view(640, 480, SK_MOVIE_MODE));
+    const present_frame gameplay = Frame(sk_frame_view(320, 200, 0x13));
+    const int sizes[][2] = {{640, 480},   {800, 600},   {1024, 768},  {1280, 960}, {1600, 1200}, {1920, 1080},
+                            {2560, 1440}, {3840, 2160}, {1184, 868},  {900, 1400}, {333, 777},   {2560, 1080}};
+    for (const auto& size : sizes) {
+        present_rect r;
+        present_fit(size[0], size[1], &movie, 0, 0, &r);
+        CHECK(Symmetric(r, size[0], size[1]));
+        CHECK(std::fabs(Shape(r) - 576.0 / 320.0) < 0.02);
+        CHECK(r.right - r.left == size[0] || r.bottom - r.top == size[1]); // as large as the window allows
+        present_fit(size[0], size[1], &gameplay, 0, 0, &r);
+        CHECK(Symmetric(r, size[0], size[1]));
+        CHECK(std::fabs(Shape(r) - 4.0 / 3.0) < 0.02);
+        CHECK(r.right - r.left == size[0] || r.bottom - r.top == size[1]);
+        present_fit(size[0], size[1], &movie, 0, 1, &r);
+        CHECK(r.left == 0 && r.top == 0 && r.right == size[0] && r.bottom == size[1]);
+    }
+    present_rect r;
+    present_fit(1920, 1080, &gameplay, 0, 0, &r);
+    CHECK(r.left == 240 && r.right == 1680 && r.top == 0 && r.bottom == 1080); // pillarbox
+    present_fit(1280, 960, &movie, 0, 0, &r);
+    CHECK(r.left == 0 && r.right == 1280 && r.top == 124 && r.bottom == 835); // letterbox, both bars 124-125 rows
+}
+
+void TestIntegerScalingIsWholeMultiples() {
+    const present_frame gameplay = Frame(sk_frame_view(320, 200, 0x13));
+    present_rect r;
+    present_fit(1920, 1080, &gameplay, 1, 0, &r);
+    CHECK(r.right - r.left == 1600 && r.bottom - r.top == 1000 && r.left == 160 && r.top == 40);
+    present_fit(3840, 2160, &gameplay, 1, 1, &r); // integer wins over Stretch
+    CHECK(r.right - r.left == 3200 && r.bottom - r.top == 2000);
+    present_fit(300, 180, &gameplay, 1, 0, &r); // smaller than one multiple: fitted, never cut
+    CHECK(r.right <= 300 && r.bottom <= 180 && Symmetric(r, 300, 180));
+}
+
+void TestTransitionsAndResizeFollowTheFrame() {
+    const present_frame gameplay = Frame(sk_frame_view(320, 200, 0x13));
+    const present_frame movie = Frame(sk_frame_view(640, 480, SK_MOVIE_MODE));
+    present_rect a, b, c;
+    present_fit(1600, 1200, &gameplay, 0, 0, &a);
+    present_fit(1600, 1200, &movie, 0, 0, &b);
+    present_fit(1600, 1200, &gameplay, 0, 0, &c);
+    CHECK(std::memcmp(&a, &c, sizeof a) == 0);   // back to gameplay, the same place
+    CHECK(b.top > 0 && b.left == 0);             // the movie letterboxed in a 4:3 window
+    CHECK(a.top == 0 && a.left == 0);            // gameplay fills it
+    for (int w = 400; w <= 4000; w += 397) {
+        present_rect r;
+        present_fit(w, 1000, &movie, 0, 0, &r);
+        CHECK(Symmetric(r, w, 1000));
+    }
+}
+
+void TestMouseReachesTheGuestThroughTheView() {
+    const sk_frame_view_t view = sk_frame_view(640, 480, SK_MOVIE_MODE);
+    const present_frame movie = Frame(view);
+    present_rect r;
+    present_fit(1920, 1080, &movie, 0, 0, &r);
+    int fx = 0, fy = 0;
+    present_to_frame(&r, movie.w, movie.h, (r.left + r.right) / 2, (r.top + r.bottom) / 2, &fx, &fy);
+    CHECK(std::abs(fx - 288) <= 1 && std::abs(fy - 160) <= 1);
+    CHECK(fx + view.x >= 319 && fx + view.x <= 321 && fy + view.y >= 174 && fy + view.y <= 176);
+    present_to_frame(&r, movie.w, movie.h, 0, 0, &fx, &fy); // in the bars: held to the picture's edge
+    CHECK(fx == 0 && fy == 0);
+    present_to_frame(&r, movie.w, movie.h, 5000, 5000, &fx, &fy);
+    CHECK(fx == movie.w - 1 && fy == movie.h - 1);
+    const present_frame gameplay = Frame(sk_frame_view(320, 200, 0x13));
+    present_fit(1920, 1080, &gameplay, 0, 0, &r);
+    present_to_frame(&r, 320, 200, r.right - 1, r.bottom - 1, &fx, &fy);
+    CHECK(fx == 319 && fy == 199);
+}
+
+void TestDisplayArithmetic() {
+    CHECK(SK_WINDOW_SIZE_COUNT == 9);
+    const char* wanted[] = {"640x480", "800x600", "1024x768", "1280x960", "1600x1200", "1920x1080", "2560x1440", "3840x2160"};
+    for (const char* key : wanted) {
+        const int i = sk_window_size_index(key);
+        CHECK(i > 0 && std::strcmp(sk_window_sizes[i].key, key) == 0);
+        int w = 0, h = 0;
+        CHECK(sk_parse_size(key, &w, &h) && w == sk_window_sizes[i].width && h == sk_window_sizes[i].height);
+    }
+    CHECK(sk_window_size_index("auto") == 0 && sk_window_size_index("bogus") == 0);
+    int w = 0, h = 0;
+    CHECK(!sk_parse_size("auto", &w, &h) && !sk_parse_size("10x10", &w, &h) && !sk_parse_size("800x600x", &w, &h));
+    const sk_size_t fitted = sk_fit_window({3840, 2160}, 16, 39, 1920, 1040);
+    CHECK(fitted.width <= 1904 && fitted.height <= 1001);
+    CHECK(sk_monitor_index(2, 3) == 1 && sk_monitor_index(0, 3) == 0 && sk_monitor_index(5, 3) == 0);
+}
+
+void TestMovieUnwidenIsExact() {
+    std::vector<uint32_t> source(SK_MOVIE_SRC_W * SK_MOVIE_SRC_H), widened(576 * SK_MOVIE_SRC_H), back(source.size());
+    for (size_t i = 0; i < source.size(); ++i) source[i] = static_cast<uint32_t>(i * 2654435761u) & 0xFFFFFF;
+    for (int y = 0; y < SK_MOVIE_SRC_H; ++y)
+        for (int x = 0; x < 576; ++x) {
+            const int c = std::min(x - x / 4, SK_MOVIE_SRC_W - 1);
+            widened[static_cast<size_t>(y) * 576 + x] = source[static_cast<size_t>(y) * SK_MOVIE_SRC_W + c];
+        }
+    sk_movie_unwiden(widened.data(), 576, back.data());
+    CHECK(back == source); // the player's nearest-neighbour widening is undone without loss
+    CHECK(SK_VIDEO_BLOCK == 8);
+    sk_video_constants_t c;
+    sk_video_constants(&c, 432, 320, 1, 10, 20, 864, 640);
+    CHECK(c.src[0] == 432 && c.src[1] == 320 && c.src[2] == 1 && c.video[2] == 864.0f && c.video[1] == 20.0f);
+    CHECK(c.deblock[0] < c.deblock[1] && c.deblock[2] < c.deblock[3] && c.tune[0] < c.tune[1]);
+}
+
+struct Offscreen {
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11Texture2D* staging = nullptr;
+    ID3D11RenderTargetView* view = nullptr;
+    int w, h;
+    Offscreen(int width, int height) : w(width), h(height) {
+        D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_10_0;
+        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, &level, 1, D3D11_SDK_VERSION, &device,
+                                     nullptr, &context)))
+            return;
+        D3D11_TEXTURE2D_DESC d{};
+        d.Width = static_cast<UINT>(w);
+        d.Height = static_cast<UINT>(h);
+        d.MipLevels = d.ArraySize = 1;
+        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        d.SampleDesc.Count = 1;
+        d.BindFlags = D3D11_BIND_RENDER_TARGET;
+        device->CreateTexture2D(&d, nullptr, &target);
+        d.Usage = D3D11_USAGE_STAGING;
+        d.BindFlags = 0;
+        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        device->CreateTexture2D(&d, nullptr, &staging);
+        if (target) device->CreateRenderTargetView(target, nullptr, &view);
+    }
+    ~Offscreen() {
+        if (view) view->Release();
+        if (staging) staging->Release();
+        if (target) target->Release();
+        if (context) context->Release();
+        if (device) device->Release();
+    }
+    bool ok() const { return device && view && staging; }
+    void clear() {
+        const float black[4] = {0, 0, 0, 1};
+        context->ClearRenderTargetView(view, black);
+    }
+    std::vector<uint32_t> read() {
+        std::vector<uint32_t> out(static_cast<size_t>(w) * h);
+        context->CopyResource(staging, target);
+        D3D11_MAPPED_SUBRESOURCE m;
+        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
+            for (int y = 0; y < h; ++y) std::memcpy(&out[static_cast<size_t>(y) * w], static_cast<uint8_t*>(m.pData) + static_cast<size_t>(y) * m.RowPitch, static_cast<size_t>(w) * 4);
+            context->Unmap(staging, 0);
+        }
+        return out;
+    }
+};
+
+int MaxStep(const std::vector<uint32_t>& px, int w, int y, int x0, int x1) {
+    int worst = 0;
+    for (int x = x0 + 1; x < x1; ++x)
+        worst = std::max(worst, std::abs(static_cast<int>(px[static_cast<size_t>(y) * w + x] & 0xFF) -
+                                         static_cast<int>(px[static_cast<size_t>(y) * w + x - 1] & 0xFF)));
+    return worst;
+}
+
+void TestMoviePassesCompileAndRun() {
+    CHECK(present_video_compile());
+    Offscreen gpu(160, 96);
+    if (!gpu.ok()) {
+        std::printf("no WARP device: the movie passes ran compile-only\n");
+        return;
+    }
+    present_video_t* video = present_video_create(gpu.device, gpu.context);
+    CHECK(video != nullptr);
+    if (!video) return;
+    // 64x32 frame of 8x8 blocks of two nearly equal greys: the codec's block edges in a smooth picture.
+    std::vector<uint32_t> frame(64 * 32);
+    for (int y = 0; y < 32; ++y)
+        for (int x = 0; x < 64; ++x) {
+            const uint32_t v = 100 + (((x / 8) + (y / 8)) & 1) * 6;
+            frame[static_cast<size_t>(y) * 64 + x] = v << 16 | v << 8 | v;
+        }
+    gpu.clear();
+    CHECK(present_video_draw(video, frame.data(), 64, 32, 0, 0, 16, 8, 128, 64, gpu.view));
+    const std::vector<uint32_t> plain = gpu.read();
+    gpu.clear();
+    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK, 0, 16, 8, 128, 64, gpu.view));
+    const std::vector<uint32_t> deblocked = gpu.read();
+    gpu.clear();
+    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK | SK_VIDEO_PASS_SMOOTH, 0, 16, 8, 128, 64, gpu.view));
+    const std::vector<uint32_t> full = gpu.read();
+    CHECK(plain.size() == 160u * 96u && deblocked.size() == plain.size());
+    CHECK(plain[0] == 0xFF000000u || (plain[0] & 0xFFFFFF) == 0); // outside the rectangle: untouched
+    const int at = 16 + 64; // the 4th block edge in source column 8 * 4, at 2x
+    std::printf("max block step: plain %d, deblocked %d, deblocked+smoothed %d\n", MaxStep(plain, 160, 40, 16, 144), MaxStep(deblocked, 160, 40, 16, 144), MaxStep(full, 160, 40, 16, 144));
+    CHECK(MaxStep(plain, 160, 40, 16, 144) >= 2);
+    CHECK(MaxStep(deblocked, 160, 40, 16, 144) < MaxStep(plain, 160, 40, 16, 144)); // the 8x8 edges are softened
+    CHECK(MaxStep(full, 160, 40, 16, 144) <= MaxStep(deblocked, 160, 40, 16, 144));
+    (void)at;
+    // A black-bordered edge (text on black) is never deblocked: the step stays.
+    for (auto& p : frame) p = 0;
+    for (int y = 0; y < 32; ++y)
+        for (int x = 8; x < 16; ++x) frame[static_cast<size_t>(y) * 64 + x] = 0x00404040;
+    gpu.clear();
+    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK, 0, 16, 8, 128, 64, gpu.view));
+    const std::vector<uint32_t> text = gpu.read();
+    CHECK(MaxStep(text, 160, 40, 16, 144) >= 20);
+    CHECK(!present_video_draw(video, frame.data(), 0, 32, 0, 0, 0, 0, 8, 8, gpu.view)); // an empty frame is refused
+    present_video_destroy(video);
+}
+
+void TestRenderResolutionsAreTheScenesSizes() {
+    CHECK(SK_COUNT_OF(sk_render_resolutions) == PRESENT_SCENE_SIZES);
+    for (int i = 0; i < PRESENT_SCENE_SIZES; ++i) {
+        CHECK(std::strcmp(sk_render_resolutions[i].key, present_scene_sizes[i].key) == 0);
+        CHECK(present_scene_size_index(sk_render_resolutions[i].key) == i);
+        CHECK(present_scene_sizes[i].width * 3 == present_scene_sizes[i].height * 4); // always 4:3
+    }
+    CHECK(std::strcmp(sk_renderers[0].key, "original") == 0 && std::strcmp(sk_renderers[1].key, "enhanced") == 0);
+}
+
+void TestFrameCounterCountsPresentedFrames() {
+    fps_counter_t c;
+    fps_counter_init(&c, 1000, 0);
+    int ready = 0;
+    for (int i = 1; i <= 60; ++i) ready |= fps_counter_present(&c, i * 1000 / 60);
+    CHECK(ready && std::fabs(c.fps - 60.0) < 0.5);
+    CHECK(!fps_counter_idle(&c, 1500));
+    CHECK(fps_counter_idle(&c, 4000) && c.fps == 0.0);
+    char text[32];
+    fps_counter_text(59.94, text, sizeof text);
+    CHECK(std::strcmp(text, "FPS: 59.9") == 0);
+}
+
+void TestCounterBoxFollowsTheWindowNotTheGame() {
+    // Laid out in the window's own pixels: the guest's 320x200 or 640x480 never enters the arithmetic.
+    for (float view_w : {640.0f, 1280.0f, 1920.0f, 3840.0f}) {
+        for (float dpi : {1.0f, 1.5f, 2.25f}) {
+            const float em = 13.0f * dpi;
+            dml_counter_t c;
+            dml_counter_layout(view_w, em, em * 5.0f, em, &c);
+            CHECK(c.box.x >= 0.0f && c.box.x + c.box.w <= view_w - em + 0.01f && c.box.y == em);
+            CHECK(c.box.h > em && c.rounding == em * 0.5f);
+        }
+    }
+    dml_counter_t small, large;
+    dml_counter_layout(1920.0f, 13.0f, 65.0f, 13.0f, &small);
+    dml_counter_layout(1920.0f, 13.0f * 2.25f, 65.0f * 2.25f, 13.0f * 2.25f, &large);
+    CHECK(std::fabs(large.box.h / small.box.h - 2.25f) < 0.01f); // DPI scales it, the game's pixels do not
+}
+
+void TestHotkeys() {
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F11, 0, 0) == SK_KEY_FULLSCREEN);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F11, 1, 0) == SK_KEY_DROP);
+    CHECK(sk_key_policy(SK_MSG_KEYUP, SK_VK_F11, 0, 0) == SK_KEY_DROP);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_RETURN, 0, 1) == SK_KEY_FULLSCREEN);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_RETURN, 0, 0) == SK_KEY_TO_GAME);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F10, 0, 0) == SK_KEY_MENU);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYUP, SK_VK_F10, 0, 0) == SK_KEY_DROP);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F6, 0, 0) == SK_KEY_FRAME_COUNTER);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F9, 0, 0) == SK_KEY_VIVID);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F12, 0, 0) == SK_KEY_NEXT_FILTER);
+    CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F4, 0, 1) == SK_KEY_SYSTEM);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x72 /* F3 */, 0, 0) == SK_KEY_TO_GAME);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x20 /* Space */, 0, 0) == SK_KEY_TO_GAME);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x26 /* Up */, 0, 0) == SK_KEY_TO_GAME);
+    CHECK(sk_key_passes_menu(SK_KEY_FULLSCREEN) && sk_key_passes_menu(SK_KEY_SYSTEM));
+    CHECK(!sk_key_passes_menu(SK_KEY_MENU) && !sk_key_passes_menu(SK_KEY_TO_GAME) && !sk_key_passes_menu(SK_KEY_DROP));
+}
+
+void TestSettingsMenu() {
+    sm_state_t s{};
+    sm_values_t v{};
+    v.vsync = 1;
+    v.controller = 1;
+    sm_row_t rows[SM_ROWS_MAX];
+    CHECK(sm_key(&s, &v, 0x26, 1, 0) == SM_NOTHING); // closed: not the menu's
+    sm_open(&s);
+    const int n = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+    int items = 0;
+    for (int i = 0; i < n; ++i) items += rows[i].kind == SM_ROW_ITEM;
+    CHECK(items == SM_ITEM_COUNT);
+    CHECK(std::strcmp(rows[1].value, "Windowed") == 0 && rows[1].selected);
+    CHECK(sm_key(&s, &v, 0x28, 1, 0) == SM_NOTHING && s.cursor == SM_PRESENTATION);
+    s.cursor = SM_FILTER;
+    CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.filter == PRESENT_BILINEAR);
+    CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.filter == PRESENT_NEAREST);
+    CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.filter == PRESENT_CRT);
+    s.cursor = SM_RENDERER;
+    CHECK(v.renderer == 0 && sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.renderer == 1);
+    CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.renderer == 0);
+    s.cursor = SM_RENDER_RESOLUTION;
+    CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.render_resolution == SK_COUNT_OF(sk_render_resolutions) - 1);
+    CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.render_resolution == 0);
+    CHECK(sm_click(&s, &v, SM_INTEGER) == SM_CHANGED && v.integer == 1 && s.cursor == SM_INTEGER);
+    CHECK(sm_click(&s, &v, SM_FRAME_COUNTER) == SM_CHANGED && v.frame_counter == 1);
+    CHECK(sm_click(&s, &v, SM_FPS_TITLE) == SM_CHANGED && v.fps_title == 1);
+    CHECK(sm_click(&s, &v, SM_RESOLUTION_TITLE) == SM_CHANGED && v.resolution_title == 1);
+    CHECK(sm_click(&s, &v, SM_CLOSE) == SM_CLOSED && !s.open);
+    CHECK(sm_click(&s, &v, SM_VIVID) == SM_NOTHING && v.vivid == 0);
+    sm_open(&s);
+    CHECK(sm_key(&s, &v, 0x1B, 1, 1) == SM_NOTHING && s.open); // auto-repeat never closes it
+    CHECK(sm_key(&s, &v, 0x79, 1, 0) == SM_CLOSED && !s.open);  // F10 closes it
+    sm_open(&s);
+    CHECK(sm_key(&s, &v, 0x1B, 1, 0) == SM_CLOSED);
+    sm_rows(&s, &v, rows, SM_ROWS_MAX);
+    for (int i = 0; i < n; ++i)
+        if (rows[i].item == SM_FILTER) CHECK(std::strcmp(rows[i].value, sk_filters[v.filter].label) == 0);
+    CHECK(std::strcmp(sk_filters[PRESENT_NEAREST].key, "nearest") == 0 && std::strcmp(sk_filters[PRESENT_BILINEAR].key, "bilinear") == 0 &&
+          std::strcmp(sk_filters[PRESENT_CATMULL].key, "catmull") == 0 && std::strcmp(sk_filters[PRESENT_SHARP].key, "sharp") == 0 && std::strcmp(sk_filters[PRESENT_CRT].key, "crt") == 0);
+    CHECK(SK_COUNT_OF(sk_filters) == PRESENT_FILTERS);
+}
+
+sk_pad_output_t Step(sk_pad_state_t& s, const sk_pad_config_t& c, const sk_pad_input_t* in, double dt = 1.0 / 60.0) {
+    sk_pad_output_t out;
+    sk_pad_update(&s, &c, in, dt, 320, &out);
+    return out;
+}
+
+bool HasKey(const sk_pad_output_t& out, int scancode, int down) {
+    for (int i = 0; i < out.key_count; ++i)
+        if (out.key[i].scancode == scancode && out.key[i].down == down) return true;
+    return false;
+}
+
+void TestPadDefaultsAreTheRequestedLayout() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    CHECK(c.bind[SK_PAD_ACT_LEFT_CLICK] == SK_PAD_X && sk_pad_actions[SK_PAD_ACT_LEFT_CLICK].mouse_button == 1);
+    CHECK(c.bind[SK_PAD_ACT_RIGHT_CLICK] == SK_PAD_A && sk_pad_actions[SK_PAD_ACT_RIGHT_CLICK].mouse_button == 2);
+    CHECK(c.bind[SK_PAD_ACT_ESCAPE] == SK_PAD_START && sk_pad_actions[SK_PAD_ACT_ESCAPE].scancode == SK_SC_ESCAPE);
+    CHECK(c.bind[SK_PAD_ACT_SKIP] == SK_PAD_NONE && sk_pad_actions[SK_PAD_ACT_SKIP].scancode == SK_SC_SPACE);
+    CHECK(c.bind[SK_PAD_ACT_ENTER] == SK_PAD_NONE); // Enter pauses the game's speech (the yellow P)
+    for (int i = 0; i < SK_PAD_ACT_COUNT; ++i) CHECK(c.bind[i] != SK_PAD_LT && c.bind[i] != SK_PAD_RT && c.bind[i] != SK_PAD_BACK);
+    CHECK(sk_pad_control_from_key("lt") == SK_PAD_LT && sk_pad_control_from_key("X") == SK_PAD_X);
+    CHECK(sk_pad_control_from_key("nonsense") == -1);
+}
+
+void TestSyntheticKeysNeverReachTheGame() {
+    CHECK(sk_key_is_synthetic(0xC3 /* VK_GAMEPAD_A */, 0));
+    CHECK(sk_key_is_synthetic(0xCB /* VK_GAMEPAD_LEFT_THUMBSTICK_UP */, 0x48));
+    CHECK(sk_key_is_synthetic(0xDA, 0x20));
+    CHECK(sk_key_is_synthetic(0x41 /* A */, 0)); // no scan code: the game would read E0 00
+    CHECK(!sk_key_is_synthetic(0x20 /* Space */, 0x39));
+    CHECK(!sk_key_is_synthetic(0x26 /* Up */, 0x48));
+    CHECK(!sk_key_is_synthetic(0x0D /* Enter */, 0x1C));
+}
+
+void TestPadSticksAndDeadzones() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    float x, y;
+    sk_pad_radial(0.2f, 0.1f, 0.24f, &x, &y);
+    CHECK(x == 0.0f && y == 0.0f);
+    sk_pad_radial(1.0f, 0.0f, 0.24f, &x, &y);
+    CHECK(std::fabs(x - 1.0f) < 1e-5f && y == 0.0f);
+    sk_pad_input_t in{};
+    in.ly = -0.15f; // drift at rest
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.ly = -1.0f; // full up: the Up arrow, one key at a time
+    sk_pad_output_t out = Step(s, c, &in);
+    CHECK(out.key_count == 1 && HasKey(out, SK_SC_UP, 1));
+    CHECK(out.dx == 0.0 && out.dy == 0.0); // the left stick never moves the cursor
+    in.ly = -0.55f; // still held above the release point
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.lx = -0.9f;
+    in.ly = -0.5f; // turn left now dominates
+    out = Step(s, c, &in);
+    CHECK(HasKey(out, SK_SC_UP, 0) && HasKey(out, SK_SC_LEFT, 1));
+    in.lx = 0.0f;
+    in.ly = 0.0f;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_LEFT, 0));
+    in.buttons = SK_PAD_BIT_UP; // the d-pad is the arrows too
+    CHECK(HasKey(Step(s, c, &in), SK_SC_UP, 1));
+    in.ly = -1.0f; // stick and d-pad on the same arrow: still one press
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.buttons = 0;
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.ly = 0.0f;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_UP, 0));
+}
+
+void TestLeftStickMovesTheCursorOnlyInTheGameMenus() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    sk_pad_input_t in{};
+    in.lx = 1.0f;
+    in.menu = 1;
+    sk_pad_output_t out = Step(s, c, &in);
+    CHECK(out.dx > 0.0 && out.dy == 0.0 && out.key_count == 0); // a cursor, no arrow key
+    const double left_only = out.dx;
+    sk_pad_state_t r{};
+    sk_pad_input_t right{};
+    right.rx = 1.0f;
+    right.menu = 1;
+    CHECK(Step(r, c, &right).dx == left_only); // the right stick as before, same speed
+    sk_pad_state_t both_state{};
+    in.rx = 1.0f;
+    CHECK(Step(both_state, c, &in).dx == left_only); // both sticks: the speed does not add up
+    in.rx = -1.0f;
+    CHECK(std::fabs(Step(both_state, c, &in).dx) == left_only); // opposed or not, never the sum
+    sk_pad_state_t g{};
+    in = {};
+    in.lx = 1.0f; // gameplay: the arrows, never the cursor
+    out = Step(g, c, &in);
+    CHECK(out.dx == 0.0 && HasKey(out, SK_SC_RIGHT, 1));
+    in.rx = 1.0f;
+    CHECK(Step(g, c, &in).dx > 0.0); // the right stick still moves it in gameplay
+}
+
+void TestLeavingAMenuDoesNotStepWithTheStickStillHeld() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    sk_pad_input_t in{};
+    in.ly = -1.0f;
+    in.menu = 1;
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.menu = 0; // the menu closed under a held stick
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.ly = 0.0f;
+    CHECK(Step(s, c, &in).key_count == 0);
+    in.ly = -1.0f;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_UP, 1)); // let go once: it steers again
+}
+
+void TestBSkipsMoviesLikeStart() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    sk_pad_input_t in{};
+    in.movie = 1;
+    in.buttons = SK_PAD_BIT_START;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 1)); // Start as before
+    in.buttons = 0;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 0));
+    in.buttons = SK_PAD_BIT_B;
+    sk_pad_output_t out = Step(s, c, &in);
+    CHECK(out.key_count == 1 && HasKey(out, SK_SC_ESCAPE, 1)); // B: the same Esc
+    in.movie = 0; // the next screen: the press is spent
+    out = Step(s, c, &in);
+    CHECK(HasKey(out, SK_SC_ESCAPE, 0) && out.mouse_buttons == 0);
+    in.buttons = 0;
+    CHECK(Step(s, c, &in).key_count == 0);
+    sk_pad_state_t g{};
+    in = {};
+    in.buttons = SK_PAD_BIT_B; // outside movies B does nothing
+    CHECK(Step(g, c, &in).key_count == 0);
+    in.buttons = 0;
+    Step(g, c, &in);
+    in.movie = 1;
+    in.buttons = SK_PAD_BIT_B;
+    sk_pad_state_t held{};
+    in.movie = 0;
+    Step(held, c, &in); // held when the movie starts: not a skip
+    in.movie = 1;
+    CHECK(Step(held, c, &in).key_count == 0);
+    sk_pad_config_t bound = c;
+    bound.bind[SK_PAD_ACT_LEFT_CLICK] = SK_PAD_B;
+    sk_pad_state_t b{};
+    in = {};
+    in.movie = 1;
+    in.buttons = SK_PAD_BIT_B;
+    out = Step(b, bound, &in);
+    CHECK(HasKey(out, SK_SC_ESCAPE, 1) && out.mouse_buttons == 0); // no click reaches the next screen
+    in.movie = 0;
+    CHECK(Step(b, bound, &in).mouse_buttons == 0);
+    in.buttons = 0;
+    Step(b, bound, &in);
+    in.buttons = SK_PAD_BIT_B;
+    CHECK(Step(b, bound, &in).mouse_buttons == 1); // released, then pressed in the game: B is a click again
+}
+
+void TestPadTriggersAndButtons() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    sk_pad_input_t in{};
+    in.lt = 1.0f;
+    in.rt = 1.0f; // no default function
+    CHECK(Step(s, c, &in).mouse_buttons == 0 && s.actions == 0);
+    in = {};
+    in.buttons = SK_PAD_BIT_X;
+    CHECK(Step(s, c, &in).mouse_buttons == 1);
+    in.buttons = SK_PAD_BIT_X | SK_PAD_BIT_A; // independent buttons
+    CHECK(Step(s, c, &in).mouse_buttons == 3);
+    in.buttons = SK_PAD_BIT_A;
+    CHECK(Step(s, c, &in).mouse_buttons == 2);
+    in.buttons = SK_PAD_BIT_START;
+    sk_pad_output_t out = Step(s, c, &in);
+    CHECK(out.mouse_buttons == 0 && out.key_count == 1 && HasKey(out, SK_SC_ESCAPE, 1));
+    in.buttons = 0;
+    CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 0));
+    in.buttons = SK_PAD_BIT_B | SK_PAD_BIT_Y | SK_PAD_BIT_BACK; // unbound
+    out = Step(s, c, &in);
+    CHECK(out.key_count == 0 && out.mouse_buttons == 0);
+    c.bind[SK_PAD_ACT_SKIP] = SK_PAD_Y; // Space only when the player binds it
+    out = Step(s, c, &in);
+    CHECK(out.key_count == 1 && HasKey(out, SK_SC_SPACE, 1));
+    in = {};
+    CHECK(HasKey(Step(s, c, &in), SK_SC_SPACE, 0));
+    c.bind[SK_PAD_ACT_LEFT_CLICK] = SK_PAD_LT; // a trigger bound: threshold and hysteresis
+    in.lt = 0.29f;
+    CHECK(Step(s, c, &in).mouse_buttons == 0);
+    in.lt = 0.35f;
+    CHECK(Step(s, c, &in).mouse_buttons == 1);
+    in.lt = 0.25f;
+    CHECK(Step(s, c, &in).mouse_buttons == 1);
+    in.lt = 0.15f;
+    CHECK(Step(s, c, &in).mouse_buttons == 0);
+}
+
+void TestPadLetsGoOnFocusLossAndDisconnect() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_state_t s{};
+    sk_pad_input_t in{};
+    in.ly = -1.0f;
+    in.buttons = SK_PAD_BIT_X | SK_PAD_BIT_START;
+    CHECK(Step(s, c, &in).mouse_buttons == 1);
+    const sk_pad_output_t out = Step(s, c, nullptr);
+    CHECK(HasKey(out, SK_SC_UP, 0) && HasKey(out, SK_SC_ESCAPE, 0) && out.mouse_buttons == 0);
+    CHECK(Step(s, c, nullptr).key_count == 0);
+    c.enabled = 0;
+    CHECK(Step(s, c, &in).key_count == 0);
+}
+
+void TestPadCursorSpeedIsTimeBased() {
+    sk_pad_config_t c;
+    sk_pad_config_defaults(&c);
+    sk_pad_input_t in{};
+    in.rx = 1.0f;
+    double at60 = 0.0, at144 = 0.0, at30 = 0.0;
+    sk_pad_state_t s{};
+    for (int i = 0; i < 60; ++i) at60 += Step(s, c, &in, 1.0 / 60.0).dx;
+    for (int i = 0; i < 144; ++i) at144 += Step(s, c, &in, 1.0 / 144.0).dx;
+    for (int i = 0; i < 30; ++i) at30 += Step(s, c, &in, 1.0 / 30.0).dx;
+    CHECK(std::fabs(at60 - at144) < 1e-6 && std::fabs(at60 - at30) < 1e-6);
+    CHECK(std::fabs(at60 - sk_pad_cursor_speed(1.0f, 1.0f)) < 1e-6);
+    in.rx = 0.1f; // inside the deadzone
+    CHECK(Step(s, c, &in).dx == 0.0);
+    in.rx = 0.0f;
+    in.ry = 1.0f;
+    const double down = Step(s, c, &in, 0.5).dy;
+    c.cursor_speed = 2.0f;
+    CHECK(std::fabs(Step(s, c, &in, 0.5).dy - 2.0 * down) < 1e-6);
+}
+
+void TestPresenterHasNoWin32MenuOrIniEditor() {
+    const std::string win = ReadSource("src/runtime/present/present_win.c");
+    for (const char* gone : {"TrackPopupMenu", "CreatePopupMenu", "AppendMenu", "notepad", "controller.ini",
+                             "WritePrivateProfileString", "menu_click"})
+        CHECK(win.find(gone) == std::string::npos);
+    const std::string runtime = ReadSource("src/runtime/main.cpp");
+    CHECK(runtime.find("present_pad_keys") == std::string::npos);
+    CHECK(runtime.find("sk_fps_overlay_draw") == std::string::npos);
+    CHECK(runtime.find("\"audio\"") == std::string::npos);
+    CHECK(runtime.find("sk_audio_default_settings") != std::string::npos);
+}
+
+} // namespace
+
+int main() {
+    TestMovieViewIsTheDecodersPicture();
+    TestDestinationIsCentredAndKeepsTheShape();
+    TestIntegerScalingIsWholeMultiples();
+    TestTransitionsAndResizeFollowTheFrame();
+    TestMouseReachesTheGuestThroughTheView();
+    TestDisplayArithmetic();
+    CHECK(present_d3d_shader_check()); // nearest, bilinear, Catmull-Rom, sharp and CRT build
+    TestMovieUnwidenIsExact();
+    TestMoviePassesCompileAndRun();
+    TestRenderResolutionsAreTheScenesSizes();
+    TestFrameCounterCountsPresentedFrames();
+    TestCounterBoxFollowsTheWindowNotTheGame();
+    TestHotkeys();
+    TestSettingsMenu();
+    TestPadDefaultsAreTheRequestedLayout();
+    TestSyntheticKeysNeverReachTheGame();
+    TestPadSticksAndDeadzones();
+    TestLeftStickMovesTheCursorOnlyInTheGameMenus();
+    TestLeavingAMenuDoesNotStepWithTheStickStillHeld();
+    TestBSkipsMoviesLikeStart();
+    TestPadTriggersAndButtons();
+    TestPadLetsGoOnFocusLossAndDisconnect();
+    TestPadCursorSpeedIsTimeBased();
+    TestPresenterHasNoWin32MenuOrIniEditor();
+    std::printf("present tests: %d checks, %d failures\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}

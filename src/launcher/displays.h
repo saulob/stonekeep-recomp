@@ -1,0 +1,62 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include "launcher/window_scale.h"
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+namespace sk {
+
+struct Display {
+    SDL_DisplayID id = 0;
+    std::string name;
+    SDL_Rect bounds{};
+    SDL_Rect usable{};
+    float scale = 1.0f;
+    bool primary = false;
+};
+
+// Needs the SDL video subsystem.
+inline std::vector<Display> ListDisplays() {
+    std::vector<Display> displays;
+    int count = 0;
+    SDL_DisplayID* ids = SDL_GetDisplays(&count);
+    const SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+    for (int i = 0; ids && i < count; ++i) {
+        Display display;
+        display.id = ids[i];
+        const char* name = SDL_GetDisplayName(ids[i]);
+        display.name = name ? name : "";
+        SDL_GetDisplayBounds(ids[i], &display.bounds);
+        if (!SDL_GetDisplayUsableBounds(ids[i], &display.usable)) {
+            display.usable = display.bounds;
+        }
+        const float scale = SDL_GetDisplayContentScale(ids[i]);
+        display.scale = scale > 0.0f ? scale : 1.0f;
+        display.primary = ids[i] == primary;
+        displays.push_back(std::move(display));
+    }
+    SDL_free(ids);
+    std::stable_partition(displays.begin(), displays.end(), [](const Display& d) { return d.primary; });
+    return displays;
+}
+
+// Settings 0 and out-of-range values name the primary display.
+inline const Display* DisplayForSetting(const std::vector<Display>& displays, int monitor) {
+    if (displays.empty()) {
+        return nullptr;
+    }
+    if (monitor >= 1 && monitor <= static_cast<int>(displays.size())) {
+        return &displays[static_cast<size_t>(monitor - 1)];
+    }
+    return &displays.front();
+}
+
+inline void ScaledWindowSize(int logical_width, int logical_height, const Display& display, int& width, int& height) {
+    ScaledWindowSize(logical_width, logical_height, display.scale, display.usable.w, display.usable.h, width, height);
+}
+
+}

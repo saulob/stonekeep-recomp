@@ -1,0 +1,10 @@
+build/
+src/recomp/gen/
+*.log
+*.pyc
+__pycache__/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+*.sf2

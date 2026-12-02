@@ -1,0 +1,634 @@
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlrenderer3.h>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "common/sk_gpu.h"
+#include "common/sk_monitors.h"
+#include "core/game_version.h"
+#include "core/install.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "core/process.h"
+#include "core/settings.h"
+#include "core/version.h"
+#include "launcher/displays.h"
+#include "launcher/launcher_pages.h"
+#include "launcher/launcher_quit.h"
+#include "launcher/page_icons.h"
+#include "launcher/play_gate.h"
+#include "launcher/settings_store.h"
+#include "trg/headers.h"
+#include "trg/launcher.h"
+#include "trg/layout.h"
+#include "trg/platform.h"
+
+#define SK_TRG_LAUNCHER_VERSION "1.1.0"
+
+namespace {
+
+namespace keys = sk::settings;
+
+const ImVec4 kAccent(0.93f, 0.55f, 0.20f, 1.0f);
+const ImVec4 kActionEdge(0.62f, 0.33f, 0.10f, 1.0f);
+const ImVec4 kActionLink(0.98f, 0.78f, 0.55f, 1.0f);
+constexpr double kPlayFeedbackSeconds = 0.4;
+constexpr char kGameMutex[] = "Local\\StonekeepRecompiledGame";
+
+using sk::PathFromUtf8;
+using sk::PathToUtf8;
+
+trg::Theme LauncherTheme() {
+    trg::Theme theme = trg::Theme::Ember().WithAccent(kAccent).WithAction(kAccent, kActionEdge, kActionLink);
+    return theme;
+}
+
+std::string FormatBytes(long long bytes) {
+    const char* units[] = {"B", "KB", "MB", "GB"};
+    double value = static_cast<double>(bytes);
+    int unit = 0;
+    while (value >= 1024.0 && unit < 3) {
+        value /= 1024.0;
+        ++unit;
+    }
+    char text[64];
+    std::snprintf(text, sizeof text, "%.1f %s", value, units[unit]);
+    return text;
+}
+
+bool GameRunning() {
+    HANDLE mutex = OpenMutexA(SYNCHRONIZE, FALSE, kGameMutex);
+    if (!mutex) return false;
+    CloseHandle(mutex);
+    return true;
+}
+
+enum class Outcome { kRunning, kPlay, kQuit };
+
+class LauncherApp {
+public:
+    LauncherApp() : settings_(sk::SettingsPath()) { Recheck(); }
+
+    void Attach(SDL_Renderer* renderer, trg::Fonts fonts) {
+        renderer_ = renderer;
+        fonts_ = std::move(fonts);
+        monitors_.resize(SK_MAX_MONITORS);
+        monitors_.resize(static_cast<size_t>(std::max(0, sk_list_monitors(monitors_.data(), SK_MAX_MONITORS))));
+        sk_gpu_t gpus[SK_GPU_MAX];
+        const int count = sk_gpu_list(gpus, SK_GPU_MAX);
+        for (int i = 0; i < count; ++i) {
+            if (gpus[i].label[0]) graphics_cards_.push_back(gpus[i].label);
+        }
+        sk::Log().Info(std::to_string(monitors_.size()) + " monitor(s), " + std::to_string(graphics_cards_.size()) +
+                       " graphics card(s)");
+        sponsor_icon_ = Texture(sk::RenderSponsorHeart(64), 64);
+        launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
+    }
+
+    Outcome Frame() {
+        PollInstall();
+        if (play_.starting() && ImGui::GetTime() - play_started_ >= kPlayFeedbackSeconds) return Outcome::kPlay;
+        ImGuiIO& io = ImGui::GetIO();
+        if (play_.starting()) {
+            io.ClearInputKeys();
+            io.ClearInputMouse();
+        }
+        ImGui::BeginDisabled(play_.starting());
+        const trg::Result result = launcher_->Frame();
+        ImGui::EndDisabled();
+        if (play_.starting()) DrawStartingMessage();
+        switch (result) {
+        case trg::Result::kPlay: RequestPlay(); break;
+        case trg::Result::kQuit:
+            if (!play_.starting() && sk::LauncherQuitAllowed(ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
+                return Outcome::kQuit;
+            break;
+        case trg::Result::kNone: break;
+        }
+        return Outcome::kRunning;
+    }
+
+    void Close() {
+        if (task_.running()) {
+            task_.Cancel();
+            task_.Finish();
+        }
+        launcher_.reset();
+        for (auto& icon : page_icons_) DestroyTexture(icon.second);
+        DestroyTexture(sponsor_icon_);
+        page_icons_.clear();
+    }
+
+    bool detailed_logging() const { return settings_.GetBool(keys::kDetailedLogging, true); }
+    std::filesystem::path game_dir() const { return SelectedDir(); }
+
+private:
+    ImTextureID Texture(const std::vector<uint8_t>& rgba, int pixels) {
+        if (rgba.empty() || !renderer_) return ImTextureID{};
+        SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, pixels, pixels);
+        if (!texture) return ImTextureID{};
+        if (!SDL_UpdateTexture(texture, nullptr, rgba.data(), pixels * 4)) {
+            SDL_DestroyTexture(texture);
+            return ImTextureID{};
+        }
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        return static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(texture));
+    }
+
+    static void DestroyTexture(ImTextureID& id) {
+        if (id != ImTextureID{}) SDL_DestroyTexture(reinterpret_cast<SDL_Texture*>(static_cast<uintptr_t>(id)));
+        id = ImTextureID{};
+    }
+
+    ImTextureID PageIconTexture(sk::PageId page, int pixels) {
+        const auto [icon, is_new] = page_icons_.try_emplace({page, pixels});
+        if (is_new) {
+            icon->second = Texture(sk::RenderPageIcon(page, pixels), pixels);
+            if (icon->second == ImTextureID{})
+                sk::Log().Warn("sidebar icon unavailable: page " + std::to_string(static_cast<int>(page)));
+        }
+        return icon->second;
+    }
+
+    trg::LauncherConfig MakeConfig() {
+        trg::LauncherConfig c;
+        c.settings = &settings_;
+        c.save_on_play = false;
+        c.theme = LauncherTheme();
+        c.hints = sk::kFooterHints;
+        c.fonts = fonts_;
+        c.branding.title = "STONEKEEP";
+        c.branding.fade_into_page = false;
+        c.branding.subtitle_color = kAccent;
+        c.branding.subtitle_segments = {
+            {"RECOMPILED   \xC2\xB7   ", ""},
+            {"v" STONEKEEP_VERSION "   \xC2\xB7   ", ""},
+            {"BY SAULOB", sk::kAuthorUrl},
+        };
+        c.branding.background = trg::headers::Gradient(IM_COL32(26, 14, 8, 255), IM_COL32(74, 38, 14, 255),
+                                                       IM_COL32(40, 21, 10, 255), IM_COL32(12, 8, 5, 255));
+        c.sponsor = {sk::kSponsorLabel, sk::kSponsorUrl, sponsor_icon_};
+        c.note = sk::kFooterNote;
+        for (const sk::PageId page : sk::kPageOrder) {
+            c.pages.push_back(MakePage(page));
+            c.pages.back().icon = [this, page](int pixels) { return PageIconTexture(page, pixels); };
+        }
+        c.can_play = [this] {
+            if (task_.running()) return trg::PlayCheck{false, "Wait for the import to finish.", 0};
+            if (!installed_.ok) return trg::PlayCheck{false, "Import the original game first: see the Play page.", 0};
+            if (GameRunning()) return trg::PlayCheck{false, "The game is running already.", 0};
+            return trg::PlayCheck{};
+        };
+        c.on_file_drop = [this](const std::string& path) {
+            std::error_code ec;
+            if (std::filesystem::is_directory(PathFromUtf8(path), ec)) StartImport(path);
+        };
+        return c;
+    }
+
+    trg::Page MakePage(sk::PageId page) {
+        trg::Page result;
+        switch (page) {
+        case sk::PageId::kPlay:
+            result.name = "Play";
+            result.blurb = "Import your original Stonekeep installation and start the game.";
+            result.draw = [this](trg::Ui& ui) { PagePlay(ui); };
+            result.needs_attention = [this] { return !installed_.ok; };
+            break;
+        case sk::PageId::kDisplay:
+            result.name = "Display";
+            result.blurb = "Window, monitor, graphics card and presentation.";
+            result.draw = [this](trg::Ui& ui) { sk::DisplayRows(ui, {monitors_, graphics_cards_}); };
+            break;
+        case sk::PageId::kGraphics:
+            result.name = "Graphics";
+            result.blurb = "Filters, integer scaling, color and frame rate.";
+            result.draw = [](trg::Ui& ui) { sk::GraphicsRows(ui); };
+            break;
+        case sk::PageId::kGameplay:
+            result.name = "Gameplay";
+            result.blurb = "What the game shows over the picture.";
+            result.draw = [](trg::Ui& ui) { sk::GameplayRows(ui); };
+            break;
+        case sk::PageId::kControls:
+            result.name = "Controls";
+            result.blurb = "Keyboard, mouse and gamepad.";
+            result.draw = [this](trg::Ui& ui) { sk::ControlsRows(ui, {Controllers()}); };
+            break;
+        case sk::PageId::kAbout:
+            result.name = "About";
+            result.blurb = "This port, and where your files and settings live.";
+            result.draw = [this](trg::Ui& ui) { PageAbout(ui); };
+            break;
+        }
+        return result;
+    }
+
+    void PagePlay(trg::Ui& ui) {
+        sk::PlayPageView view;
+        view.ready = installed_.ok;
+        view.running = GameRunning();
+        view.title = installed_.ok ? "Ready to play \xC2\xB7 " + installed_.version_name : "Game files needed";
+        view.detail = installed_.ok ? Languages() + "  \xC2\xB7  " + FormatBytes(ImportBytes()) + " imported"
+                                    : (installed_.error.empty() ? "Import the game from your Stonekeep installation."
+                                                                : installed_.error);
+        view.source = settings_.Get(keys::kGameSource);
+        view.failure_title = failure_title_;
+        view.failure_text = failure_text_;
+        const int last_exit = settings_.GetInt(keys::kLastExit, 0);
+        if (last_exit != 0) {
+            view.crash_lines = {"The last session ended unexpectedly",
+                                "The game exited with code " + std::to_string(last_exit) + "."};
+        }
+        view.install = &task_;
+        for (const Installed& release : releases_) view.releases.push_back(release.check.version_name);
+        view.selected_release = selected_;
+        view.choose_release = [this](int index) { SelectRelease(index); };
+        sk::PlayRows(ui, view, {[this](bool reinstall) { BrowseAndImport(reinstall); }, [] { OpenLogs(); }});
+    }
+
+    void PageAbout(trg::Ui& ui) {
+        char libraries[96];
+        std::snprintf(libraries, sizeof libraries, "SDL %d.%d.%d  \xC2\xB7  Dear ImGui %s  \xC2\xB7  TRG Launcher %s",
+                      SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
+                      SDL_VERSIONNUM_MICRO(SDL_GetVersion()), IMGUI_VERSION, SK_TRG_LAUNCHER_VERSION);
+        const sk::AboutPageView view = sk::StonekeepAboutView(installed_.ok, SelectedDir(), Edition(), installed_.version_number,
+                                                              installed_.text_language, installed_.voice_language, libraries);
+        sk::AboutPageActions actions;
+        actions.open_folder = [](const std::filesystem::path& folder) {
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            trg::OpenInFileManager(PathToUtf8(folder));
+        };
+        actions.show_settings_file = [this] {
+            std::error_code error;
+            if (launcher_->Save())
+                trg::OpenInFileManager(PathToUtf8(std::filesystem::exists(settings_.path(), error) ? settings_.path()
+                                                                                                   : sk::UserDataDir()));
+        };
+        actions.reset_settings = [this] {
+            settings_.ResetToDefaults();
+            launcher_->SetStatus("Settings reset to defaults. Save or press Play to keep them.", 6.0);
+            sk::Log().Info("settings reset to defaults (pending)");
+        };
+        actions.open_logs = [] { OpenLogs(); };
+        sk::AboutRows(ui, view, actions);
+    }
+
+    // "GOG.com English": the edition and the language, without the release number About shows on its own.
+    std::string Edition() const {
+        const sk::GameVersion* version = sk::FindVersion(installed_.version_id);
+        return version ? version->name : installed_.edition;
+    }
+
+    std::string Languages() const {
+        return "Text " + installed_.text_language + ", voices " + installed_.voice_language;
+    }
+
+    static void OpenLogs() {
+        std::error_code ec;
+        std::filesystem::create_directories(sk::LogsDir(), ec);
+        trg::OpenInFileManager(PathToUtf8(sk::LogsDir()));
+    }
+
+    std::vector<std::string> Controllers() const {
+        std::vector<std::string> names;
+        int count = 0;
+        SDL_JoystickID* ids = SDL_GetGamepads(&count);
+        for (int i = 0; ids && i < count; ++i) {
+            const char* name = SDL_GetGamepadNameForID(ids[i]);
+            names.push_back(name ? name : "");
+        }
+        SDL_free(ids);
+        return names;
+    }
+
+    void DrawStartingMessage() {
+        const char* text = "Settings saved. Starting game...";
+        ImGui::PushFont(fonts_.semibold, fonts_.size * 1.5f);
+        const float size = ImGui::GetFontSize();
+        const ImVec2 text_size = ImGui::CalcTextSize(text);
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const ImVec2 pos(viewport->Pos.x + (viewport->Size.x - text_size.x) * 0.5f,
+                         viewport->Pos.y + (viewport->Size.y - text_size.y) * 0.5f);
+        ImGui::GetForegroundDrawList()->AddText(ImGui::GetFont(), size, pos, ImGui::GetColorU32(kAccent), text);
+        ImGui::PopFont();
+    }
+
+    // PLAY saves the settings once here, then starts the transition. A failed save keeps the launcher open.
+    void RequestPlay() {
+        if (play_.starting()) return;
+        Recheck();
+        switch (play_.Request(task_.running(), installed_.ok && !GameRunning(), [this] { return Save(); })) {
+        case sk::PlayRequest::kStarting:
+            play_started_ = ImGui::GetTime();
+            launcher_->SetStatus("", 0.0);
+            sk::Log().Info("settings saved to " + PathToUtf8(settings_.path()) + ", starting the game");
+            break;
+        case sk::PlayRequest::kFilesNotReady:
+            launcher_->SetStatus(GameRunning() ? "The game is running already." : "Import the game files first.", 6.0);
+            break;
+        case sk::PlayRequest::kBusy: launcher_->SetStatus("Wait for the import to finish.", 6.0); break;
+        case sk::PlayRequest::kSaveFailed: sk::Log().Error("could not save the settings"); break;
+        }
+    }
+
+    bool Save() {
+        settings_.Set(keys::kGamePath, installed_.ok ? PathToUtf8(SelectedDir()) : "");
+        settings_.Set(keys::kGameVersion, installed_.ok ? installed_.version_id : "");
+        return launcher_->Save();
+    }
+
+    std::filesystem::path SelectedDir() const {
+        return selected_ >= 0 ? releases_[static_cast<size_t>(selected_)].dir : sk::InstallDir();
+    }
+
+    // Every supported release imported side by side, each in its own folder; the setting's one is selected.
+    void Recheck() {
+        releases_.clear();
+        for (const sk::GameVersion& version : sk::KnownVersions()) {
+            if (!version.supported) continue;
+            const std::filesystem::path dir = sk::InstallDirFor(version.id);
+            std::error_code ec;
+            if (!std::filesystem::is_directory(dir, ec)) continue;
+            sk::InstallCheck check = sk::ValidateInstalled(dir);
+            if (check.ok && check.version_id == version.id) releases_.push_back({dir, check});
+        }
+        const std::string wanted = settings_.Get(keys::kGameVersion);
+        selected_ = releases_.empty() ? -1 : 0;
+        for (size_t i = 0; i < releases_.size(); ++i)
+            if (releases_[i].check.version_id == wanted) selected_ = static_cast<int>(i);
+        installed_ = selected_ >= 0 ? releases_[static_cast<size_t>(selected_)].check : sk::ValidateInstalled(sk::InstallDir());
+    }
+
+    void SelectRelease(int index) {
+        if (index < 0 || index >= static_cast<int>(releases_.size()) || task_.running()) return;
+        settings_.Set(keys::kGameVersion, releases_[static_cast<size_t>(index)].check.version_id);
+        Recheck();
+        sk::Log().Info("release selected: " + installed_.version_name);
+    }
+
+    void BrowseAndImport(bool reinstall) {
+        if (task_.running()) return;
+        const std::string picked = trg::BrowseForFolder(reinstall ? "Select the Stonekeep installation to reinstall from"
+                                                                  : "Select your Stonekeep installation folder");
+        if (!picked.empty()) StartImport(picked);
+    }
+
+    void StartImport(const std::string& source) {
+        if (task_.running() || play_.starting()) return;
+        failure_title_.clear();
+        failure_text_.clear();
+        const sk::InstallCheck check = sk::ValidateSource(PathFromUtf8(source));
+        if (!check.ok) {
+            failure_title_ = "The folder cannot be imported";
+            failure_text_ = check.error.empty() ? "It is not a supported Stonekeep installation" : check.error;
+            sk::Log().Warn("import refused for " + source + ": " + failure_text_);
+            return;
+        }
+        settings_.Set(keys::kGameSource, source);
+        const std::filesystem::path destination = sk::InstallDirFor(check.version_id);
+        importing_ = check.version_id;
+        const bool started = task_.Start("Reading the folder...", [source, destination](trg::Task& task) -> std::string {
+            sk::ImportOptions options;
+            options.source = PathFromUtf8(source);
+            options.destination = destination;
+            sk::ImportResult result = sk::ImportGame(
+                options,
+                [&task](long long done, long long total, const std::string& current) {
+                    task.Progress(done, total);
+                    task.SetLabel("Copying " + current);
+                },
+                [&task]() { return task.cancelled(); });
+            if (result.cancelled) return "cancelled";
+            if (!result.ok) return result.error;
+            return {};
+        });
+        if (started)
+            sk::Log().Info("importing " + check.version_name + " (" + check.version_id + ", SK SHA-256 " + check.exe_sha256 +
+                           ") from " + source + " into " + PathToUtf8(destination));
+    }
+
+    // Runs every frame so a finished import is picked up whichever page is open.
+    void PollInstall() {
+        std::string error;
+        switch (task_.Finish(&error)) {
+        case trg::Task::State::kDone:
+            settings_.Set(keys::kGameVersion, importing_);
+            Recheck();
+            sk::Log().Info(std::string("game imported: ") + (installed_.ok ? installed_.version_name : installed_.error));
+            launcher_->SetStatus(installed_.ok ? "Game imported. Ready to play." : "The import failed its check.", 8.0);
+            if (!installed_.ok) {
+                failure_title_ = "The import failed its check";
+                failure_text_ = installed_.error;
+            }
+            break;
+        case trg::Task::State::kFailed:
+            Recheck();
+            failure_title_ = "Import failed";
+            failure_text_ = error;
+            sk::Log().Error("import failed: " + error);
+            launcher_->SetStatus("Import failed: " + error, 8.0);
+            break;
+        case trg::Task::State::kCancelled:
+            Recheck();
+            launcher_->SetStatus("Import cancelled. Nothing was changed.", 6.0);
+            break;
+        default: break;
+        }
+    }
+
+    long long ImportBytes() const {
+        sk::IniFile manifest;
+        if (!manifest.Load(SelectedDir() / "install.ini")) return 0;
+        try {
+            return std::stoll(manifest.Get("install", "bytes", "0"));
+        } catch (...) {
+            return 0;
+        }
+    }
+
+    struct Installed {
+        std::filesystem::path dir;
+        sk::InstallCheck check;
+    };
+
+    sk::IniSettingsStore settings_;
+    trg::Task task_;
+    sk::InstallCheck installed_;
+    std::vector<Installed> releases_;
+    int selected_ = -1;
+    std::string importing_;
+    std::string failure_title_, failure_text_;
+    SDL_Renderer* renderer_ = nullptr;
+    trg::Fonts fonts_;
+    ImTextureID sponsor_icon_{};
+    std::map<std::pair<sk::PageId, int>, ImTextureID> page_icons_;
+    std::vector<sk_monitor_t> monitors_;
+    std::vector<std::string> graphics_cards_;
+    std::unique_ptr<trg::Launcher> launcher_;
+    sk::PlayGate play_;
+    double play_started_ = 0.0;
+};
+
+std::filesystem::path GameExecutable() { return sk::ExecutableDir() / "stonekeep.exe"; }
+
+// The game's exit, kept for the next launcher's Play page: a clean session clears it.
+void RecordExit(int exit_code) {
+    sk::IniFile ini;
+    ini.Load(sk::SettingsPath());
+    if (exit_code == 0) ini.Remove("session", "last_exit");
+    else ini.SetInt("session", "last_exit", exit_code);
+    std::string error;
+    if (!ini.Save(sk::SettingsPath(), &error)) sk::Log().Warn("settings: " + error);
+}
+
+int RunGame(const std::filesystem::path& game_dir) {
+    std::vector<std::string> args = {"--game", PathToUtf8(game_dir), "--settings", PathToUtf8(sk::SettingsPath())};
+    sk::ProcessResult result = sk::RunProcess(GameExecutable(), args, sk::ExecutableDir());
+    if (!result.started) {
+        sk::Log().Error("the game could not be started: " + result.error);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Stonekeep Recompiled", result.error.c_str(), nullptr);
+        return 1;
+    }
+    sk::Log().Info("the game exited with code " + std::to_string(result.exit_code));
+    RecordExit(result.exit_code);
+    if (result.exit_code != 0) {
+        std::string message = "The game exited with code " + std::to_string(result.exit_code) +
+                              ".\n\nLogs: " + PathToUtf8(sk::LogsDir());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Stonekeep Recompiled", message.c_str(), nullptr);
+        return 1;
+    }
+    return 0;
+}
+
+void DropCleanLog(bool detailed, int exit_code) {
+    if (detailed || exit_code != 0) return;
+    const std::filesystem::path log = sk::Log().path();
+    sk::Log().Close();
+    std::error_code ec;
+    if (!log.empty() && sk::IsPathInside(log, sk::LogsDir())) std::filesystem::remove(log, ec);
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
+    sk::Log().Open("launcher", sk::LogsDir());
+    sk::Log().Info(std::string("Stonekeep Recompiled ") + STONEKEEP_VERSION + " launcher");
+    sk::Log().Info("user data: " + PathToUtf8(sk::UserDataDir()));
+
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+        sk::Log().Error(std::string("SDL_Init: ") + SDL_GetError());
+        return 1;
+    }
+
+    const std::vector<sk::Display> displays = sk::ListDisplays();
+    const sk::Display* target = displays.empty() ? nullptr : &displays.front();
+    int window_width = 1280;
+    int window_height = 720;
+    if (target) sk::ScaledWindowSize(1280, 720, *target, window_width, window_height);
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Stonekeep Recompiled");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER,
+                          target ? SDL_WINDOWPOS_CENTERED_DISPLAY(target->id) : SDL_WINDOWPOS_CENTERED);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER,
+                          target ? SDL_WINDOWPOS_CENTERED_DISPLAY(target->id) : SDL_WINDOWPOS_CENTERED);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, window_width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, window_height);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, true);
+    SDL_Window* window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
+    if (!window) {
+        sk::Log().Error(std::string("SDL_CreateWindow: ") + SDL_GetError());
+        SDL_Quit();
+        return 1;
+    }
+    const float display_scale = target ? target->scale : 1.0f;
+    SDL_SetWindowMinimumSize(window, sk::ScaledMinimum(900, display_scale, window_width),
+                             sk::ScaledMinimum(560, display_scale, window_height));
+    sk::Log().Info("window " + std::to_string(window_width) + "x" + std::to_string(window_height) + " at " +
+                   std::to_string(display_scale) + "x display scale");
+    SDL_Renderer* renderer = SDL_CreateRenderer(window, nullptr);
+    if (!renderer) {
+        sk::Log().Error(std::string("SDL_CreateRenderer: ") + SDL_GetError());
+        SDL_DestroyWindow(window);
+        SDL_Quit();
+        return 1;
+    }
+    SDL_SetRenderVSync(renderer, 1);
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+    ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
+    ImGui_ImplSDLRenderer3_Init(renderer);
+
+    LauncherApp app;
+    app.Attach(renderer, trg::LoadSystemFonts(trg::layout::kTextBody));
+
+    Outcome outcome = Outcome::kRunning;
+    bool shown = false;
+    while (outcome == Outcome::kRunning) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            ImGui_ImplSDL3_ProcessEvent(&event);
+            if (event.type == SDL_EVENT_QUIT) outcome = Outcome::kQuit;
+            if (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && event.window.windowID == SDL_GetWindowID(window))
+                outcome = Outcome::kQuit;
+            if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_F11 && !event.key.repeat)
+                SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0);
+        }
+        if (outcome != Outcome::kRunning) break;
+
+        ImGui_ImplSDLRenderer3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        const float scale = SDL_GetWindowDisplayScale(window);
+        ImGui::GetStyle().FontScaleDpi = scale > 0.0f ? scale : 1.0f;
+        ImGui::NewFrame();
+        outcome = app.Frame();
+        ImGui::Render();
+        SDL_SetRenderScale(renderer, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
+        const ImVec4 bg = LauncherTheme().bg;
+        SDL_SetRenderDrawColorFloat(renderer, bg.x, bg.y, bg.z, 1.0f);
+        SDL_RenderClear(renderer);
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
+        SDL_RenderPresent(renderer);
+        if (!shown) {
+            SDL_ShowWindow(window);
+            shown = true;
+        }
+    }
+    const bool detailed = app.detailed_logging();
+    const std::filesystem::path game_dir = app.game_dir();
+    if (outcome == Outcome::kPlay) sk::Log().Info("starting the game: the launcher closes now");
+
+    app.Close();
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroyWindow(window);
+
+    int exit_code = 0;
+    if (outcome == Outcome::kPlay) exit_code = RunGame(game_dir);
+    else sk::Log().Info("launcher closed");
+    SDL_Quit();
+    DropCleanLog(detailed, exit_code);
+    return exit_code;
+}

@@ -1,0 +1,33 @@
+Stonekeep Recompiled - third-party components shipped with the game
+===================================================================
+
+The Stonekeep Recompiled source is MIT licensed (LICENSE). Game data is not included: the player imports their own files.
+
+FluidSynth 2.6.3 - GNU LGPL 2.1 or later (FluidSynth-LGPL-2.1.txt)
+  Plays the Enhanced music. Linked dynamically as libfluidsynth-3.dll, built from the unmodified source at
+  https://github.com/FluidSynth/fluidsynth commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b with no audio drivers, GLib,
+  readline, libsndfile or PortAudio. The DLL can be replaced with a build of the same source and options.
+  Copyright (C) the FluidSynth developers; their names are in the AUTHORS file of that source tree.
+
+GeneralUser GS 2.0.3 - GeneralUser GS License v2.0 (GeneralUser-GS-License.txt)
+  The SoundFont (soundfonts/GeneralUser-GS.sf2) by S. Christian Collins, https://github.com/mrbumpy409/GeneralUser-GS commit
+  684543d5e5efaef08d02be50dcda8d552478fa60, SHA-256 9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe.
+  The licence allows use in software and redistribution of the bank in a package of one's own. Its author states that he cannot
+  guarantee the origin of every sample, none of which came from commercially published SoundFonts or sample CDs.
+
+SDL3 - zlib license (SDL3-zlib.txt)
+  Audio output, window input and gamepads. Copyright (C) 1997-2026 Sam Lantinga. https://github.com/libsdl-org/SDL
+
+SDL3_mixer 3.2.4 - zlib license (SDL3_mixer-zlib.txt)
+  Plays the character speeches whole, from the game's own VOICES resource. Linked statically, built from the unmodified source at
+  https://github.com/libsdl-org/SDL_mixer commit 72a81869b45e249e8e67102db4e98dd2441f05a1 (release-3.2.4) with every decoder and
+  optional dependency off: only raw PCM is used. Copyright (C) 1997-2026 Sam Lantinga.
+
+LLVM libc++ and libunwind - Apache License 2.0 with LLVM Exceptions (libc++-LLVM-Apache-2.0.txt)
+  C++ runtime of the MSYS2 CLANG64 toolchain the executables are built with.
+
+winpthreads - MIT (winpthreads-MIT.txt)
+  Threading runtime of the same toolchain.
+
+The pcrecomp runtime, themepark-recomp's HMP parser and HMI SOS boundary, Trespasser's audio mixer, pacer and SDL3 output, Dear
+ImGui, nanosvg and the TRG launcher are MIT or zlib licensed; see NOTICE in the source tree.

@@ -1,0 +1,3 @@
+#pragma once
+
+static const char kGameVersionsIni[] = R"SKVERSIONS(@GAME_VERSIONS_TEXT@)SKVERSIONS";

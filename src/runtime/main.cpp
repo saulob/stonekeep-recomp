@@ -1,0 +1,1160 @@
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shellapi.h>
+
+#include "common/sk_display.h"
+#include "common/sk_options.h"
+#include "core/game_version.h"
+#include "core/ini.h"
+#include "core/log.h"
+#include "core/paths.h"
+#include "core/settings.h"
+#include "core/version.h"
+extern "C" {
+#include "audio/sk_mixer.h"
+#include "audio/sk_speech.h"
+#include "audio/sk_synth.h"
+}
+#include "dos32.h"
+#include "fps_counter.h"
+#include "menu_state.h"
+#include "gfx_scene.h"
+#include "sk_audio_diag.h"
+#include "gfx_trace.h"
+#include "gamepad.h"
+#include "hmi_host.h"
+#include "host_calls.h"
+#include "midi_out.h"
+#include "overlay_panel.h"
+#include "present/present.h"
+#include "present/present_scene.h"
+#include "settings_menu.h"
+#include "sk_audio.h"
+#include "sos_host.h"
+#include "sprite_code.h"
+
+extern "C" {
+extern const uint32_t recomp_image_base;
+extern const uint32_t recomp_image_size;
+extern const uint32_t recomp_image_stack;
+extern const uint32_t recomp_entry_va;
+extern const uint8_t recomp_image[];
+}
+
+namespace {
+
+namespace keys = sk::settings;
+
+constexpr int kMaxWidth = 2048;
+constexpr int kMaxHeight = 2048;
+constexpr char kGameMutex[] = "Local\\StonekeepRecompiledGame";
+
+std::atomic<int> g_game_exit{-1};
+sk::IniFile g_settings;
+std::filesystem::path g_settings_path;
+std::string g_game_dir;
+dos32_config g_config{};
+uint32_t g_screen[kMaxWidth * kMaxHeight];
+uint32_t g_pixels[kMaxWidth * kMaxHeight];
+uint32_t g_video[SK_MOVIE_SRC_W * SK_MOVIE_SRC_H];
+sk_frame_view_t g_view{0, 0, 320, 200, 4, 3};
+int g_last_width = 0;
+int g_last_height = 0;
+bool g_logged_frames = false;
+bool g_detailed_log = true;
+int g_movie_inputs = 0;      // presses the game was given during the current movie, logged up to kMovieInputsLogged
+int g_mouse_buttons = 0;
+int g_logged_synthetic = 0;
+int g_logged_underruns = 0;
+double g_next_health_log = 0.0;
+constexpr int kMovieInputsLogged = 8;
+
+// Presentation state: the window thread's alone once present_run starts.
+fps_counter_t g_fps{};
+LARGE_INTEGER g_qpc_hz{};
+int g_frame_counter = 0;
+bool g_fps_title = false, g_resolution_title = false;
+int g_effective_width = 0, g_effective_height = 0;
+double g_last_tick = 0.0;
+sm_state_t g_menu{};
+float g_pointer_x = 0.0f, g_pointer_y = 0.0f;
+int g_pointer = 0;
+sk_pad_config_t g_pad_config{};
+sk_pad_state_t g_pad{};
+unsigned g_pad_menu_buttons = 0;
+unsigned g_pad_held_from_menu = 0; // buttons that closed the menu: not the game's until let go
+unsigned g_gdi_menu_note_until = 0;
+
+int64_t QpcNow() {
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return now.QuadPart;
+}
+
+double NowSeconds() {
+    using clock = std::chrono::steady_clock;
+    return std::chrono::duration<double>(clock::now().time_since_epoch()).count();
+}
+
+std::string FormatResolution(int w, int h) { return std::to_string(w) + "x" + std::to_string(h); }
+
+std::string Setting(const char* key, const std::string& fallback = {}) {
+    const std::string text(key);
+    const size_t dot = text.find('.');
+    return g_settings.Get(text.substr(0, dot), text.substr(dot + 1), fallback);
+}
+
+int SettingInt(const char* key, int fallback) {
+    const std::string text(key);
+    const size_t dot = text.find('.');
+    return g_settings.GetInt(text.substr(0, dot), text.substr(dot + 1), fallback);
+}
+
+bool SettingBool(const char* key, bool fallback) {
+    const std::string text(key);
+    const size_t dot = text.find('.');
+    return g_settings.GetBool(text.substr(0, dot), text.substr(dot + 1), fallback);
+}
+
+void SetSetting(const char* key, const std::string& value) {
+    const std::string text(key);
+    const size_t dot = text.find('.');
+    g_settings.Set(text.substr(0, dot), text.substr(dot + 1), value);
+}
+
+void SaveSettings() {
+    std::string error;
+    if (!g_settings.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
+}
+
+void ApplyConfigSettings(const std::filesystem::path& game_dir) {
+    std::string value = Setting(keys::kMouseSensitivity);
+    if (value.empty()) return;
+    std::filesystem::path config = game_dir / L"CONFIG";
+    std::ifstream input(config, std::ios::binary);
+    if (!input) return;
+    std::vector<std::string> lines;
+    std::string line;
+    bool changed = false;
+    while (std::getline(input, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.rfind("mouse_sen=", 0) == 0) {
+            std::string replacement = "mouse_sen=" + value;
+            if (line != replacement) {
+                line = replacement;
+                changed = true;
+            }
+        }
+        lines.push_back(line);
+    }
+    input.close();
+    if (!changed) return;
+    std::filesystem::path temporary = config;
+    temporary += ".tmp";
+    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
+    for (const std::string& current : lines) output << current << "\n";
+    output.close();
+    std::error_code ec;
+    std::filesystem::rename(temporary, config, ec);
+    if (ec) {
+        std::filesystem::remove(config, ec);
+        ec.clear();
+        std::filesystem::rename(temporary, config, ec);
+    }
+    sk::Log().Info("config: mouse_sen=" + value);
+}
+
+bool WriteBmp(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
+    int row = (width * 3 + 3) & ~3;
+    int size = 54 + row * height;
+    unsigned char header[54] = {'B', 'M'};
+    *reinterpret_cast<uint32_t*>(&header[2]) = static_cast<uint32_t>(size);
+    *reinterpret_cast<uint32_t*>(&header[10]) = 54;
+    *reinterpret_cast<uint32_t*>(&header[14]) = 40;
+    *reinterpret_cast<int32_t*>(&header[18]) = width;
+    *reinterpret_cast<int32_t*>(&header[22]) = height;
+    *reinterpret_cast<uint16_t*>(&header[26]) = 1;
+    *reinterpret_cast<uint16_t*>(&header[28]) = 24;
+    *reinterpret_cast<uint32_t*>(&header[34]) = static_cast<uint32_t>(row * height);
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file) return false;
+    file.write(reinterpret_cast<const char*>(header), 54);
+    std::vector<unsigned char> line(static_cast<size_t>(row));
+    for (int y = height - 1; y >= 0; --y) {
+        std::fill(line.begin(), line.end(), 0);
+        for (int x = 0; x < width; ++x) {
+            uint32_t c = pixels[y * width + x];
+            line[x * 3 + 0] = static_cast<unsigned char>(c & 255);
+            line[x * 3 + 1] = static_cast<unsigned char>((c >> 8) & 255);
+            line[x * 3 + 2] = static_cast<unsigned char>((c >> 16) & 255);
+        }
+        file.write(reinterpret_cast<const char*>(line.data()), row);
+    }
+    return true;
+}
+
+std::filesystem::path g_capture_dir;
+int g_capture_every = 1;
+int g_capture_ticks = 0;
+int g_capture_index = 0;
+std::vector<uint32_t> g_capture_pixels(static_cast<size_t>(kMaxWidth) * kMaxHeight);
+
+std::filesystem::path g_scene_dir;
+int g_scene_every = 140;
+int g_scene_count = 6;
+
+const present_scene_input* SceneFor(int w, int h);
+void LogSceneSummary();
+
+// The Enhanced renderer's picture of the running game, on a WARP device with no window, next to the framebuffer it
+// replaces: what the headless runs check the live recorder with.
+void SaveSceneOnRetrace() {
+    static present_scene_t* scene = nullptr;
+    static bool failed = false;
+    static int ticks = 0, saved = 0;
+    if (g_scene_dir.empty() || failed) return;
+    const present_scene_input* shown = SceneFor(GS_W, GS_H);
+    if (!shown || saved >= g_scene_count || ++ticks < g_scene_every) return;
+    ticks = 0;
+    if (!scene) scene = present_scene_create_headless();
+    if (!scene) {
+        failed = true;
+        sk::Log().Error(std::string("scene: ") + present_scene_error());
+        return;
+    }
+    const present_scene_size& size = present_scene_sizes[g_present.render_size];
+    present_scene_input input = *shown;
+    input.width = size.width;
+    input.height = size.height;
+    std::vector<uint32_t> composed(static_cast<size_t>(size.width) * size.height), original(GS_PIXELS);
+    if (!present_scene_render(scene, &input) || !present_scene_readback(scene, composed.data())) {
+        failed = true;
+        sk::Log().Error(std::string("scene: ") + present_scene_error());
+        return;
+    }
+    for (int i = 0; i < GS_PIXELS; ++i) original[i] = input.palette[input.frame->presented[i]];
+    char name[96];
+    std::snprintf(name, sizeof name, "scene_%02d_original_320x200.bmp", saved);
+    WriteBmp(g_scene_dir / name, original.data(), GS_W, GS_H);
+    std::snprintf(name, sizeof name, "scene_%02d_enhanced_%dx%d.bmp", saved, size.width, size.height);
+    WriteBmp(g_scene_dir / name, composed.data(), size.width, size.height);
+    const gs_stats stats = gs_get_stats();
+    sk::Log().Info("scene: saved " + std::string(name) + " from " + std::to_string(input.frame->count) + " sprites; " +
+                   std::to_string(stats.blits) + " blits followed, " + std::to_string(stats.untracked_frames) + " of " +
+                   std::to_string(stats.frames) + " frames untracked, " + std::to_string(stats.textures_decoded) +
+                   " textures decoded, " + std::to_string(stats.textures_reused) + " reused");
+    ++saved;
+}
+
+// Runs on the guest thread at a retrace, so the framebuffer is never captured mid-frame.
+void CaptureOnRetrace() {
+    gfx_capture_tick();
+    SaveSceneOnRetrace();
+    if (g_capture_dir.empty() || ++g_capture_ticks < g_capture_every) return;
+    g_capture_ticks = 0;
+    int w = 0, h = 0;
+    if (!dos32_frame(g_capture_pixels.data(), kMaxWidth, kMaxHeight, &w, &h)) return;
+    char name[64];
+    std::snprintf(name, sizeof name, "frame_%04d_%dx%d.bmp", g_capture_index++, w, h);
+    WriteBmp(g_capture_dir / name, g_capture_pixels.data(), w, h);
+}
+
+std::filesystem::path FindGameDir(const std::string& from_args) {
+    if (!from_args.empty()) return sk::PathFromUtf8(from_args);
+    std::string from_settings = Setting(keys::kGamePath);
+    if (!from_settings.empty()) return sk::PathFromUtf8(from_settings);
+    if (const char* env = std::getenv("STONEKEEP_GAME")) return sk::PathFromUtf8(env);
+    return sk::InstallDir();
+}
+
+struct ScriptEvent {
+    double at = 0.0;
+    bool is_mouse = false;
+    int a = 0;
+    int b = 0;
+    int buttons = 0;
+    bool released = false;
+};
+
+std::vector<ScriptEvent> ParseInputScript(const std::string& text) {
+    std::vector<ScriptEvent> events;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t end = text.find(',', pos);
+        if (end == std::string::npos) end = text.size();
+        std::string item = text.substr(pos, end - pos);
+        pos = end + 1;
+        size_t colon = item.find(':');
+        if (colon == std::string::npos) continue;
+        ScriptEvent e;
+        e.at = std::atof(item.substr(0, colon).c_str());
+        std::string what = item.substr(colon + 1);
+        if (what.rfind("m", 0) == 0) {
+            e.is_mouse = true;
+            int x = 0, y = 0, buttons = 0;
+            if (std::sscanf(what.c_str(), "m%d/%d/%d", &x, &y, &buttons) < 2) continue;
+            e.a = x;
+            e.b = y;
+            e.buttons = buttons;
+        } else {
+            e.a = static_cast<int>(std::strtol(what.c_str(), nullptr, 16));
+        }
+        events.push_back(e);
+    }
+    std::sort(events.begin(), events.end(), [](const ScriptEvent& l, const ScriptEvent& r) { return l.at < r.at; });
+    return events;
+}
+
+void DeliverScriptEvent(const ScriptEvent& e) {
+    if (e.is_mouse) dos32_mouse(e.a, e.b, e.buttons);
+    else dos32_key(e.a, e.released ? 0 : 1);
+}
+
+// ---- settings <-> the presenter, the menu and the pad
+
+
+void LoadPresentSettings() {
+    g_present.fullscreen = Setting(keys::kDisplayMode, keys::kWindowed) == keys::kBorderless;
+    g_present.stretch = Setting(keys::kPresentation, keys::kLetterbox) == keys::kStretch;
+    g_present.vsync = SettingBool(keys::kVSync, true);
+    g_present.filter = keys::ChoiceIndex(keys::kFilters, Setting(keys::kFilter, keys::kDefaultFilter), keys::kDefaultFilter);
+    g_present.integer = SettingBool(keys::kIntegerScaling, false);
+    g_present.vivid = SettingBool(keys::kVivid, false);
+    g_present.video_enhance = SettingBool(keys::kVideoEnhance, true);
+    g_present.renderer = Setting(keys::kRenderer, keys::kDefaultRenderer) == "enhanced" ? 1 : 0;
+    g_present.render_size = keys::ChoiceIndex(keys::kRenderResolutions, Setting(keys::kRenderResolution, keys::kDefaultRenderResolution),
+                                              keys::kDefaultRenderResolution);
+    gfx_scene_enable(g_present.renderer && !g_present.gdi);
+    g_present.monitor = SettingInt(keys::kMonitor, keys::kDefaultMonitor);
+    int w = 0, h = 0;
+    if (sk_parse_size(Setting(keys::kWindowSize, "auto").c_str(), &w, &h)) {
+        g_present.window_w = w;
+        g_present.window_h = h;
+    }
+    int x = 0, y = 0, pw = 0, ph = 0;
+    if (std::sscanf(Setting(keys::kWindowPlace).c_str(), "%d,%d,%d,%d", &x, &y, &pw, &ph) == 4) {
+        g_present.place_x = x;
+        g_present.place_y = y;
+        g_present.place_w = pw;
+        g_present.place_h = ph;
+    }
+    std::snprintf(g_present.graphics_card, sizeof g_present.graphics_card, "%s", Setting(keys::kGraphicsCard).c_str());
+    g_frame_counter = SettingBool(keys::kFrameCounter, false) ? 1 : 0;
+    g_fps_title = SettingBool(keys::kFpsInTitle, false);
+    g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
+
+    sk_pad_config_defaults(&g_pad_config);
+    g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
+    g_pad_config.stick_deadzone =
+        std::clamp(SettingInt(keys::kStickDeadzone, keys::kDefaultStickDeadzone), keys::kStickDeadzoneMin,
+                   keys::kStickDeadzoneMax) / 100.0f;
+    g_pad_config.trigger_threshold =
+        std::clamp(SettingInt(keys::kTriggerThreshold, keys::kDefaultTriggerThreshold), keys::kTriggerThresholdMin,
+                   keys::kTriggerThresholdMax) / 100.0f;
+    g_pad_config.cursor_speed =
+        std::clamp(SettingInt(keys::kCursorSpeed, keys::kDefaultCursorSpeed), keys::kCursorSpeedMin,
+                   keys::kCursorSpeedMax) / 100.0f;
+    for (int i = 0; i < SK_PAD_ACT_COUNT; ++i) {
+        const std::string value = g_settings.Get("input", sk_pad_actions[i].key);
+        const int control = sk_pad_control_from_key(value.c_str());
+        if (control >= 0) g_pad_config.bind[i] = control;
+    }
+}
+
+// Everything the game, its hotkeys and its F10 menu can change, back into settings.ini.
+void StorePresentSettings() {
+    SetSetting(keys::kDisplayMode, g_present.fullscreen ? keys::kBorderless : keys::kWindowed);
+    SetSetting(keys::kPresentation, g_present.stretch ? keys::kStretch : keys::kLetterbox);
+    SetSetting(keys::kVSync, g_present.vsync ? "1" : "0");
+    SetSetting(keys::kFilter, keys::kFilters[g_present.filter].key);
+    SetSetting(keys::kIntegerScaling, g_present.integer ? "1" : "0");
+    SetSetting(keys::kVivid, g_present.vivid ? "1" : "0");
+    SetSetting(keys::kVideoEnhance, g_present.video_enhance ? "1" : "0");
+    SetSetting(keys::kRenderer, keys::kRenderers[g_present.renderer ? 1 : 0].key);
+    SetSetting(keys::kRenderResolution, keys::kRenderResolutions[g_present.render_size].key);
+    SetSetting(keys::kFrameCounter, g_frame_counter ? "1" : "0");
+    SetSetting(keys::kFpsInTitle, g_fps_title ? "1" : "0");
+    SetSetting(keys::kResolutionInTitle, g_resolution_title ? "1" : "0");
+    SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
+    if (g_present.place_w > 0 && g_present.place_h > 0) {
+        char place[64];
+        std::snprintf(place, sizeof place, "%d,%d,%d,%d", g_present.place_x, g_present.place_y, g_present.place_w,
+                      g_present.place_h);
+        SetSetting(keys::kWindowPlace, place);
+    }
+    SaveSettings();
+}
+
+sm_values_t MenuValues() {
+    sm_values_t v{};
+    v.fullscreen = g_present.fullscreen;
+    v.stretch = g_present.stretch;
+    v.vsync = g_present.vsync;
+    v.filter = g_present.filter;
+    v.integer = g_present.integer;
+    v.vivid = g_present.vivid;
+    v.video = g_present.video_enhance;
+    v.renderer = g_present.renderer;
+    v.render_resolution = g_present.render_size;
+    v.fps_title = g_fps_title;
+    v.resolution_title = g_resolution_title;
+    v.frame_counter = g_frame_counter;
+    v.controller = g_pad_config.enabled;
+    return v;
+}
+
+void ApplyMenuValues(const sm_values_t& v) {
+    if (v.fullscreen != g_present.fullscreen) present_set_fullscreen(v.fullscreen);
+    g_present.stretch = v.stretch;
+    g_present.vsync = v.vsync;
+    g_present.filter = v.filter;
+    g_present.integer = v.integer;
+    g_present.vivid = v.vivid;
+    g_present.video_enhance = v.video;
+    g_present.renderer = v.renderer;
+    g_present.render_size = v.render_resolution;
+    gfx_scene_enable(g_present.renderer && !g_present.gdi);
+    g_frame_counter = v.frame_counter;
+    g_fps_title = v.fps_title != 0;
+    g_resolution_title = v.resolution_title != 0;
+    g_pad_config.enabled = v.controller;
+    present_relayout();
+    StorePresentSettings();
+}
+
+void MenuResult(int result, const sm_values_t& v) {
+    if (result & SM_CHANGED) ApplyMenuValues(v);
+    if (result & SM_CLOSED) sk::Log().Info("menu: closed");
+}
+
+// ---- the presenter's hooks
+
+void GameStart() {
+    sk::Log().Info("present: " + std::string(g_present.fullscreen ? "Borderless Fullscreen" : "Windowed") + ", window " +
+                   (g_present.window_w > 0 ? FormatResolution(g_present.window_w, g_present.window_h) : "auto") +
+                   ", monitor " + std::to_string(g_present.monitor) + ", filter " + keys::kFilters[g_present.filter].key +
+                   (g_present.integer ? ", integer" : "") + (g_present.stretch ? ", stretch" : ", letterbox") +
+                   ", movies " + (g_present.video_enhance ? "enhanced (8x8 deblock, smoothing, Catmull-Rom)" : "original"));
+}
+
+struct SceneStats {
+    unsigned composed = 0, with_overlay = 0, no_parts = 0, stale = 0, other_mode = 0;
+    unsigned long long overlay_pixels = 0;
+} g_scene_stats;
+
+// More of the screen than this changed since the parts were published and they are not the picture on screen.
+constexpr int kMaxOverlayPixels = GS_PIXELS / 4;
+
+int DifferingPixels(const uint8_t* a, const uint8_t* b) {
+    if (std::memcmp(a, b, GS_PIXELS) == 0) return 0;
+    int count = 0;
+    for (int i = 0; i < GS_PIXELS; ++i) count += a[i] != b[i];
+    return count;
+}
+
+// The dungeon picture as its parts, for the frame the game shows: the newest parts the screen still matches, with what the
+// game drew on the screen since (the cursor) laid over them as it drew it; else nullptr and the framebuffer is presented.
+const present_scene_input* SceneFor(int w, int h) {
+    static gs_frame frames[2];
+    static bool held[2];
+    static int newest = 0;
+    static uint32_t serial = 0;
+    static uint8_t shown[GS_PIXELS];
+    static uint32_t palette[256];
+    static present_scene_input input;
+    if (!g_present.renderer || g_present.gdi) return nullptr;
+    if (w != GS_W || h != GS_H || !dos32_frame_indexed(shown, w, h, palette)) {
+        ++g_scene_stats.other_mode;
+        return nullptr;
+    }
+    const int slot = 1 - newest;
+    if (held[slot]) gs_release(&frames[slot]);
+    held[slot] = gs_acquire(&frames[slot], serial) != 0;
+    if (held[slot]) {
+        serial = frames[slot].serial;
+        newest = slot;
+    }
+    int best = -1, best_diff = GS_PIXELS + 1;
+    for (int i = 0; i < 2; ++i) {
+        const int at = i == 0 ? newest : 1 - newest;
+        if (!held[at]) continue;
+        const int diff = DifferingPixels(frames[at].presented, shown);
+        if (diff < best_diff) {
+            best = at;
+            best_diff = diff;
+        }
+    }
+    const bool lost = best < 0 || best_diff > kMaxOverlayPixels;
+    if (lost) {
+        ++(best < 0 ? g_scene_stats.no_parts : g_scene_stats.stale);
+        const unsigned fallbacks = g_scene_stats.no_parts + g_scene_stats.stale;
+        if (fallbacks == 1 || (g_detailed_log && fallbacks % 1000 == 0))
+            sk::Log().Info(std::string("video: enhanced renderer showed the game's framebuffer: ") +
+                           (best < 0 ? "no complete parts for this frame" : "the screen is no longer the published frame") + " (" +
+                           std::to_string(g_scene_stats.no_parts) + " without parts, " + std::to_string(g_scene_stats.stale) +
+                           " stale, " + std::to_string(g_scene_stats.composed) + " composed)");
+        return nullptr;
+    }
+    input = {&frames[best], palette, 0, 0, 1, shown};
+    g_effective_width = present_scene_sizes[g_present.render_size].width;
+    g_effective_height = present_scene_sizes[g_present.render_size].height;
+    if (++g_scene_stats.composed == 1)
+        sk::Log().Info(std::string("video: enhanced renderer composing the dungeon at ") +
+                       keys::kRenderResolutions[g_present.render_size].key);
+    if (best_diff) {
+        ++g_scene_stats.with_overlay;
+        g_scene_stats.overlay_pixels += static_cast<unsigned>(best_diff);
+    }
+    return &input;
+}
+
+void LogSceneSummary() {
+    if (!g_present.renderer) return;
+    const gs_stats stats = gs_get_stats();
+    sk::Log().Info("video: enhanced renderer summary: " + std::to_string(g_scene_stats.composed) + " frames composed (" +
+                   std::to_string(g_scene_stats.with_overlay) + " with a cursor or other change drawn over them, " +
+                   std::to_string(g_scene_stats.composed ? g_scene_stats.overlay_pixels / g_scene_stats.composed : 0) +
+                   " pixels on average), " + std::to_string(g_scene_stats.no_parts) + " without parts, " +
+                   std::to_string(g_scene_stats.stale) + " stale, " + std::to_string(g_scene_stats.other_mode) +
+                   " in another video mode; " + std::to_string(stats.untracked_frames) + " of " + std::to_string(stats.frames) +
+                   " published frames could not be followed (external " + std::to_string(stats.untracked_by[GS_UNTRACKED_EXTERNAL]) +
+                   ", nested " + std::to_string(stats.untracked_by[GS_UNTRACKED_NESTED]) + ", limits " +
+                   std::to_string(stats.untracked_by[GS_UNTRACKED_LIMITS]) + ", geometry " +
+                   std::to_string(stats.untracked_by[GS_UNTRACKED_GEOMETRY]) + ", stores " +
+                   std::to_string(stats.untracked_by[GS_UNTRACKED_STORE]) + ", source " +
+                   std::to_string(stats.untracked_by[GS_UNTRACKED_SOURCE]) + "), " + std::to_string(present_scene_failures()) +
+                   " GPU failures");
+}
+
+int GameFrame(present_frame* frame) {
+    int w = 0, h = 0;
+    if (!dos32_frame(g_screen, kMaxWidth, kMaxHeight, &w, &h)) return 0;
+    const sk_frame_view_t view = sk_frame_view(w, h, dos32_video_mode());
+    for (int y = 0; y < view.h; ++y)
+        std::memcpy(g_pixels + static_cast<size_t>(y) * view.w, g_screen + static_cast<size_t>(view.y + y) * w + view.x,
+                    static_cast<size_t>(view.w) * 4);
+    g_view = view;
+    g_effective_width = view.w;
+    g_effective_height = view.h;
+    if (!g_logged_frames) {
+        g_logged_frames = true;
+        sk::Log().Info(std::string("video: presenter backend ") + (g_present.gdi ? "GDI" : "Direct3D 11"));
+    }
+    if (w != g_last_width || h != g_last_height) {
+        g_movie_inputs = 0;
+        g_last_width = w;
+        g_last_height = h;
+        sk::Log().Info("video: framebuffer " + FormatResolution(w, h) + ", picture " + FormatResolution(view.w, view.h) +
+                       " at " + std::to_string(view.x) + "," + std::to_string(view.y));
+    }
+    frame->px = g_pixels;
+    frame->w = view.w;
+    frame->h = view.h;
+    frame->bpp = 32;
+    frame->pitch = view.w * 4;
+    frame->pal = nullptr;
+    frame->aspect_w = view.aspect_w;
+    frame->aspect_h = view.aspect_h;
+    frame->video_px = nullptr;
+    frame->scene = SceneFor(w, h);
+    if (view.w == 576 && view.h == SK_MOVIE_SRC_H && dos32_video_mode() == SK_MOVIE_MODE) {
+        sk_movie_unwiden(g_pixels, view.w, g_video);
+        frame->video_px = g_video;
+        frame->video_w = SK_MOVIE_SRC_W;
+        frame->video_h = SK_MOVIE_SRC_H;
+    }
+    return 1;
+}
+
+bool InMovie() { return dos32_video_mode() == SK_MOVIE_MODE; }
+
+// A movie ends on any key or click: what reached the game while one played is logged, a few per movie.
+void LogMovieInput(const std::string& what) {
+    if (!g_detailed_log || !InMovie() || g_movie_inputs >= kMovieInputsLogged) return;
+    ++g_movie_inputs;
+    sk::Log().Info("movie: input " + what);
+}
+
+void GameKey(int scancode, int down) {
+    if (down) {
+        char text[32];
+        std::snprintf(text, sizeof text, "key 0x%X", static_cast<unsigned>(scancode));
+        LogMovieInput(text);
+    }
+    dos32_key(scancode, down);
+}
+
+void GameMouse(int x, int y, int buttons) {
+    if (buttons & ~g_mouse_buttons) LogMovieInput("mouse button " + std::to_string(buttons & ~g_mouse_buttons));
+    g_mouse_buttons = buttons;
+    dos32_mouse(x + g_view.x, y + g_view.y, buttons);
+}
+
+// Dropped synthetic keys and audio underruns, at most every few seconds.
+void LogHealth() {
+    const double now = NowSeconds();
+    if (now < g_next_health_log) return;
+    g_next_health_log = now + 5.0;
+    const int synthetic = present_synthetic_keys();
+    if (synthetic != g_logged_synthetic) {
+        sk::Log().Info("input: " + std::to_string(synthetic - g_logged_synthetic) +
+                       " key message(s) without a keyboard key dropped (controller navigation keys)");
+        g_logged_synthetic = synthetic;
+    }
+    const int underruns = audio_underruns();
+    if (underruns != g_logged_underruns) {
+        sk::Log().Warn("audio: " + std::to_string(underruns - g_logged_underruns) + " output underrun(s)");
+        g_logged_underruns = underruns;
+    }
+}
+
+// The pad drives the open menu: the d-pad or the left stick move, A changes, B closes.
+void PadMenu(const present_pad& pad) {
+    unsigned held = pad.buttons;
+    if (pad.ly < -0.6f) held |= PRESENT_PAD_UP;
+    if (pad.ly > 0.6f) held |= PRESENT_PAD_DOWN;
+    if (pad.lx < -0.6f) held |= PRESENT_PAD_LEFT;
+    if (pad.lx > 0.6f) held |= PRESENT_PAD_RIGHT;
+    const unsigned pressed = held & ~g_pad_menu_buttons;
+    g_pad_menu_buttons = held;
+    static const struct {
+        unsigned bit, vk;
+    } kMap[] = {{PRESENT_PAD_UP, VK_UP},     {PRESENT_PAD_DOWN, VK_DOWN}, {PRESENT_PAD_LEFT, VK_LEFT},
+                {PRESENT_PAD_RIGHT, VK_RIGHT}, {PRESENT_PAD_A, VK_RETURN}, {PRESENT_PAD_B, VK_ESCAPE}};
+    for (const auto& m : kMap) {
+        if (!(pressed & m.bit)) continue;
+        sm_values_t v = MenuValues();
+        const int result = sm_key(&g_menu, &v, m.vk, 1, 0);
+        sm_key(&g_menu, &v, m.vk, 0, 0);
+        MenuResult(result, v);
+    }
+}
+
+void PadTick(double seconds) {
+    present_pad pad;
+    const bool live = present_pad_read(&pad) != 0;
+    if (g_menu.open) {
+        sk_pad_output_t out;
+        sk_pad_update(&g_pad, &g_pad_config, nullptr, 0.0, g_view.w, &out); // the game's pad keys let go
+        for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
+        present_pad_buttons(0);
+        if (live) PadMenu(pad);
+        g_pad_held_from_menu = live ? pad.buttons : 0;
+        return;
+    }
+    g_pad_held_from_menu &= live ? pad.buttons : 0;
+    g_pad_menu_buttons = live ? pad.buttons : 0;
+    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, pad.buttons & ~g_pad_held_from_menu,
+                    sk_game_menu_open(), InMovie() ? 1 : 0};
+    sk_pad_output_t out;
+    sk_pad_update(&g_pad, &g_pad_config, live ? &in : nullptr, seconds, g_view.w, &out);
+    for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
+    if (out.dx != 0.0 || out.dy != 0.0) present_pad_pointer(out.dx, out.dy);
+    present_pad_buttons(out.mouse_buttons);
+}
+
+void GameTick(double seconds) {
+    PadTick(seconds);
+    LogHealth();
+    fps_counter_idle(&g_fps, QpcNow());
+    // Presentation follows the monitor (60 Hz when Windows does not say): the game's 70 Hz clock is its own either way.
+    int limit = present_refresh_rate();
+    if (limit <= 0) limit = 60;
+    double now = NowSeconds();
+    if (g_last_tick > 0.0) {
+        double wait = g_last_tick + 1.0 / limit - now;
+        if (wait > 0.0 && wait < 0.2) std::this_thread::sleep_for(std::chrono::duration<double>(wait));
+    }
+    g_last_tick = NowSeconds();
+}
+
+void GamePresented() { fps_counter_present(&g_fps, QpcNow()); }
+
+void GameChanged() { StorePresentSettings(); }
+
+void GameAction(int action) {
+    if (action == PRESENT_ACTION_FRAME_COUNTER) {
+        g_frame_counter = !g_frame_counter;
+        sk::Log().Info(std::string("input: frame counter ") + (g_frame_counter ? "on" : "off"));
+        StorePresentSettings();
+    } else if (action == PRESENT_ACTION_MENU) {
+        if (g_present.gdi) {
+            g_gdi_menu_note_until = GetTickCount() + 4000;
+            sk::Log().Info("menu: unavailable with GDI");
+            return;
+        }
+        if (g_menu.open) sm_close(&g_menu);
+        else sm_open(&g_menu);
+        sk::Log().Info(std::string("menu: ") + (g_menu.open ? "open" : "closed"));
+    }
+}
+
+// The title bar: the resolution the picture is drawn at and the frames the window presents. With GDI, which draws no overlay,
+// the frame counter goes there too.
+const char* GameNote() {
+    static char note[96];
+    if (g_present.gdi && static_cast<int>(g_gdi_menu_note_until - GetTickCount()) > 0)
+        return "the F10 menu needs Direct3D 11";
+    size_t used = 0;
+    note[0] = 0;
+    if (g_resolution_title && g_effective_width > 0)
+        used += static_cast<size_t>(std::snprintf(note, sizeof note, "%dx%d", g_effective_width, g_effective_height));
+    if ((g_fps_title || (g_present.gdi && g_frame_counter)) && g_fps.fps > 0.0) {
+        char fps[32];
+        fps_counter_text(g_fps.fps, fps, sizeof fps);
+        std::snprintf(note + used, sizeof note - used, "%s%s", used ? " | " : "", fps);
+    }
+    return note[0] ? note : nullptr;
+}
+
+const char* ItemHelp(int item) {
+    switch (item) {
+    case SM_DISPLAY_MODE: return "Borderless Fullscreen fills the monitor. F11 switches.";
+    case SM_PRESENTATION: return "Letterbox keeps the original shape. Stretch fills the window.";
+    case SM_VSYNC: return "On prevents tearing.";
+    case SM_RENDERER: return "Enhanced composes the dungeon from its sprites on the GPU.";
+    case SM_RENDER_RESOLUTION: return "The size Enhanced composes at, 4:3.";
+    case SM_FILTER: return "How the original pixels are scaled. F12 switches.";
+    case SM_INTEGER: return "Whole multiples of the original pixels, with black borders.";
+    case SM_VIVID: return "More saturated colors. F9 switches.";
+    case SM_VIDEO: return "Movies: block edges softened, one smooth scale.";
+    case SM_FPS_TITLE: return "The presented frame rate in the window title.";
+    case SM_RESOLUTION_TITLE: return "The resolution the picture is drawn at, in the window title.";
+    case SM_FRAME_COUNTER: return "The presented frame rate in the corner. F6 switches.";
+    case SM_CONTROLLER: return "The Xbox controller as keyboard and mouse.";
+    default: return nullptr;
+    }
+}
+
+void GameOverlay(void* device, void* context, void* target, int width, int height) {
+    sm_row_t rows[SM_ROWS_MAX];
+    char counter[32];
+    op_frame_t f{};
+    f.view_w = static_cast<float>(width);
+    f.view_h = static_cast<float>(height);
+    f.dpi_scale = static_cast<float>(present_dpi()) / 96.0f;
+    if (g_frame_counter) {
+        fps_counter_text(g_fps.fps, counter, sizeof counter);
+        f.counter = counter;
+    }
+    if (g_menu.open) {
+        const sm_values_t v = MenuValues();
+        f.menu = 1;
+        f.title = "Stonekeep Recompiled";
+        f.row_count = sm_rows(&g_menu, &v, rows, SM_ROWS_MAX);
+        f.rows = rows;
+        f.help = sm_help();
+        f.context_help = ItemHelp(g_menu.cursor);
+        f.help_lines = OP_HELP_LINES;
+        f.pointer = g_pointer;
+        f.pointer_x = g_pointer_x;
+        f.pointer_y = g_pointer_y;
+    }
+    op_draw(static_cast<ID3D11Device*>(device), static_cast<ID3D11DeviceContext*>(context),
+            static_cast<ID3D11RenderTargetView*>(target), width, height, &f);
+}
+
+void GameOverlayRelease() { op_release(); }
+
+int GameOverlayOpen() { return g_menu.open; }
+
+void GameOverlayKey(unsigned vk, int down, int repeat) {
+    sm_values_t v = MenuValues();
+    MenuResult(sm_key(&g_menu, &v, vk, down, repeat), v);
+}
+
+void GameOverlayPointer(int click, int x, int y) {
+    g_pointer = 1;
+    g_pointer_x = static_cast<float>(x);
+    g_pointer_y = static_cast<float>(y);
+    if (!click) return;
+    const dml_hits_t* hits = op_hits();
+    if (!hits->valid) return;
+    sm_values_t v = MenuValues();
+    if (hits->has_close && dml_contains(&hits->close, g_pointer_x, g_pointer_y)) {
+        sm_close(&g_menu);
+        MenuResult(SM_CLOSED, v);
+        return;
+    }
+    const int index = dml_hit_find(hits, g_pointer_x, g_pointer_y);
+    if (index >= 0) MenuResult(sm_click(&g_menu, &v, hits->hit[index].item), v);
+}
+
+DWORD WINAPI GameThread(LPVOID) {
+    int result = dos32_run(&g_config);
+    g_game_exit.store(result);
+    sk::Log().Info("runtime: dos32_run returned " + std::to_string(result));
+    present_close();
+    return 0;
+}
+
+bool StartGameThread() {
+    HANDLE thread = CreateThread(nullptr, 256ull * 1024 * 1024, GameThread, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION,
+                                 nullptr);
+    if (!thread) return false;
+    CloseHandle(thread);
+    return true;
+}
+
+FILE* g_midi_log = nullptr;
+
+void RecordMidi(const uint8_t* message, int length, void*) {
+    if (!g_midi_log) return;
+    for (int i = 0; i < length; ++i) std::fprintf(g_midi_log, "%02X", message[i]);
+    std::fputc(10, g_midi_log);
+    std::fflush(g_midi_log);
+}
+
+// The game's own CONFIG volumes apply; the host mixes every group at full level.
+void ApplyAudioLevels() {
+    sk_audio_settings audio = sk_audio_default_settings();
+    sk_audio_configure(&audio);
+    sk_midi_set_volume(sk_audio_gain(SK_GROUP_MUSIC));
+}
+
+std::vector<std::string> CommandLineArguments() {
+    int count = 0;
+    LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count);
+    std::vector<std::string> out;
+    if (!wide) return out;
+    for (int i = 0; i < count; ++i) {
+        int size = WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, nullptr, 0, nullptr, nullptr);
+        std::string value(size > 1 ? static_cast<size_t>(size - 1) : 0, '\0');
+        if (size > 1) WideCharToMultiByte(CP_UTF8, 0, wide[i], -1, value.data(), size, nullptr, nullptr);
+        out.push_back(std::move(value));
+    }
+    LocalFree(wide);
+    return out;
+}
+
+std::string Hex8(uint32_t value) {
+    char text[16];
+    std::snprintf(text, sizeof text, "%08X", value);
+    return text;
+}
+
+// Without Detailed logging, a session that ended cleanly leaves no log behind.
+void DropCleanLog(int exit_code) {
+    if (exit_code != 0 || SettingBool(keys::kDetailedLogging, true)) return;
+    const std::filesystem::path log = sk::Log().path();
+    sk::Log().Close();
+    std::error_code ec;
+    if (!log.empty() && sk::IsPathInside(log, sk::LogsDir())) std::filesystem::remove(log, ec);
+}
+
+} // namespace
+
+std::filesystem::path FindSoundFont() {
+    if (const char* env = std::getenv("STONEKEEP_SOUNDFONT"))
+        if (*env) return sk::PathFromUtf8(env);
+    const std::string chosen = Setting(keys::kMusicSoundFont);
+    if (!chosen.empty()) return sk::PathFromUtf8(chosen);
+    return sk::ExecutableDir() / "soundfonts" / "GeneralUser-GS.sf2";
+}
+
+// The song's MIDI goes to FluidSynth in the mixer. Only when that cannot start, and with the cause in the log, does
+// Windows' own MIDI device play it.
+void StartMusic(bool headless) {
+    const std::filesystem::path soundfont = FindSoundFont();
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(soundfont, ec))
+        sk::Log().Error("music: the SoundFont " + sk::PathToUtf8(soundfont) + " is missing");
+    else if (sk_synth_start(sk::PathToUtf8(soundfont).c_str()))
+        return sk::Log().Info(std::string("music: ") + sk_synth_description());
+    else
+        sk::Log().Error(std::string("music: the synthesizer could not start: ") + sk_synth_error());
+    if (!headless && sk_midi_open_device()) sk::Log().Warn("music: playing on the Windows MIDI device instead");
+    else sk::Log().Warn("music: no synthesizer, the songs are silent");
+}
+
+// Character speeches are played whole by SDL3_mixer from the VOICES resource; without it the game's own stream is heard.
+void StartSpeech(const std::filesystem::path& game_dir) {
+    if (!sk_speech_start()) return sk::Log().Error(std::string("speech: SDL3_mixer could not start, the game's own stream is used: ") + sk_speech_error());
+    for (const wchar_t* candidate : {L"CD/DATA/VOICES", L"DATA/VOICES", L"CD/VOICES"}) {
+        const std::filesystem::path voices = game_dir / candidate;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(voices, ec) && sk_speech_open_voices(sk::PathToUtf8(voices).c_str()))
+            return sk::Log().Info("speech: SDL3_mixer " + std::string(sk_speech_version()) + " plays the speeches of " + sk::PathToUtf8(voices));
+    }
+    sk::Log().Warn("speech: no VOICES file found, the game's own stream is used");
+}
+
+void StartAudioDiagnostics(std::string folder, bool headless) {
+    if (folder.empty())
+        if (const char* env = std::getenv("STONEKEEP_AUDIO_DIAG")) folder = env;
+    if (folder.empty()) return;
+    std::error_code ec;
+    std::filesystem::create_directories(sk::PathFromUtf8(folder), ec);
+    if (!sk_audio_diag_open(folder.c_str())) return sk::Log().Error("audio diagnostics: cannot write to " + folder);
+    if (!headless && !audio_capture_wav((folder + "/mix.wav").c_str()))
+        sk::Log().Error("audio diagnostics: the final mix could not be captured");
+    sk::Log().Info("audio diagnostics: sample structures, PCM blocks and the final mix are written to " + folder);
+}
+
+extern "C" void WriteAudioLog(const char* line, int perf) {
+    if (perf && !g_detailed_log) return;
+    sk::Log().Info(line);
+}
+
+extern "C" void sk_runtime_log(const char* message) {
+    if (message) sk::Log().Info(message);
+}
+
+int main() {
+    std::vector<std::string> arguments = CommandLineArguments();
+    std::string game_arg;
+    std::string settings_arg;
+    bool headless = false;
+    bool log_interrupts = false;
+    bool force_gdi = false;
+    double seconds = 0.0;
+    std::string frames_dir, scene_dir, audio_diag_dir;
+    std::string input_script;
+    std::string midi_log_path;
+    std::string audio_wav_path;
+    std::string gfx_trace_path, gfx_memory_path;
+    unsigned gfx_tick = 0, gfx_ticks = 30;
+    int capture_interval_ms = 250;
+
+    for (size_t i = 1; i < arguments.size(); ++i) {
+        std::string arg = arguments[i];
+        auto next = [&](std::string* out) -> bool {
+            if (i + 1 >= arguments.size()) return false;
+            *out = arguments[++i];
+            return true;
+        };
+        if (arg == "--game") {
+            next(&game_arg);
+        } else if (arg == "--settings") {
+            next(&settings_arg);
+        } else if (arg == "--headless") {
+            headless = true;
+        } else if (arg == "--log") {
+            log_interrupts = true;
+        } else if (arg == "--gdi") {
+            force_gdi = true;
+        } else if (arg == "--seconds") {
+            std::string value;
+            if (next(&value)) seconds = std::atof(value.c_str());
+        } else if (arg == "--midi-log") {
+            next(&midi_log_path);
+        } else if (arg == "--audio-wav") {
+            next(&audio_wav_path);
+        } else if (arg == "--input-script") {
+            next(&input_script);
+        } else if (arg == "--frames-dir") {
+            next(&frames_dir);
+        } else if (arg == "--audio-diag") {
+            next(&audio_diag_dir);
+        } else if (arg == "--scene-dir") {
+            next(&scene_dir);
+        } else if (arg == "--scene-count") {
+            std::string value;
+            if (next(&value)) g_scene_count = std::max(1, std::atoi(value.c_str()));
+        } else if (arg == "--gfx-trace") {
+            next(&gfx_trace_path);
+        } else if (arg == "--gfx-memory") {
+            next(&gfx_memory_path);
+        } else if (arg == "--gfx-tick") {
+            std::string value;
+            if (next(&value)) gfx_tick = static_cast<unsigned>(std::atoi(value.c_str()));
+        } else if (arg == "--gfx-ticks") {
+            std::string value;
+            if (next(&value)) gfx_ticks = static_cast<unsigned>(std::max(1, std::atoi(value.c_str())));
+        } else if (arg == "--capture-interval-ms") {
+            std::string value;
+            if (next(&value)) capture_interval_ms = std::max(1, std::atoi(value.c_str()));
+        }
+    }
+
+    if (!scene_dir.empty()) {
+        g_scene_dir = sk::PathFromUtf8(scene_dir);
+        sk::EnsureDirectory(g_scene_dir);
+    }
+    g_settings_path = settings_arg.empty() ? sk::SettingsPath() : sk::PathFromUtf8(settings_arg);
+    std::string settings_error;
+    if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
+
+    sk::Log().Open("stonekeep", sk::LogsDir());
+    sk::Log().Info(std::string("Stonekeep Recompiled ") + STONEKEEP_VERSION);
+    sk::Log().Info("settings: " + sk::PathToUtf8(g_settings_path));
+    if (!settings_error.empty()) sk::Log().Info("settings: " + settings_error + " (defaults)");
+    const std::vector<std::string> migrated = keys::Migrate(g_settings);
+    for (const std::string& line : migrated) sk::Log().Info("settings: migrated " + line);
+    if (!migrated.empty() && !headless) SaveSettings();
+    sk::Log().Info("dos32 image base 0x" + Hex8(recomp_image_base) + ", entry 0x" + Hex8(recomp_entry_va));
+
+    HANDLE running = headless ? nullptr : CreateMutexA(nullptr, FALSE, kGameMutex);
+
+    std::filesystem::path game_dir = FindGameDir(game_arg);
+    if (!std::filesystem::is_directory(game_dir)) {
+        sk::Log().Error("game folder not found: " + sk::PathToUtf8(game_dir));
+        std::fprintf(stderr, "stonekeep: game folder not found: %s\n", sk::PathToUtf8(game_dir).c_str());
+        return 2;
+    }
+    g_game_dir = sk::PathToUtf8(game_dir);
+    sk::InstallCheck check = sk::ValidateInstalled(game_dir);
+    if (!check.ok) {
+        sk::Log().Error("installation validation failed: " + check.error);
+        for (const std::string& missing : check.missing) sk::Log().Error("missing: " + missing);
+        std::fprintf(stderr, "stonekeep: unsupported or incomplete game folder: %s\n%s\n", g_game_dir.c_str(),
+                     check.error.c_str());
+        return 2;
+    }
+    sk::Log().Info("game: " + check.version_name + " (" + check.version_id + "), edition " + check.edition +
+                   ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
+    sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
+    ApplyConfigSettings(game_dir);
+
+    g_config = {};
+    g_config.root = g_game_dir.c_str();
+    std::string cd_root = sk::PathToUtf8(game_dir / L"CD");
+    g_config.cdroot = cd_root.c_str();
+    g_config.cwd = "\\";
+    // As the release's own batch file starts it: PATCH\SK_V12.EXE in the localized GOG releases.
+    std::string progname = "C:\\" + check.exe;
+    std::replace(progname.begin(), progname.end(), '/', '\\');
+    g_config.progname = progname.c_str();
+    g_config.args = "";
+    std::vector<uint8_t> patched_image(recomp_image, recomp_image + recomp_image_size);
+    if (sk_sprite_patch_image(patched_image.data(), recomp_image_base, recomp_image_size) != 0) {
+        sk::Log().Error("runtime: sprite templates do not match the expected SK.EXE image");
+        return 3;
+    }
+    sk_host_calls_install(recomp_image_base + recomp_image_size, 0x10000000u);
+    sk_hmi_register_host_calls();
+    sk_sos_register_host_calls();
+    g_config.image = patched_image.data();
+    g_config.image_base = recomp_image_base;
+    g_config.image_size = recomp_image_size;
+    g_config.entry = recomp_entry_va;
+    g_config.stack = recomp_image_stack;
+    g_config.log = log_interrupts ? 1 : 0;
+
+    LoadPresentSettings();
+    g_detailed_log = SettingBool(keys::kDetailedLogging, true);
+    if (!g_scene_dir.empty()) {
+        g_present.renderer = 1;
+        gfx_scene_enable(1);
+    }
+    g_present.gdi = force_gdi ? 1 : 0;
+    QueryPerformanceFrequency(&g_qpc_hz);
+    fps_counter_init(&g_fps, g_qpc_hz.QuadPart, QpcNow());
+    present_title.name = "Stonekeep Recompiled";
+    present_title.frame = GameFrame;
+    present_title.key = GameKey;
+    present_title.mouse = GameMouse;
+    present_title.tick = GameTick;
+    present_title.action = GameAction;
+    present_title.changed = GameChanged;
+    present_title.presented = GamePresented;
+    present_title.note = GameNote;
+    present_title.overlay = GameOverlay;
+    present_title.overlay_release = GameOverlayRelease;
+    present_title.overlay_open = GameOverlayOpen;
+    present_title.overlay_key = GameOverlayKey;
+    present_title.overlay_pointer = GameOverlayPointer;
+    sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
+
+    if (!midi_log_path.empty()) {
+        g_midi_log = std::fopen(midi_log_path.c_str(), "wb");
+        sk_midi_set_recorder(RecordMidi, nullptr);
+    }
+    audio_set_logger(WriteAudioLog);
+    int audio_live = sk_audio_start(headless ? 1 : 0, audio_wav_path.empty() ? nullptr : audio_wav_path.c_str());
+    sk::Log().Info(std::string("audio: float mixer at ") + std::to_string(audio_rate()) + " Hz, " +
+                   (audio_live ? "SDL3 output" : headless ? "headless (SDL3 dummy output)" : "no output device"));
+    StartMusic(headless);
+    StartSpeech(game_dir);
+    StartAudioDiagnostics(audio_diag_dir, headless);
+    ApplyAudioLevels();
+
+    if (!StartGameThread()) {
+        sk::Log().Error("cannot start the game thread");
+        return 3;
+    }
+
+    if (headless) {
+        std::filesystem::path frame_path;
+        if (!frames_dir.empty()) {
+            frame_path = sk::PathFromUtf8(frames_dir);
+            sk::EnsureDirectory(frame_path);
+        }
+        double start = NowSeconds();
+        if (!frame_path.empty()) {
+            g_capture_dir = frame_path;
+            g_capture_every = std::max(1, capture_interval_ms * 70 / 1000);
+        }
+        if (gfx_tick > 0 && (!gfx_trace_path.empty() || !gfx_memory_path.empty()))
+            gfx_capture_start(gfx_trace_path.empty() ? nullptr : gfx_trace_path.c_str(),
+                              gfx_memory_path.empty() ? nullptr : gfx_memory_path.c_str(), gfx_tick, gfx_ticks);
+        dos32_on_retrace = CaptureOnRetrace;
+        std::vector<ScriptEvent> pending = ParseInputScript(input_script);
+        std::vector<ScriptEvent> releases;
+        size_t next_event = 0;
+        while (g_game_exit.load() < 0) {
+            double elapsed = NowSeconds() - start;
+            while (next_event < pending.size() && pending[next_event].at <= elapsed) {
+                ScriptEvent e = pending[next_event++];
+                DeliverScriptEvent(e);
+                if (!e.is_mouse) {
+                    e.at += 0.15;
+                    e.released = true;
+                    releases.push_back(e);
+                }
+            }
+            for (size_t i = 0; i < releases.size();) {
+                if (releases[i].at <= elapsed) {
+                    DeliverScriptEvent(releases[i]);
+                    releases.erase(releases.begin() + static_cast<long>(i));
+                } else {
+                    ++i;
+                }
+            }
+            if (gfx_capture_done()) {
+                dos32_quit = 1;
+                break;
+            }
+            if (seconds > 0.0 && NowSeconds() - start >= seconds) {
+                dos32_quit = 1;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(capture_interval_ms));
+        }
+        for (int i = 0; i < 100 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        sk_sos_shutdown();
+        sk_midi_close();
+        LogSceneSummary();
+        sk_audio_shutdown();
+        if (g_midi_log) std::fclose(g_midi_log);
+        sk::Log().Info("headless: exit " + std::to_string(g_game_exit.load()));
+        return g_game_exit.load() < 0 ? 0 : g_game_exit.load();
+    }
+
+    GameStart();
+    present_run();
+    LogSceneSummary();
+    sk::Log().Info("present: window closed");
+    dos32_quit = 1;
+    for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    sk_sos_shutdown();
+    sk_midi_close();
+    sk_audio_shutdown();
+    const int exit_code = g_game_exit.load() <= 0 ? 0 : g_game_exit.load();
+    sk::Log().Info("runtime: exit " + std::to_string(exit_code));
+    if (running) CloseHandle(running);
+    DropCleanLog(exit_code);
+    return exit_code;
+}

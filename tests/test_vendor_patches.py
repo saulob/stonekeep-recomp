@@ -1,0 +1,70 @@
+import os
+import re
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
+        return handle.read()
+
+
+class Dos32PatchTests(unittest.TestCase):
+    def test_irq_restores_the_interrupt_flag(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("static void irq(int v)"):source.index("int dos32_irq")]
+        self.assertIn("int if_at_entry = g_if;", body)
+        self.assertLess(body.index("call_guest"), body.index("g_if = if_at_entry;"))
+
+    def test_resolve_hook_is_consulted_before_modules(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("recomp_func_t recomp_lookup_manual"):]
+        self.assertLess(body.index("dos32_resolve_hook"), body.index("module_lookup(va)"))
+
+    def test_patches_are_documented(self):
+        notes = read("third_party", "pcrecomp", "PATCHES.md")
+        self.assertIn("irq()", notes)
+        self.assertIn("dos32_resolve_hook", notes)
+
+    def test_debug_instrumentation_is_gone(self):
+        for path in (("src", "runtime", "main.cpp"),
+                     ("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")):
+            self.assertNotIn("DEBUG_SAULO", read(*path))
+
+
+class LiftEntryTests(unittest.TestCase):
+    def test_midi_tick_callback_is_lifted_from_its_real_entry(self):
+        source = read("tools", "run_lift.py")
+        self.assertRegex(source, r"LINEAR_ENTRIES\s*=\s*\{0x4BEEE6:\s*0x4BEEFC\}")
+
+    def test_overrides_do_not_replace_the_voice_index_with_a_stub(self):
+        host = read("src", "runtime", "hmi_host.c")
+        body = host[host.index("void hmi_midi_init"):host.index("void hmi_midi_driver")]
+        self.assertIn("lifted();", body)
+
+    def test_every_sos_override_returns_to_its_caller(self):
+        host = read("src", "runtime", "sos_host.c")
+        overrides = re.findall(r"^void (sos_\w+)\(void \(\*lifted\)\(void\)\) \{", host, re.M)
+        self.assertGreaterEqual(len(overrides), 10)
+        for name in overrides:
+            body = host[host.index("void %s(" % name):]
+            body = body[:body.index("\n}\n")]
+            self.assertTrue("near_return(" in body or "lifted();" in body, name)
+
+    def test_overrides_match_the_host_functions(self):
+        lift = read("tools", "run_lift.py")
+        names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h")
+        for name in names:
+            self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
+
+    def test_midi_driver_loader_is_the_games_own_code(self):
+        host = read("src", "runtime", "hmi_host.c")
+        body = host[host.index("void hmi_midi_driver"):]
+        self.assertIn("lifted();", body)
+        self.assertNotIn("return_to_caller(", body)
+
+
+if __name__ == "__main__":
+    unittest.main()

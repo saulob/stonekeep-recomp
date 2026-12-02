@@ -1,0 +1,493 @@
+/* HMI SOS replaced at its API edge, after themepark-recomp's sound.c (MIT): the game's
+ * own SOS library keeps its sample slots and the host plays them on pcrecomp's mixer in
+ * place of the HMIDRV.386 driver, and HMP songs go to a host sequencer.
+ * SK.EXE links the Watcom register-call build of SOS 3: arguments in eax, edx, ebx, ecx,
+ * the rest on the stack, popped by the callee. */
+#include "recomp_types.h"
+#include "dos32.h"
+
+#include <string.h>
+
+#include "audio/sk_mixer.h"
+#include "audio/sk_speech.h"
+#include "host_calls.h"
+#include "sk_audio.h"
+#include "sk_audio_diag.h"
+#include "sk_music.h"
+#include "sos_host.h"
+
+void sk_runtime_log(const char* message);
+
+typedef struct {
+    int voice;
+    uint32_t data;
+    uint32_t length;
+    uint32_t queued_data;
+    uint32_t queued_length;
+    uint32_t played_before;
+    int channels;
+    int group;
+    int last_frame;
+    int asked_for_more;
+    int waiting;
+    int speech; /* a whole speech plays from the VOICES resource; the blocks the game streams only keep its state */
+    uint32_t speech_total;
+    int suppressed;
+} slot_state;
+
+static slot_state g_slots[SOS_SLOTS];
+static uint32_t g_sample_memory;
+static int g_rate = 22050;
+static int g_master = 0x7FFF;
+static int g_next_group = SK_GROUP_SFX;
+static int g_speech_slot = -1;
+static uint32_t g_ended_total; /* length of the speech whose session just ended: later starts of that stream are leftovers */
+
+static uint32_t m32(uint32_t va) { return *(volatile uint32_t*)dos32_mem(va); }
+static uint16_t m16(uint32_t va) { return *(volatile uint16_t*)dos32_mem(va); }
+static void w32(uint32_t va, uint32_t v) { *(volatile uint32_t*)dos32_mem(va) = v; }
+static void w16(uint32_t va, uint16_t v) { *(volatile uint16_t*)dos32_mem(va) = v; }
+
+static uint32_t stack_argument(int index) { return m32(g_esp + 4 + 4u * (uint32_t)index); }
+
+static void near_return(uint32_t result, uint32_t stack_bytes) {
+    g_eax = result;
+    g_esp += 4 + stack_bytes;
+}
+
+static void far_return(uint32_t result) {
+    g_eax = result;
+    g_esp += 8;
+}
+
+static uint32_t sample_address(uint32_t slot) { return m32(SOS_SLOT_TABLE_VA + slot * 6); }
+
+/* The driver applies a sample's volume only when the start flags ask for it (_VOLUME);
+ * speech chunks leave the field 0. */
+static int volume_of(uint32_t sample, int group) {
+    uint16_t flags = m16(sample + SOS_SAMPLE_FLAGS);
+    int volume = (flags & SOS_VOLUME) ? (m16(sample + SOS_SAMPLE_VOLUME) & 0x7FFF) : 0x7FFF;
+    return (int)((long long)volume * g_master / 0x7FFF * sk_audio_gain((sk_audio_group)group) / 0x7FFF);
+}
+
+static int pan_of(uint32_t sample, uint16_t flags) {
+    return (flags & SOS_PANNING) ? m16(sample + SOS_SAMPLE_PAN) >> 9 : 64;
+}
+
+static int rate_of(uint32_t sample, uint16_t flags) {
+    uint32_t pitch = m32(sample + SOS_SAMPLE_PITCH);
+    if (!(flags & SOS_PITCH_SHIFT) || !pitch) return g_rate;
+    return (int)((uint64_t)g_rate * pitch >> 16);
+}
+
+/* The sample callback is far cdecl (WORD driver, WORD action, WORD id): the selector the
+ * far call would push sits below the arguments. */
+static void notify(uint32_t sample, uint32_t action) {
+    uint32_t callback = m32(sample + SOS_SAMPLE_CALLBACK);
+    if (!callback) return;
+    uint32_t arguments[4] = {SOS_CODE_SELECTOR, 0, action, m16(sample + SOS_SAMPLE_ID)};
+    dos32_call(callback, 4, arguments);
+}
+
+static int loops_of(uint32_t sample, uint16_t flags) {
+    if (!(flags & SOS_LOOPING)) return 0;
+    uint16_t count = m16(sample + SOS_SAMPLE_LOOP_COUNT);
+    return count == 0xFFFF ? -1 : count;
+}
+
+enum { SPEECH_POOL_BLOCKS = 32, SPEECH_BLOCK_BYTES = 0x10000 };
+static uint8_t g_speech_pool[SPEECH_POOL_BLOCKS][SPEECH_BLOCK_BYTES];
+static unsigned g_speech_pool_next;
+
+/* The game refills a block's buffer once it has been continued past; speech is played from a copy. */
+static const void* block_bytes(int group, uint32_t guest, uint32_t length) {
+    if (group != SK_GROUP_VOICE || length > SPEECH_BLOCK_BYTES) return dos32_mem(guest);
+    uint8_t* copy = g_speech_pool[g_speech_pool_next++ % SPEECH_POOL_BLOCKS];
+    memcpy(copy, dos32_mem(guest), length);
+    return copy;
+}
+
+static void play_block(slot_state* s, uint32_t sample, uint16_t flags) {
+    s->voice = audio_play_ch(block_bytes(s->group, s->data, s->length), s->length, 8, 0, s->channels, rate_of(sample, flags),
+                             volume_of(sample, s->group), pan_of(sample, flags), loops_of(sample, flags));
+}
+
+static void finish(slot_state* s, uint32_t sample, uint16_t flags) {
+    w16(sample + SOS_SAMPLE_FLAGS, (uint16_t)(flags & ~SOS_ACTIVE));
+    w32(sample + SOS_SAMPLE_BYTES_LEFT, 0);
+    w32(sample + SOS_SAMPLE_PROCESSED, s->played_before + s->length);
+    s->voice = 0;
+    s->waiting = 0;
+    notify(sample, SOS_CALLBACK_DONE);
+}
+
+/* The streamer (0x43129A) reads the header of the speech it opens, so [0x638638] is the resource's PCM length; its
+ * first chunks sit in the ring already, run through the game's volume tables. */
+enum { SPEECH_LENGTH_VA = 0x638638, SPEECH_EVEN_TABLE_VA = 0x63834C, SPEECH_ODD_TABLE_VA = 0x63844C, SPEECH_IDENT_BYTES = 16384 };
+
+static void stop_speech(slot_state* s, int interrupted) {
+    if (!s->speech) return;
+    s->speech = 0;
+    if (g_speech_slot == (int)(s - g_slots)) g_speech_slot = -1;
+    sk_speech_cancel(interrupted);
+}
+
+static float speech_gain(uint32_t sample, int group) { return (float)volume_of(sample, group) / 127.0f; }
+
+static int start_speech(slot_state* s, uint32_t sample, uint16_t flags) {
+    if (s->group != SK_GROUP_VOICE || !sk_speech_active()) return 0;
+    uint32_t total = m32(SPEECH_LENGTH_VA);
+    size_t known = total < SPEECH_IDENT_BYTES ? total : SPEECH_IDENT_BYTES;
+    const uint8_t* even = (const uint8_t*)dos32_mem(SPEECH_EVEN_TABLE_VA);
+    const uint8_t* odd = (const uint8_t*)dos32_mem(SPEECH_ODD_TABLE_VA);
+    int entry = sk_speech_identify_stream(total, (const uint8_t*)dos32_mem(s->data), known, even, odd);
+    if (entry < 0) {
+        if (total && total == g_ended_total) {
+            s->suppressed = 1;
+            sk_speech_note_suppressed();
+            return 1;
+        }
+        g_ended_total = 0;
+        sk_speech_note_fallback("the resource was not identified");
+        return 0;
+    }
+    g_ended_total = 0;
+    if (g_speech_slot >= 0 && g_speech_slot != (int)(s - g_slots)) {
+        slot_state* old = &g_slots[g_speech_slot];
+        uint32_t old_sample = sample_address((uint32_t)g_speech_slot);
+        stop_speech(old, 1);
+        if (old_sample) finish(old, old_sample, m16(old_sample + SOS_SAMPLE_FLAGS));
+        sk_speech_note_duplicate();
+    }
+    if (!sk_speech_play_entry(entry, rate_of(sample, flags), speech_gain(sample, s->group), even, odd)) {
+        sk_speech_note_fallback("the resource could not be played");
+        return 0;
+    }
+    s->speech = 1;
+    s->speech_total = total;
+    g_speech_slot = (int)(s - g_slots);
+    return 1;
+}
+
+static void start_voice(slot_state* s, uint32_t sample, uint16_t flags) {
+    s->data = m32(sample + SOS_SAMPLE_DATA);
+    s->length = m32(sample + SOS_SAMPLE_LENGTH);
+    s->channels = m16(sample + SOS_SAMPLE_CHANNEL) == SOS_INTERLEAVED ? 2 : 1;
+    s->queued_data = 0;
+    s->played_before = 0;
+    s->last_frame = 0;
+    s->asked_for_more = 0;
+    s->waiting = 0;
+    if (sk_audio_diag_active()) {
+        sk_audio_diag_event("start slot %d group %d data 0x%08X length %u channels %d flags 0x%04X pitch 0x%08X rate %d volume %d pan %d loops %d",
+                            (int)(s - g_slots), s->group, s->data, s->length, s->channels, flags, m32(sample + SOS_SAMPLE_PITCH),
+                            rate_of(sample, flags), volume_of(sample, s->group), pan_of(sample, flags), loops_of(sample, flags));
+        sk_audio_diag_hex("slot", (const uint8_t*)dos32_mem(sample), SOS_SAMPLE_SIZE);
+        sk_audio_diag_block((int)(s - g_slots), SK_DIAG_BLOCK_START, s->data, (const uint8_t*)dos32_mem(s->data), s->length);
+    }
+    if (s->voice) audio_stop(s->voice);
+    s->voice = 0;
+    stop_speech(s, 1);
+    s->suppressed = 0;
+    if (!start_speech(s, sample, flags)) play_block(s, sample, flags);
+    w32(sample + SOS_SAMPLE_PROCESSED, 0);
+}
+
+/* SOS asks for the next block (_SAMPLE_PROCESSED) before the current one runs out; a
+ * callback that continues the sample (sosDIGIContinueSample) replaces its data pointer. */
+static void ask_for_next_block(slot_state* s, uint32_t sample) {
+    s->asked_for_more = 1;
+    notify(sample, SOS_CALLBACK_PROCESSED);
+    uint32_t next = m32(sample + SOS_SAMPLE_DATA);
+    if (next == s->data) return;
+    s->queued_data = next;
+    s->queued_length = m32(sample + SOS_SAMPLE_LENGTH);
+    if (sk_audio_diag_active())
+        sk_audio_diag_block((int)(s - g_slots), SK_DIAG_BLOCK_NEXT, next, (const uint8_t*)dos32_mem(next), s->queued_length);
+    audio_queue(s->voice, block_bytes(s->group, next, s->queued_length), s->queued_length);
+}
+
+static void advance_to_queued_block(slot_state* s) {
+    s->played_before += s->length;
+    s->data = s->queued_data;
+    s->length = s->queued_length;
+    s->queued_data = 0;
+    s->asked_for_more = 0;
+    s->last_frame = 0;
+}
+
+/* The mixer ran past the block before the timer serviced it: the game still gets its
+ * _SAMPLE_PROCESSED, and a continued sample resumes instead of ending. */
+static int resume_after_underrun(slot_state* s, uint32_t sample, uint16_t flags) {
+    if (!s->asked_for_more) notify(sample, SOS_CALLBACK_PROCESSED);
+    uint32_t next = m32(sample + SOS_SAMPLE_DATA);
+    if (next == s->data) return 0;
+    s->played_before += s->length;
+    s->data = next;
+    s->length = m32(sample + SOS_SAMPLE_LENGTH);
+    s->queued_data = 0;
+    s->asked_for_more = 0;
+    s->last_frame = 0;
+    if (sk_audio_diag_active())
+        sk_audio_diag_block((int)(s - g_slots), SK_DIAG_BLOCK_RESUME, next, (const uint8_t*)dos32_mem(next), s->length);
+    play_block(s, sample, flags);
+    return s->voice != 0;
+}
+
+/* The game's clock for a speech is the one SDL3_mixer's track really keeps: a block counts as heard when the track has played
+ * past it, the next block is asked for just before, and the speech is over when the track is over. */
+static void service_speech(slot_state* s, uint32_t sample, uint16_t flags) {
+    sk_speech_set_gain(speech_gain(sample, s->group));
+    int playing = sk_speech_playing();
+    uint32_t heard = playing ? (uint32_t)(sk_speech_position() * 2) : 0xFFFFFFFFu;
+    uint32_t lead = (uint32_t)rate_of(sample, flags) / 12 * 2;
+    for (int blocks = 0; blocks < 8; ++blocks) {
+        uint32_t block_end = s->played_before + s->length;
+        int exhausted = heard >= block_end;
+        if (!s->queued_data && !(flags & SOS_LOOPING) && ((!s->asked_for_more && heard + lead >= block_end) || exhausted)) {
+            s->asked_for_more = 1;
+            notify(sample, SOS_CALLBACK_PROCESSED);
+            uint32_t next = m32(sample + SOS_SAMPLE_DATA);
+            if (next != s->data) {
+                s->queued_data = next;
+                s->queued_length = m32(sample + SOS_SAMPLE_LENGTH);
+                if (sk_audio_diag_active())
+                    sk_audio_diag_block((int)(s - g_slots), SK_DIAG_BLOCK_NEXT, next, (const uint8_t*)dos32_mem(next), s->queued_length);
+            }
+        }
+        if (heard >= block_end && s->queued_data) {
+            advance_to_queued_block(s);
+            continue;
+        }
+        if (!playing && s->asked_for_more && !s->queued_data) {
+            uint32_t supplied = s->played_before + s->length;
+            g_ended_total = s->speech_total;
+            stop_speech(s, 0);
+            sk_speech_note_released(supplied >= g_ended_total);
+            finish(s, sample, m16(sample + SOS_SAMPLE_FLAGS));
+            return;
+        }
+        break;
+    }
+    uint32_t block_end = s->played_before + s->length;
+    uint32_t processed = heard < block_end ? heard : block_end;
+    w32(sample + SOS_SAMPLE_PROCESSED, processed);
+    w32(sample + SOS_SAMPLE_BYTES_LEFT, block_end - processed);
+}
+
+static void service_slot(slot_state* s, uint32_t sample) {
+    uint16_t flags = m16(sample + SOS_SAMPLE_FLAGS);
+    if (!(flags & SOS_ACTIVE)) {
+        stop_speech(s, 1);
+        if (s->voice) audio_stop(s->voice);
+        s->voice = 0;
+        s->waiting = 0;
+        return;
+    }
+    if (s->speech && !(flags & SOS_FIRST_TIME)) {
+        service_speech(s, sample, flags);
+        return;
+    }
+    if (!s->voice || (flags & SOS_FIRST_TIME)) {
+        flags = (uint16_t)(flags & ~SOS_FIRST_TIME);
+        w16(sample + SOS_SAMPLE_FLAGS, flags);
+        start_voice(s, sample, flags);
+        if (s->speech) {
+            service_speech(s, sample, flags);
+            return;
+        }
+        if (!s->voice) {
+            finish(s, sample, flags);
+            return;
+        }
+    }
+    if (s->waiting) {
+        if (!audio_playing(s->voice)) {
+            finish(s, sample, flags);
+            return;
+        }
+        if (audio_queued(s->voice)) return;
+        s->waiting = 0;
+        s->last_frame = 0;
+    }
+    if (s->queued_data && !audio_queued(s->voice)) advance_to_queued_block(s);
+    int frames = audio_frames(s->voice);
+    if (frames < 0 && !(flags & SOS_LOOPING) && resume_after_underrun(s, sample, flags)) frames = 0;
+    if (frames < 0) {
+        finish(s, sample, flags);
+        return;
+    }
+    audio_set(s->voice, volume_of(sample, s->group), pan_of(sample, flags), rate_of(sample, flags));
+    if ((flags & SOS_LOOPING) && frames < s->last_frame) notify(sample, SOS_CALLBACK_LOOPING);
+    s->last_frame = frames;
+    uint32_t block_frames = s->length / (uint32_t)s->channels;
+    uint32_t lead = (uint32_t)rate_of(sample, flags) / 12;
+    if (!(flags & SOS_LOOPING) && !s->asked_for_more && (uint32_t)frames + lead >= block_frames)
+        ask_for_next_block(s, sample);
+    uint32_t played = s->played_before + (uint32_t)frames * (uint32_t)s->channels;
+    w32(sample + SOS_SAMPLE_PROCESSED, played);
+    uint32_t in_block = (uint32_t)frames * (uint32_t)s->channels;
+    w32(sample + SOS_SAMPLE_BYTES_LEFT, in_block < s->length ? s->length - in_block : 0);
+}
+
+void sk_sos_digital_service(void) {
+    if (!g_sample_memory) return;
+    for (uint32_t slot = 0; slot < SOS_SLOTS; ++slot) {
+        uint32_t sample = sample_address(slot);
+        if (sample) service_slot(&g_slots[slot], sample);
+    }
+}
+
+static void digital_fill(void) {
+    sk_sos_digital_service();
+    far_return(0);
+}
+
+/* sosDIGIInitDriver(id, far *hardware, far *init, far *handle). The fill handler the
+ * game hands to the timer (init +0x1C) becomes the host mixer service. */
+void sos_digi_init_driver(void (*lifted)(void)) {
+    (void)lifted;
+    uint32_t init = stack_argument(0);
+    uint32_t handle = stack_argument(2);
+    if (!g_sample_memory) {
+        g_sample_memory = dos32_heap_alloc(SOS_SLOTS * SOS_SAMPLE_SIZE);
+        if (!g_sample_memory) {
+            near_return(1, 0x10);
+            return;
+        }
+        memset(dos32_mem(g_sample_memory), 0, SOS_SLOTS * SOS_SAMPLE_SIZE);
+    }
+    for (uint32_t slot = 0; slot < SOS_SLOTS; ++slot) {
+        w32(SOS_SLOT_TABLE_VA + slot * 6, g_sample_memory + slot * SOS_SAMPLE_SIZE);
+        w16(SOS_SLOT_TABLE_VA + slot * 6 + 4, SOS_DATA_SELECTOR);
+    }
+    sk_audio_diag_hex("driver init", (const uint8_t*)dos32_mem(init), 0x40);
+    uint32_t rate = m32(init + 0x10);
+    if (rate >= 4000 && rate <= 48000) g_rate = (int)rate;
+    w32(init + 0x1C, SOS_DIGI_FILL_VA);
+    w32(init + 0x20, SOS_CODE_SELECTOR);
+    w32(handle, 0);
+    sk_runtime_log("hmi: digital samples play on the host mixer");
+    near_return(0, 0x10);
+}
+
+/* sosDIGIUnInitDriver(handle, release, release) */
+void sos_digi_uninit_driver(void (*lifted)(void)) {
+    (void)lifted;
+    for (uint32_t slot = 0; slot < SOS_SLOTS; ++slot) {
+        stop_speech(&g_slots[slot], 1);
+        if (g_slots[slot].voice) audio_stop(g_slots[slot].voice);
+        g_slots[slot].voice = 0;
+    }
+    near_return(0, 0);
+}
+
+/* sosDIGIGetDeviceCaps(handle, far *caps): an 8-bit stereo Sound Blaster 16 (E016). */
+void sos_digi_caps(void (*lifted)(void)) {
+    (void)lifted;
+    uint32_t caps = g_ebx;
+    uint8_t* p = dos32_mem(caps);
+    memset(p, 0, 0x6C);
+    memcpy(p, "Stonekeep host mixer", 21);
+    w32(caps + 0x20, 1);
+    w32(caps + 0x24, 8);
+    w32(caps + 0x28, 2);
+    w32(caps + 0x2C, 4000);
+    w32(caps + 0x30, 44100);
+    w32(caps + 0x64, 0xE016);
+    near_return(0, 0);
+}
+
+/* sosDIGISetMasterVolume(handle, volume 0..0x7FFF) */
+void sos_digi_master_volume(void (*lifted)(void)) {
+    (void)lifted;
+    g_master = (int)(g_edx & 0x7FFF);
+    near_return(0, 0);
+}
+
+/* Bytes of a sample heard so far; the speech streamer starts the next chunk from it. */
+void sos_digi_bytes_played(void (*lifted)(void)) {
+    (void)lifted;
+    uint32_t slot = g_edx;
+    uint32_t sample = slot < SOS_SLOTS ? sample_address(slot) : 0;
+    uint32_t played = 0;
+    if (sample && (m16(sample + SOS_SAMPLE_FLAGS) & SOS_ACTIVE)) played = m32(sample + SOS_SAMPLE_PROCESSED);
+    near_return(played, 0);
+}
+
+static int is_speech_caller(uint32_t function) {
+    return function >= 0x431266u && function < 0x4317B5u;
+}
+
+/* sosDIGIStartSample(handle, far *start) stays the game's own; this only notes whose sample
+ * it is, so speech follows the voice volume. */
+void sos_digi_start(void (*lifted)(void)) {
+    g_next_group = is_speech_caller(g_cur_func) ? SK_GROUP_VOICE : SK_GROUP_SFX;
+    if (sk_audio_diag_active()) {
+        sk_audio_diag_event("sosDIGIStartSample from 0x%08X group %d", g_cur_func, g_next_group);
+        sk_audio_diag_hex("start struct", (const uint8_t*)dos32_mem(g_ebx), 0x60);
+    }
+    lifted();
+    if (g_eax < SOS_SLOTS) {
+        g_slots[g_eax].group = g_next_group;
+        stop_speech(&g_slots[g_eax], 1);
+        if (g_slots[g_eax].voice) audio_stop(g_slots[g_eax].voice);
+        g_slots[g_eax].voice = 0;
+    }
+}
+
+static uint32_t hmp_size(uint32_t data) {
+    uint32_t declared = m32(data + 0x20);
+    return declared >= 0x308 && declared < 0x400000 ? declared + 0x20 : 0x400000;
+}
+
+/* sosMIDIInitSong(far *song, far *trackMap, far *handle); the song's HMP is the far pointer
+ * at song +0. */
+void sos_midi_init_song(void (*lifted)(void)) {
+    (void)lifted;
+    uint32_t data = m32(g_eax);
+    uint32_t handle_out = stack_argument(0);
+    int handle = sk_music_load(dos32_mem(data), hmp_size(data));
+    if (handle < 0) {
+        near_return(1, 8);
+        return;
+    }
+    w32(handle_out, (uint32_t)handle);
+    near_return(0, 8);
+}
+
+void sos_midi_start_song(void (*lifted)(void)) {
+    (void)lifted;
+    sk_music_start((int)g_eax);
+    near_return(0, 0);
+}
+
+void sos_midi_stop_song(void (*lifted)(void)) {
+    (void)lifted;
+    sk_music_stop((int)g_eax);
+    near_return(0, 0);
+}
+
+void sos_midi_uninit_song(void (*lifted)(void)) {
+    (void)lifted;
+    sk_music_unload((int)g_eax);
+    near_return(0, 0);
+}
+
+void sos_midi_song_done(void (*lifted)(void)) {
+    (void)lifted;
+    near_return(sk_music_playing((int)g_eax) ? 0 : 1, 0);
+}
+
+void sk_sos_register_host_calls(void) {
+    sk_host_call_register(SOS_DIGI_FILL_VA, digital_fill);
+}
+
+void sk_sos_shutdown(void) {
+    sk_music_stop_all();
+    for (uint32_t slot = 0; slot < SOS_SLOTS; ++slot) {
+        stop_speech(&g_slots[slot], 1);
+        if (g_slots[slot].voice) audio_stop(g_slots[slot].voice);
+        g_slots[slot].voice = 0;
+    }
+}

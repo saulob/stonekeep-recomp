@@ -1,0 +1,297 @@
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "core/game_version.h"
+#include "core/install.h"
+#include "core/ini.h"
+#include "core/paths.h"
+#include "core/settings.h"
+#include "core/sha256.h"
+
+namespace {
+
+void TestSha256() {
+    const char* text = "abc";
+    std::string hash = sk::Sha256Hex(reinterpret_cast<const uint8_t*>(text), 3);
+    assert(hash == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+}
+
+void TestIni() {
+    sk::IniFile ini;
+    assert(ini.LoadText("[display]\nscale = sharp\nvsync = 1\n"));
+    assert(ini.Get("display", "scale") == "sharp");
+    assert(ini.GetBool("display", "vsync", false));
+    ini.SetInt("display", "fps_limit", 60);
+    ini.SetBool("display", "fps_overlay", true);
+    assert(ini.GetInt("display", "fps_limit", 0) == 60);
+    assert(ini.GetBool("display", "fps_overlay", false));
+    std::filesystem::path path = std::filesystem::temp_directory_path() / "stonekeep_core_test.ini";
+    std::string error;
+    assert(ini.Save(path, &error));
+    sk::IniFile loaded;
+    assert(loaded.Load(path, &error));
+    assert(loaded.GetInt("display", "fps_limit", 0) == 60);
+    std::filesystem::remove(path);
+}
+
+void TestPaths() {
+    std::filesystem::path root = std::filesystem::temp_directory_path() / "stonekeep_path_test";
+    std::filesystem::create_directories(root / "child");
+    assert(sk::IsPathInside(root / "child" / "file.txt", root));
+    assert(!sk::IsPathInside(root, root));
+    assert(!sk::IsPathInside(root / ".." / "outside", root));
+    assert(sk::IsSafeRemovalTarget(root / "child", root));
+    assert(!sk::IsSafeRemovalTarget(root, root));
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
+// Releases that share one executable at PATCH/SK_V12.EXE are told apart by their data; a build that is only identified
+// is refused with its note; an import copies the release's executable and its PATCH scripts.
+std::string Hash(const std::string& text) { return sk::Sha256Hex(reinterpret_cast<const uint8_t*>(text.data()), text.size()); }
+
+void MakeLocalized(const std::filesystem::path& source, const std::string& master) {
+    for (const char* dir : {"DATA", "CD/DATA", "CD/MOVIES", "PATCH"}) std::filesystem::create_directories(source / dir);
+    std::ofstream(source / "PATCH" / "SK_V12.EXE", std::ios::binary) << "fake shared 1.2";
+    std::ofstream(source / "PATCH" / "WAHOOKA.S02", std::ios::binary) << "w";
+    std::ofstream(source / "CONFIG", std::ios::binary) << "CD=D:\n";
+    std::ofstream(source / "CD" / "DATA" / "MASTER", std::ios::binary) << master;
+    std::ofstream(source / "CD" / "DATA" / "SK.EXE", std::ios::binary) << "fake native";
+    std::ofstream(source / "DATA" / "GROUP01", std::ios::binary) << "g";
+}
+
+std::string VariantSections() {
+    const std::string exe = "fake shared 1.2", native = "fake native";
+    std::string out;
+    for (const std::string master : {"A", "B"}) {
+        out += "[variant-" + master + "]\nname = Variant " + master + "\nversion = 1.2\ntext_language = Lang" + master +
+               "\nvoice_language = English\nexe = PATCH/SK_V12.EXE\nexe_size = " + std::to_string(exe.size()) +
+               "\nexe_sha256 = " + Hash(exe) + "\nrequired = PATCH/SK_V12.EXE|PATCH/WAHOOKA.S02|CONFIG|DATA|CD/DATA" +
+               "\nkey_files = CD/DATA/MASTER|1|" + Hash(master) + "\n";
+    }
+    out += "[variant-native]\nname = Variant native\nversion = 1.05\nexe = CD/DATA/SK.EXE\nexe_size = " +
+           std::to_string(native.size()) + "\nexe_sha256 = " + Hash(native) + "\nsupported = 0\nnote = not recompiled\n";
+    return out;
+}
+
+void TestVariants(const std::filesystem::path& root) {
+    const std::filesystem::path a = root / "variant-a", b = root / "variant-b", c = root / "variant-c";
+    MakeLocalized(a, "A");
+    MakeLocalized(b, "B");
+    MakeLocalized(c, "C");
+    sk::InstallCheck check = sk::ValidateSource(a);
+    assert(check.ok && check.version_id == "variant-a" && check.text_language == "LangA" && check.exe == "PATCH/SK_V12.EXE");
+    check = sk::ValidateSource(b);
+    assert(check.ok && check.version_id == "variant-b" && check.voice_language == "English");
+    check = sk::ValidateSource(c);
+    assert(!check.ok && check.error.find("matches none") != std::string::npos);
+    std::filesystem::remove(c / "PATCH" / "SK_V12.EXE");
+    check = sk::ValidateSource(c);
+    assert(!check.ok && check.error.find("identified: not recompiled") != std::string::npos);
+
+    sk::ImportOptions options;
+    options.source = a;
+    options.destination = root / "install-variant-a";
+    options.staging_root = root / "staging";
+    const sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
+    assert(result.ok && result.version_id == "variant-a");
+    assert(std::filesystem::exists(options.destination / "PATCH" / "SK_V12.EXE"));
+    assert(std::filesystem::exists(options.destination / "PATCH" / "WAHOOKA.S02"));
+    assert(!std::filesystem::exists(options.destination / "CD" / "DATA" / "SK.EXE"));
+    assert(sk::ValidateInstalled(options.destination).ok);
+
+    assert(sk::InstallDirFor("gog-en") == sk::InstallDir());
+    assert(sk::InstallDirFor("gog-fr") == sk::UserDataDir() / "install-gog-fr");
+    assert(sk::InstallDirFor("gog-fr") != sk::InstallDirFor("gog-ptbr"));
+}
+
+std::string FakeVersionFile(const std::filesystem::path& root, const std::filesystem::path& source) {
+    std::filesystem::create_directories(source / "DATA");
+    std::filesystem::create_directories(source / "CD" / "DATA");
+    std::filesystem::create_directories(source / "CD" / "MOVIES");
+    std::string sk = "fake sk.exe for the importer test";
+    std::ofstream(source / "SK.EXE", std::ios::binary) << sk;
+    std::ofstream(source / "CONFIG", std::ios::binary) << "CD=D:\n";
+    for (const char* name : {"DATA/GROUP01", "DATA/GROUP24", "CD/DATA/MASTER", "CD/DATA/HMIDRV.386",
+                             "CD/DATA/HMIMDRV.386", "CD/DATA/VOICES", "CD/MOVIES/IPLOGOH.MVE"}) {
+        std::filesystem::path path = source / name;
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << "x";
+    }
+    std::string hash = sk::Sha256Hex(reinterpret_cast<const uint8_t*>(sk.data()), sk.size());
+    std::filesystem::path versions = root / "versions.ini";
+    std::ofstream out(versions, std::ios::binary);
+    out << "[test]\n"
+        << "name = Importer test\n"
+        << "exe = SK.EXE\n"
+        << "exe_size = " << sk.size() << "\n"
+        << "exe_sha256 = " << hash << "\n"
+        << "required = SK.EXE|CONFIG|DATA|CD/DATA|CD/MOVIES|CD/DATA/MASTER|CD/DATA/HMIDRV.386|"
+           "CD/DATA/HMIMDRV.386|CD/DATA/VOICES|CD/MOVIES/IPLOGOH.MVE|DATA/GROUP01|DATA/GROUP24\n"
+        << "key_files = SK.EXE|" << sk.size() << "|" << hash << ";CD/DATA/MASTER|1|;"
+           "CD/DATA/HMIDRV.386|1|;CD/DATA/HMIMDRV.386|1|;CD/DATA/VOICES|1|;"
+           "CD/MOVIES/IPLOGOH.MVE|1|;DATA/GROUP01|1|;DATA/GROUP24|1|\n"
+        << VariantSections();
+    return versions.string();
+}
+
+void TestImport(const std::filesystem::path& root) {
+    std::filesystem::path source = root / "source";
+    std::filesystem::path destination = root / "install";
+    std::filesystem::path staging = root / "staging";
+    std::filesystem::create_directories(source);
+    FakeVersionFile(root, source);
+    sk::InstallCheck check = sk::ValidateSource(source);
+    assert(check.ok);
+    assert(check.version_id == "test");
+    std::filesystem::create_directories(destination / "savegame");
+    std::ofstream(destination / "savegame" / "keep.sav") << "save";
+    sk::ImportOptions options;
+    options.source = source;
+    options.destination = destination;
+    options.staging_root = staging;
+    sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
+    assert(result.ok);
+    assert(std::filesystem::exists(destination / "SK.EXE"));
+    assert(std::filesystem::exists(destination / "savegame" / "keep.sav"));
+    assert(sk::ValidateInstalled(destination).ok);
+    std::ofstream(destination / "CONFIG") << "CD=D:\\\nuser=1\n";
+    result = sk::ImportGame(options, nullptr, nullptr);
+    assert(result.ok);
+    std::ifstream preserved(destination / "CONFIG");
+    std::stringstream preserved_text;
+    preserved_text << preserved.rdbuf();
+    assert(preserved_text.str().find("user=1") != std::string::npos);
+    std::filesystem::path cancelled_destination = root / "cancelled-install";
+    sk::ImportOptions cancelled_options = options;
+    cancelled_options.destination = cancelled_destination;
+    sk::ImportResult cancelled = sk::ImportGame(cancelled_options, nullptr, [] { return true; });
+    assert(!cancelled.ok);
+    assert(cancelled.cancelled);
+    assert(!std::filesystem::exists(cancelled_destination));
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    assert(!sk::UserDataDir().empty());
+    assert(!sk::SettingsPath().empty());
+}
+
+void TestVersions() {
+    const auto& versions = sk::KnownVersions();
+    assert(!versions.empty());
+    const sk::GameVersion* version = sk::FindVersion("gog-en");
+    assert(version != nullptr);
+    assert(version->exe_sha256 == "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2");
+    assert(version->exe_size == 1203449);
+    assert(version->version == "1.2" && version->edition == "GOG.com" && version->supported);
+    assert(sk::VersionLabel(*version) == "GOG.com English v1.2");
+    const sk::GameVersion* retail = sk::FindVersion("retail-cd-en-1.0");
+    assert(retail != nullptr && !retail->supported && retail->version == "1.0" && retail->exe_size == 1203009);
+    assert(retail->exe_sha256 == "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a");
+    for (const char* id : {"gog-fr", "gog-de", "gog-ptbr"}) {
+        const sk::GameVersion* localized = sk::FindVersion(id);
+        assert(localized && localized->supported && localized->exe == "PATCH/SK_V12.EXE");
+        assert(localized->exe_sha256 == version->exe_sha256); // the English 1.2 executable over the release's data
+    }
+    assert(sk::FindVersion("gog-de")->voice_language == "German");
+    assert(sk::FindVersion("gog-fr")->voice_language == "English" && sk::FindVersion("gog-ptbr")->voice_language == "English");
+    for (const char* id : {"gog-fr-native", "gog-de-native", "gog-ptbr-native"})
+        assert(sk::FindVersion(id) && !sk::FindVersion(id)->supported && sk::FindVersion(id)->exe == "CD/DATA/SK.EXE");
+}
+
+void TestSettingsMigration() {
+    namespace keys = sk::settings;
+    sk::IniFile ini;
+    assert(ini.LoadText("[display]\nfullscreen = 1\nscale = integer\nvivid = 1\noutput_size = 1280x960\n"
+                        "fps_overlay = 1\nfps_limit = 0\ncontroller = 0\ngdi = 0\nwindow = 1,2,800,600\n"
+                        "[audio]\nmute = 1\nmaster_volume = 0\nmusic_volume = 10\n[sound]\nmute = 1\n"
+                        "[input]\nmouse_mode = relative\nmouse_sensitivity = 7\n[game]\nsource = D:\\Games\\SK\n"));
+    const std::vector<std::string> log = keys::Migrate(ini);
+    assert(!log.empty());
+    assert(ini.Get("display", "mode") == "borderless");
+    assert(ini.Get("graphics", "filter") == "nearest");
+    assert(ini.Get("graphics", "integer_scaling") == "1");
+    assert(ini.Get("graphics", "vivid") == "1");
+    assert(ini.Get("display", "window_size") == "1280x960");
+    assert(ini.Get("gameplay", "frame_counter") == "1");
+    assert(!ini.Has("graphics", "fps_limit")); // the limit now follows the monitor
+    assert(ini.Get("input", "controller") == "0");
+    assert(ini.Get("display", "window") == "1,2,800,600");
+    assert(ini.Get("input", "mouse_sensitivity") == "7");
+    for (const char* key : {"fullscreen", "scale", "vivid", "output_size", "fps_overlay", "fps_limit", "controller", "gdi"})
+        assert(!ini.Has("display", key));
+    for (const char* key : {"mute", "master_volume", "music_volume"}) assert(!ini.Has("audio", key));
+    assert(!ini.Has("sound", "mute") && !ini.Has("input", "mouse_mode"));
+    assert(keys::Migrate(ini).empty()); // once only
+
+    sk::IniFile smooth;
+    assert(smooth.LoadText("[display]\nscale = smooth\nfps_limit = 60\nfullscreen = 0\nvivid = 1\n[graphics]\nvivid = 0\n"));
+    keys::Migrate(smooth);
+    assert(smooth.Get("graphics", "filter") == "bilinear");
+    assert(!smooth.Has("graphics", "fps_limit"));
+    assert(smooth.Get("display", "mode") == "windowed");
+    assert(smooth.Get("graphics", "vivid") == "0"); // a key of the new contract wins over an old one
+
+    keys::ResetToDefaults(ini);
+    assert(ini.Get("game", "source") == "D:\\Games\\SK");
+    assert(ini.Get("display", "window") == "1,2,800,600");
+    assert(!ini.Has("display", "mode") && !ini.Has("graphics", "filter") && !ini.Has("input", "mouse_sensitivity"));
+
+    sk::IniFile pad;
+    assert(pad.LoadText("[input]\npad_left_click = lt\npad_right_click = rt\npad_skip = x\npad_escape = back\n"
+                        "pad_enter = start\n"));
+    keys::Migrate(pad);
+    for (const char* key : {"pad_left_click", "pad_right_click", "pad_skip", "pad_escape", "pad_enter"})
+        assert(!pad.Has("input", key)); // the first layout written out whole: the current defaults apply
+    sk::IniFile custom;
+    assert(custom.LoadText("[input]\npad_left_click = lt\npad_right_click = rt\npad_skip = y\npad_escape = back\n"
+                        "pad_enter = start\n"));
+    keys::Migrate(custom);
+    assert(custom.Get("input", "pad_skip") == "y" && custom.Get("input", "pad_left_click") == "lt"); // the player's own
+
+    assert(keys::FpsLimitValue("unlimited") == 0 && keys::FpsLimitValue("144") == 144 && keys::FpsLimitValue("monitor") == -1);
+    assert(keys::ChoiceIndex(keys::kFilters, "crt", keys::kDefaultFilter) == 4);
+    assert(keys::ChoiceIndex(keys::kFilters, "catmull", keys::kDefaultFilter) == 2);
+    assert(keys::ChoiceIndex(keys::kFilters, "bogus", keys::kDefaultFilter) == 0);
+    assert(keys::ChoiceIndex(keys::kRenderers, "enhanced", keys::kDefaultRenderer) == 1);
+    assert(keys::ChoiceIndex(keys::kRenderers, "bogus", keys::kDefaultRenderer) == 0);
+    assert(keys::ChoiceIndex(keys::kRenderResolutions, "800x600", keys::kDefaultRenderResolution) == 1);
+    assert(keys::ChoiceIndex(keys::kRenderResolutions, "3840x2160", keys::kDefaultRenderResolution) == 7);
+    assert(keys::ChoiceIndex(keys::kRenderResolutions, "bogus", keys::kDefaultRenderResolution) == 1);
+}
+
+}
+
+int main() {
+    std::filesystem::path root = std::filesystem::temp_directory_path() / "stonekeep_core_tests";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root);
+    std::filesystem::path source = root / "source";
+    std::filesystem::create_directories(source);
+    std::string versions = FakeVersionFile(root, source);
+#ifdef _WIN32
+    _putenv_s("STONEKEEP_VERSIONS_FILE", versions.c_str());
+#else
+    setenv("STONEKEEP_VERSIONS_FILE", versions.c_str(), 1);
+#endif
+    TestSha256();
+    TestIni();
+    TestSettingsMigration();
+    TestPaths();
+    TestVersions();
+    TestImport(root / "import-test");
+    std::filesystem::create_directories(root / "variants");
+    TestVariants(root / "variants");
+    std::filesystem::remove_all(root, ec);
+    std::puts("stonekeep_core_tests: ok");
+    return 0;
+}

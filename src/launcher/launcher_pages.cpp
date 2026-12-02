@@ -1,0 +1,397 @@
+#include "launcher_pages.h"
+
+#include <imgui.h>
+
+#include <cfloat>
+#include <system_error>
+
+#include "core/paths.h"
+#include "core/settings.h"
+#include "core/version.h"
+#include "runtime/gamepad.h"
+
+namespace sk {
+namespace {
+
+namespace keys = settings;
+
+constexpr char kGameFilesHelp[] =
+    "Select the folder of your own Stonekeep installation (the GOG.com release). The version is recognised from "
+    "SK.EXE's contents, never from a file or folder name. The folder is only read: nothing in it is changed and no "
+    "setup program or executable runs. The files are copied into the user folder and checked before they can be "
+    "played. Reinstalling keeps your saves. No game files are included.";
+constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 switches while playing.";
+constexpr char kWindowSizeHelp[] =
+    "The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. "
+    "This is only the output size: the game still draws its original 320x200 picture (640x480 for movies) and it is "
+    "scaled to the window.";
+constexpr char kMonitorHelp[] = "The display the game opens on.";
+constexpr char kGraphicsCardHelp[] =
+    "Selects which graphics card presents the game. If the selected card is no longer available, the first available "
+    "card is used.";
+constexpr char kVSyncHelp[] = "On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.";
+constexpr char kPresentationHelp[] =
+    "How the picture fits a window or display of another shape. Letterbox keeps the original 4:3 shape (movies their "
+    "own) with black bars; Stretch fills the window.";
+constexpr char kRendererHelp[] =
+    "Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed "
+    "sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the "
+    "interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it "
+    "cannot run.";
+constexpr char kRenderResolutionHelp[] =
+    "The size the Enhanced renderer composes the picture at, always 4:3. The 1920 x 1080, 2560 x 1440 and 3840 x 2160 "
+    "choices compose the 4:3 picture at that monitor height (1440 x 1080, 1920 x 1440, 2880 x 2160). The Filter then "
+    "scales it to the window.";
+constexpr char kFilterHelp[] =
+    "How the original pixels are scaled to the window. Nearest Neighbor keeps them hard-edged; Bilinear smooths them; Catmull-Rom is a sharper smooth scale without halos; "
+    "Sharp keeps whole pixels crisp and only smooths their edges; CRT adds scanlines and an aperture grille. F12 "
+    "switches while playing.";
+constexpr char kIntegerHelp[] =
+    "Scales the picture by whole multiples of its pixels, so every pixel is the same size, with black borders around "
+    "it. Square pixels: the picture is a little wider than its original 4:3 shape.";
+constexpr char kVividHelp[] = "More saturated colors and a little more contrast. F9 switches while playing.";
+constexpr char kVideoEnhanceHelp[] =
+    "Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the "
+    "codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is "
+    "Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.";
+constexpr char kFpsTitleHelp[] =
+    "Shows the frame rate the window presents in its title: Stonekeep Recompiled | FPS: 60.00";
+constexpr char kResolutionTitleHelp[] =
+    "Shows the resolution the picture is drawn at in the window title: Stonekeep Recompiled | 1440x1080. It is the Enhanced "
+    "renderer's composition size, or the game's own framebuffer (320x200, 640x480 in movies) with the Original renderer; "
+    "never the size of the window.";
+constexpr char kFrameCounterHelp[] =
+    "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
+constexpr char kControllerHelp[] =
+    "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
+    "disconnected at any time.";
+constexpr char kCursorSpeedHelp[] = "How fast the right stick moves the mouse cursor, in percent of the default speed.";
+constexpr char kStickDeadzoneHelp[] =
+    "How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.";
+constexpr char kTriggerHelp[] = "How far LT and RT are pressed before they click.";
+constexpr char kBindingHelp[] =
+    "Choosing a button another action uses gives that action this one's button. The sticks and the d-pad are fixed.";
+constexpr char kMouseSensitivityHelp[] =
+    "The game's own mouse speed (mouse_sen in its CONFIG file), written before the game starts. 5 is the original.";
+constexpr char kKeyboardHelp[] =
+    "The game's own keyboard and mouse controls. They keep working while a controller is connected.";
+
+std::string Dimensions(int width, int height) { return std::to_string(width) + " x " + std::to_string(height); }
+
+std::vector<trg::Option> Options(const sk_choice_t* choices, int count) {
+    std::vector<trg::Option> options;
+    for (int i = 0; i < count; ++i) options.push_back({choices[i].key, choices[i].label});
+    return options;
+}
+
+void WindowSizeCombo(trg::Ui& ui, const sk_monitor_t* monitor) {
+    trg::SettingsStore& settings = ui.settings();
+    const sk_window_size_t* selected = &sk_window_sizes[sk_window_size_index(settings.Get(keys::kWindowSize).c_str())];
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##window_size", WindowSizeLabel(*selected).c_str())) {
+        for (const sk_window_size_t& size : sk_window_sizes) {
+            const bool is_selected = &size == selected;
+            if (!is_selected && monitor && !WindowSizeFits(size, *monitor)) continue;
+            if (ImGui::Selectable(WindowSizeLabel(size).c_str(), is_selected) && !is_selected)
+                settings.Set(keys::kWindowSize, size.key);
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void MonitorCombo(trg::Ui& ui, const std::vector<sk_monitor_t>& monitors) {
+    trg::SettingsStore& settings = ui.settings();
+    const int current = settings.GetInt(keys::kMonitor, keys::kDefaultMonitor);
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##monitor", MonitorLabel(current, monitors).c_str())) {
+        for (int i = 1; i <= static_cast<int>(monitors.size()); ++i) {
+            if (ImGui::Selectable(MonitorLabel(i, monitors).c_str(), i == current) && i != current)
+                settings.SetInt(keys::kMonitor, i);
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void GraphicsCardCombo(trg::Ui& ui, const std::vector<std::string>& cards) {
+    if (cards.empty()) {
+        ImGui::TextWrapped("%s", "No Direct3D 11 graphics card was found: the game draws with WARP or GDI.");
+        return;
+    }
+    trg::SettingsStore& settings = ui.settings();
+    const std::string current = GraphicsCardToShow(cards, settings.Get(keys::kGraphicsCard));
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    if (ImGui::BeginCombo("##graphics_card", current.c_str())) {
+        for (const std::string& name : cards) {
+            if (ImGui::Selectable(name.c_str(), name == current) && name != current) settings.Set(keys::kGraphicsCard, name);
+        }
+        ImGui::EndCombo();
+    }
+}
+
+void BindingRow(trg::Ui& ui, int action) {
+    const std::string key = std::string("input.") + sk_pad_actions[action].key;
+    trg::SettingsStore& settings = ui.settings();
+    const char* def = sk_pad_control_keys[sk_pad_actions[action].default_control];
+    const std::string before = settings.Get(key, def);
+    std::vector<trg::Option> options;
+    for (int control = 0; control < SK_PAD_CONTROL_COUNT; ++control)
+        options.push_back({sk_pad_control_keys[control], sk_pad_control_names[control]});
+    if (!ui.Combo(sk_pad_actions[action].name, nullptr, key.c_str(), def, options)) return;
+    const std::string chosen = settings.Get(key, def);
+    if (chosen == "none") return;
+    for (int other = 0; other < SK_PAD_ACT_COUNT; ++other) {
+        const std::string other_key = std::string("input.") + sk_pad_actions[other].key;
+        const char* other_def = sk_pad_control_keys[sk_pad_actions[other].default_control];
+        if (other != action && settings.Get(other_key, other_def) == chosen) settings.Set(other_key, before);
+    }
+}
+
+std::string BoundControl(trg::SettingsStore& settings, int action) {
+    const char* def = sk_pad_control_keys[sk_pad_actions[action].default_control];
+    const int control = sk_pad_control_from_key(settings.Get(std::string("input.") + sk_pad_actions[action].key, def).c_str());
+    return sk_pad_control_names[control >= 0 ? control : sk_pad_actions[action].default_control];
+}
+
+} // namespace
+
+std::string WindowSizeLabel(const sk_window_size_t& size) {
+    if (size.width <= 0) return "Auto (the last window size)";
+    return Dimensions(size.width, size.height);
+}
+
+bool WindowSizeFits(const sk_window_size_t& size, const sk_monitor_t& monitor) {
+    if (size.width <= 0) return true;
+    const sk_size_t requested{size.width, size.height};
+    const sk_size_t fitted = sk_fit_window(requested, 0, 0, monitor.work.right - monitor.work.left,
+                                           monitor.work.bottom - monitor.work.top);
+    return fitted.width == requested.width && fitted.height == requested.height;
+}
+
+std::string MonitorLabel(int monitor, const std::vector<sk_monitor_t>& monitors) {
+    const std::string number = std::to_string(monitor);
+    if (monitor < 1 || monitor > static_cast<int>(monitors.size())) return "Display " + number + " (not connected)";
+    const sk_monitor_t& m = monitors[static_cast<size_t>(monitor - 1)];
+    std::string label = "Display " + number + (m.primary ? " (primary)" : "") + "   " +
+                        Dimensions(m.bounds.right - m.bounds.left, m.bounds.bottom - m.bounds.top);
+    if (m.name[0] && std::string(m.name) != "Generic PnP Monitor") label += std::string("   ") + m.name;
+    return label;
+}
+
+std::string ControllersText(const std::vector<std::string>& names) {
+    std::string text;
+    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + (name.empty() ? std::string("Controller") : name);
+    return text.empty() ? "None connected" : text;
+}
+
+std::string GraphicsCardToShow(const std::vector<std::string>& cards, const std::string& saved) {
+    for (const std::string& card : cards)
+        if (card == saved) return card;
+    return cards.empty() ? std::string() : cards.front();
+}
+
+void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& actions) {
+    ui.StatusCard(view.ready ? trg::Status::kReady : trg::Status::kAttention, view.title.c_str(), view.detail.c_str());
+    if (view.running) {
+        ui.Spacer(4);
+        ui.StatusCard(trg::Status::kAttention, "The game is running", "Close it before starting it again.");
+    }
+    if (!view.failure_title.empty()) {
+        ui.Spacer(4);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
+        ImGui::TextUnformatted(view.failure_title.c_str());
+        ImGui::PopStyleColor();
+        ui.Help((view.failure_text + ". The installed game was not changed.").c_str());
+        ui.Spacer(4);
+    }
+    if (!view.crash_lines.empty()) {
+        std::string detail;
+        for (size_t i = 1; i < view.crash_lines.size(); ++i)
+            detail += view.crash_lines[i] + (i + 1 < view.crash_lines.size() ? "\n" : "");
+        ui.Spacer(4);
+        ui.StatusCard(trg::Status::kAttention, view.crash_lines.front().c_str(), detail.c_str());
+        if (ui.ButtonRow("Session log", "The previous session's log stays in the logs folder.", "Open logs folder") &&
+            actions.open_logs)
+            actions.open_logs();
+    }
+    if (view.releases.size() > 1) {
+        ui.Row("Game version", "Each imported release keeps its own files and saves. Play starts the one chosen here.");
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const int current = view.selected_release;
+        const char* shown = current >= 0 && current < static_cast<int>(view.releases.size())
+                                ? view.releases[static_cast<size_t>(current)].c_str() : "";
+        if (ImGui::BeginCombo("##game_version", shown)) {
+            for (int i = 0; i < static_cast<int>(view.releases.size()); ++i) {
+                if (ImGui::Selectable(view.releases[static_cast<size_t>(i)].c_str(), i == current) && i != current &&
+                    view.choose_release)
+                    view.choose_release(i);
+            }
+            ImGui::EndCombo();
+        }
+    }
+    ui.Row("Game files");
+    if (!view.install || !ui.TaskProgress(*view.install)) {
+        const char* label = view.ready ? "Reinstall from Existing Installation..." : "Import Existing Installation...";
+        const bool clicked = view.ready ? ImGui::Button(label, ImVec2(-FLT_MIN, 0)) : ui.AccentButton(label);
+        if (clicked && actions.import) actions.import(view.ready);
+    }
+    ui.EndRows();
+    ui.Help(kGameFilesHelp);
+    if (!view.source.empty()) {
+        ui.Info("Last imported from", view.source.c_str());
+        ui.EndRows();
+    }
+}
+
+void DisplayRows(trg::Ui& ui, const DisplayPageView& view) {
+    ui.Choice("Display mode", kDisplayModeHelp, keys::kDisplayMode, keys::kWindowed,
+              Options(sk_display_modes, SK_COUNT_OF(sk_display_modes)), 2);
+    const std::vector<sk_monitor_t>& monitors = view.monitors;
+    const sk_monitor_t* monitor = monitors.empty() ? nullptr
+                                  : &monitors[static_cast<size_t>(sk_monitor_index(
+                                        ui.settings().GetInt(keys::kMonitor, keys::kDefaultMonitor),
+                                        static_cast<int>(monitors.size())))];
+    ui.Row("Window size", kWindowSizeHelp);
+    WindowSizeCombo(ui, monitor);
+    ui.Row("Monitor", kMonitorHelp);
+    MonitorCombo(ui, monitors);
+    ui.Row("Graphics card", kGraphicsCardHelp);
+    GraphicsCardCombo(ui, view.graphics_cards);
+    ui.Toggle("VSync", kVSyncHelp, keys::kVSync, true, "Off", "On");
+    ui.Choice("Presentation", kPresentationHelp, keys::kPresentation, keys::kLetterbox,
+              Options(sk_presentations, SK_COUNT_OF(sk_presentations)), 2);
+    ui.EndRows();
+}
+
+void GraphicsRows(trg::Ui& ui) {
+    ui.Choice("Renderer", kRendererHelp, keys::kRenderer, keys::kDefaultRenderer,
+              Options(sk_renderers, SK_COUNT_OF(sk_renderers)), 2);
+    ui.Combo("Render resolution", kRenderResolutionHelp, keys::kRenderResolution, keys::kDefaultRenderResolution,
+             Options(sk_render_resolutions, SK_COUNT_OF(sk_render_resolutions)));
+    ui.Combo("Filter", kFilterHelp, keys::kFilter, keys::kDefaultFilter, Options(sk_filters, SK_COUNT_OF(sk_filters)));
+    ui.Toggle("Integer scaling", kIntegerHelp, keys::kIntegerScaling, false, "Off", "On");
+    ui.Toggle("Vivid color", kVividHelp, keys::kVivid, false, "Off", "On");
+    ui.Toggle("Video enhancements", kVideoEnhanceHelp, keys::kVideoEnhance, true, "Off", "On");
+    ui.EndRows();
+}
+
+void GameplayRows(trg::Ui& ui) {
+    ui.Toggle("Frame rate in title", kFpsTitleHelp, keys::kFpsInTitle, false, "Off", "On");
+    ui.Toggle("Render resolution in title", kResolutionTitleHelp, keys::kResolutionInTitle, false, "Off", "On");
+    ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
+    ui.EndRows();
+}
+
+void ControlsRows(trg::Ui& ui, const ControlsPageView& view) {
+    trg::SettingsStore& settings = ui.settings();
+    if (ui.Section("Gamepad", true)) {
+        ui.Help(kControllerHelp);
+        ui.Info("Connected controller", ControllersText(view.controllers).c_str());
+        ui.Toggle("Controller", "Off ignores the controller.", keys::kController, true, "Off", "On");
+        ui.SliderInt("Cursor speed", kCursorSpeedHelp, keys::kCursorSpeed, keys::kDefaultCursorSpeed,
+                     keys::kCursorSpeedMin, keys::kCursorSpeedMax, "%d%%", 5);
+        ui.SliderInt("Stick deadzone", kStickDeadzoneHelp, keys::kStickDeadzone, keys::kDefaultStickDeadzone,
+                     keys::kStickDeadzoneMin, keys::kStickDeadzoneMax, "%d%%");
+        ui.SliderInt("Trigger threshold", kTriggerHelp, keys::kTriggerThreshold, keys::kDefaultTriggerThreshold,
+                     keys::kTriggerThresholdMin, keys::kTriggerThresholdMax, "%d%%");
+        ui.EndRows();
+    }
+    if (ui.Section("Gamepad controls", true)) {
+        ui.Info("Left stick", "Step forward and back, turn left and right (the arrow keys)");
+        ui.Info("D-pad", "The arrow keys, as the left stick");
+        ui.Info("Right stick", "Mouse cursor");
+        for (int action = 0; action < SK_PAD_ACT_COUNT; ++action)
+            ui.Info(sk_pad_actions[action].name, BoundControl(settings, action).c_str());
+        ui.Info("F10 menu", "D-pad or left stick, A change, B close");
+        ui.EndRows();
+    }
+    if (ui.Section("Gamepad bindings", false)) {
+        ui.Help(kBindingHelp);
+        for (int action = 0; action < SK_PAD_ACT_COUNT; ++action) BindingRow(ui, action);
+        if (ui.ConfirmRow("Gamepad defaults", "Puts the gamepad buttons and settings back to their defaults.",
+                          "Reset to defaults", "Put every gamepad setting back to its default?", "Reset")) {
+            for (int action = 0; action < SK_PAD_ACT_COUNT; ++action)
+                settings.Set(std::string("input.") + sk_pad_actions[action].key,
+                             sk_pad_control_keys[sk_pad_actions[action].default_control]);
+            settings.SetBool(keys::kController, true);
+            settings.SetInt(keys::kCursorSpeed, keys::kDefaultCursorSpeed);
+            settings.SetInt(keys::kStickDeadzone, keys::kDefaultStickDeadzone);
+            settings.SetInt(keys::kTriggerThreshold, keys::kDefaultTriggerThreshold);
+            ui.SetStatus("Gamepad settings reset to defaults.");
+        }
+        ui.EndRows();
+    }
+    if (ui.Section("Keyboard & Mouse", true)) {
+        ui.SliderInt("Mouse sensitivity", kMouseSensitivityHelp, keys::kMouseSensitivity, keys::kDefaultMouseSensitivity,
+                     1, 10, "%d");
+        ui.Help(kKeyboardHelp);
+        ui.EndRows();
+    }
+    if (ui.Section("Port hotkeys", true)) {
+        ui.Info("Frame counter", "F6");
+        ui.Info("Settings menu", "F10");
+        ui.Info("Windowed / Borderless Fullscreen", "F11 or Alt+Enter");
+        ui.Info("Next filter", "F12");
+        ui.Info("Vivid color", "F9");
+        ui.Info("Exit", "Alt+F4");
+        ui.EndRows();
+    }
+}
+
+AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& game_dir, const std::string& edition,
+                                 const std::string& game_version, const std::string& text_language,
+                                 const std::string& voice_language, const std::string& libraries) {
+    AboutPageView view;
+    view.description =
+        "Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on "
+        "modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own "
+        "installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.";
+    std::error_code ec;
+    if (installed) view.game_folder = game_dir;
+    view.user_folder = UserDataDir();
+    if (installed && std::filesystem::is_directory(game_dir / "savegame", ec)) view.saves_folder = game_dir / "savegame";
+    const std::string missing = "Not installed";
+    view.facts = {{"Port version", STONEKEEP_VERSION},
+                  {"Game version", installed && !game_version.empty() ? game_version : missing},
+                  {"Game edition", installed && !edition.empty() ? edition : missing},
+                  {"Text language", installed && !text_language.empty() ? text_language : missing},
+                  {"Voice language", installed && !voice_language.empty() ? voice_language : missing},
+                  {"Renderer", "Direct3D 11 (the original 320x200 picture, scaled)"},
+                  {"Platform", "Windows x64"}};
+    view.libraries = libraries;
+    return view;
+}
+
+void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& actions) {
+    ui.SponsorCard(
+        "This open source PC port is maintained and developed in my free time. If you enjoy the project and would "
+        "like to support its continued development, you can sponsor my work on GitHub.",
+        "Support is completely optional and helps support ongoing improvements and future projects.");
+    ui.Paragraph(view.description.c_str());
+    ui.Spacer(4);
+    const auto folder_row = [&](const char* label, const char* help, const char* button, const std::filesystem::path& path) {
+        if (ui.ButtonRow(label, help, button) && actions.open_folder) actions.open_folder(path);
+    };
+    if (!view.game_folder.empty())
+        folder_row("Game files", "Where the imported game is read from.", "Open game folder", view.game_folder);
+    folder_row("User data", "Settings, logs and the imported game.", "Open user folder", view.user_folder);
+    if (!view.saves_folder.empty())
+        folder_row("Save data", "The game's saved games.", "Open save folder", view.saves_folder);
+    if (ui.ButtonRow("Settings file", "Launcher choices stored as plain text.", "Show settings file") &&
+        actions.show_settings_file)
+        actions.show_settings_file();
+    if (ui.ConfirmRow("Reset settings", "Put the launcher and display settings back to their defaults. Saves and the "
+                      "imported game are kept.",
+                      "Reset all settings", "Put every setting back to its default?", "Reset") &&
+        actions.reset_settings)
+        actions.reset_settings();
+    ui.Heading("Diagnostics");
+    ui.Toggle("Detailed logging", "Keeps logs for normal sessions. A session that ends with an error keeps its log.",
+              keys::kDetailedLogging, true);
+    if (ui.ButtonRow("Logs folder", "Open the folder containing session logs", "Open logs folder") && actions.open_logs)
+        actions.open_logs();
+    ui.InfoGrid(view.facts);
+    ui.Info("Libraries", view.libraries.c_str());
+    ui.Link(kPortRepository, std::string("https://") + kPortRepository);
+}
+
+} // namespace sk

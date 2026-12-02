@@ -1,0 +1,72 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "windows-clang64",
+      "displayName": "Windows x64 (MSYS2 CLANG64)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cmake/clang64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      },
+      "environment": {
+        "MSYSTEM": "CLANG64",
+        "PATH": "C:/msys64/clang64/bin;$penv{PATH}"
+      }
+    },
+    {
+      "name": "windows-clang64-tests",
+      "inherits": "windows-clang64",
+      "displayName": "Windows x64 headless tests",
+      "binaryDir": "${sourceDir}/build/cmake/tests",
+      "cacheVariables": {
+        "STONEKEEP_BUILD_GAME": "OFF",
+        "STONEKEEP_BUILD_LAUNCHER": "OFF",
+        "STONEKEEP_BUILD_TESTS": "ON"
+      }
+    },
+    {
+      "name": "linux-clang",
+      "displayName": "Linux (clang)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/cmake/linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "windows-clang64",
+      "configurePreset": "windows-clang64"
+    },
+    {
+      "name": "windows-clang64-tests",
+      "configurePreset": "windows-clang64-tests",
+      "targets": ["stonekeep_core_tests", "stonekeep_present_tests", "stonekeep_sprite_tests", "stonekeep_gfx_tests", "stonekeep_hmi_tests", "stonekeep_audio_tests", "stonekeep_synth_tests", "stonekeep_speech_tests", "stonekeep_audio_pacer_tests", "stonekeep_audio_backend_tests", "stonekeep_audio_portable_tests", "stonekeep_sos_tests", "stonekeep_launcher_tests"]
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "windows-clang64-tests",
+      "configurePreset": "windows-clang64-tests",
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "name": "^(core|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|audio_pacer|audio_backend|audio_portable|sos_host|launcher)$"
+        }
+      }
+    }
+  ]
+}

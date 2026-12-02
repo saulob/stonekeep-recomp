@@ -1,0 +1,135 @@
+#include "settings_menu.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "../common/sk_options.h"
+
+#define VK_RETURN_ 0x0Du
+#define VK_ESCAPE_ 0x1Bu
+#define VK_LEFT_ 0x25u
+#define VK_UP_ 0x26u
+#define VK_RIGHT_ 0x27u
+#define VK_DOWN_ 0x28u
+#define VK_F10_ 0x79u
+
+static const char* const k_off_on[2] = { "Off", "On" };
+
+void sm_open(sm_state_t* s) {
+    s->open = 1;
+    if (s->cursor < 0 || s->cursor >= SM_ITEM_COUNT) s->cursor = SM_DISPLAY_MODE;
+}
+
+void sm_close(sm_state_t* s) { s->open = 0; }
+
+const char* sm_help(void) { return "Up/Down choose, Left/Right or Enter change, Esc or F10 close."; }
+
+static int wrap(int value, int direction, int count) { return ((value + direction) % count + count) % count; }
+
+int sm_step(sm_values_t* v, int item, int direction) {
+    switch (item) {
+    case SM_DISPLAY_MODE: v->fullscreen ^= 1; return 1;
+    case SM_PRESENTATION: v->stretch ^= 1; return 1;
+    case SM_VSYNC: v->vsync ^= 1; return 1;
+    case SM_RENDERER: v->renderer = wrap(v->renderer, direction, SK_COUNT_OF(sk_renderers)); return 1;
+    case SM_RENDER_RESOLUTION:
+        v->render_resolution = wrap(v->render_resolution, direction, SK_COUNT_OF(sk_render_resolutions));
+        return 1;
+    case SM_FILTER: v->filter = wrap(v->filter, direction, SK_COUNT_OF(sk_filters)); return 1;
+    case SM_INTEGER: v->integer ^= 1; return 1;
+    case SM_VIVID: v->vivid ^= 1; return 1;
+    case SM_VIDEO: v->video ^= 1; return 1;
+    case SM_FPS_TITLE: v->fps_title ^= 1; return 1;
+    case SM_RESOLUTION_TITLE: v->resolution_title ^= 1; return 1;
+    case SM_FRAME_COUNTER: v->frame_counter ^= 1; return 1;
+    case SM_CONTROLLER: v->controller ^= 1; return 1;
+    default: return 0;
+    }
+}
+
+static void section(sm_row_t* rows, int* n, int max, const char* text) {
+    if (*n >= max) return;
+    memset(&rows[*n], 0, sizeof rows[*n]);
+    rows[*n].kind = SM_ROW_SECTION;
+    rows[*n].item = -1;
+    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", text);
+    ++*n;
+}
+
+static void item(const sm_state_t* s, sm_row_t* rows, int* n, int max, int which, const char* text, const char* value,
+                 int lit) {
+    if (*n >= max) return;
+    memset(&rows[*n], 0, sizeof rows[*n]);
+    rows[*n].kind = SM_ROW_ITEM;
+    rows[*n].item = which;
+    rows[*n].enabled = 1;
+    rows[*n].selected = s->cursor == which;
+    rows[*n].lit = lit;
+    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", text);
+    snprintf(rows[*n].value, sizeof rows[*n].value, "%s", value ? value : "");
+    ++*n;
+}
+
+static const char* label(const sk_choice_t* choices, int count, int index) {
+    return choices[index >= 0 && index < count ? index : 0].label;
+}
+
+int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) {
+    int n = 0;
+    section(rows, &n, max, "Display");
+    item(s, rows, &n, max, SM_DISPLAY_MODE, "Display mode", sk_display_modes[v->fullscreen ? 1 : 0].label, 0);
+    item(s, rows, &n, max, SM_PRESENTATION, "Presentation", sk_presentations[v->stretch ? 1 : 0].label, 0);
+    item(s, rows, &n, max, SM_VSYNC, "VSync", k_off_on[v->vsync != 0], v->vsync != 0);
+    section(rows, &n, max, "Graphics");
+    item(s, rows, &n, max, SM_RENDERER, "Renderer", label(sk_renderers, SK_COUNT_OF(sk_renderers), v->renderer),
+         v->renderer != 0);
+    item(s, rows, &n, max, SM_RENDER_RESOLUTION, "Render resolution",
+         label(sk_render_resolutions, SK_COUNT_OF(sk_render_resolutions), v->render_resolution), 0);
+    item(s, rows, &n, max, SM_FILTER, "Filter", label(sk_filters, SK_COUNT_OF(sk_filters), v->filter), 0);
+    item(s, rows, &n, max, SM_INTEGER, "Integer scaling", k_off_on[v->integer != 0], v->integer != 0);
+    item(s, rows, &n, max, SM_VIVID, "Vivid color", k_off_on[v->vivid != 0], v->vivid != 0);
+    item(s, rows, &n, max, SM_VIDEO, "Video enhancements", k_off_on[v->video != 0], v->video != 0);
+    section(rows, &n, max, "Gameplay");
+    item(s, rows, &n, max, SM_FPS_TITLE, "Frame rate in title", k_off_on[v->fps_title != 0], v->fps_title != 0);
+    item(s, rows, &n, max, SM_RESOLUTION_TITLE, "Render resolution in title", k_off_on[v->resolution_title != 0],
+         v->resolution_title != 0);
+    item(s, rows, &n, max, SM_FRAME_COUNTER, "Frame counter", k_off_on[v->frame_counter != 0], v->frame_counter != 0);
+    section(rows, &n, max, "Controls");
+    item(s, rows, &n, max, SM_CONTROLLER, "Controller", k_off_on[v->controller != 0], v->controller != 0);
+    item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);
+    return n;
+}
+
+int sm_key(sm_state_t* s, sm_values_t* v, unsigned vk, int down, int repeat) {
+    vk &= 0xFFu;
+    if (!down || !s->open) return SM_NOTHING;
+    switch (vk) {
+    case VK_UP_: s->cursor = wrap(s->cursor, -1, SM_ITEM_COUNT); return SM_NOTHING;
+    case VK_DOWN_: s->cursor = wrap(s->cursor, 1, SM_ITEM_COUNT); return SM_NOTHING;
+    case VK_LEFT_: return sm_step(v, s->cursor, -1) ? SM_CHANGED : SM_NOTHING;
+    case VK_RIGHT_: return sm_step(v, s->cursor, 1) ? SM_CHANGED : SM_NOTHING;
+    case VK_RETURN_:
+        if (repeat) return SM_NOTHING;
+        if (s->cursor == SM_CLOSE) {
+            sm_close(s);
+            return SM_CLOSED;
+        }
+        return sm_step(v, s->cursor, 1) ? SM_CHANGED : SM_NOTHING;
+    case VK_ESCAPE_:
+    case VK_F10_:
+        if (repeat) return SM_NOTHING;
+        sm_close(s);
+        return SM_CLOSED;
+    default: return SM_NOTHING;
+    }
+}
+
+int sm_click(sm_state_t* s, sm_values_t* v, int which) {
+    if (!s->open || which < 0 || which >= SM_ITEM_COUNT) return SM_NOTHING;
+    s->cursor = which;
+    if (which == SM_CLOSE) {
+        sm_close(s);
+        return SM_CLOSED;
+    }
+    return sm_step(v, which, 1) ? SM_CHANGED : SM_NOTHING;
+}

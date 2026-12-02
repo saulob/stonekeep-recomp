@@ -1,0 +1,144 @@
+# Stonekeep Recompiled
+
+Static native recompilation of **Stonekeep** (Interplay, 1995) for Windows x64.
+The original DOS/4GW program is analysed and lifted at build time and linked
+against a native runtime; DOSBox, CPU emulation, JITs and virtual machines are
+not used to run the game.
+
+The project does not ship game data, the original executables, music, voices or
+videos. The user's own installation is required. The generated C is derived
+from a proprietary binary, is written to `src/recomp/gen/` and is gitignored.
+
+## Status
+
+This is the initial bring-up, version 0.1.0.
+
+Implemented:
+
+- LE parsing for the GOG `SK.EXE` (MZ stub + LE image, DOS/4GW, Watcom C/C++32).
+- Function catalog, lifting, self-modifying-code patch sites and static C
+  generation (`tools/run_lift.py`).
+- Native Windows x64 runtime with pcrecomp's `dos32` host, the original
+  framebuffer, keyboard, mouse, timer, DPMI, VESA and file access.
+- D3D11 presentation with GDI fallback: Windowed or Borderless Fullscreen (F11
+  or Alt+Enter), window size, monitor and graphics card, VSync, Letterbox or
+  Stretch, Nearest Neighbor, Bilinear, Catmull-Rom, Sharp and CRT filters (F12), Integer
+  scaling, Vivid color (F9) and a frame rate limit. Movies are shown as the
+  576x320 picture the original player draws at the top of its 640x480 screen,
+  centred and as large as the window allows.
+  Video enhancements (Graphics, on by default): the decoded 432x320 frame is taken back from the widened
+  one exactly, its 8x8 codec block edges are softened where the picture is smooth, the palette dither is
+  smoothed and the frame is scaled once with Catmull-Rom (passes from Trespasser's video_gpu.c).
+- Enhanced renderer (Graphics > Renderer, off by default; Render resolution 640x480 to the 4:3 picture of 4K): the
+  dungeon is composed on the GPU at the render resolution from the sprites the original blitter draws, decoded from
+  the run streams it reads, with the game's shading tables and the DAC palette applied in the shader in the
+  blitter's order. The 320x200 framebuffer is still drawn; what the sprites were drawn over, and anything the game
+  draws over them, come from it. The interface and fonts are not intercepted and show as the game draws them. A frame
+  whose parts are not complete, or that does not match what the game put on screen, is shown as the framebuffer.
+- Sound: one 48 kHz float mixer for voices, effects and music, played through SDL3 (WASAPI on Windows, PipeWire, PulseAudio or ALSA
+  on Linux) with Trespasser's adaptive-queue pacer. The game's HMP songs are rendered by FluidSynth with the bundled GeneralUser GS
+  SoundFont into that same mixer; nothing is downloaded or installed by the player, and the Windows MIDI synth is not used. The
+  original FM (OPL3) sound is not implemented.
+- Frame counter of the presented frames, drawn with Dear ImGui over the scaled
+  picture (F6), and the F10 settings menu on the same Direct3D 11 device. With
+  GDI the counter goes to the title bar and F10 has no menu.
+- Xbox controller (XInput): left stick and d-pad move and turn (the arrow
+  keys), right stick moves the mouse cursor, X and A are the left and right
+  mouse buttons and Menu is Esc (the game's menu). Space (skip speech and
+  movies) and Enter (pause speech) can be bound to any button in the launcher.
+  Windows' own key messages for the controller are dropped, so touching it never
+  ends a movie.
+- Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay,
+  Controls and About, Sponsor on GitHub, one settings.ini for the launcher, the
+  game and its F10 menu, with earlier settings migrated.
+- The lifted code reaches the intro movie and renders it at 640x480.
+- The transition out of the intro, the first playable area (Thera's tutorial
+  in the dungeon), movement, mouse interaction with the scenery and the
+  portrait/scroll interface render and respond in the headless harness.
+
+Known blockers:
+
+- Sound effects, Thera's speech and the movies' sound play on the host mixer; music is
+  played from the game's HMP songs on the Windows General MIDI synth (no OPL3/FM yet). The
+  game's own sound and music volumes (its options, kept in its CONFIG) apply to all of them.
+- Inventory and the rest of the interface have not been exercised.
+
+Supported releases (config/game_versions.ini), each imported into its own folder with its own saves:
+GOG.com English, French, German and Brazilian Portuguese, all on the same executable, byte-identical
+to SK_V12.EXE of Interplay's official 1.2 patch. The English release ships it as SK.EXE with the
+patch's script fixes inside its data; the other three ship it as PATCH/SK_V12.EXE with the scripts
+beside it and play it over their own data, as their GOG menus' 1.2 option does (French and
+Brazilian Portuguese text with English voices; German text and voices). The localized releases'
+own executables and the retail CD-ROM 1.0 executable are recognised and refused with the reason.
+
+## Requirements
+
+- Windows 10/11 x64.
+- The GOG.com English installation of Stonekeep (build id
+  `58502334408914892`, `SK.EXE` SHA-256
+  `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2`).
+- MSYS2 CLANG64 with clang, CMake, Ninja and SDL3.
+- Python 3.13 with `capstone` and `pefile`.
+
+```powershell
+pacman -S --needed mingw-w64-clang-x86_64-toolchain mingw-w64-clang-x86_64-cmake `
+  mingw-w64-clang-x86_64-ninja mingw-w64-clang-x86_64-sdl3
+py -3 -m pip install -r tools\requirements.txt
+```
+
+## Build
+
+```powershell
+.\build.ps1            # finds SK.EXE, regenerates the C only when needed, builds, stages
+.\build.ps1 -Run       # the same, then opens the launcher
+```
+
+The outputs are staged in `build\stage`. `-GamePath` (or `STONEKEEP_GAME`)
+points at the folder that contains `SK.EXE`; without it the script looks at the
+launcher settings, the GOG registry entry and the usual GOG folders.
+`-Target game|launcher`, `-SkipLift`, `-ForceLift`, `-Clean` and `-NoStage` are
+available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
+boots a private copy of the game headlessly and requires a lit frame.
+
+## Run
+
+Use the launcher and import the folder that contains `SK.EXE`. The imported
+copy is placed in `%LOCALAPPDATA%\Stonekeep Recompiled\install`; the original
+installation is never modified.
+
+For a headless check (no window, no audio):
+
+```powershell
+.\build\cmake\clang64\stonekeep.exe --game "<imported folder>" --headless --seconds 20 --frames-dir build\frames
+```
+
+## Analysis
+
+```powershell
+py -3 tools\run_lift.py --exe "<install>\SK.EXE" --force
+Get-Content build\analysis\lift_stats.json
+```
+
+The known executable is identified by SHA-256. An unknown `SK.EXE` is rejected
+instead of being lifted on assumptions.
+
+## Layout
+
+```
+src/core/        identity, import, settings contract, paths, logging, SHA-256, process
+src/common/      display arithmetic, monitors and graphics cards (launcher and game)
+src/runtime/     native host: dos32, presenter, ImGui overlay, controller, HMI boundary
+src/launcher/    SDL3 + Dear ImGui + TRG launcher
+src/recomp/gen/  generated C (gitignored)
+third_party/     pinned pcrecomp, TRG launcher and Dear ImGui
+tools/           lift driver, build/test scripts
+config/          supported-installation fingerprints
+tests/           headless identity, core, presenter, controller and launcher checks
+```
+
+The recompilation is built on [pcrecomp](https://github.com/sp00nznet/pcrecomp)
+(LE front end, x86-32 lifter, `runtime/dos32`; `src/runtime/present` is its
+`runtime/present` without the Win32 menu). The
+launcher and its settings model come from the author's PC-port projects
+(TRG Launcher). Compatible infrastructure was reused; only the title-specific
+boundary and the Stonekeep identification were written here.

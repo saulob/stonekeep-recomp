@@ -1,0 +1,61 @@
+Stonekeep Recompiled
+====================
+
+The project source is MIT licensed. It does not contain Stonekeep game data.
+The recompiled C is generated locally from the user's own installation and is
+not part of the repository or of any source package.
+
+Third-party components
+----------------------
+
+pcrecomp (runtime/recomp32, runtime/dos32, runtime/present, tools/le,
+tools/disasm, tools/lift, tools/pe) is MIT licensed:
+  https://github.com/sp00nznet/pcrecomp
+  Copyright (c) 2026 sp00nz
+  Pinned at c15bbe6280b61a04baa62157c71962578f8f2827, with the local
+  compatibility patches listed in third_party/pcrecomp/PATCHES.md.
+
+themepark-recomp is MIT licensed; src/runtime/sk_music.c adapts its HMP parser and
+song player and src/runtime/sos_host.c follows its HMI SOS boundary:
+  https://github.com/sp00nznet/themepark-recomp (c5ab9ec687e9cde0fde74c5d610ae410c5da40d9)
+  Copyright (c) 2026 sp00nz
+
+The sound output, pacer and float mixer (src/runtime/audio/audio_mixer.*, audio_pacer.*, audio_sync.*, sdl_audio.*,
+audio_policy.* and tests/audio_pacer_tests.c, audio_backend_tests.c, audio_portable_tests.c) are taken from Trespasser
+Recompiled, the same author's MIT project, with the voice queue, generators and statistics added to the mixer:
+  https://github.com/saulob/jurassic-park-trespasser-recomp
+
+FluidSynth 2.6.3 (GNU LGPL 2.1 or later) plays the Enhanced music. It is built from the pinned upstream source
+(https://github.com/FluidSynth/fluidsynth, commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b) as the dynamically linked
+libfluidsynth-3.dll, without GLib, readline, libsndfile or audio drivers.
+
+SDL3_mixer 3.2.4 (zlib license) plays the character speeches whole. It is built statically from the pinned upstream source
+(https://github.com/libsdl-org/SDL_mixer, commit 72a81869b45e249e8e67102db4e98dd2441f05a1) with every decoder and optional
+dependency off, and its memory mixer feeds the project's float mixer.
+
+GeneralUser GS 2.0.3 by S. Christian Collins (GeneralUser GS License v2.0) is the SoundFont the music is played with, fetched at
+build time by tools/fetch-soundfont.ps1 (third_party/soundfont) and shipped with the game:
+  https://github.com/mrbumpy409/GeneralUser-GS (commit 684543d5e5efaef08d02be50dcda8d552478fa60)
+
+nanosvg (third_party/nanosvg) is zlib licensed, taken from the Alienation PC launcher:
+  https://github.com/memononen/nanosvg
+  Copyright (c) 2013-14 Mikko Mononen
+
+The launcher's page icons (assets/launcher/icons) are the navigation icon set shared with the other
+launchers; their sources and licenses, including the attribution display.svg requires, are in
+assets/launcher/icons/SOURCES.md.
+
+Dear ImGui 1.92.9b is MIT licensed:
+  https://github.com/ocornut/imgui
+  Copyright (c) 2014-2026 Omar Cornut
+
+SDL3 is zlib licensed:
+  https://github.com/libsdl-org/SDL
+  Copyright (c) 1997-2026 Sam Lantinga
+
+TRG Launcher 1.1.0 (third_party/trg-launcher) is the shared launcher used by
+the author's PC ports. Its upstream commit and provenance are recorded beside
+the sources.
+
+Stonekeep is a trademark of its respective owners. This project is not
+affiliated with or endorsed by Interplay Entertainment.

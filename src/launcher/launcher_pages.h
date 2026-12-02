@@ -1,0 +1,87 @@
+// The launcher's pages as rows that need nothing but the settings and what the window found (Trespasser's pages,
+// kept apart from the window as Catherine Full Body's launcher_pages, so the headless tests draw the same rows).
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "common/sk_display.h"
+#include "common/sk_monitors.h"
+#include "trg/launcher.h"
+
+namespace sk {
+
+inline constexpr char kPortRepository[] = "github.com/saulob/stonekeep-recomp";
+inline constexpr char kAuthorUrl[] = "https://github.com/saulob";
+inline constexpr char kSponsorUrl[] = "https://github.com/sponsors/saulob";
+inline constexpr char kSponsorLabel[] = "Sponsor on GitHub";
+inline constexpr char kFooterNote[] = "Play applies the changes. Save keeps them without starting.";
+inline constexpr char kFooterHints[] = "Enter  Play     Alt+F4  Quit     Ctrl+S  Save";
+
+struct PlayPageView {
+    bool ready = false;
+    bool running = false;               // the game is open already
+    std::string title, detail;
+    std::string source;                 // the folder the last import read
+    std::string failure_title, failure_text;
+    std::vector<std::string> crash_lines;  // the previous session's exit, title first
+    trg::Task* install = nullptr;
+    std::vector<std::string> releases;     // every imported release; a choice when more than one
+    int selected_release = -1;
+    std::function<void(int)> choose_release;
+};
+
+struct PlayPageActions {
+    std::function<void(bool reinstall)> import;
+    std::function<void()> open_logs;
+};
+
+void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& actions);
+
+struct DisplayPageView {
+    std::vector<sk_monitor_t> monitors;
+    std::vector<std::string> graphics_cards;  // the usable adapters' labels
+};
+
+void DisplayRows(trg::Ui& ui, const DisplayPageView& view);
+void GraphicsRows(trg::Ui& ui);
+void GameplayRows(trg::Ui& ui);
+
+struct ControlsPageView {
+    std::vector<std::string> controllers;
+};
+
+void ControlsRows(trg::Ui& ui, const ControlsPageView& view);
+
+struct AboutPageView {
+    std::string description;
+    std::filesystem::path game_folder;   // empty: not installed
+    std::filesystem::path user_folder;
+    std::filesystem::path saves_folder;  // empty: nothing saved yet
+    std::vector<std::pair<std::string, std::string>> facts;
+    std::string libraries;
+};
+
+struct AboutPageActions {
+    std::function<void(const std::filesystem::path&)> open_folder;
+    std::function<void()> show_settings_file, reset_settings, open_logs;
+};
+
+void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& actions);
+// The About page of this installation: the imported game, the user folder and the game's savegame folder.
+AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& game_dir, const std::string& edition,
+                                 const std::string& game_version, const std::string& text_language,
+                                 const std::string& voice_language, const std::string& libraries);
+
+std::string WindowSizeLabel(const sk_window_size_t& size);
+bool WindowSizeFits(const sk_window_size_t& size, const sk_monitor_t& monitor);
+std::string MonitorLabel(int monitor, const std::vector<sk_monitor_t>& monitors);
+// "None connected..." or the connected controllers' names, in order.
+std::string ControllersText(const std::vector<std::string>& names);
+// The Graphics card setting: the saved label when it is still there, else the first usable card.
+std::string GraphicsCardToShow(const std::vector<std::string>& cards, const std::string& saved);
+
+} // namespace sk
