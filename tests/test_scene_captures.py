@@ -7,6 +7,7 @@ import unittest
 CANVAS, CANVAS_SIZE, HOTSPOT = 0x5040D0, 50, 10
 DRAWN, SURFACE, LAST_X, LAST_Y = 0x4E3874, 0x4E3878, 0x504A98, 0x504A94
 VGA = 0xA0000
+FLIP_X, FLIP_Y, UNDER, BACKBUFFER = 0x503700, 0x503704, 0x503708, 0x663070
 
 
 def capture_folders():
@@ -80,6 +81,27 @@ class CursorCaptureTests(unittest.TestCase):
                         same += screen[sy][sx] == value
             self.assertGreater(covered, 0, folder)
             self.assertEqual(same, covered, folder)
+            shapes += 1
+        self.assertGreater(shapes, 0)
+
+    def test_the_presented_picture_holds_the_cursor_over_the_pixels_the_game_saved(self):
+        shapes = 0
+        for folder in capture_folders():
+            memory = Memory(os.path.join(folder, "memory.bin"))
+            canvas = memory.read(CANVAS, CANVAS_SIZE * CANVAS_SIZE)
+            if not any(canvas):
+                continue
+            x, y = memory.u32(FLIP_X), memory.u32(FLIP_Y)
+            left, right = max(x - HOTSPOT, 0), min(x - HOTSPOT + CANVAS_SIZE, 320)
+            top, bottom = max(y - HOTSPOT, 0), min(y - HOTSPOT + CANVAS_SIZE, 200)
+            saved = memory.read(UNDER, (right - left) * (bottom - top))
+            picture = memory.read(BACKBUFFER, 320 * 200)
+            wrong = 0
+            for sy in range(top, bottom):
+                for sx in range(left, right):
+                    value = canvas[(sy - y + HOTSPOT) * CANVAS_SIZE + sx - x + HOTSPOT]
+                    wrong += picture[sy * 320 + sx] != (value or saved[(sy - top) * (right - left) + sx - left])
+            self.assertEqual(wrong, 0, folder)
             shapes += 1
         self.assertGreater(shapes, 0)
 

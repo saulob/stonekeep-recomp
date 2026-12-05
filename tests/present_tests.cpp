@@ -371,7 +371,7 @@ void TestSettingsMenu() {
     s.cursor = SM_FILTER;
     CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.filter == PRESENT_BILINEAR);
     CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.filter == PRESENT_NEAREST);
-    CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.filter == PRESENT_CRT);
+    CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.filter == PRESENT_SHARP);
     s.cursor = SM_RENDERER;
     CHECK(v.renderer == 0 && sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.renderer == 1);
     CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.renderer == 0);
@@ -393,7 +393,7 @@ void TestSettingsMenu() {
     for (int i = 0; i < n; ++i)
         if (rows[i].item == SM_FILTER) CHECK(std::strcmp(rows[i].value, sk_filters[v.filter].label) == 0);
     CHECK(std::strcmp(sk_filters[PRESENT_NEAREST].key, "nearest") == 0 && std::strcmp(sk_filters[PRESENT_BILINEAR].key, "bilinear") == 0 &&
-          std::strcmp(sk_filters[PRESENT_CATMULL].key, "catmull") == 0 && std::strcmp(sk_filters[PRESENT_SHARP].key, "sharp") == 0 && std::strcmp(sk_filters[PRESENT_CRT].key, "crt") == 0);
+          std::strcmp(sk_filters[PRESENT_SHARP].key, "sharp") == 0);
     CHECK(SK_COUNT_OF(sk_filters) == PRESENT_FILTERS);
 }
 

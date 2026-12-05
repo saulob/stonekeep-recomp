@@ -194,15 +194,22 @@ General MIDI synth.
   ~1M new pixels a frame and 96 MiB of it; what is not ready yet is drawn directly. A fade changes the palette key, so it
   is drawn directly until it settles.
 - The mouse cursor is not a followed blit. The game blits the hand or crosshair (and a held item) into a 50x50 canvas of palette
-  indices at 0x5040D0 (0 is transparent; the mouse position is canvas pixel 10,10) with 0x469257 / 0x405381 / 0x41A9A6, and its
-  mouse event handler 0x4A6CE6 copies the non-zero canvas pixels onto the screen at 0xA0000, last position in 0x504A98 (x) and
-  0x504A94 (y), drawn flag at 0x4E3874. `gfx_cursor_tick` reads that at each retrace; the GPU draws the canvas as a sprite and
-  leaves out of the foreign layer only the screen pixels equal to the canvas's, and only while at least 90% of them match.
-  On the real captures the canvas equals the screen on every pixel (194 of 194 for the hand, 25 of 25 for the crosshair).
+  indices at 0x5040D0 (0 is transparent; the mouse position is canvas pixel 10,10) with 0x469257 / 0x405381 / 0x41A9A6. It
+  reaches the screen two ways. The flip 0x4007C0 saves the back-buffer rectangle under it at 0x503708 (rows packed after
+  clipping, position in 0x503700 / 0x503704), composites it into the back buffer (0x400510) and then presents, so every
+  presented picture holds it. The mouse event handler 0x4A6CE6 moves it on the screen at 0xA0000 (restore from 0x503708,
+  save, draw), position in 0x504A98 (x) and 0x504A94 (y), drawn flag at 0x4E3874, read by `gfx_cursor_tick` each retrace.
+- The GPU draws the cursor apart only after `gs_present_with_cursor` has verified the whole saved rectangle and taken the
+  cursor out of the picture, and `gs_cursor_select` finds it whole on the screen with nothing else changed around it;
+  otherwise the screen's own cursor is the only one. Wherever the screen differs from that clean picture, both the base and
+  foreign layers take the screen's pixel, or the filters blend an older one into the edges.
+- A sprite the game covered with an unfollowed fill is still drawn under the foreign layer, so Bilinear and Sharp can show a
+  faint trace of it along the fill's edge (above the blue vase in inventory captures).
 - Alt+F8 makes a one-off capture in `scene_capture_N` next to the log: scene.bin (the last published frame, the screen and the
   cursor of one instant), enhanced.bmp, palette.bin, original.bmp, and three retraces of blits and guest memory. Requests within
-  1.5 s are ignored. `stonekeep_scene_evidence --capture <folder> <out-dir>` redraws it on WARP as A original, B cursor from the
-  framebuffer, C independent cursor, D divergence map; set STONEKEEP_SCENE_CAPTURES to run tests/test_scene_captures.py on them.
+  1.5 s are ignored. `stonekeep_scene_evidence --capture <folder> <out-dir>` redraws it on WARP as A original, D divergence map
+  and F the three filters (`--coherent`, `--move dx dy` and `--shift dx dy` set up the screen and pointer); set
+  STONEKEEP_SCENE_CAPTURES to run tests/test_scene_captures.py on them.
 - The launcher follows the Alienation/Trespasser launcher host: logical 16 px fonts, the display
   scale applied once (`FontScaleDpi` and the renderer scale), a window sized by the display's
   content scale, the shared SVG page icons and the TRG gradient header.

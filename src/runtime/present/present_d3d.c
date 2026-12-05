@@ -5,7 +5,6 @@
  *   nearest   plain pixels
  *   bilinear  bilinear
  *   sharp     sharp-bilinear: whole texels stay crisp, only their edges blend
- *   crt       scanlines and an aperture-grille mask
  *
  * and the vivid look. Then the title's overlay is drawn over the finished picture at the window's own pixels, so
  * neither the filters nor the scaling touch it. The device is made on the Graphics card setting's adapter, else the
@@ -49,40 +48,10 @@ static const char k_hlsl[] =
 "  float2 f = (c - clamp(c, -range, range)) * scale + 0.5;\n"
 "  return t0.Sample(s_lin, (fl + f) / src).rgb;\n"
 "}\n"
-"float3 crt(float2 uv, float2 px) {\n"
-"  float k = saturate((dst.y / src.y - 1.5) / 1.5);\n"
-"  float3 col = sharp(uv);\n"
-"  float d = frac(uv.y * src.y) - 0.5;\n"
-"  float beam = lerp(1.0, exp(-d * d * 8.0) * 1.6, k);\n"
-"  uint m = (uint)px.x % 3u;\n"
-"  float3 mask = m == 0u ? float3(1.25, 0.87, 0.87) : m == 1u ? float3(0.87, 1.25, 0.87)\n"
-"                                                  : float3(0.87, 0.87, 1.25);\n"
-"  return col * beam * lerp(float3(1, 1, 1), mask, k);\n"
-"}\n"
-"float3 catmull(float2 uv) {\n"
-"  float2 s = uv * src, t = s - 0.5, f = floor(t), a = t - f;\n"
-"  int2 b = int2(f), last = int2(src) - 1;\n"
-"  float2 w0 = ((-0.5 * a + 1.0) * a - 0.5) * a, w1 = (1.5 * a - 2.5) * a * a + 1.0;\n"
-"  float2 w2 = ((-1.5 * a + 2.0) * a + 0.5) * a, w3 = (0.5 * a - 0.5) * a * a;\n"
-"  float4 wx = float4(w0.x, w1.x, w2.x, w3.x), wy = float4(w0.y, w1.y, w2.y, w3.y);\n"
-"  float3 sum = 0.0, lo = 1e9, hi = -1e9;\n"
-"  [unroll] for (int j = 0; j < 4; j++) {\n"
-"    float3 row = 0.0;\n"
-"    [unroll] for (int k = 0; k < 4; k++) {\n"
-"      float3 c = t0.Load(int3(clamp(b + int2(k - 1, j - 1), int2(0, 0), last), 0)).rgb;\n"
-"      row += c * wx[k];\n"
-"      if ((j == 1 || j == 2) && (k == 1 || k == 2)) { lo = min(lo, c); hi = max(hi, c); }\n"
-"    }\n"
-"    sum += row * wy[j];\n"
-"  }\n"
-"  return clamp(sum, lo, hi);\n"
-"}\n"
 "float4 ps(V i) : SV_Target {\n"
 "  float3 c;\n"
 "  if (mode == 0) c = sharp(i.uv);\n"
 "  else if (mode == 1) c = t0.Sample(s_lin, i.uv).rgb;\n"
-"  else if (mode == 2) c = crt(i.uv, i.pos.xy);\n"
-"  else if (mode == 4) c = catmull(i.uv);\n"
 "  else c = t0.Sample(s_pt, i.uv).rgb;\n"
 "  if (look == 1) {\n"
 "    float l = dot(c, float3(0.299, 0.587, 0.114));\n"
@@ -92,8 +61,8 @@ static const char k_hlsl[] =
 "  return float4(saturate(c), 1);\n"
 "}\n";
 
-/* The shader's modes for PRESENT_NEAREST, _BILINEAR, _SHARP and _CRT. */
-static const int k_shader_mode[PRESENT_FILTERS] = { 3, 1, 4, 0, 2 };
+/* The shader's modes for PRESENT_NEAREST, _BILINEAR and _SHARP. */
+static const int k_shader_mode[PRESENT_FILTERS] = { 3, 1, 0 };
 
 static struct {
     int failed;
@@ -335,6 +304,9 @@ static int enhanced_video(const present_frame* f, const present_rect* r, int viv
 }
 
 static int scene_w, scene_h;
+static present_effective s_effective;
+
+present_effective present_get_effective(void) { return s_effective; }
 
 /* The dungeon picture composed from its sprites at the render resolution, as a texture for the scaling pass; NULL draws
  * the framebuffer instead (the renderer is Original, there are no parts for this frame, or the GPU cannot). */
@@ -348,8 +320,15 @@ static ID3D11ShaderResourceView* scene_view(const present_frame* f, int filter) 
     present_scene_input input = *in;
     input.width = size->width;
     input.height = size->height;
-    input.filtered = filter != PRESENT_NEAREST;
+    input.quality = filter == PRESENT_SHARP ? SCENE_QUALITY_SHARP : filter == PRESENT_BILINEAR ? SCENE_QUALITY_BILINEAR : SCENE_QUALITY_NEAREST;
     if (!d.scene) d.scene = present_scene_create(d.dev, d.ctx);
+    double vx, vy;
+    float pointer[2];
+    if (present_visual_pointer(&vx, &vy)) {
+        pointer[0] = (float)vx;
+        pointer[1] = (float)vy;
+        input.pointer = pointer;
+    }
     ID3D11ShaderResourceView* view = d.scene ? present_scene_render(d.scene, &input) : NULL;
     if (!view) {
         fprintf(stderr, "[present] enhanced renderer unavailable (%s): the original picture\n", present_scene_error());
@@ -371,6 +350,11 @@ int present_d3d_draw(HWND hw, const present_frame* f, const present_rect* r, int
     if (cw <= 0 || ch <= 0) return 1; /* minimized */
     if (!window_target(hw, cw, ch)) return d.failed ? 0 : 1;
     ID3D11ShaderResourceView* scene = scene_view(f, filter);
+    s_effective.filter = filter;
+    s_effective.area_w = r->right - r->left;
+    s_effective.area_h = r->bottom - r->top;
+    if (scene) present_scene_target_size(d.scene, &s_effective.scene_w, &s_effective.scene_h);
+    else s_effective.scene_w = s_effective.scene_h = 0;
     if (!scene && !upload(f)) return fail("texture", 0);
 
     struct {

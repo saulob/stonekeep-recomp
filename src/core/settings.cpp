@@ -46,7 +46,8 @@ std::string FullscreenToMode(const std::string& v) { return v == "1" || v == "tr
 
 std::string ScaleToFilter(const std::string& v) {
     if (v == "smooth") return "bilinear";
-    if (v == "sharp" || v == "crt" || v == "nearest" || v == "catmull") return v;
+    if (v == "nearest" || v == "bilinear") return v;
+    if (v == "sharp" || v == "crt" || v == "catmull") return "sharp";
     return kDefaultFilter;
 }
 
@@ -76,6 +77,13 @@ std::vector<std::string> Migrate(IniFile& ini) {
     }
     Move(ini, "display", "fullscreen", kDisplayMode, FullscreenToMode, log);
     Move(ini, "display", "scale", kFilter, ScaleToFilter, log);
+    if (Has(ini, "graphics", "filter")) {
+        const std::string old = ini.Get("graphics", "filter");
+        if (old == "catmull" || old == "crt") {
+            Set(ini, kFilter, "sharp");
+            log.push_back("graphics.filter=" + old + " -> sharp: Catmull-Rom and CRT are gone, Sharp is the best scale");
+        }
+    }
     Move(ini, "display", "vivid", kVivid, nullptr, log);
     Move(ini, "display", "output_size", kWindowSize, OutputSizeToWindowSize, log);
     Move(ini, "display", "fps_overlay", kFrameCounter, nullptr, log);

@@ -102,6 +102,46 @@ struct Memory {
     }
 };
 
+// The game saves what is under its cursor (0x503708) and composites the canvas into the back buffer (0x400510) just before it
+// presents; the replayed picture gets the same step.
+struct Composite {
+    bool present = false;
+    int x = 0, y = 0;
+    uint8_t canvas[GS_CURSOR_SIZE * GS_CURSOR_SIZE] = {};
+    std::vector<uint8_t> saved;
+};
+
+template <typename Visit>
+void ForCursorPixels(int x, int y, Visit visit) {
+    const int left = std::max(x - GS_CURSOR_HOTSPOT, 0), right = std::min(x - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE, int{GS_W});
+    const int top = std::max(y - GS_CURSOR_HOTSPOT, 0), bottom = std::min(y - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE, int{GS_H});
+    int packed = 0;
+    for (int py = top; py < bottom; ++py)
+        for (int px = left; px < right; ++px)
+            visit(py * GS_W + px, (py - y + GS_CURSOR_HOTSPOT) * GS_CURSOR_SIZE + px - x + GS_CURSOR_HOTSPOT, packed++);
+}
+
+Composite CompositeFromMemory(const Memory& memory) {
+    Composite c;
+    uint32_t x, y;
+    memory.Read(0x503700, reinterpret_cast<uint8_t*>(&x), 4);
+    memory.Read(0x503704, reinterpret_cast<uint8_t*>(&y), 4);
+    c.x = static_cast<int>(x);
+    c.y = static_cast<int>(y);
+    memory.Read(GS_CURSOR_CANVAS_VA, c.canvas, sizeof c.canvas);
+    c.saved.assign(sizeof c.canvas, 0);
+    memory.Read(0x503708, c.saved.data(), c.saved.size());
+    std::vector<uint8_t> back(GS_PIXELS);
+    memory.Read(kBackBuffer, back.data(), back.size());
+    int opaque = 0, wrong = 0;
+    ForCursorPixels(c.x, c.y, [&](int at, int texel, int packed) {
+        opaque += c.canvas[texel] != 0;
+        wrong += back[at] != (c.canvas[texel] ? c.canvas[texel] : c.saved[packed]);
+    });
+    c.present = opaque > 0 && wrong == 0;
+    return c;
+}
+
 void WriteBmp(const std::string& path, const std::vector<uint32_t>& px, int w, int h) {
     const int row = (w * 3 + 3) & ~3;
     unsigned char hd[54] = {'B', 'M'};
@@ -199,10 +239,14 @@ int Sampled(int source, int dest) {
 }
 
 bool Replay(const std::vector<Record>& records, const Memory& memory, uint32_t tick, std::vector<uint8_t>* surface_out, int* followed_out,
-            int* skipped_out) {
+            int* skipped_out, Composite* composite = nullptr) {
     std::vector<uint8_t>& surface = *surface_out;
     int& followed = *followed_out;
     int& skipped = *skipped_out;
+    if (composite && composite->present)  // the dump was taken after a flip: the replay starts from a picture without its cursor
+        ForCursorPixels(composite->x, composite->y, [&](int at, int texel, int packed) {
+            if (composite->canvas[texel]) surface[at] = composite->saved[packed];
+        });
     gs_reset();
     for (const Record& r : records) {
         if (r.tick != tick) continue;
@@ -239,7 +283,16 @@ bool Replay(const std::vector<Record>& records, const Memory& memory, uint32_t t
             ++skipped;
         }
     }
-    gs_present(surface.data());
+    if (composite && composite->present) {
+        ForCursorPixels(composite->x, composite->y, [&](int at, int texel, int packed) {
+            composite->saved[packed] = surface[at];
+            if (composite->canvas[texel]) surface[at] = composite->canvas[texel];
+        });
+        const gs_flip_cursor cursor = {composite->x, composite->y, composite->canvas, composite->saved.data()};
+        gs_present_with_cursor(surface.data(), &cursor);
+    } else {
+        gs_present(surface.data());
+    }
     return true;
 }
 
@@ -308,10 +361,10 @@ gs_texture* NewTexture(int w, int h) {
     return t;
 }
 
-// SKSCENE01, as gs_write_scene writes it.
+// SKSCENE02, as gs_write_scene writes it.
 bool LoadSceneFile(const std::string& path, gs_frame* frame, std::vector<uint8_t>* shown, gs_cursor_state* cursor) {
     const std::vector<uint8_t> d = ReadFile(path.c_str());
-    if (d.size() < 16 || std::memcmp(d.data(), "SKSCENE01", 8) != 0) return false;
+    if (d.size() < 16 || std::memcmp(d.data(), "SKSCENE02", 8) != 0) return false;
     size_t p = 8;
     auto take = [&](void* out, size_t n) {
         if (p + n > d.size()) return false;
@@ -319,23 +372,29 @@ bool LoadSceneFile(const std::string& path, gs_frame* frame, std::vector<uint8_t
         p += n;
         return true;
     };
+    auto take_cmd = [&](gs_cmd* c) {
+        int32_t g[15];
+        if (!take(g, sizeof g) || !take(c->lut, GS_LUT) || g[13] <= 0 || g[14] <= 0 || g[13] * g[14] > GS_PIXELS) return false;
+        c->x = g[0]; c->y = g[1]; c->dw = g[2]; c->dh = g[3]; c->win_x = g[4]; c->win_y = g[5]; c->win_w = g[6]; c->win_h = g[7];
+        c->mirror = g[8]; c->clip_l = g[9]; c->clip_t = g[10]; c->clip_r = g[11]; c->clip_b = g[12];
+        c->texture = NewTexture(g[13], g[14]);
+        return take(c->texture->texels, static_cast<size_t>(g[13]) * g[14] * 2);
+    };
     uint32_t head[2];
     if (!take(head, 8) || head[1] > GS_MAX_CMDS) return false;
     std::memset(frame, 0, sizeof *frame);
     frame->serial = head[0];
     frame->count = static_cast<int>(head[1]);
-    for (int k = 0; k < frame->count; ++k) {
-        gs_cmd& c = frame->cmds[k];
-        int32_t g[15];
-        if (!take(g, sizeof g) || !take(c.lut, GS_LUT) || g[13] <= 0 || g[14] <= 0 || g[13] * g[14] > GS_PIXELS) return false;
-        c.x = g[0]; c.y = g[1]; c.dw = g[2]; c.dh = g[3]; c.win_x = g[4]; c.win_y = g[5]; c.win_w = g[6]; c.win_h = g[7];
-        c.mirror = g[8]; c.clip_l = g[9]; c.clip_t = g[10]; c.clip_r = g[11]; c.clip_b = g[12];
-        c.texture = NewTexture(g[13], g[14]);
-        if (!take(c.texture->texels, static_cast<size_t>(g[13]) * g[14] * 2)) return false;
-    }
+    for (int k = 0; k < frame->count; ++k)
+        if (!take_cmd(&frame->cmds[k])) return false;
     shown->assign(GS_PIXELS, 0);
-    return take(frame->base, GS_PIXELS) && take(frame->foreign, GS_PIXELS * 2) && take(frame->presented, GS_PIXELS) &&
-           take(shown->data(), GS_PIXELS) && take(cursor, sizeof *cursor);
+    int32_t flip[2];
+    if (!take(frame->base, GS_PIXELS) || !take(frame->foreign, GS_PIXELS * 2) || !take(frame->presented, GS_PIXELS) ||
+        !take(shown->data(), GS_PIXELS) || !take(cursor, sizeof *cursor) || !take(flip, sizeof flip) ||
+        !take(&frame->composited, sizeof frame->composited) || !take(frame->under, sizeof frame->under))
+        return false;
+    frame->flip = flip[0];
+    return !flip[1] || take_cmd(&frame->composited_cmd);
 }
 
 Image NearestEnlarge(const Image& src, int w, int h) {
@@ -355,7 +414,16 @@ Image Region(const Image& src, int w, int x0, int y0, int cw, int ch) {
     return out;
 }
 
-int RunCapture(const std::string& dir, const std::string& out, int size_index) {
+// How the screen is set up for a capture: as original.bmp shows it; `coherent`: as the game published it; moved: as the game's
+// mouse handler leaves it after moving the cursor. The shift places the host pointer off the centre of the cursor's pixel.
+struct CaptureOptions {
+    bool coherent = false, moved = false;
+    int move_x = 0, move_y = 0;
+    float shift_x = 0.0f, shift_y = 0.0f;
+    bool shifted = false;
+};
+
+int RunCapture(const std::string& dir, const std::string& out, int size_index, const int* crop, const CaptureOptions& options) {
     const present_scene_size& size = present_scene_sizes[size_index];
     const std::vector<uint8_t> pal = ReadFile((dir + "/palette.bin").c_str());
     if (pal.size() != 768) {
@@ -371,6 +439,7 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
     std::memset(&cursor, 0, sizeof cursor);
     std::string source;
     Memory memory;
+    Composite composite;
     if (LoadSceneFile(dir + "/scene.bin", &frame, &shown, &cursor)) {
         source = "scene.bin (the last published frame, the screen and the cursor of one instant)";
     } else {
@@ -382,7 +451,8 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
         std::vector<uint8_t> surface(GS_PIXELS);
         memory.Read(kBackBuffer, surface.data(), GS_PIXELS);
         int followed = 0, skipped = 0;
-        Replay(records, memory, records.empty() ? 0 : records.back().tick, &surface, &followed, &skipped);
+        composite = CompositeFromMemory(memory);
+        Replay(records, memory, records.empty() ? 0 : records.back().tick, &surface, &followed, &skipped, &composite);
         if (!gs_acquire(&frame, 0)) {
             std::fprintf(stderr, "no frame\n");
             return 1;
@@ -402,26 +472,41 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
         for (int i = 0; i < GS_PIXELS; ++i) shown[i] = index_of.count(screen[i]) ? index_of[screen[i]] : 0;
     }
     std::printf("%s: %s\n", dir.c_str(), source.c_str());
+    if (options.coherent || options.moved) shown.assign(frame.presented, frame.presented + GS_PIXELS);
+    if (options.moved) {
+        if (!composite.present) {
+            std::fprintf(stderr, "this capture has no composited cursor to move\n");
+            return 2;
+        }
+        ForCursorPixels(composite.x, composite.y, [&](int at, int texel, int packed) {
+            if (composite.canvas[texel]) shown[at] = composite.saved[packed];
+        });
+        cursor.x = composite.x + options.move_x;
+        cursor.y = composite.y + options.move_y;
+        cursor.visible = 1;
+        std::memcpy(cursor.canvas, composite.canvas, sizeof cursor.canvas);
+        ForCursorPixels(cursor.x, cursor.y, [&](int at, int texel, int) {
+            if (cursor.canvas[texel]) shown[at] = cursor.canvas[texel];
+        });
+    }
 
-    // The cursor's pixels as the game drew them must be the screen's.
     gs_reset();
     gs_present(frame.presented);
     gs_cursor_update(&cursor);
     gs_overlay overlay;
     const bool cursor_known = gs_overlay_acquire(&overlay) != 0;
-    int covered = 0, same = 0;
-    if (cursor_known)
-        for (int i = 0; i < GS_PIXELS; ++i)
-            if (overlay.mask[i]) {
-                ++covered;
-                same += shown[i] == overlay.mask[i];
-            }
-    std::printf("cursor: %s at (%d,%d), %d canvas pixels on the screen, %d (%.1f%%) are the screen's\n", cursor.visible ? "drawn" : "not drawn",
-                cursor.x, cursor.y, covered, same, covered ? 100.0 * same / covered : 100.0);
+    static gs_overlay chosen;
+    int residue = 0;
+    const gs_cursor_verdict verdict = gs_cursor_select(&frame, shown.data(), cursor_known ? &overlay : nullptr, &chosen, &residue);
+    static const char* const kFlips[] = {"no cursor in the presented picture", "removed from the presented picture", "kept in the presented picture"};
+    static const char* const kVerdicts[] = {"none", "drawn apart", "the screen's own (incomplete match)", "the screen's own (leftover pixels)",
+                                            "the screen's own (picture not restorable)"};
+    std::printf("cursor: %s; %s; %d leftover pixels\n", kFlips[frame.flip], kVerdicts[verdict], residue);
 
     // What the parts replay as, against the picture the game had published, and what changed on the screen after it.
-    std::vector<uint8_t> raster(GS_PIXELS);
+    std::vector<uint8_t> raster(GS_PIXELS), clean(GS_PIXELS);
     gs_raster(&frame, raster.data());
+    gs_clean_picture(&frame, clean.data());
     int replay_off = 0, screen_off = 0;
     Image divergence(GS_PIXELS);
     const Image shown_rgb = [&] {
@@ -430,7 +515,7 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
         return rgb;
     }();
     for (int i = 0; i < GS_PIXELS; ++i) {
-        const bool replay = raster[i] != frame.presented[i], screen_changed = shown[i] != frame.presented[i];
+        const bool replay = raster[i] != clean[i], screen_changed = shown[i] != frame.presented[i];
         replay_off += replay;
         screen_off += screen_changed;
         divergence[i] = replay && screen_changed ? 0xFFFF00u : replay ? 0xFF0000u : screen_changed ? 0x00FF00u : (shown_rgb[i] >> 1) & 0x7F7F7F;
@@ -449,36 +534,47 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
         std::printf("scene: %s\n", present_scene_error());
         return 1;
     }
+    const int hot_x = verdict == GS_CURSOR_SEPARATE ? chosen.hot_x : cursor.x, hot_y = verdict == GS_CURSOR_SEPARATE ? chosen.hot_y : cursor.y;
+    const float pointer[2] = {static_cast<float>(hot_x) + 0.5f + options.shift_x, static_cast<float>(hot_y) + 0.5f + options.shift_y};
     const int w = size.width, h = size.height;
     WriteBmp(out + "/A_original_" + size.key + ".bmp", NearestEnlarge(shown_rgb, w, h), w, h);
-    Image before(static_cast<size_t>(w) * h), after(static_cast<size_t>(w) * h);
-    present_scene_input input = {&frame, palette, w, h, 1, shown.data(), nullptr};
-    if (!present_scene_render(scene, &input) || !present_scene_readback(scene, before.data())) {
-        std::printf("render: %s\n", present_scene_error());
-        return 1;
-    }
-    WriteBmp(out + "/B_enhanced_cursor_from_framebuffer_" + size.key + ".bmp", before, w, h);
-    input.overlay = cursor_known ? &overlay : nullptr;
-    if (!present_scene_render(scene, &input) || !present_scene_readback(scene, after.data())) {
-        std::printf("render: %s\n", present_scene_error());
-        return 1;
-    }
-    WriteBmp(out + "/C_enhanced_cursor_independent_" + size.key + ".bmp", after, w, h);
-    const present_scene_stats stats = present_scene_get_stats();
-    std::printf("enhanced %s: %u sprites drawn from the cache, %u directly, %u cursor draws, %u cursor frames rejected\n", size.key, stats.enhanced_draws,
-                stats.direct_draws, stats.overlay_draws, stats.cursor_rejected);
-    if (cursor_known) {
-        const double sx = static_cast<double>(w) / double{GS_W}, sy = static_cast<double>(h) / double{GS_H};
-        const int x0 = static_cast<int>((cursor.x - 14) * sx), y0 = static_cast<int>((cursor.y - 14) * sy);
-        const int cw = static_cast<int>(36 * sx), ch = static_cast<int>(36 * sy);
-        const Image a = Region(NearestEnlarge(shown_rgb, w, h), w, x0, y0, cw, ch), b = Region(before, w, x0, y0, cw, ch), c = Region(after, w, x0, y0, cw, ch);
-        Image sheet(static_cast<size_t>(cw) * 3 * ch);
-        for (int y = 0; y < ch; ++y) {
-            std::memcpy(&sheet[static_cast<size_t>(y) * cw * 3], &a[static_cast<size_t>(y) * cw], static_cast<size_t>(cw) * 4);
-            std::memcpy(&sheet[static_cast<size_t>(y) * cw * 3 + cw], &b[static_cast<size_t>(y) * cw], static_cast<size_t>(cw) * 4);
-            std::memcpy(&sheet[static_cast<size_t>(y) * cw * 3 + 2 * cw], &c[static_cast<size_t>(y) * cw], static_cast<size_t>(cw) * 4);
+    // The three filters of the Filter setting on this same capture, size and palette.
+    static const char* const kNames[] = {"nearest", "bilinear", "sharp"};
+    Image filtered[3];
+    for (int q = SCENE_QUALITY_NEAREST; q <= SCENE_QUALITY_SHARP; ++q) {
+        const present_scene_stats prior = present_scene_get_stats();
+        present_scene_input each = {&frame, palette, w, h, q, shown.data(), cursor_known ? &overlay : nullptr, options.shifted ? pointer : nullptr};
+        filtered[q].assign(static_cast<size_t>(w) * h, 0);
+        if (!present_scene_render(scene, &each) || !present_scene_readback(scene, filtered[q].data())) {
+            std::printf("render: %s\n", present_scene_error());
+            return 1;
         }
-        WriteBmp(out + "/cursor_detail_original_before_after.bmp", sheet, cw * 3, ch);
+        WriteBmp(out + "/F_filter_" + kNames[q] + "_" + size.key + ".bmp", filtered[q], w, h);
+        const present_scene_stats now = present_scene_get_stats();
+        std::printf("filter %-8s: %u sprites from the cache, %u directly\n", kNames[q], now.enhanced_draws - prior.enhanced_draws,
+                    now.direct_draws - prior.direct_draws);
+    }
+    for (int a = 0; a < 3; ++a)
+        for (int b = a + 1; b < 3; ++b) {
+            size_t differing = 0;
+            for (size_t i = 0; i < filtered[a].size(); ++i) differing += filtered[a][i] != filtered[b][i];
+            std::printf("  %s vs %s: %.2f%% of the pixels differ\n", kNames[a], kNames[b], 100.0 * differing / double(filtered[a].size()));
+        }
+    const present_scene_stats stats = present_scene_get_stats();
+    std::printf("enhanced %s: %u cursor draws (%u shifted), %u incomplete, %u leftover, %u unrestorable\n", size.key, stats.overlay_draws,
+                stats.cursor_shifted, stats.cursor_incomplete, stats.cursor_residue, stats.cursor_unrestorable);
+    if (crop) {
+        const double sx = static_cast<double>(w) / double{GS_W}, sy = static_cast<double>(h) / double{GS_H};
+        const int x0 = static_cast<int>(crop[0] * sx), y0 = static_cast<int>(crop[1] * sy);
+        const int cw = static_cast<int>(crop[2] * sx), ch = static_cast<int>(crop[3] * sy);
+        Image sheet(static_cast<size_t>(cw) * 4 * ch);
+        const Image pieces[4] = {Region(NearestEnlarge(shown_rgb, w, h), w, x0, y0, cw, ch), Region(filtered[0], w, x0, y0, cw, ch),
+                                 Region(filtered[1], w, x0, y0, cw, ch), Region(filtered[2], w, x0, y0, cw, ch)};
+        for (int y = 0; y < ch; ++y)
+            for (int k = 0; k < 4; ++k)
+                std::memcpy(&sheet[static_cast<size_t>(y) * cw * 4 + static_cast<size_t>(k) * cw], &pieces[k][static_cast<size_t>(y) * cw],
+                            static_cast<size_t>(cw) * 4);
+        WriteBmp(out + "/F_crop_original_nearest_bilinear_sharp.bmp", sheet, cw * 4, ch);
     }
     if (cursor_known) gs_overlay_release(&overlay);
     gs_release(&frame);
@@ -490,7 +586,28 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc >= 4 && std::strcmp(argv[1], "--capture") == 0) return RunCapture(argv[2], argv[3], argc > 4 ? std::clamp(std::atoi(argv[4]), 0, PRESENT_SCENE_SIZES - 1) : 5);
+    if (argc >= 4 && std::strcmp(argv[1], "--capture") == 0) {
+        CaptureOptions options;
+        std::vector<int> numbers;
+        for (int i = 4; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--coherent") == 0) options.coherent = true;
+            else if (std::strcmp(argv[i], "--move") == 0 && i + 2 < argc) {
+                options.moved = true;
+                options.move_x = std::atoi(argv[++i]);
+                options.move_y = std::atoi(argv[++i]);
+            } else if (std::strcmp(argv[i], "--shift") == 0 && i + 2 < argc) {
+                options.shifted = true;
+                options.shift_x = static_cast<float>(std::atof(argv[++i]));
+                options.shift_y = static_cast<float>(std::atof(argv[++i]));
+            } else {
+                numbers.push_back(std::atoi(argv[i]));
+            }
+        }
+        int crop[4];
+        const bool cropped = numbers.size() >= 5;
+        for (int i = 0; cropped && i < 4; ++i) crop[i] = std::max(i < 2 ? 0 : 1, numbers[static_cast<size_t>(i) + 1]);
+        return RunCapture(argv[2], argv[3], numbers.empty() ? 5 : std::clamp(numbers[0], 0, PRESENT_SCENE_SIZES - 1), cropped ? crop : nullptr, options);
+    }
     if (argc < 5) {
         std::fprintf(stderr, "usage: %s <blits.bin> <mem.bin> <palette.bin> <out-dir> [tick]\n", argv[0]);
         return 2;
@@ -561,7 +678,7 @@ int main(int argc, char** argv) {
     const int sizes[] = {1, 3, 5, 7};
     for (int index : sizes) {
         const present_scene_size& size = present_scene_sizes[index];
-        const present_scene_input input = {&frame, palette, size.width, size.height, 1, nullptr, nullptr};
+        const present_scene_input input = {&frame, palette, size.width, size.height, SCENE_QUALITY_SHARP, nullptr, nullptr, nullptr};
         if (!present_scene_render(scene, &input)) {
             std::printf("render %s: %s\n", size.key, present_scene_error());
             return 1;

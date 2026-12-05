@@ -271,8 +271,8 @@ bool SaveEnhancedCapture(const std::filesystem::path& path, const uint32_t* pale
     if (!gs_acquire(&frame, 0)) return false;
     const bool cursor = gs_overlay_acquire(&overlay) != 0;
     const present_scene_size& size = present_scene_sizes[g_present.render_size];
-    present_scene_input input = {&frame, palette, size.width, size.height, g_present.filter != PRESENT_NEAREST ? 1 : 0, shown,
-                                 cursor ? &overlay : nullptr};
+    present_scene_input input = {&frame, palette, size.width, size.height, g_present.filter == PRESENT_SHARP ? SCENE_QUALITY_SHARP : g_present.filter == PRESENT_BILINEAR ? SCENE_QUALITY_BILINEAR : SCENE_QUALITY_NEAREST, shown,
+                                 cursor ? &overlay : nullptr, nullptr};
     std::vector<uint32_t> composed(static_cast<size_t>(size.width) * size.height);
     const bool ok = present_scene_render(scene, &input) && present_scene_readback(scene, composed.data());
     if (ok) WriteBmp(path, composed.data(), size.width, size.height);
@@ -507,7 +507,6 @@ void GameStart() {
 
 struct SceneStats {
     unsigned composed = 0, with_overlay = 0, no_parts = 0, stale = 0, other_mode = 0;
-    unsigned unexplained = 0;
     unsigned long long overlay_pixels = 0, stale_pixels = 0;
 } g_scene_stats;
 
@@ -519,6 +518,21 @@ int DifferingPixels(const uint8_t* a, const uint8_t* b) {
     int count = 0;
     for (int i = 0; i < GS_PIXELS; ++i) count += a[i] != b[i];
     return count;
+}
+
+// Detailed logging: the first frame that fell back to the game's own cursor, for each reason.
+void LogCursorFallbacks() {
+    static bool logged[3];
+    const present_scene_stats gpu = present_scene_get_stats();
+    const uint32_t counts[3] = {gpu.cursor_incomplete, gpu.cursor_residue, gpu.cursor_unrestorable};
+    static const char* const kReasons[3] = {"no known cursor is whole on the screen", "the screen differs around the cursor",
+                                            "the picture under the game's cursor could not be verified"};
+    for (int i = 0; i < 3; ++i) {
+        if (logged[i] || !counts[i]) continue;
+        logged[i] = true;
+        sk::Log().Info(std::string("video: cursor: the game's own cursor shown after ") +
+                       std::to_string(g_scene_stats.composed) + " composed frames: " + kReasons[i]);
+    }
 }
 
 // The dungeon picture as its parts, for the frame the game shows: the newest parts the screen still matches, with what the
@@ -577,7 +591,8 @@ const present_scene_input* SceneFor(int w, int h) {
     overlay_slot = 1 - overlay_slot;
     if (overlay_held[overlay_slot]) gs_overlay_release(&overlays[overlay_slot]);
     overlay_held[overlay_slot] = gs_overlay_acquire(&overlays[overlay_slot]) != 0;
-    input = {&frames[best], palette, 0, 0, 1, shown, overlay_held[overlay_slot] ? &overlays[overlay_slot] : nullptr};
+    input = {&frames[best], palette, 0, 0, SCENE_QUALITY_NEAREST, shown, overlay_held[overlay_slot] ? &overlays[overlay_slot] : nullptr, nullptr};
+    if (g_detailed_log) LogCursorFallbacks();
     g_effective_width = present_scene_sizes[g_present.render_size].width;
     g_effective_height = present_scene_sizes[g_present.render_size].height;
     if (++g_scene_stats.composed == 1)
@@ -585,7 +600,6 @@ const present_scene_input* SceneFor(int w, int h) {
                        keys::kRenderResolutions[g_present.render_size].key);
     if (best_diff) {
         ++g_scene_stats.with_overlay;
-        if (!overlay_held[overlay_slot]) ++g_scene_stats.unexplained;
         g_scene_stats.overlay_pixels += static_cast<unsigned>(best_diff);
     }
     return &input;
@@ -612,15 +626,18 @@ void LogSceneSummary() {
     const present_scene_stats gpu = present_scene_get_stats();
     sk::Log().Info("video: enhanced sprites: " + std::to_string(gpu.enhanced_draws) + " drawn from the cache, " +
                    std::to_string(gpu.direct_draws) + " drawn directly (" + std::to_string(gpu.bypass_unfiltered) +
-                   " with nearest filtering, " + std::to_string(gpu.bypass_small) + " too little enlarged, " +
+                   " with nearest filtering, " + std::to_string(gpu.bypass_bilinear) + " with bilinear filtering, " + std::to_string(gpu.bypass_small) + " too little enlarged, " +
                    std::to_string(gpu.bypass_large) + " too large, " + std::to_string(gpu.bypass_view) + " without a view, " +
                    std::to_string(gpu.deferred) + " waiting for a later frame), " + std::to_string(gpu.hits) + " cache hits, " +
-                   std::to_string(gpu.built) + " built, " + std::to_string(gpu.evicted) + " evicted, peak " +
+                   std::to_string(gpu.built) + " built (" + std::to_string(gpu.rebuilt) + " of them copies evicted earlier), " + std::to_string(gpu.evicted) + " evicted (" + std::to_string(gpu.evicted_for_bytes) + " for the memory limit, " + std::to_string(gpu.evicted_for_slots) + " for the slot limit), " + std::to_string(gpu.bypass_fade) + " drawn plainly during fades, peak " +
                    std::to_string(gpu.vram_peak / (1024 * 1024)) + " MiB of video memory");
-    sk::Log().Info("video: cursor: " + std::to_string(stats.cursor_updates) + " changes of the game's cursor followed, " +
-                   std::to_string(gpu.overlay_draws) + " frames drawn by the GPU, " + std::to_string(gpu.cursor_rejected) +
-                   " frames where the screen did not show it; " + std::to_string(g_scene_stats.unexplained) +
-                   " frames had screen changes it does not explain");
+    sk::Log().Info("video: cursor: " + std::to_string(stats.flip_removed) + " presented pictures had the game's cursor removed whole, " +
+                   std::to_string(stats.flip_kept) + " could not be restored; " + std::to_string(stats.cursor_updates) +
+                   " redraws followed; " + std::to_string(gpu.overlay_draws) + " renders drew the cursor apart (" +
+                   std::to_string(gpu.cursor_shifted) + " moved between the game's pixels); the game's own cursor was kept for " +
+                   std::to_string(gpu.cursor_incomplete) + " renders with an incomplete match, " + std::to_string(gpu.cursor_residue) +
+                   " with leftover pixels (" + std::to_string(gpu.cursor_residue_pixels) + " pixels) and " +
+                   std::to_string(gpu.cursor_unrestorable) + " over an unrestorable picture");
 }
 
 int GameFrame(present_frame* frame) {
@@ -765,7 +782,24 @@ void GameTick(double seconds) {
     g_last_tick = NowSeconds();
 }
 
-void GamePresented() { fps_counter_present(&g_fps, QpcNow()); }
+void LogEffectiveVideo() {
+    static present_effective last = {-1, -1, -1, -1, -1};
+    const present_effective now = present_get_effective();
+    if (now.scene_w == last.scene_w && now.scene_h == last.scene_h && now.filter == last.filter && now.area_w == last.area_w &&
+        now.area_h == last.area_h)
+        return;
+    last = now;
+    const std::string picture = now.scene_w ? "Enhanced scene target " + std::to_string(now.scene_w) + "x" + std::to_string(now.scene_h)
+                                             : "Original framebuffer";
+    sk::Log().Info("video: effective: " + picture + ", filter " + keys::kFilters[now.filter].key + ", picture area " +
+                   std::to_string(now.area_w) + "x" + std::to_string(now.area_h) + " (selected renderer " +
+                   (g_present.renderer ? "enhanced " + std::string(keys::kRenderResolutions[g_present.render_size].key) : "original") + ")");
+}
+
+void GamePresented() {
+    fps_counter_present(&g_fps, QpcNow());
+    LogEffectiveVideo();
+}
 
 void GameChanged() { StorePresentSettings(); }
 

@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 /* settings.h kFilters' order. */
-enum { PRESENT_NEAREST, PRESENT_BILINEAR, PRESENT_CATMULL, PRESENT_SHARP, PRESENT_CRT, PRESENT_FILTERS };
+enum { PRESENT_NEAREST, PRESENT_BILINEAR, PRESENT_SHARP, PRESENT_FILTERS };
 
 typedef struct {
     int filter;     /* PRESENT_* */
@@ -110,11 +110,21 @@ enum { PRESENT_PAD_UP = 1, PRESENT_PAD_DOWN = 2, PRESENT_PAD_LEFT = 4, PRESENT_P
 typedef struct { float lx, ly, rx, ry, lt, rt; unsigned buttons; } present_pad;
 int present_pad_read(present_pad* p);
 
+/* What the last Direct3D draw actually used: the render target the Enhanced scene was composed in (0 x 0 when the framebuffer
+ * was drawn instead), the filter, and the picture's area inside the client. */
+typedef struct { int scene_w, scene_h, filter, area_w, area_h; } present_effective;
+present_effective present_get_effective(void);
+
 /* Where the picture goes in a client area of cw x ch. */
 typedef struct { int left, top, right, bottom; } present_rect;
 void present_fit(int cw, int ch, const present_frame* f, int integer, int stretch, present_rect* r);
 /* A client point in frame pixels, held to the picture: in the bars it is the picture's edge. */
 void present_to_frame(const present_rect* dst, int frame_w, int frame_h, int x, int y, int* fx, int* fy);
+/* The same point to the fraction, held to [0, frame size). */
+void present_to_frame_exact(const present_rect* dst, int frame_w, int frame_h, int x, int y, double* fx, double* fy);
+/* Where the pointer is now in frame pixels to the fraction, for drawing the cursor between the game's own pixels; the
+ * game's position is that point rounded down. 0 while the pointer has not been placed. */
+int present_visual_pointer(double* x, double* y);
 
 #ifdef __cplusplus
 }

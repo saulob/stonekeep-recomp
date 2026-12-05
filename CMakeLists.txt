@@ -89,6 +89,8 @@ add_library(stonekeep_present STATIC
     src/runtime/present/present_scene.c
     src/runtime/present/present_video.c
     src/runtime/present/present_win.c
+    src/runtime/gfx_scene.c
+    src/runtime/sprite_decode.c
     src/runtime/fps_counter.c
     src/runtime/hotkeys.c
     src/runtime/menu_layout.c
@@ -103,7 +105,7 @@ set_source_files_properties(
     src/runtime/present/present.c src/runtime/present/present_d3d.c src/runtime/present/present_pad.c
     src/runtime/present/present_win.c src/runtime/fps_counter.c src/runtime/hotkeys.c src/runtime/menu_layout.c
     src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
-    src/runtime/present/present_scene.c
+    src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -177,12 +179,10 @@ if(STONEKEEP_BUILD_GAME)
 
     add_executable(stonekeep
         ${STONEKEEP_GENERATED}
-        src/runtime/gfx_scene.c
         src/runtime/gfx_trace.c
         src/runtime/sk_audio_diag.c
         src/runtime/hmi_host.c
         src/runtime/sprite_code.c
-        src/runtime/sprite_decode.c
         src/runtime/sprite_host.c
         src/runtime/host_calls.c
         src/runtime/menu_state.c
@@ -293,7 +293,7 @@ if(STONEKEEP_BUILD_TESTS)
     add_executable(stonekeep_video_evidence tools/video_evidence.cpp)
     target_link_libraries(stonekeep_video_evidence PRIVATE stonekeep_present)
 
-    add_executable(stonekeep_scene_evidence tools/scene_evidence.cpp src/runtime/gfx_scene.c src/runtime/sprite_decode.c)
+    add_executable(stonekeep_scene_evidence tools/scene_evidence.cpp)
     target_include_directories(stonekeep_scene_evidence PRIVATE "${CMAKE_SOURCE_DIR}/src")
     target_link_libraries(stonekeep_scene_evidence PRIVATE stonekeep_present)
 
@@ -301,7 +301,7 @@ if(STONEKEEP_BUILD_TESTS)
     target_include_directories(stonekeep_sprite_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
     add_test(NAME sprite_code COMMAND stonekeep_sprite_tests)
 
-    add_executable(stonekeep_gfx_tests tests/gfx_scene_tests.cpp src/runtime/gfx_scene.c src/runtime/sprite_decode.c)
+    add_executable(stonekeep_gfx_tests tests/gfx_scene_tests.cpp)
     target_include_directories(stonekeep_gfx_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
     target_link_libraries(stonekeep_gfx_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_gfx_tests PRIVATE ${STONEKEEP_WARNINGS})

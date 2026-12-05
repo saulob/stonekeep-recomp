@@ -73,6 +73,18 @@ static void texture_release_locked(gs_texture* t) {
 
 static void drop_overlay_locked(void);
 
+static void frame_release_locked(gs_frame* f) {
+    for (int i = 0; i < f->count; ++i) texture_release_locked(f->cmds[i].texture);
+    texture_release_locked(f->composited_cmd.texture);
+    f->composited_cmd.texture = NULL;
+    f->count = 0;
+}
+
+static void drop_published_locked(void) {
+    if (g_have_published) frame_release_locked(&g_published);
+    g_have_published = 0;
+}
+
 static void texture_release(gs_texture* t) {
     LOCK();
     texture_release_locked(t);
@@ -115,6 +127,8 @@ static gs_texture* texture_for(uint64_t key, int w, int h) {
     t->w = w;
     t->h = h;
     memcpy(t->texels, g_scratch, (size_t)w * h * sizeof t->texels[0]);
+    memset(t->used, 0, sizeof t->used);
+    for (size_t i = 0; i < (size_t)w * h; ++i) t->used[(t->texels[i] & 255) >> 3] |= (uint8_t)(1u << (t->texels[i] & 7));
     LOCK();
     int victim = 0;
     for (int i = 0; i < CACHE_SLOTS; ++i) {
@@ -139,9 +153,7 @@ void gs_reset(void) {
         texture_release_locked(g_cache[i].texture);
         g_cache[i].texture = NULL;
     }
-    if (g_have_published)
-        for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
-    g_have_published = 0;
+    drop_published_locked();
     drop_overlay_locked();
     memset(&g_cursor, 0, sizeof g_cursor);
     memset(&g_stats, 0, sizeof g_stats);
@@ -280,58 +292,181 @@ static void cursor_bounds(const gs_cursor_state* c, int* l, int* t, int* r, int*
         }
 }
 
+/* The screen rectangle [l, r) x [t, b) of the canvas of a cursor at (x, y). */
+static void cursor_window(int x, int y, int* l, int* t, int* r, int* b) {
+    *l = x - GS_CURSOR_HOTSPOT < 0 ? 0 : x - GS_CURSOR_HOTSPOT;
+    *t = y - GS_CURSOR_HOTSPOT < 0 ? 0 : y - GS_CURSOR_HOTSPOT;
+    *r = x - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE > GS_W ? GS_W : x - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE;
+    *b = y - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE > GS_H ? GS_H : y - GS_CURSOR_HOTSPOT + GS_CURSOR_SIZE;
+}
+
+static int canvas_index(const gs_cursor_state* c, int sx, int sy) {
+    return (sy - c->y + GS_CURSOR_HOTSPOT) * GS_CURSOR_SIZE + sx - c->x + GS_CURSOR_HOTSPOT;
+}
+
+static void cursor_mask(const gs_cursor_state* c, uint8_t* mask) {
+    int l, t, r, b;
+    cursor_window(c->x, c->y, &l, &t, &r, &b);
+    memset(mask, 0, GS_PIXELS);
+    for (int y = t; y < b; ++y)
+        for (int x = l; x < r; ++x) mask[y * GS_W + x] = c->canvas[canvas_index(c, x, y)];
+}
+
+/* The cursor as a sprite holding one texture reference; 0 when it is hidden or none of it is on the screen. Guest thread. */
+static int cursor_sprite(const gs_cursor_state* state, gs_cmd* cmd) {
+    int l, t, r, b;
+    cursor_bounds(state, &l, &t, &r, &b);
+    memset(cmd, 0, sizeof *cmd);
+    if (!state->visible || r < l) return 0;
+    const int w = r - l + 1, h = b - t + 1;
+    const int left = state->x - GS_CURSOR_HOTSPOT + l, top = state->y - GS_CURSOR_HOTSPOT + t;
+    if (left >= GS_W || top >= GS_H || left + w <= 0 || top + h <= 0) return 0;
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const uint8_t v = state->canvas[(t + y) * GS_CURSOR_SIZE + l + x];
+            g_scratch[y * w + x] = (uint16_t)(v ? v | SK_TEXEL_OPAQUE : 0);
+        }
+    cmd->texture = texture_for(hash_stream(state->canvas, sizeof state->canvas, w, h) ^ ((uint64_t)l << 48 | (uint64_t)t << 40), w, h);
+    if (!cmd->texture) return 0;
+    for (int i = 0; i < GS_LUT; ++i) cmd->lut[i] = (uint8_t)i;
+    cmd->x = left;
+    cmd->y = top;
+    cmd->dw = cmd->win_w = w;
+    cmd->dh = cmd->win_h = h;
+    cmd->clip_l = left < 0 ? 0 : left;
+    cmd->clip_t = top < 0 ? 0 : top;
+    cmd->clip_r = left + w > GS_W ? GS_W : left + w;
+    cmd->clip_b = top + h > GS_H ? GS_H : top + h;
+    return 1;
+}
+
 void gs_cursor_update(const gs_cursor_state* state) {
     if (g_cursor.visible == state->visible && g_cursor.x == state->x && g_cursor.y == state->y &&
         memcmp(g_cursor.canvas, state->canvas, sizeof g_cursor.canvas) == 0)
         return;
     g_cursor = *state;
     ++g_stats.cursor_updates;
-    int l, t, r, b;
-    cursor_bounds(state, &l, &t, &r, &b);
     gs_cmd cmd;
-    memset(&cmd, 0, sizeof cmd);
-    uint8_t mask[GS_PIXELS];
-    memset(mask, 0, sizeof mask);
-    if (state->visible && r >= l) {
-        const int w = r - l + 1, h = b - t + 1;
-        const int left = state->x - GS_CURSOR_HOTSPOT + l, top = state->y - GS_CURSOR_HOTSPOT + t;
-        memset(g_scratch, 0, (size_t)w * (size_t)h * sizeof g_scratch[0]);
-        for (int y = 0; y < h; ++y)
-            for (int x = 0; x < w; ++x) {
-                const uint8_t v = state->canvas[(t + y) * GS_CURSOR_SIZE + l + x];
-                if (!v) continue;
-                g_scratch[y * w + x] = (uint16_t)(v | SK_TEXEL_OPAQUE);
-                const int sx = left + x, sy = top + y;
-                if (sx >= 0 && sx < GS_W && sy >= 0 && sy < GS_H) mask[sy * GS_W + sx] = v;
-            }
-        cmd.texture = texture_for(hash_stream(state->canvas, sizeof state->canvas, w, h) ^ ((uint64_t)l << 48 | (uint64_t)t << 40), w, h);
-        if (cmd.texture) {
-            for (int i = 0; i < GS_LUT; ++i) cmd.lut[i] = (uint8_t)i;
-            cmd.x = left;
-            cmd.y = top;
-            cmd.dw = cmd.win_w = w;
-            cmd.dh = cmd.win_h = h;
-            cmd.clip_l = left < 0 ? 0 : left;
-            cmd.clip_t = top < 0 ? 0 : top;
-            cmd.clip_r = left + w > GS_W ? GS_W : left + w;
-            cmd.clip_b = top + h > GS_H ? GS_H : top + h;
-        }
-    }
+    const int drawn = cursor_sprite(state, &cmd);
     LOCK();
     drop_overlay_locked();
-    if (cmd.texture && cmd.clip_r > cmd.clip_l && cmd.clip_b > cmd.clip_t) {
+    if (drawn) {
         g_overlay[0] = cmd;
         g_overlay_count = 1;
-        memcpy(g_overlay_mask, mask, sizeof mask);
-    } else if (cmd.texture) {
-        texture_release_locked(cmd.texture);
+        cursor_mask(state, g_overlay_mask);
     }
     UNLOCK();
+}
+
+/* The cursor must be exactly what 0x400510 composites: its opaque canvas pixels over `surface`, and everywhere else in its
+ * rectangle the very pixels saved. Only then is the saved picture known to be what lies under it. */
+static int verify_flip_cursor(const uint8_t* surface, const gs_flip_cursor* c, uint8_t* under) {
+    gs_cursor_state at;
+    at.x = c->x;
+    at.y = c->y;
+    int l, t, r, b, opaque = 0, differs = 0;
+    cursor_window(c->x, c->y, &l, &t, &r, &b);
+    memset(under, 0, GS_CURSOR_SIZE * GS_CURSOR_SIZE);
+    for (int y = t; y < b; ++y)
+        for (int x = l; x < r; ++x) {
+            const int texel = canvas_index(&at, x, y);
+            const uint8_t saved = c->under[(y - t) * (r - l) + x - l], drawn = c->canvas[texel];
+            if (drawn) {
+                ++opaque;
+                under[texel] = saved;
+            }
+            differs |= surface[y * GS_W + x] != (drawn ? drawn : saved);
+        }
+    return !opaque ? GS_FLIP_NONE : differs ? GS_FLIP_KEPT : GS_FLIP_REMOVED;
+}
+
+void gs_clean_picture(const gs_frame* frame, uint8_t* out) {
+    memcpy(out, frame->presented, GS_PIXELS);
+    if (frame->flip != GS_FLIP_REMOVED) return;
+    int l, t, r, b;
+    cursor_window(frame->composited.x, frame->composited.y, &l, &t, &r, &b);
+    for (int y = t; y < b; ++y)
+        for (int x = l; x < r; ++x) {
+            const int texel = canvas_index(&frame->composited, x, y);
+            if (frame->composited.canvas[texel]) out[y * GS_W + x] = frame->under[texel];
+        }
+}
+
+/* Whether every pixel of the cursor is on the screen, and at least one of them is something the picture does not hold. */
+static int cursor_is_whole(const gs_overlay* cursor, const uint8_t* shown, const uint8_t* clean) {
+    int changed = 0;
+    for (int at = 0; at < GS_PIXELS; ++at) {
+        if (!cursor->mask[at]) continue;
+        if (shown[at] != cursor->mask[at]) return 0;
+        changed |= clean[at] != cursor->mask[at];
+    }
+    return changed;
+}
+
+static int inside_window(int x, int y, int hot_x, int hot_y) {
+    int l, t, r, b;
+    cursor_window(hot_x, hot_y, &l, &t, &r, &b);
+    return x >= l && x < r && y >= t && y < b;
+}
+
+/* Screen pixels around the cursor (and around where the picture composited it) that neither explains: a cursor drawn only in
+ * part, or a leftover of one. */
+static int cursor_residue(const gs_frame* frame, const gs_overlay* cursor, const uint8_t* shown, const uint8_t* clean) {
+    int count = 0;
+    for (int at = 0; at < GS_PIXELS; ++at) {
+        if (shown[at] == clean[at] || cursor->mask[at]) continue;
+        const int x = at % GS_W, y = at / GS_W;
+        count += inside_window(x, y, cursor->hot_x, cursor->hot_y) ||
+                 (frame->flip == GS_FLIP_REMOVED && inside_window(x, y, frame->composited.x, frame->composited.y));
+    }
+    return count;
+}
+
+static void composited_overlay(const gs_frame* frame, gs_overlay* out) {
+    out->count = 1;
+    out->cmds[0] = frame->composited_cmd;
+    out->hot_x = frame->composited.x;
+    out->hot_y = frame->composited.y;
+    cursor_mask(&frame->composited, out->mask);
+}
+
+gs_cursor_verdict gs_cursor_select(const gs_frame* frame, const uint8_t* shown, const gs_overlay* latest, gs_overlay* out,
+                                   int* residue) {
+    uint8_t clean[GS_PIXELS];
+    gs_cursor_verdict verdict = GS_CURSOR_ABSENT;
+    *residue = 0;
+    out->count = 0;
+    if (frame->flip == GS_FLIP_KEPT) return GS_CURSOR_UNRESTORABLE;
+    gs_clean_picture(frame, clean);
+    for (int candidate = 0; candidate < 2; ++candidate) {
+        if (candidate == 0) {
+            if (!latest || !latest->count) continue;
+            *out = *latest;
+        } else {
+            if (frame->flip != GS_FLIP_REMOVED || !frame->composited_cmd.texture) continue;
+            composited_overlay(frame, out);
+        }
+        if (!cursor_is_whole(out, shown, clean)) {
+            if (verdict == GS_CURSOR_ABSENT) verdict = GS_CURSOR_INCOMPLETE;
+            continue;
+        }
+        const int left_over = cursor_residue(frame, out, shown, clean);
+        if (!left_over) {
+            *residue = 0;
+            return GS_CURSOR_SEPARATE;
+        }
+        verdict = GS_CURSOR_RESIDUE;
+        *residue = left_over;
+    }
+    out->count = 0;
+    return verdict;
 }
 
 int gs_overlay_acquire(gs_overlay* out) {
     LOCK();
     out->count = g_overlay_count;
+    out->hot_x = g_cursor.x;
+    out->hot_y = g_cursor.y;
     if (g_overlay_count) {
         memcpy(out->cmds, g_overlay, sizeof g_overlay[0] * (size_t)g_overlay_count);
         memcpy(out->mask, g_overlay_mask, sizeof out->mask);
@@ -348,17 +483,18 @@ void gs_overlay_release(gs_overlay* overlay) {
     UNLOCK();
 }
 
-void gs_present(const uint8_t* surface) {
-    static uint8_t first_before[GS_PIXELS], last_written[GS_PIXELS], touched[GS_PIXELS];
+void gs_present(const uint8_t* surface) { gs_present_with_cursor(surface, NULL); }
+
+void gs_present_with_cursor(const uint8_t* surface, const gs_flip_cursor* cursor) {
+    static uint8_t first_before[GS_PIXELS], last_written[GS_PIXELS], touched[GS_PIXELS], clean[GS_PIXELS];
+    static uint8_t under[GS_CURSOR_SIZE * GS_CURSOR_SIZE];
     ++g_stats.frames;
     if (g_untracked || g_open) {
         ++g_stats.untracked_frames;
         ++g_stats.untracked_by[g_untracked ? g_reason : GS_UNTRACKED_NESTED];
         drop_recording();
         LOCK();
-        if (g_have_published)
-            for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
-        g_have_published = 0;
+        drop_published_locked();
         UNLOCK();
         return;
     }
@@ -375,20 +511,40 @@ void gs_present(const uint8_t* surface) {
             last_written[at] = (uint8_t)entry;
         }
     }
+    const int flip = cursor ? verify_flip_cursor(surface, cursor, under) : GS_FLIP_NONE;
+    gs_cursor_state composited;
+    gs_cmd composited_cmd;
+    memset(&composited, 0, sizeof composited);
+    memset(&composited_cmd, 0, sizeof composited_cmd);
+    if (flip == GS_FLIP_REMOVED) {
+        composited.visible = 1;
+        composited.x = cursor->x;
+        composited.y = cursor->y;
+        memcpy(composited.canvas, cursor->canvas, sizeof composited.canvas);
+        cursor_sprite(&composited, &composited_cmd);
+        ++g_stats.flip_removed;
+    } else if (flip == GS_FLIP_KEPT) {
+        ++g_stats.flip_kept;
+    }
     LOCK();
-    if (g_have_published)
-        for (int i = 0; i < g_published.count; ++i) texture_release_locked(g_published.cmds[i].texture);
+    drop_published_locked();
     gs_frame* f = &g_published;
     f->serial = ++g_serial;
     f->count = g_blit_count;
     for (int k = 0; k < g_blit_count; ++k) f->cmds[k] = g_blits[k].cmd;
     memcpy(f->presented, surface, GS_PIXELS);
-    memcpy(f->base, surface, GS_PIXELS);
+    f->flip = flip;
+    f->composited = composited;
+    f->composited_cmd = composited_cmd;
+    if (flip == GS_FLIP_REMOVED) memcpy(f->under, under, sizeof f->under);
+    else memset(f->under, 0, sizeof f->under);
+    gs_clean_picture(f, clean);
+    memcpy(f->base, clean, GS_PIXELS);
     memset(f->foreign, 0, sizeof f->foreign);
     for (int at = 0; at < GS_PIXELS; ++at) {
         if (!touched[at]) continue;
-        if (surface[at] == last_written[at]) f->base[at] = first_before[at];
-        else f->foreign[at] = (uint16_t)(surface[at] | SK_TEXEL_OPAQUE);
+        if (clean[at] == last_written[at]) f->base[at] = first_before[at];
+        else f->foreign[at] = (uint16_t)(clean[at] | SK_TEXEL_OPAQUE);
     }
     g_have_published = 1;
     UNLOCK();
@@ -405,14 +561,14 @@ int gs_acquire(gs_frame* out, uint32_t have) {
     }
     memcpy(out, &g_published, sizeof *out);
     for (int i = 0; i < out->count; ++i) ++out->cmds[i].texture->refs;
+    if (out->composited_cmd.texture) ++out->composited_cmd.texture->refs;
     UNLOCK();
     return 1;
 }
 
 void gs_release(gs_frame* frame) {
     LOCK();
-    for (int i = 0; i < frame->count; ++i) texture_release_locked(frame->cmds[i].texture);
-    frame->count = 0;
+    frame_release_locked(frame);
     UNLOCK();
 }
 
@@ -448,6 +604,14 @@ void gs_raster(const gs_frame* frame, uint8_t* out) {
         if (frame->foreign[at]) out[at] = (uint8_t)frame->foreign[at];
 }
 
+static void write_cmd(FILE* out, const gs_cmd* c) {
+    const int32_t geometry[15] = {c->x, c->y, c->dw, c->dh, c->win_x, c->win_y, c->win_w, c->win_h, c->mirror,
+                                  c->clip_l, c->clip_t, c->clip_r, c->clip_b, c->texture->w, c->texture->h};
+    fwrite(geometry, sizeof geometry[0], 15, out);
+    fwrite(c->lut, 1, GS_LUT, out);
+    fwrite(c->texture->texels, sizeof c->texture->texels[0], (size_t)c->texture->w * (size_t)c->texture->h, out);
+}
+
 int gs_write_scene(const char* path, const uint8_t* shown) {
     gs_frame* frame = (gs_frame*)malloc(sizeof *frame);
     if (!frame) return 0;
@@ -459,21 +623,19 @@ int gs_write_scene(const char* path, const uint8_t* shown) {
     int ok = out != NULL;
     if (ok) {
         const uint32_t head[2] = {frame->serial, (uint32_t)frame->count};
-        fwrite("SKSCENE01", 1, 8, out);
+        fwrite("SKSCENE02", 1, 8, out);
         fwrite(head, sizeof head[0], 2, out);
-        for (int k = 0; k < frame->count; ++k) {
-            const gs_cmd* c = &frame->cmds[k];
-            const int32_t geometry[15] = {c->x, c->y, c->dw, c->dh, c->win_x, c->win_y, c->win_w, c->win_h, c->mirror,
-                                          c->clip_l, c->clip_t, c->clip_r, c->clip_b, c->texture->w, c->texture->h};
-            fwrite(geometry, sizeof geometry[0], 15, out);
-            fwrite(c->lut, 1, GS_LUT, out);
-            fwrite(c->texture->texels, sizeof c->texture->texels[0], (size_t)c->texture->w * (size_t)c->texture->h, out);
-        }
+        for (int k = 0; k < frame->count; ++k) write_cmd(out, &frame->cmds[k]);
         fwrite(frame->base, 1, GS_PIXELS, out);
         fwrite(frame->foreign, sizeof frame->foreign[0], GS_PIXELS, out);
         fwrite(frame->presented, 1, GS_PIXELS, out);
         fwrite(shown, 1, GS_PIXELS, out);
         fwrite(&g_cursor, sizeof g_cursor, 1, out);
+        const int32_t flip[2] = {frame->flip, frame->composited_cmd.texture != NULL};
+        fwrite(flip, sizeof flip[0], 2, out);
+        fwrite(&frame->composited, sizeof frame->composited, 1, out);
+        fwrite(frame->under, 1, sizeof frame->under, out);
+        if (flip[1]) write_cmd(out, &frame->composited_cmd);
         ok = fclose(out) == 0;
     }
     gs_release(frame);

@@ -183,12 +183,10 @@ void gfx_scene_enable(int on) {
 /* The three routines that copy the back buffer to the screen; the pointer is the game's own. */
 void gfx_present_screen(void (*lifted)(void)) {
     if (g_scene_on) {
-        const uint32_t source = *(const uint32_t*)dos32_mem(0x5040CC);
-        if (source == BACKBUFFER) gs_present((const uint8_t*)dos32_mem(source));
-        else {
-            gs_untracked();
-            gs_present((const uint8_t*)dos32_mem(BACKBUFFER));
-        }
+        const gs_flip_cursor cursor = {(int)*(const uint32_t*)dos32_mem(GS_FLIP_X_VA), (int)*(const uint32_t*)dos32_mem(GS_FLIP_Y_VA),
+                                       (const uint8_t*)dos32_mem(GS_CURSOR_CANVAS_VA), (const uint8_t*)dos32_mem(GS_FLIP_UNDER_VA)};
+        if (*(const uint32_t*)dos32_mem(0x5040CC) != BACKBUFFER) gs_untracked();
+        gs_present_with_cursor((const uint8_t*)dos32_mem(BACKBUFFER), &cursor);
     }
     lifted();
 }

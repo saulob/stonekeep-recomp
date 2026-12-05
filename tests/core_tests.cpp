@@ -258,8 +258,19 @@ void TestSettingsMigration() {
     assert(custom.Get("input", "pad_skip") == "y" && custom.Get("input", "pad_left_click") == "lt"); // the player's own
 
     assert(keys::FpsLimitValue("unlimited") == 0 && keys::FpsLimitValue("144") == 144 && keys::FpsLimitValue("monitor") == -1);
-    assert(keys::ChoiceIndex(keys::kFilters, "crt", keys::kDefaultFilter) == 4);
-    assert(keys::ChoiceIndex(keys::kFilters, "catmull", keys::kDefaultFilter) == 2);
+    assert(keys::ChoiceIndex(keys::kFilters, "bilinear", keys::kDefaultFilter) == 1);
+    assert(keys::ChoiceIndex(keys::kFilters, "sharp", keys::kDefaultFilter) == 2);
+    assert(keys::ChoiceIndex(keys::kFilters, "crt", keys::kDefaultFilter) == 0);
+    for (const char* gone : {"catmull", "crt"}) {
+        sk::IniFile old;
+        assert(old.LoadText(std::string("[graphics]\nfilter = ") + gone + "\n"));
+        assert(!keys::Migrate(old).empty() && old.Get("graphics", "filter") == "sharp");
+        assert(keys::Migrate(old).empty());
+    }
+    sk::IniFile legacy;
+    assert(legacy.LoadText("[display]\nscale = catmull\n"));
+    keys::Migrate(legacy);
+    assert(legacy.Get("graphics", "filter") == "sharp");
     assert(keys::ChoiceIndex(keys::kFilters, "bogus", keys::kDefaultFilter) == 0);
     assert(keys::ChoiceIndex(keys::kRenderers, "enhanced", keys::kDefaultRenderer) == 1);
     assert(keys::ChoiceIndex(keys::kRenderers, "bogus", keys::kDefaultRenderer) == 0);

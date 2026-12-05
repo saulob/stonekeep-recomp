@@ -13,7 +13,7 @@ static const sk_choice_t sk_display_modes[] = { { "windowed", "Windowed" }, { "b
 static const sk_choice_t sk_presentations[] = { { "letterbox", "Letterbox" }, { "stretch", "Stretch" } };
 /* The presenter's own scalers, in present.h's order. */
 static const sk_choice_t sk_filters[] = {
-    { "nearest", "Nearest Neighbor" }, { "bilinear", "Bilinear" }, { "catmull", "Catmull-Rom" }, { "sharp", "Sharp" }, { "crt", "CRT" } };
+    { "nearest", "Nearest Neighbor" }, { "bilinear", "Bilinear" }, { "sharp", "Sharp" } };
 /* The dungeon picture: the framebuffer the game draws, or its sprites composed on the GPU (present_scene.c). */
 static const sk_choice_t sk_renderers[] = { { "original", "Original" }, { "enhanced", "Enhanced" } };
 /* present_scene_sizes' keys, in its order; the 16:9 names are the monitor height the 4:3 picture is composed for. */

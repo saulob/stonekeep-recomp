@@ -43,9 +43,9 @@ constexpr char kRenderResolutionHelp[] =
     "choices compose the 4:3 picture at that monitor height (1440 x 1080, 1920 x 1440, 2880 x 2160). The Filter then "
     "scales it to the window.";
 constexpr char kFilterHelp[] =
-    "How the original pixels are scaled to the window. Nearest Neighbor keeps them hard-edged; Bilinear smooths them; Catmull-Rom is a sharper smooth scale without halos; "
-    "Sharp keeps whole pixels crisp and only smooths their edges; CRT adds scanlines and an aperture grille. F12 "
-    "switches while playing.";
+    "How the picture is scaled. Nearest Neighbor shows the original pixels, hard-edged. Bilinear is a plain smooth "
+    "scale with no sharpening. Sharp is the best quality: the interface and text stay crisp (sharp-bilinear) and, with "
+    "the Enhanced renderer, sprites are enlarged once with Catmull-Rom and FidelityFX CAS. F12 switches while playing.";
 constexpr char kIntegerHelp[] =
     "Scales the picture by whole multiples of its pixels, so every pixel is the same size, with black borders around "
     "it. Square pixels: the picture is a little wider than its original 4:3 shape.";

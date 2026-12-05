@@ -26,6 +26,8 @@ static int s_buttons, s_pad_buttons, s_enter_taken;
 static volatile int s_closing;
 static POINT s_at;                 /* where the game's pointer is, frame pixels */
 static double s_pad_x, s_pad_y;    /* the pad's pointer, frame pixels, to the fraction */
+static double s_visual_x, s_visual_y; /* the pointer's last point, frame pixels, to the fraction */
+static int s_visual_known;
 static LPARAM s_mouse_lp = -1;     /* the last WM_MOUSEMOVE's client point */
 static LARGE_INTEGER s_qpc_hz, s_last_tick;
 
@@ -86,9 +88,17 @@ static POINT to_frame(int x, int y) {
     int fx, fy;
     POINT p;
     present_to_frame(&s_dst, s_frame.w, s_frame.h, x, y, &fx, &fy);
+    present_to_frame_exact(&s_dst, s_frame.w, s_frame.h, x, y, &s_visual_x, &s_visual_y);
+    s_visual_known = 1;
     p.x = fx;
     p.y = fy;
     return p;
+}
+
+int present_visual_pointer(double* x, double* y) {
+    *x = s_visual_x;
+    *y = s_visual_y;
+    return s_visual_known;
 }
 
 static int on_bars(LPARAM lp) {
@@ -121,6 +131,9 @@ void present_pad_pointer(double dx, double dy) {
     s_pad_y = s_pad_y < 0 ? 0 : s_pad_y > s_frame.h - 1 ? s_frame.h - 1 : s_pad_y;
     s_at.x = (LONG)s_pad_x;
     s_at.y = (LONG)s_pad_y;
+    s_visual_x = s_pad_x;
+    s_visual_y = s_pad_y;
+    s_visual_known = 1;
     send_mouse();
 }
 
@@ -255,7 +268,7 @@ static void gdi_draw(void) {
     RECT bars[4] = { { 0, 0, s_cw, s_dst.top }, { 0, s_dst.bottom, s_cw, s_ch },
                      { 0, s_dst.top, s_dst.left, s_dst.bottom }, { s_dst.right, s_dst.top, s_cw, s_dst.bottom } };
     for (int i = 0; i < 4; i++) FillRect(dc, &bars[i], (HBRUSH)GetStockObject(BLACK_BRUSH));
-    SetStretchBltMode(dc, g_present.filter == PRESENT_BILINEAR || g_present.filter == PRESENT_CATMULL ? HALFTONE : COLORONCOLOR);
+    SetStretchBltMode(dc, g_present.filter == PRESENT_BILINEAR ? HALFTONE : COLORONCOLOR);
     SetBrushOrgEx(dc, 0, 0, NULL); /* as HALFTONE requires */
     StretchDIBits(dc, s_dst.left, s_dst.top, s_dst.right - s_dst.left, s_dst.bottom - s_dst.top, 0, 0, s_frame.w,
                   s_frame.h, px, &bi, DIB_RGB_COLORS, SRCCOPY);
