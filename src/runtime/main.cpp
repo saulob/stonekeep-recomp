@@ -34,6 +34,7 @@ extern "C" {
 #include "sk_audio_diag.h"
 #include "gfx_trace.h"
 #include "gamepad.h"
+#include "dialogue_skip.h"
 #include "hmi_host.h"
 #include "host_calls.h"
 #include "midi_out.h"
@@ -410,6 +411,7 @@ void LoadPresentSettings() {
     g_frame_counter = SettingBool(keys::kFrameCounter, false) ? 1 : 0;
     g_fps_title = SettingBool(keys::kFpsInTitle, false);
     g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
+    sk_skip_set_enabled(SettingBool(keys::kSkipDialogue, false) ? 1 : 0);
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -443,6 +445,7 @@ void StorePresentSettings() {
     SetSetting(keys::kFrameCounter, g_frame_counter ? "1" : "0");
     SetSetting(keys::kFpsInTitle, g_fps_title ? "1" : "0");
     SetSetting(keys::kResolutionInTitle, g_resolution_title ? "1" : "0");
+    SetSetting(keys::kSkipDialogue, sk_skip_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -467,6 +470,7 @@ sm_values_t MenuValues() {
     v.fps_title = g_fps_title;
     v.resolution_title = g_resolution_title;
     v.frame_counter = g_frame_counter;
+    v.skip_dialogue = sk_skip_enabled();
     v.controller = g_pad_config.enabled;
     return v;
 }
@@ -485,6 +489,10 @@ void ApplyMenuValues(const sm_values_t& v) {
     g_frame_counter = v.frame_counter;
     g_fps_title = v.fps_title != 0;
     g_resolution_title = v.resolution_title != 0;
+    if ((v.skip_dialogue != 0) != (sk_skip_enabled() != 0)) {
+        sk_skip_set_enabled(v.skip_dialogue);
+        sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (v.skip_dialogue ? "on" : "off"));
+    }
     g_pad_config.enabled = v.controller;
     present_relayout();
     StorePresentSettings();
@@ -689,13 +697,29 @@ void LogMovieInput(const std::string& what) {
     sk::Log().Info("movie: input " + what);
 }
 
+// A press is the dialogue's only while a line plays and no menu is in front of it.
+bool SkipEligible() { return sk_skip_enabled() && sk_skip_dialogue_eligible() && !g_menu.open && !sk_game_menu_open(); }
+
+// Space or A for Skip Dialogue: true when the event is the skip's, so the game must not see it.
+bool SkipButton(sk_skip_button_t& button, bool down, sk_skip_source_t source) {
+    const bool press = down && !button.held;
+    const bool owned = sk_skip_button(&button, down ? 1 : 0, press && SkipEligible() ? 1 : 0, source) != 0;
+    if (press && owned) sk_speech_wake();
+    return owned;
+}
+
+sk_skip_button_t g_skip_key{}, g_skip_pad{};
+
 void GameKey(int scancode, int down) {
     if (down) {
         char text[32];
         std::snprintf(text, sizeof text, "key 0x%X", static_cast<unsigned>(scancode));
         LogMovieInput(text);
     }
+    if (scancode == SK_SC_SPACE && SkipButton(g_skip_key, down != 0, SK_SKIP_KEYBOARD)) return;
     dos32_key(scancode, down);
+    // The speech loop sleeps between its ticks; a key it reads (Space, Enter) must not wait for the mixer.
+    sk_speech_wake();
 }
 
 void GameMouse(int x, int y, int buttons) {
@@ -754,12 +778,14 @@ void PadTick(double seconds) {
         present_pad_buttons(0);
         if (live) PadMenu(pad);
         g_pad_held_from_menu = live ? pad.buttons : 0;
+        SkipButton(g_skip_pad, false, SK_SKIP_CONTROLLER);
         return;
     }
     g_pad_held_from_menu &= live ? pad.buttons : 0;
     g_pad_menu_buttons = live ? pad.buttons : 0;
-    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, pad.buttons & ~g_pad_held_from_menu,
-                    sk_game_menu_open(), InMovie() ? 1 : 0};
+    unsigned buttons = live ? pad.buttons & ~g_pad_held_from_menu : 0;
+    if (SkipButton(g_skip_pad, (buttons & PRESENT_PAD_A) != 0, SK_SKIP_CONTROLLER)) buttons &= ~PRESENT_PAD_A;
+    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open(), InMovie() ? 1 : 0};
     sk_pad_output_t out;
     sk_pad_update(&g_pad, &g_pad_config, live ? &in : nullptr, seconds, g_view.w, &out);
     for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
@@ -796,7 +822,12 @@ void LogEffectiveVideo() {
                    (g_present.renderer ? "enhanced " + std::string(keys::kRenderResolutions[g_present.render_size].key) : "original") + ")");
 }
 
+std::atomic<uint64_t> g_frames_presented{0};
+
+uint64_t FramesPresented() { return g_frames_presented.load(std::memory_order_relaxed); }
+
 void GamePresented() {
+    g_frames_presented.fetch_add(1, std::memory_order_relaxed);
     fps_counter_present(&g_fps, QpcNow());
     LogEffectiveVideo();
 }
@@ -859,6 +890,7 @@ const char* ItemHelp(int item) {
     case SM_FPS_TITLE: return "The presented frame rate in the window title.";
     case SM_RESOLUTION_TITLE: return "The resolution the picture is drawn at, in the window title.";
     case SM_FRAME_COUNTER: return "The presented frame rate in the corner. F6 switches.";
+    case SM_SKIP_DIALOGUE: return "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
     case SM_CONTROLLER: return "The Xbox controller as keyboard and mouse.";
     default: return nullptr;
     }
@@ -1193,6 +1225,8 @@ int main() {
     present_title.overlay_key = GameOverlayKey;
     present_title.overlay_pointer = GameOverlayPointer;
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
+    sk_sos_set_frame_count(FramesPresented);
 
     if (!midi_log_path.empty()) {
         g_midi_log = std::fopen(midi_log_path.c_str(), "wb");

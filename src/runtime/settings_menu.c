@@ -42,6 +42,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_FPS_TITLE: v->fps_title ^= 1; return 1;
     case SM_RESOLUTION_TITLE: v->resolution_title ^= 1; return 1;
     case SM_FRAME_COUNTER: v->frame_counter ^= 1; return 1;
+    case SM_SKIP_DIALOGUE: v->skip_dialogue ^= 1; return 1;
     case SM_CONTROLLER: v->controller ^= 1; return 1;
     default: return 0;
     }
@@ -94,6 +95,7 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_RESOLUTION_TITLE, "Render resolution in title", k_off_on[v->resolution_title != 0],
          v->resolution_title != 0);
     item(s, rows, &n, max, SM_FRAME_COUNTER, "Frame counter", k_off_on[v->frame_counter != 0], v->frame_counter != 0);
+    item(s, rows, &n, max, SM_SKIP_DIALOGUE, "Skip Dialogue", k_off_on[v->skip_dialogue != 0], v->skip_dialogue != 0);
     section(rows, &n, max, "Controls");
     item(s, rows, &n, max, SM_CONTROLLER, "Controller", k_off_on[v->controller != 0], v->controller != 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);

@@ -49,6 +49,8 @@ OVERRIDES = {
     0x4A8B72: "sos_digi_start",
     0x432550: "sos_digi_position",
     0x430E39: "sos_speech_step",
+    0x43129A: "sos_speech_session",
+    0x430F7A: "sos_speech_tick",
     0x45D0DE: "sk_menu_session",
     0x4B5901: "sos_midi_init_song",
     0x4B6126: "sos_midi_start_song",

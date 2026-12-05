@@ -313,12 +313,16 @@ void TestGameplayPageFollowsTheAlienationOne() {
     size_t at = 0;
     Check(gameplay_rows.find("\"Frame rate\"") == std::string::npos && gameplay_rows.find("kFpsLimit") == std::string::npos,
           "there is no frame rate choice: the window follows the monitor");
-    for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\""}) {
+    for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\""}) {
         const size_t found = gameplay_rows.find(row, at);
         Check(found != std::string::npos, "Gameplay holds the row, in the Alienation order");
         if (found != std::string::npos) at = found;
     }
     Check(gameplay_rows.find("\"Hidden\", \"Shown\"") != std::string::npos, "the frame counter is Hidden or Shown");
+    Check(gameplay_rows.find("keys::kSkipDialogue, false, \"Off\", \"On\"") != std::string::npos, "Skip Dialogue is Off or On, Off by default");
+    Check(pages.find("\"Press A on the controller or Space on the keyboard to advance the current dialogue line.\"") != std::string::npos,
+          "Skip Dialogue says what it does");
+    Check(std::string(sk::settings::kSkipDialogue) == "gameplay.skip_dialogue", "Skip Dialogue's settings.ini key");
     Check(std::string(sk::settings::kFpsInTitle) == "gameplay.fps_in_title" &&
               std::string(sk::settings::kResolutionInTitle) == "gameplay.resolution_in_title",
           "the settings.ini keys");

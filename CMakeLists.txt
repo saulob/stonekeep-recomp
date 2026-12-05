@@ -64,6 +64,7 @@ add_library(stonekeep_common STATIC
     src/common/sk_display.c
     src/common/sk_gpu.c
     src/common/sk_monitors.c
+    src/runtime/dialogue_skip.c
     src/runtime/gamepad.c)
 target_include_directories(stonekeep_common PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(stonekeep_common PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -331,11 +332,16 @@ if(STONEKEEP_BUILD_TESTS)
     target_include_directories(stonekeep_speech_wav PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
     target_link_libraries(stonekeep_speech_wav PRIVATE stonekeep_audio)
 
-    add_executable(stonekeep_speech_tests tests/speech_tests.cpp)
+    add_executable(stonekeep_speech_tests tests/speech_tests.cpp src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_speech_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
     target_link_libraries(stonekeep_speech_tests PRIVATE stonekeep_audio)
     target_compile_options(stonekeep_speech_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME speech COMMAND stonekeep_speech_tests)
+
+    add_executable(stonekeep_dialogue_skip_tests tests/dialogue_skip_tests.cpp src/runtime/dialogue_skip.c)
+    target_include_directories(stonekeep_dialogue_skip_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_compile_options(stonekeep_dialogue_skip_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME dialogue_skip COMMAND stonekeep_dialogue_skip_tests)
 
     foreach(audio_test audio_pacer audio_backend audio_portable)
         add_executable(stonekeep_${audio_test}_tests tests/${audio_test}_tests.c)
@@ -345,7 +351,7 @@ if(STONEKEEP_BUILD_TESTS)
     endforeach()
 
     add_executable(stonekeep_sos_tests tests/sos_host_tests.cpp src/runtime/sos_host.c src/runtime/sk_music.c
-                   src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c)
+                   src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_sos_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_link_libraries(stonekeep_sos_tests PRIVATE stonekeep_audio)

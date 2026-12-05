@@ -13,7 +13,7 @@ enum { MIXER_RATE = 48000, IDENT_BYTES = 16384, ROUNDING = 1, MAX_ENTRIES = 4096
 
 typedef struct {
     char name[9];
-    uint32_t pcm_offset, pcm_bytes;
+    uint32_t pcm_offset, pcm_bytes, pages;
 } entry_t;
 
 static struct {
@@ -28,6 +28,11 @@ static struct {
     int current;
     int64_t frames, rate;
     sk_speech_stats stats;
+    /* The game thread waits for the next chunk the mixer renders (Trespasser's jpt_sync hub: a mutex, a condition, a
+     * monotonic deadline). The renderer only takes the lock while someone waits. */
+    SDL_Mutex* wait_lock;
+    SDL_Condition* wait_changed;
+    SDL_AtomicInt mixes, waiters, woken;
 } S;
 
 const char* sk_speech_error(void) { return S.error; }
@@ -39,14 +44,55 @@ const char* sk_speech_version(void) {
     return text;
 }
 
+static void signal_waiters(void) {
+    if (!SDL_GetAtomicInt(&S.waiters)) return;
+    SDL_LockMutex(S.wait_lock);
+    SDL_BroadcastCondition(S.wait_changed);
+    SDL_UnlockMutex(S.wait_lock);
+}
+
+static int generate(float* stereo, uint32_t frames) {
+    const int bytes = MIX_Generate(S.mixer, stereo, (int)(frames * 2 * sizeof(float)));
+    SDL_AddAtomicInt(&S.mixes, 1);
+    signal_waiters();
+    return bytes;
+}
+
 static void synth(float* stereo, uint32_t frames, void* user) {
     (void)user;
-    if (S.mixer) MIX_Generate(S.mixer, stereo, (int)(frames * 2 * sizeof(float)));
+    if (S.mixer) generate(stereo, frames);
 }
 
 int sk_speech_render(float* stereo, uint32_t frames) {
     if (!S.mixer) return 0;
-    return MIX_Generate(S.mixer, stereo, (int)(frames * 2 * sizeof(float))) > 0;
+    return generate(stereo, frames) > 0;
+}
+
+uint32_t sk_speech_mix_count(void) { return (uint32_t)SDL_GetAtomicInt(&S.mixes); }
+
+void sk_speech_wake(void) {
+    SDL_SetAtomicInt(&S.woken, 1);
+    if (S.wait_lock) signal_waiters();
+}
+
+int sk_speech_wait_mix(uint32_t seen, uint32_t timeout_ms) {
+    if (!S.wait_lock) return 0;
+    const Uint64 deadline = SDL_GetTicksNS() + (Uint64)timeout_ms * 1000000ull;
+    int changed = 0;
+    SDL_LockMutex(S.wait_lock);
+    SDL_AddAtomicInt(&S.waiters, 1);
+    for (;;) {
+        if ((uint32_t)SDL_GetAtomicInt(&S.mixes) != seen || SDL_SetAtomicInt(&S.woken, 0)) {
+            changed = 1;
+            break;
+        }
+        const Uint64 now = SDL_GetTicksNS();
+        if (now >= deadline) break;
+        SDL_WaitConditionTimeout(S.wait_changed, S.wait_lock, (Sint32)((deadline - now + 999999ull) / 1000000ull));
+    }
+    SDL_AddAtomicInt(&S.waiters, -1);
+    SDL_UnlockMutex(S.wait_lock);
+    return changed;
 }
 
 int sk_speech_start(void) {
@@ -58,12 +104,14 @@ int sk_speech_start(void) {
         return 0;
     }
     S.inited = 1;
+    S.wait_lock = SDL_CreateMutex();
+    S.wait_changed = SDL_CreateCondition();
     spec.format = SDL_AUDIO_F32;
     spec.channels = 2;
     spec.freq = MIXER_RATE;
     S.mixer = MIX_CreateMixer(&spec);
     S.track = S.mixer ? MIX_CreateTrack(S.mixer) : NULL;
-    if (!S.track) {
+    if (!S.track || !S.wait_lock || !S.wait_changed) {
         char reason[sizeof S.error];
         snprintf(reason, sizeof reason, "SDL3_mixer: %s", SDL_GetError());
         sk_speech_stop_engine();
@@ -84,10 +132,12 @@ void sk_speech_stop_engine(void) {
     if (S.mixer) MIX_DestroyMixer(S.mixer);
     if (S.voices) fclose(S.voices);
     free(S.entries);
-    host_log("speech", "summary: %llu speeches started, %llu completed, %llu interrupted, %llu legacy playbacks suppressed, %llu fallbacks, "
-             "%llu restarts after the end detected, %llu of %llu frames played",
-             (unsigned long long)S.stats.started, (unsigned long long)S.stats.completed, (unsigned long long)S.stats.interrupted,
-             (unsigned long long)S.stats.duplicates_prevented, (unsigned long long)S.stats.fallbacks, (unsigned long long)S.stats.bad_restarts,
+    if (S.wait_changed) SDL_DestroyCondition(S.wait_changed);
+    if (S.wait_lock) SDL_DestroyMutex(S.wait_lock);
+    host_log("speech", "summary: %llu speeches started, %llu completed, %llu skipped, %llu interrupted, %llu legacy playbacks suppressed, "
+             "%llu fallbacks, %llu restarts after the end detected, %llu of %llu frames played",
+             (unsigned long long)S.stats.started, (unsigned long long)S.stats.completed, (unsigned long long)S.stats.skipped,
+             (unsigned long long)S.stats.interrupted, (unsigned long long)S.stats.duplicates_prevented, (unsigned long long)S.stats.fallbacks, (unsigned long long)S.stats.bad_restarts,
              (unsigned long long)S.stats.frames_consumed, (unsigned long long)S.stats.frames_total);
     memset(&S, 0, sizeof S);
     MIX_Quit();
@@ -138,6 +188,7 @@ int sk_speech_open_voices(const char* path) {
         fseek(S.voices, (long)offsets[i], SEEK_SET);
         if (end - offsets[i] < 24 || fread(header, 1, 24, S.voices) != 24) continue;
         S.entries[i].pcm_bytes = rd32(header + 4);
+        S.entries[i].pages = rd32(header + 20);
         if (S.entries[i].pcm_bytes == 0 || S.entries[i].pcm_bytes > end - offsets[i] - 24) continue;
         S.entries[i].pcm_offset = end - S.entries[i].pcm_bytes;
     }
@@ -155,6 +206,7 @@ bad:
 
 int sk_speech_entry_count(void) { return S.count; }
 uint32_t sk_speech_entry_bytes(int entry) { return entry >= 0 && entry < S.count ? S.entries[entry].pcm_bytes : 0; }
+uint32_t sk_speech_entry_pages(int entry) { return entry >= 0 && entry < S.count ? S.entries[entry].pages : 0; }
 
 size_t sk_speech_read_entry(int entry, size_t offset, uint8_t* out, size_t bytes) {
     if (!S.voices || entry < 0 || entry >= S.count || offset >= S.entries[entry].pcm_bytes) return 0;
@@ -269,20 +321,32 @@ void sk_speech_poll(void) {
 
 int64_t sk_speech_position(void) { return S.track ? MIX_GetTrackPlaybackPosition(S.track) : 0; }
 
-void sk_speech_cancel(int interrupted) {
+int64_t sk_speech_frames(void) { return S.current >= 0 ? S.frames : 0; }
+
+int sk_speech_seek(int64_t frame) {
+    if (!S.track || S.current < 0 || frame < 0 || frame >= S.frames) return 0;
+    if (MIX_SetTrackPlaybackPosition(S.track, frame)) return 1;
+    host_log("speech", "seek to frame %lld failed: %s", (long long)frame, SDL_GetError());
+    return 0;
+}
+
+void sk_speech_end(sk_speech_outcome outcome) {
+    static const char* const kWords[] = {"completed", "interrupted", "skipped by the player"};
     int64_t position;
     if (!S.track || S.current < 0) return;
     position = MIX_GetTrackPlaybackPosition(S.track);
     if (MIX_TrackPlaying(S.track)) MIX_StopTrack(S.track, 0);
     if (position < 0) position = 0;
-    if (!interrupted || position > S.frames) position = S.frames;
-    S.stats.frames_consumed += (uint64_t)(interrupted ? position : S.frames);
-    if (interrupted) S.stats.interrupted++;
+    if (outcome == SK_SPEECH_COMPLETED || position > S.frames) position = S.frames;
+    S.stats.frames_consumed += (uint64_t)position;
+    if (outcome == SK_SPEECH_SKIPPED) S.stats.skipped++;
+    else if (outcome == SK_SPEECH_INTERRUPTED) S.stats.interrupted++;
     else S.stats.completed++;
-    host_log("speech", "modern playback %s, frames consumed %lld of %lld", interrupted ? "interrupted" : "completed",
-             (long long)(interrupted ? position : S.frames), (long long)S.frames);
+    host_log("speech", "modern playback %s, frames consumed %lld of %lld", kWords[outcome], (long long)position, (long long)S.frames);
     S.current = -1;
 }
+
+void sk_speech_cancel(int interrupted) { sk_speech_end(interrupted ? SK_SPEECH_INTERRUPTED : SK_SPEECH_COMPLETED); }
 
 sk_speech_stats sk_speech_get_stats(void) { return S.stats; }
 

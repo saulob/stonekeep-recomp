@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <chrono>
@@ -19,6 +20,7 @@ extern "C" {
 #include "runtime/midi_out.h"
 #include "runtime/sk_audio.h"
 #include "runtime/sk_music.h"
+#include "runtime/dialogue_skip.h"
 #include "runtime/sos_host.h"
 
 uint32_t g_eax, g_ebx, g_ecx, g_edx, g_esp, g_cur_func;
@@ -39,8 +41,26 @@ uint32_t dos32_heap_alloc(uint32_t bytes) {
 }
 uint32_t g_continue_sample, g_continue_with;
 int g_done_while_speech_played = -1;
+// The game's streamer for the dialogue tests: each _SAMPLE_PROCESSED of its sample continues it with the next block.
+uint32_t g_stream_sample, g_stream_source, g_stream_next, g_stream_blocks;
+// sosDIGIStopSample(driver, sample), the game's answer to Space: the library clears the sample.
+constexpr uint32_t kStopSample = 0x4A918B;
+struct Stop {
+    uint32_t driver, sample;
+};
+std::vector<Stop> g_stops;
 uint32_t dos32_call(uint32_t va, int n, const uint32_t* args) {
+    if (va == kStopSample) {
+        g_stops.push_back({g_eax, g_edx});
+        const uint32_t sample = g_edx < SOS_SLOTS ? *reinterpret_cast<uint32_t*>(&g_guest[SOS_SLOT_TABLE_VA + g_edx * 6]) : 0;
+        if (sample) g_guest[sample + SOS_SAMPLE_FLAGS + 1] &= 0x7F;
+        return 0;
+    }
     g_callbacks.push_back({va, std::vector<uint32_t>(args, args + n)});
+    if (n == 4 && args[2] == 0 && g_stream_sample && g_stream_next < g_stream_blocks) {
+        const uint32_t next = g_stream_source + g_stream_next++ * 4096;
+        std::memcpy(&g_guest[g_stream_sample + 0x08], &next, 4);
+    }
     if (n == 4 && args[2] == 2) g_done_while_speech_played = sk_speech_playing();
     if (n == 4 && args[2] == 0 && g_continue_sample && g_continue_with) {
         std::memcpy(&g_guest[g_continue_sample + 0x08], &g_continue_with, 4);
@@ -49,6 +69,12 @@ uint32_t dos32_call(uint32_t va, int n, const uint32_t* args) {
     return 0;
 }
 void sk_host_call_register(uint32_t va, void (*fn)(void)) { g_host_calls[va] = fn; }
+// dos32_idle(0) is one poll: the timer interrupt runs the game's SOS service.
+std::atomic<int> g_idles;
+void dos32_idle(double) {
+    ++g_idles;
+    sk_sos_digital_service();
+}
 void sk_runtime_log(const char*) {}
 
 void sos_digi_init_driver(void (*lifted)(void));
@@ -57,6 +83,8 @@ void sos_digi_bytes_played(void (*lifted)(void));
 void sos_digi_start(void (*lifted)(void));
 void sos_digi_position(void (*lifted)(void));
 void sos_speech_step(void (*lifted)(void));
+void sos_speech_session(void (*lifted)(void));
+void sos_speech_tick(void (*lifted)(void));
 void sos_digi_master_volume(void (*lifted)(void));
 void sos_midi_init_song(void (*lifted)(void));
 void sos_midi_song_done(void (*lifted)(void));
@@ -397,7 +425,7 @@ void TestSpeechCallersUseTheVoiceGroup() {
 }
 
 // A VOICES file in the real layout: count, 12, 0x8000, eight-byte names, offset table, then per entry six u32, text, unsigned 8-bit PCM.
-std::vector<uint8_t> SyntheticVoices(const std::vector<std::vector<uint8_t>>& speeches) {
+std::vector<uint8_t> SyntheticVoices(const std::vector<std::vector<uint8_t>>& speeches, uint32_t pages = 1) {
     std::vector<uint8_t> file(0x8000 + 4 * speeches.size(), 0);
     auto put = [&](size_t at, uint32_t v) { std::memcpy(&file[at], &v, 4); };
     put(0, static_cast<uint32_t>(speeches.size()));
@@ -410,7 +438,7 @@ std::vector<uint8_t> SyntheticVoices(const std::vector<std::vector<uint8_t>>& sp
         put(0x8000 + 4 * i, static_cast<uint32_t>(file.size()));
         const char text[] = "\1T:\0hello";
         uint32_t header[6] = {static_cast<uint32_t>(file.size() + 24 + sizeof text), static_cast<uint32_t>(speeches[i].size()), 1, 0,
-                              static_cast<uint32_t>(sizeof text), 1};
+                              static_cast<uint32_t>(sizeof text), pages};
         file.insert(file.end(), reinterpret_cast<uint8_t*>(header), reinterpret_cast<uint8_t*>(header) + 24);
         file.insert(file.end(), text, text + sizeof text);
         file.insert(file.end(), speeches[i].begin(), speeches[i].end());
@@ -658,6 +686,423 @@ void TestSpeechClockFollowsTheTrackAndSurvivesItsEnd() {
     fs::remove_all(folder, ec);
 }
 
+// ---- Skip Dialogue and the speech loop's wait (0x43129A, its tick 0x430F7A)
+
+constexpr uint32_t kPageVa = 0x63864C, kPagesVa = 0x4E4F50, kPageStartVa = 0x638648, kPageUnitsVa = 0x4E4F48, kLagVa = 0x4E4F44,
+                   kByKeyVa = 0x6385E0, kNextKeyVa = 0x6385D4, kLastPageVa = 0x6385DC, kDigitalVa = 0x4E4F5C, kDriverVa = 0x6385D0,
+                   kSampleVa = 0x638554;
+constexpr uint32_t kLineSource = 0x50000, kLineSlot = 1;
+
+int g_native_space;
+uint64_t g_emulated_ticks;
+
+// 0x430F7A as the game has it: the clock (0x432550, the host's), the page (0x430D52), the gestures (0x430E39), then the keys.
+void EmulatedTick() {
+    ++g_emulated_ticks;
+    const uint32_t bytes = AskPosition();
+    const int32_t unit = static_cast<int32_t>((bytes + Get32(kLagVa)) / SK_SPEECH_UNIT_BYTES);
+    if (Get32(kPagesVa)) {
+        if (Get32(kByKeyVa)) {
+            if (Get32(kNextKeyVa)) {
+                Put32(kNextKeyVa, 0);
+                Put32(kPageVa, Get32(kPageVa) + 1);
+            }
+        } else if (unit - static_cast<int32_t>(Get32(kPageStartVa)) > static_cast<int32_t>(Get32(kPageUnitsVa))) {
+            Put32(kPageStartVa, static_cast<uint32_t>(unit));
+            Put32(kPageVa, Get32(kPageVa) + 1);
+        }
+        if (Get32(kPageVa) >= Get32(kPagesVa)) Put32(kLastPageVa, 1);
+    }
+    sos_speech_step([] {});
+    g_eax = 0;
+    if (g_native_space) {
+        g_native_space = 0;
+        g_eax = Get32(kDriverVa);
+        g_edx = Get32(kSampleVa);
+        dos32_call(kStopSample, 0, nullptr);
+        g_eax = 1;
+    }
+}
+
+// The test is the audio thread too: it renders, then wakes the tick so the test never waits on itself.
+uint32_t Tick() {
+    sk_speech_wake();
+    sos_speech_tick(EmulatedTick);
+    return g_eax;
+}
+
+int Render(int frames) {
+    std::vector<int16_t> chunk(static_cast<size_t>(frames) * 2);
+    audio_render(chunk.data(), frames);
+    return Peak(chunk);
+}
+
+struct LineFiles {
+    std::filesystem::path folder;
+    ~LineFiles() {
+        std::error_code ec;
+        if (!folder.empty() && folder.parent_path() == std::filesystem::weakly_canonical(std::filesystem::temp_directory_path()))
+            std::filesystem::remove_all(folder, ec);
+    }
+};
+
+bool OpenVoices(LineFiles* files, const char* tag, const std::vector<uint8_t>& speech, uint32_t pages) {
+    namespace fs = std::filesystem;
+    files->folder = fs::weakly_canonical(fs::temp_directory_path()) /
+                    (std::string("stonekeep_sos_") + tag + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(files->folder);
+    {
+        const std::vector<uint8_t> voices = SyntheticVoices({speech}, pages);
+        std::ofstream(files->folder / "VOICES", std::ios::binary)
+            .write(reinterpret_cast<const char*>(voices.data()), static_cast<std::streamsize>(voices.size()));
+    }
+    audio_init(1);
+    audio_master(127);
+    sk_audio_settings settings = sk_audio_default_settings();
+    sk_audio_configure(&settings);
+    return sk_speech_start() && sk_speech_open_voices((files->folder / "VOICES").string().c_str());
+}
+
+// What 0x43129A has done when its loop starts: the speech's first block started, its pages read from the resource.
+void StartLine(const uint8_t* pcm, uint32_t bytes, uint32_t pages) {
+    for (int i = 0; i < 256; ++i) g_guest[kEvenVa + i] = g_guest[kOddVa + i] = static_cast<uint8_t>(i);
+    Put32(kLengthVa, bytes);
+    std::memcpy(&g_guest[kLineSource], pcm, bytes);
+    InitDriver();
+    g_cur_func = 0x43129A;
+    g_eax = kLineSlot;
+    sos_digi_start([] { g_eax = kLineSlot; });
+    Activate(kLineSlot, 0x10, 0);
+    Put32(Sample(kLineSlot) + SOS_SAMPLE_DATA, kLineSource);
+    Put32(Sample(kLineSlot) + SOS_SAMPLE_LENGTH, 4096);
+    Put16(Sample(kLineSlot) + SOS_SAMPLE_CHANNEL, SOS_INTERLEAVED);
+    Put32(Sample(kLineSlot) + SOS_SAMPLE_CALLBACK, 0x430648);
+    g_stream_sample = Sample(kLineSlot);
+    g_stream_source = kLineSource;
+    g_stream_next = 1;
+    g_stream_blocks = (bytes + 4095) / 4096;
+    for (uint32_t va : {kPageVa, kPageStartVa, kLagVa, kByKeyVa, kNextKeyVa, kLastPageVa, kDriverVa}) Put32(va, 0);
+    Put32(kPagesVa, pages);
+    Put32(kPageUnitsVa, sk_skip_page_units(bytes, pages));
+    Put32(kDigitalVa, 1);
+    Put32(kSampleVa, kLineSlot);
+    g_native_space = 0;
+    g_stops.clear();
+    sk_sos_digital_service();
+}
+
+void EndStream() {
+    g_stream_sample = 0;
+    Put16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS, 0);
+    sk_sos_digital_service();
+}
+
+// One step of the loop: the mixer renders a little, the timer runs the service, the game ticks.
+void Step() {
+    Render(256);
+    sk_sos_digital_service();
+    Tick();
+}
+
+uint32_t Page() { return Get32(kPageVa); }
+
+// A track stopped at once leaves at most the resampler's last frames (a fraction of a millisecond); then nothing.
+bool SilentAfterTheTail() {
+    std::vector<int16_t> tail(256 * 2);
+    audio_render(tail.data(), 256);
+    size_t sounding = 0;
+    for (size_t i = 0; i < tail.size(); i += 2)
+        if (tail[i] != 0 || tail[i + 1] != 0) sounding = i / 2 + 1;
+    return sounding <= 4 && Render(1024) == 0;
+}
+
+size_t DoneCallbacks() {
+    size_t done = 0;
+    for (const Callback& c : g_callbacks) done += c.args.size() == 4 && c.args[2] == SOS_CALLBACK_DONE;
+    return done;
+}
+
+// What the press does, on the game thread, the way the next tick takes it.
+uint32_t Press(sk_skip_source_t source) {
+    Check(sk_skip_post(source) == 1, "the press reaches the line");
+    return Tick();
+}
+
+uint32_t g_line_bytes, g_line_pages;
+std::vector<uint32_t> g_pages_seen;
+bool g_line_ok;
+
+// The loop of a line of N pages with a press on each: each but the last turns one page, the last ends the line.
+void SkipEveryPageSession() {
+    for (int i = 0; i < 4; ++i) Step();
+    g_pages_seen.assign(1, Page());
+    const sk_speech_stats before = sk_speech_get_stats();
+    for (uint32_t press = 0; press + 1 < g_line_pages; ++press) {
+        const uint32_t from = Page();
+        const uint32_t heard = static_cast<uint32_t>(sk_speech_position() * 2);
+        Check(Press(press % 2 ? SK_SKIP_KEYBOARD : SK_SKIP_CONTROLLER) == 0, "a page skip does not end the line");
+        const uint32_t now = static_cast<uint32_t>(sk_speech_position() * 2);
+        Check(now > heard && AskPosition() == now, "the audio moved on, and the game's clock is the track right after the seek");
+        Tick();
+        Check(Page() == from + 1, "the game turns the page on its next tick");
+        g_pages_seen.push_back(Page());
+        for (int i = 0; i < 3; ++i) Step();
+        Check(Page() == from + 1, "one press, one page");
+    }
+    const size_t done = DoneCallbacks();
+    const uint32_t ended = Press(SK_SKIP_KEYBOARD);
+    Check(ended == 1 && g_stops.size() == 1 && g_stops[0].driver == 0 && g_stops[0].sample == kLineSlot,
+          "the last page ends the line the game's own way, once");
+    const sk_speech_stats after = sk_speech_get_stats();
+    Check(!sk_speech_playing() && sk_speech_current() == -1, "the track is stopped");
+    Check(after.skipped == before.skipped + 1 && after.started == before.started && after.interrupted == before.interrupted &&
+              after.completed == before.completed,
+          "counted once, as skipped");
+    sk_sos_digital_service();
+    Check(SilentAfterTheTail(), "nothing more is heard");
+    Check(DoneCallbacks() == done, "no done callback after the game stopped the sample");
+}
+
+void TestSkipDialogueTurnsEachPageThenEndsTheLine() {
+    for (uint32_t pages : {1u, 2u, 3u, 5u}) {
+        constexpr uint32_t kBytes = 4096 * 30;
+        const std::vector<uint8_t> speech = Speech(0.2 * pages, kBytes);
+        LineFiles files;
+        Check(OpenVoices(&files, "skip", speech, pages), "the skip test has its resource");
+        StartLine(speech.data(), kBytes, pages);
+        g_line_bytes = kBytes;
+        g_line_pages = pages;
+        g_line_ok = true;
+        sos_speech_session(SkipEveryPageSession);
+        Check(g_line_ok, "every press but the last turns one page, the last ends the line once, silently");
+        bool in_order = g_pages_seen.size() == pages;
+        for (uint32_t i = 0; i < g_pages_seen.size(); ++i) in_order &= g_pages_seen[i] == i;
+        Check(in_order, "the pages are shown one by one, none skipped twice");
+        Check(sk_skip_post(SK_SKIP_KEYBOARD) == 0, "after the line no press is taken");
+
+        // The streamer starts what is left of its ring (the middle of the speech): it is not heard again.
+        const uint64_t started = sk_speech_get_stats().started;
+        std::memcpy(&g_guest[kLineSource], speech.data() + 8192, 4096);
+        g_cur_func = 0x43129A;
+        g_eax = kLineSlot;
+        sos_digi_start([] { g_eax = kLineSlot; });
+        Activate(kLineSlot, 0x10, 0);
+        Put32(Sample(kLineSlot) + SOS_SAMPLE_DATA, kLineSource);
+        Put32(Sample(kLineSlot) + SOS_SAMPLE_LENGTH, 4096);
+        Put16(Sample(kLineSlot) + SOS_SAMPLE_CHANNEL, SOS_INTERLEAVED);
+        sk_sos_digital_service();
+        Check(Render(1024) == 0 && sk_speech_get_stats().started == started && !(Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE),
+              "what is left of a skipped speech is not played, and the game is told it is done");
+        EndStream();
+        sk_speech_stop_engine();
+        audio_stop_all();
+    }
+}
+
+void PlayToTheEndSession() {
+    for (int i = 0; i < 4000 && (Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE); ++i) {
+        Step();
+        if (Page() + 1 > g_pages_seen.size()) g_pages_seen.push_back(Page());
+    }
+}
+
+// Off (or no press): the line is the game's own, start to end; Space is the game's own too.
+void TestWithoutAPressTheLinePlaysAsBefore() {
+    constexpr uint32_t kBytes = 4096 * 20, kPages = 3;
+    const std::vector<uint8_t> speech = Speech(0.9, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "off", speech, kPages), "the Off test has its resource");
+    sk_skip_set_enabled(0);
+    StartLine(speech.data(), kBytes, kPages);
+    const sk_speech_stats before = sk_speech_get_stats();
+    g_pages_seen.assign(1, 0);
+    g_callbacks.clear();
+    sos_speech_session(PlayToTheEndSession);
+    const sk_speech_stats after = sk_speech_get_stats();
+    Check(after.completed == before.completed + 1 && after.skipped == before.skipped, "it plays to its end and completes");
+    Check(after.frames_consumed - before.frames_consumed == kBytes / 2, "every frame is heard");
+    Check(g_pages_seen.size() >= kPages && Page() >= kPages - 1, "the pages turn with the audio");
+    Check(DoneCallbacks() == 1 && g_stops.empty(), "the game is told once that it is done, nothing is stopped");
+
+    // The game's own Space (Skip Dialogue Off) still ends the line, and the track with it.
+    StartLine(speech.data(), kBytes, kPages);
+    struct Session {
+        static void Run() {
+            for (int i = 0; i < 4; ++i) Step();
+            g_native_space = 1;
+            g_line_ok = Tick() == 1 && g_stops.size() == 1;
+            g_line_ok &= !sk_speech_playing();
+            sk_sos_digital_service();
+            g_line_ok &= SilentAfterTheTail();
+        }
+    };
+    const uint64_t skipped = sk_speech_get_stats().skipped;
+    sos_speech_session(Session::Run);
+    Check(g_line_ok && sk_speech_get_stats().skipped == skipped + 1, "the game's own Space stops the track once, as a skip");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// Enter switched the subtitles to paging by key: a press is the game's own paging key, and the last page ends the line.
+void TestPagingByKeyUsesTheGamesOwnKey() {
+    constexpr uint32_t kBytes = 4096 * 20, kPages = 3;
+    const std::vector<uint8_t> speech = Speech(1.7, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "manual", speech, kPages), "the paging test has its resource");
+    StartLine(speech.data(), kBytes, kPages);
+    struct Session {
+        static void Run() {
+            Step();
+            Put32(kByKeyVa, 1);
+            const int64_t at = sk_speech_position();
+            g_line_ok = Press(SK_SKIP_KEYBOARD) == 0 && Get32(kNextKeyVa) == 1;
+            g_line_ok &= sk_speech_position() - at < 2048;  // the audio is not moved
+            Tick();
+            g_line_ok &= Page() == 1;
+            Press(SK_SKIP_CONTROLLER);
+            Tick();
+            g_line_ok &= Page() == 2;
+            g_line_ok &= Press(SK_SKIP_KEYBOARD) == 1 && g_stops.size() == 1 && !sk_speech_playing();
+        }
+    };
+    sos_speech_session(Session::Run);
+    Check(g_line_ok, "by key, each press is one page and the last ends the line");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The game quits in the middle of a line.
+void TestShutdownDuringALine() {
+    constexpr uint32_t kBytes = 4096 * 20;
+    const std::vector<uint8_t> speech = Speech(2.3, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "quit", speech, 2), "the shutdown test has its resource");
+    StartLine(speech.data(), kBytes, 2);
+    struct Session {
+        static void Run() {
+            for (int i = 0; i < 4; ++i) Step();
+            const sk_speech_stats before = sk_speech_get_stats();
+            sk_sos_shutdown();
+            const sk_speech_stats after = sk_speech_get_stats();
+            g_line_ok = after.interrupted == before.interrupted + 1 && after.skipped == before.skipped && !sk_speech_playing();
+            g_line_ok &= sk_skip_post(SK_SKIP_KEYBOARD) == 0;
+        }
+    };
+    sos_speech_session(Session::Run);
+    Check(g_line_ok, "a line cut by the shutdown stops as interrupted and takes no more presses");
+    Check(SilentAfterTheTail(), "and is not heard after");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The game's loop on a real clock: the audio thread renders every 10 ms, the game thread ticks. Without the wait the tick spins;
+// with it, it runs once per mix. A press from the input thread is taken at once.
+std::atomic<bool> g_rendering;
+std::atomic<int64_t> g_posted_at_ns;
+uint64_t g_wait_ticks;
+double g_wait_seconds, g_skip_latency_ms;
+
+int64_t SteadyNs() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+void RealTimeSession() {
+    const int64_t start = SteadyNs();
+    const uint64_t ticks = g_emulated_ticks;
+    std::thread input([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        g_posted_at_ns = SteadyNs();
+        sk_skip_post(SK_SKIP_CONTROLLER);
+        sk_speech_wake();
+    });
+    while ((Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && SteadyNs() - start < 10000000000ll) {
+        sos_speech_tick(EmulatedTick);
+        if (g_skip_latency_ms < 0 && Page() == 1) g_skip_latency_ms = static_cast<double>(SteadyNs() - g_posted_at_ns) / 1e6;
+    }
+    input.join();
+    g_wait_ticks = g_emulated_ticks - ticks;
+    g_wait_seconds = static_cast<double>(SteadyNs() - start) / 1e9;
+}
+
+void TestTheLoopWaitsForTheMixerInsteadOfSpinning() {
+    constexpr uint32_t kBytes = 4096 * 24, kPages = 2;
+    const std::vector<uint8_t> speech = Speech(0.6, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "wait", speech, kPages), "the wait test has its resource");
+    StartLine(speech.data(), kBytes, kPages);
+    g_rendering = true;
+    std::thread audio([] {
+        const int frames = audio_rate() / 100;
+        std::vector<int16_t> chunk(static_cast<size_t>(frames) * 2);
+        auto next = std::chrono::steady_clock::now();
+        while (g_rendering) {
+            audio_render(chunk.data(), frames);
+            next += std::chrono::milliseconds(10);
+            std::this_thread::sleep_until(next);
+        }
+    });
+
+    // The game's own loop, as lifted: the tick back to back for 100 ms.
+    const int64_t spin_start = SteadyNs();
+    const uint64_t spin_ticks = g_emulated_ticks;
+    while (SteadyNs() - spin_start < 100000000ll) EmulatedTick();
+    const double spin_rate = static_cast<double>(g_emulated_ticks - spin_ticks) / (static_cast<double>(SteadyNs() - spin_start) / 1e9);
+
+    g_posted_at_ns = SteadyNs() + 3600000000000ll;
+    g_skip_latency_ms = -1.0;
+    const int idles = g_idles;
+    const sk_speech_stats before = sk_speech_get_stats();
+    sos_speech_session(RealTimeSession);
+    g_rendering = false;
+    audio.join();
+    const double wait_rate = static_cast<double>(g_wait_ticks) / g_wait_seconds;
+    const double reduction = 100.0 * (1.0 - wait_rate / spin_rate);
+    std::printf("speech loop: %.0f position queries/s spinning, %.1f/s waiting (%.3f%% fewer), %d polls in %.2f s, "
+                "a press turned the page %.2f ms after it was posted\n",
+                spin_rate, wait_rate, reduction, g_idles - idles, g_wait_seconds, g_skip_latency_ms);
+    const sk_speech_stats after = sk_speech_get_stats();
+    Check(wait_rate < 1000.0 && reduction > 99.0, "the loop ticks with the mixer, not millions of times a second");
+    Check(g_skip_latency_ms >= 0.0 && g_skip_latency_ms < 100.0, "a press is taken without waiting for the next page");
+    Check(after.completed == before.completed + 1 && after.skipped == before.skipped, "the line goes on after the page skip and completes");
+    Check(Page() >= kPages - 1, "and the last page is shown");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The lines the task names, from the game's own VOICES: one press per page.
+void TestSkipDialogueOnRealVoices(const char* path) {
+    const char* const kNames[] = {"1-1-1", "1-3-4", "1-3-5", "1-3-6"};
+    const uint32_t kPages[] = {2, 2, 2, 3};
+    audio_init(1);
+    audio_master(127);
+    Check(sk_speech_start() && sk_speech_open_voices(path), "VOICES opens");
+    for (int line = 0; line < 4; ++line) {
+        int entry = -1;
+        for (int i = 0; i < sk_speech_entry_count(); ++i)
+            if (!std::strcmp(sk_speech_entry_name(i), kNames[line])) entry = i;
+        Check(entry >= 0 && sk_speech_entry_pages(entry) == kPages[line], "the line and its pages");
+        if (entry < 0) continue;
+        const uint32_t bytes = sk_speech_entry_bytes(entry);
+        std::vector<uint8_t> pcm(bytes);
+        sk_speech_read_entry(entry, 0, pcm.data(), bytes);
+        StartLine(pcm.data(), bytes, kPages[line]);
+        Check(sk_speech_current() >= 0 && sk_speech_entry_bytes(sk_speech_current()) == bytes, "the game's stream is recognised as the line");
+        g_line_bytes = bytes;
+        g_line_pages = kPages[line];
+        g_line_ok = true;
+        sos_speech_session(SkipEveryPageSession);
+        std::printf("%s: %u pages skipped through, %zu shown\n", kNames[line], kPages[line], g_pages_seen.size());
+        Check(g_line_ok && g_pages_seen.size() == kPages[line], "each press turns one page, the last ends it");
+        EndStream();
+    }
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
 std::vector<uint8_t> SyntheticHmp() {
     std::vector<uint8_t> hmp(0x308, 0);
     std::memcpy(hmp.data(), "HMIMIDIP", 8);
@@ -777,6 +1222,12 @@ int main() {
     TestSpeechSurvivesTheGameReusingItsBuffer();
     TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds();
     TestSpeechClockFollowsTheTrackAndSurvivesItsEnd();
+    TestSkipDialogueTurnsEachPageThenEndsTheLine();
+    TestWithoutAPressTheLinePlaysAsBefore();
+    TestPagingByKeyUsesTheGamesOwnKey();
+    TestShutdownDuringALine();
+    TestTheLoopWaitsForTheMixerInsteadOfSpinning();
+    if (const char* voices = std::getenv("STONEKEEP_VOICES")) TestSkipDialogueOnRealVoices(voices);
     TestHmpParserReadsNotesAndTiming();
     TestRevision2HmpStartsItsTracksLater();
     TestRealHmpFromTheGame();

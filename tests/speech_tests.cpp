@@ -1,15 +1,19 @@
 // Whole speeches through SDL3_mixer (MIX_Generate, no device). The VOICES tests run when STONEKEEP_VOICES names the file.
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 #include <vector>
 
 extern "C" {
 #include "audio/sk_mixer.h"
 #include "audio/sk_speech.h"
+#include "dialogue_skip.h"
 }
 
 namespace {
@@ -91,6 +95,76 @@ void TestItIsTheSharedMixersGenerator() {
     sk_speech_cancel(1);
 }
 
+// Skip Dialogue moves the clip to a page's first frame: the position must be that frame, and the clip must go on from it.
+void TestSeekMovesTheClipToTheFrame() {
+    const std::vector<uint8_t> pcm = Ramp(44100);
+    sk_speech_play_pcm(pcm.data(), pcm.size(), 22050, 2, "seek", 1.0f);
+    std::vector<float> chunk(2048);
+    for (int i = 0; i < 4; ++i) sk_speech_render(chunk.data(), 1024);
+    Check(sk_speech_frames() == 44100, "the clip's length in source frames");
+    Check(sk_speech_seek(30000) && sk_speech_position() == 30000, "a seek lands on the frame asked for");
+    sk_speech_render(chunk.data(), 1024);
+    Check(sk_speech_position() > 30000 && *std::max_element(chunk.begin(), chunk.end()) > 0.5f, "and plays on from there");
+    Check(!sk_speech_seek(44100) && !sk_speech_seek(-1), "no seek past the end or before the start");
+    const uint64_t completed = sk_speech_get_stats().completed, started = sk_speech_get_stats().started;
+    RenderUntilDone(nullptr);
+    sk_speech_poll();
+    Check(sk_speech_get_stats().completed == completed + 1 && sk_speech_get_stats().started == started, "it completes once, never restarts");
+    sk_speech_play_pcm(pcm.data(), pcm.size(), 22050, 2, "skipped", 1.0f);
+    sk_speech_render(chunk.data(), 1024);
+    const uint64_t skipped = sk_speech_get_stats().skipped;
+    sk_speech_end(SK_SPEECH_SKIPPED);
+    Check(sk_speech_get_stats().skipped == skipped + 1 && !sk_speech_playing(), "a skipped clip stops and is counted as skipped");
+    std::vector<float> tail(512, 0.0f), after(2048, 0.0f);
+    sk_speech_render(tail.data(), 256);
+    sk_speech_render(after.data(), 1024);
+    size_t sounding = 0;
+    for (size_t i = 0; i < tail.size(); i += 2)
+        if (tail[i] != 0.0f || tail[i + 1] != 0.0f) sounding = i / 2 + 1;
+    Check(sounding <= 4 && *std::max_element(after.begin(), after.end()) == 0.0f,
+          "nothing of it is heard after the resampler's last frames");
+}
+
+double MsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+}
+
+// The speech loop sleeps on this between its ticks: until the mixer renders, a wake, or the deadline.
+void TestTheWaitEndsOnAMixAWakeOrItsDeadline() {
+    std::vector<float> chunk(2048);
+    uint32_t seen = sk_speech_mix_count();
+    auto start = std::chrono::steady_clock::now();
+    Check(sk_speech_wait_mix(seen, 20) == 0 && MsSince(start) >= 19.0, "nothing rendered: it waits out its deadline");
+    sk_speech_render(chunk.data(), 256);
+    start = std::chrono::steady_clock::now();
+    Check(sk_speech_wait_mix(seen, 1000) == 1 && MsSince(start) < 50.0, "a chunk rendered since: it does not wait");
+
+    seen = sk_speech_mix_count();
+    std::thread renderer([&chunk] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        sk_speech_render(chunk.data(), 256);
+    });
+    start = std::chrono::steady_clock::now();
+    const int rendered = sk_speech_wait_mix(seen, 2000);
+    const double after_render = MsSince(start);
+    renderer.join();
+    Check(rendered == 1 && after_render < 1000.0, "a chunk rendered by another thread ends the wait");
+
+    seen = sk_speech_mix_count();
+    std::thread waker([] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        sk_speech_wake();
+    });
+    start = std::chrono::steady_clock::now();
+    const int woken = sk_speech_wait_mix(seen, 2000);
+    const double after_wake = MsSince(start);
+    waker.join();
+    Check(woken == 1 && after_wake < 1000.0, "a key or a skip wakes it");
+    std::printf("wait: deadline 20 ms, a render after %.2f ms, a wake after %.2f ms\n", after_render, after_wake);
+    sk_speech_wake();
+    Check(sk_speech_wait_mix(sk_speech_mix_count(), 2000) == 1, "a wake before the wait is not lost");
+}
+
 // What the game's streamer hands over: the first chunks of the speech, run through its volume tables.
 void TestEverySpeechIsRecognisedFromWhatTheGameHasRead() {
     uint8_t even[256], odd[256], identity[256];
@@ -123,6 +197,49 @@ void TestEverySpeechIsRecognisedFromWhatTheGameHasRead() {
 }
 
 
+// The lines the task names, with the pages the game shows for them: every press but the last lands where the game itself turns
+// the page.
+void TestRealVoicesPages() {
+    const struct {
+        const char* name;
+        uint32_t pages;
+    } kLines[] = {{"1-1-1", 2}, {"1-3-4", 2}, {"1-3-5", 2}, {"1-3-6", 3}};
+    for (const auto& expected : kLines) {
+        int entry = -1;
+        for (int i = 0; i < sk_speech_entry_count(); ++i)
+            if (!std::strcmp(sk_speech_entry_name(i), expected.name)) entry = i;
+        Check(entry >= 0, "the line is in VOICES");
+        if (entry < 0) continue;
+        const uint32_t pages = sk_speech_entry_pages(entry), total = sk_speech_entry_bytes(entry);
+        Check(pages == expected.pages, "its page count");
+        Check(sk_speech_play_entry(entry, 22050, 1.0f, nullptr, nullptr), "it plays");
+        const uint32_t units = sk_skip_page_units(total, pages);
+        std::printf("%s: %u pages, %.3f s, page length %u units:", expected.name, pages, total / 44100.0, units);
+        for (uint32_t page = 0; page < pages; ++page) {
+            sk_skip_line_t line{};
+            line.page = page;
+            line.pages = pages;
+            line.page_units = units;
+            line.page_start = sk_skip_page_unit(page, units);
+            line.position_bytes = static_cast<uint32_t>(sk_speech_position() * 2);
+            line.total_bytes = total;
+            line.seekable = 1;
+            uint32_t target = 0;
+            const sk_skip_action_t action = sk_skip_plan(&line, &target);
+            if (page + 1 == pages) {
+                Check(action == SK_SKIP_END, "the last page ends the line");
+                std::printf(" page %u ends the line\n", page + 1);
+                continue;
+            }
+            Check(action == SK_SKIP_SEEK && sk_speech_seek(target / 2), "a page is skipped by a seek");
+            const uint32_t unit = static_cast<uint32_t>(sk_speech_position() * 2) / SK_SPEECH_UNIT_BYTES;
+            Check(unit == sk_skip_page_unit(page + 1, units), "the clock is at the next page's first unit");
+            std::printf(" page %u -> %.3f s,", page + 2, sk_speech_position() * 2 / 44100.0);
+        }
+        sk_speech_end(SK_SPEECH_SKIPPED);
+    }
+}
+
 void TestRealVoices(const char* path) {
     Check(sk_speech_open_voices(path), "VOICES opens");
     Check(sk_speech_entry_count() == 1369, "1369 entries");
@@ -133,6 +250,7 @@ void TestRealVoices(const char* path) {
     }
     Check(thera >= 0 && king >= 0, "Thera 1-1-1 and the Shadowking 13-56-3 are in it");
     TestEverySpeechIsRecognisedFromWhatTheGameHasRead();
+    TestRealVoicesPages();
     for (int entry : {thera, king}) {
         Check(sk_speech_play_entry(entry, 22050, 1.0f, nullptr, nullptr), "the speech starts");
         const int64_t total = static_cast<int64_t>(sk_speech_get_stats().frames_total);
@@ -164,6 +282,8 @@ int main() {
     TestAWholeClipPlaysOnceAndCompletes();
     TestInterruptPauseAndTwoRequestsInARow();
     TestItIsTheSharedMixersGenerator();
+    TestSeekMovesTheClipToTheFrame();
+    TestTheWaitEndsOnAMixAWakeOrItsDeadline();
     if (const char* voices = std::getenv("STONEKEEP_VOICES")) TestRealVoices(voices);
     else std::printf("no VOICES (STONEKEEP_VOICES): the real-speech checks were skipped\n");
     sk_speech_stop_engine();

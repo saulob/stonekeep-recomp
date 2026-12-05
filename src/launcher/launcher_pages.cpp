@@ -62,6 +62,7 @@ constexpr char kResolutionTitleHelp[] =
     "never the size of the window.";
 constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
+constexpr char kSkipDialogueHelp[] = "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
 constexpr char kControllerHelp[] =
     "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
     "disconnected at any time.";
@@ -278,6 +279,7 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Frame rate in title", kFpsTitleHelp, keys::kFpsInTitle, false, "Off", "On");
     ui.Toggle("Render resolution in title", kResolutionTitleHelp, keys::kResolutionInTitle, false, "Off", "On");
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
+    ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
     ui.EndRows();
 }
 

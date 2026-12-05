@@ -25,6 +25,7 @@ typedef enum {
     SM_FPS_TITLE,
     SM_RESOLUTION_TITLE,
     SM_FRAME_COUNTER,
+    SM_SKIP_DIALOGUE,
     SM_CONTROLLER,
     SM_CLOSE,
     SM_ITEM_COUNT
@@ -34,7 +35,7 @@ typedef struct {
     int fullscreen, stretch, vsync;
     int renderer, render_resolution; /* indexes of sk_renderers and sk_render_resolutions */
     int filter, integer, vivid, video;
-    int fps_title, resolution_title, frame_counter, controller;
+    int fps_title, resolution_title, frame_counter, skip_dialogue, controller;
 } sm_values_t;
 
 typedef enum { SM_ROW_SECTION, SM_ROW_ITEM } sm_row_kind_t;

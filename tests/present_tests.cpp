@@ -382,6 +382,19 @@ void TestSettingsMenu() {
     CHECK(sm_click(&s, &v, SM_FRAME_COUNTER) == SM_CHANGED && v.frame_counter == 1);
     CHECK(sm_click(&s, &v, SM_FPS_TITLE) == SM_CHANGED && v.fps_title == 1);
     CHECK(sm_click(&s, &v, SM_RESOLUTION_TITLE) == SM_CHANGED && v.resolution_title == 1);
+    CHECK(sm_click(&s, &v, SM_SKIP_DIALOGUE) == SM_CHANGED && v.skip_dialogue == 1);
+    s.cursor = SM_SKIP_DIALOGUE;
+    CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.skip_dialogue == 0);
+    {
+        const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        int gameplay = -1, skip = -1;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].kind == SM_ROW_SECTION && std::strcmp(rows[i].text, "Gameplay") == 0) gameplay = i;
+            if (rows[i].item == SM_SKIP_DIALOGUE) skip = i;
+        }
+        CHECK(gameplay >= 0 && skip > gameplay && std::strcmp(rows[skip].text, "Skip Dialogue") == 0 &&
+              std::strcmp(rows[skip].value, "Off") == 0 && !rows[skip].lit);
+    }
     CHECK(sm_click(&s, &v, SM_CLOSE) == SM_CLOSED && !s.open);
     CHECK(sm_click(&s, &v, SM_VIVID) == SM_NOTHING && v.vivid == 0);
     sm_open(&s);

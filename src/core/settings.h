@@ -31,6 +31,7 @@ inline constexpr char kMusicSoundFont[] = "music.soundfont";
 inline constexpr char kFrameCounter[] = "gameplay.frame_counter";
 inline constexpr char kFpsInTitle[] = "gameplay.fps_in_title";
 inline constexpr char kResolutionInTitle[] = "gameplay.resolution_in_title";
+inline constexpr char kSkipDialogue[] = "gameplay.skip_dialogue";
 inline constexpr char kController[] = "input.controller";
 inline constexpr char kCursorSpeed[] = "input.cursor_speed";
 inline constexpr char kStickDeadzone[] = "input.stick_deadzone";
