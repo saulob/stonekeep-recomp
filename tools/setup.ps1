@@ -1,9 +1,22 @@
 <#
 .SYNOPSIS
   Checks the tools needed for a Windows x64 build and prints what is missing.
+.PARAMETER Research
+  Creates or updates the reverse-engineering tools' own Python environment and exits. Global packages are not touched.
+.PARAMETER ResearchVenv
+  Puts that environment in another folder instead of build\research-venv.
 #>
 [CmdletBinding()]
-param()
+param([switch]$Research, [string]$ResearchVenv)
+
+if ($Research) {
+    $bootstrap = @('-I', '-B', (Join-Path $PSScriptRoot 'unicorn/setup_env.py'))
+    if ($PSBoundParameters.ContainsKey('ResearchVenv')) { $bootstrap += @('--venv', $ResearchVenv) }
+    if (Get-Command 'py' -ErrorAction SilentlyContinue) { py -3 @bootstrap }
+    elseif ($IsLinux -or $IsMacOS) { python3 @bootstrap }
+    else { python @bootstrap }
+    exit $LASTEXITCODE
+}
 
 $missing = @()
 foreach ($tool in 'cmake', 'ninja', 'clang', 'clang++', 'git') {

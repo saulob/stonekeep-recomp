@@ -1,0 +1,4 @@
+# Development-only reverse-engineering tools; never part of the game build or its packages.
+-r ../requirements.txt
+unicorn==2.1.4
+pillow==12.3.0

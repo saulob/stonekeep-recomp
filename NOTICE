@@ -57,5 +57,10 @@ TRG Launcher 1.1.0 (third_party/trg-launcher) is the shared launcher used by
 the author's PC ports. Its upstream commit and provenance are recorded beside
 the sources.
 
+Unicorn Engine 2.1.4 is a development-only dependency of tools/unicorn, installed from PyPI on request. The engine
+is GNU GPL version 2 (its C headers are LGPL 2; the wheel's metadata says BSD). Neither it nor those tools are linked
+into, loaded by or shipped with the game:
+  https://github.com/unicorn-engine/unicorn
+
 Stonekeep is a trademark of its respective owners. This project is not
 affiliated with or endorsed by Interplay Entertainment.

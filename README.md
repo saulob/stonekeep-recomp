@@ -120,7 +120,9 @@ Get-Content build\analysis\lift_stats.json
 ```
 
 The known executable is identified by SHA-256. An unknown `SK.EXE` is rejected
-instead of being lifted on assumptions.
+instead of being lifted on assumptions. Isolated-function, differential and
+map-export tools are described in
+[docs/reverse-engineering.md](docs/reverse-engineering.md).
 
 ## Layout
 
