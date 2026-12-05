@@ -52,7 +52,7 @@
     {
       "name": "windows-clang64-tests",
       "configurePreset": "windows-clang64-tests",
-      "targets": ["stonekeep_core_tests", "stonekeep_present_tests", "stonekeep_sprite_tests", "stonekeep_gfx_tests", "stonekeep_hmi_tests", "stonekeep_audio_tests", "stonekeep_synth_tests", "stonekeep_speech_tests", "stonekeep_dialogue_skip_tests", "stonekeep_audio_pacer_tests", "stonekeep_audio_backend_tests", "stonekeep_audio_portable_tests", "stonekeep_sos_tests", "stonekeep_launcher_tests"]
+      "targets": ["stonekeep_core_tests", "stonekeep_present_tests", "stonekeep_sprite_tests", "stonekeep_gfx_tests", "stonekeep_hmi_tests", "stonekeep_audio_tests", "stonekeep_synth_tests", "stonekeep_speech_tests", "stonekeep_dialogue_skip_tests", "stonekeep_audio_pacer_tests", "stonekeep_audio_backend_tests", "stonekeep_audio_portable_tests", "stonekeep_sos_tests", "stonekeep_launcher_tests", "stonekeep_navigation_tests", "stonekeep_waypoint_tests", "stonekeep_objective_tests"]
     }
   ],
   "testPresets": [
@@ -64,7 +64,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher)$"
+          "name": "^(core|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|waypoints|objectives|objectives_retail|objectives_progression)$"
         }
       }
     }

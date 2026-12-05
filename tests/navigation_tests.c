@@ -10,6 +10,7 @@
 #include "compass_policy.h"
 #include "minimap.h"
 #include "navigation.h"
+#include "nav_dump.h"
 #include "settings_menu.h"
 
 static int g_checks, g_failures;
@@ -390,7 +391,7 @@ static void test_edges(void) {
     }
     CHECK(nav_edge(0xFF, 4) == NAV_EDGE_OPEN && nav_edge(0xFF, -1) == NAV_EDGE_OPEN, "no other sides");
     {
-        nav_cell_t pillar = { 0, 0x0F }, closet = { 0, 0x8F }, room = { 0, 0x03 }, rock = { NAV_CELL_VOID, 0 };
+        nav_cell_t pillar = { 0, 0x0F, 0 }, closet = { 0, 0x8F, 0 }, room = { 0, 0x03, 0 }, rock = { NAV_CELL_VOID, 0, 0 };
         CHECK(!nav_cell_open(pillar) && nav_cell_open(closet) && nav_cell_open(room) && !nav_cell_open(rock),
               "a cell shut on four sides is a pillar unless a door leads in; void is never open");
     }
@@ -581,6 +582,33 @@ static void test_source(void) {
               !(nav_cell(&s.snap, 1, 2)->flags & NAV_CELL_VISITED),
           "the new floor with its own exploration");
 
+    /* The floor word changes before the grid of a floor of the same size is written into the same buffer. */
+    {
+        const uint32_t settled = s.snap.map_serial, rewrites = s.stats.rewrites;
+        for (int y = 0; y < 5; y++)
+            for (int x = 0; x < 6; x++) {
+                uint8_t* c = cell_at(&m, GRID_VA + 0x1000, 6, x, y);
+                const int inside = x >= 1 && x <= 4 && y >= 1 && y <= 3;
+                c[0] = inside ? 0 : NAV_CELL_VOID;
+                c[2] = (uint8_t)(inside ? (y == 1 ? 0x08 : 0) | (y == 3 ? 0x04 : 0) | (x == 1 ? 0x02 : 0) | (x == 4 ? 0x01 : 0) : 0);
+            }
+        int seen = 0;
+        for (int i = 0; i < NAV_SCAN_INTERVAL + 1 && !seen; i++) seen = nav_source_update(&s, &mem) && s.snap.map_serial != settled;
+        CHECK(seen && s.snap.valid && s.snap.level == 2 && s.snap.rewritten && s.stats.rewrites == rewrites + 1 &&
+                  nav_cell_open(*nav_cell(&s.snap, 2, 1)),
+              "the grid rewritten in place: a new map of the same floor");
+        const uint32_t rewritten = s.snap.map_serial;
+        cell_at(&m, GRID_VA + 0x1000, 6, 2, 1)[2] |= 0x01;
+        seen = 0;
+        for (int i = 0; i < NAV_SCAN_INTERVAL + 1 && !seen; i++) seen = nav_source_update(&s, &mem);
+        CHECK(seen && s.snap.map_serial == rewritten && s.stats.rewrites == rewrites + 1, "one wall more is no new map");
+        fake_level(&m, GRID_VA + 0x1000, 2);
+        fake_player(&m, 4, 2, NAV_NORTH);
+        seen = 0;
+        for (int i = 0; i < NAV_SCAN_INTERVAL + 1 && !seen; i++) seen = nav_source_update(&s, &mem) && s.snap.map_serial != rewritten;
+        CHECK(seen && s.snap.valid, "and back");
+    }
+
     /* Bad states: never read past the grid, never valid. */
     put32(&m, NAV_GRID_POINTER_VA, 0);
     CHECK(nav_source_update(&s, &mem) && s.snap.reason == NAV_INVALID_MEMORY, "a null grid pointer");
@@ -727,7 +755,7 @@ static void test_fog(void) {
         CHECK(!minimap_cell_shown(&s, 3, 2, 0), "Reveal off: the fog is back at once");
     }
     {
-        nav_cell_t c = { NAV_CELL_VISITED | NAV_CELL_VOID, 0 };
+        nav_cell_t c = { NAV_CELL_VISITED | NAV_CELL_VOID, 0, 0 };
         s.cells[0] = c;
         CHECK(!minimap_cell_shown(&s, 0, 0, 0), "a void cell is never drawn even if marked");
         s.valid = 1;
@@ -747,14 +775,13 @@ static void test_fog(void) {
 
 static void test_settings(void) {
     cp_configure(0, 0, 0);
-    CHECK(!cp_compass_enabled() && !cp_minimap_enabled() && !cp_reveal_map() && !cp_navigation_wanted(),
-          "all off: nothing is read or drawn");
+    CHECK(!cp_compass_enabled() && !cp_minimap_enabled() && !cp_reveal_map(), "all off: nothing is drawn");
     cp_configure(1, 0, 0);
-    CHECK(cp_compass_enabled() && !cp_minimap_enabled() && cp_navigation_wanted(), "compass alone");
+    CHECK(cp_compass_enabled() && !cp_minimap_enabled(), "compass alone");
     cp_configure(0, 1, 0);
-    CHECK(!cp_compass_enabled() && cp_minimap_enabled() && cp_navigation_wanted(), "minimap alone");
+    CHECK(!cp_compass_enabled() && cp_minimap_enabled(), "minimap alone");
     cp_configure(0, 0, 1);
-    CHECK(cp_reveal_map() && !cp_navigation_wanted(), "Reveal alone draws nothing");
+    CHECK(cp_reveal_map() && !cp_compass_enabled() && !cp_minimap_enabled(), "Reveal alone draws nothing");
     {
         cp_scene_t play = { 1, 0, 0, 0, 1 };
         cp_configure(1, 0, 0);
@@ -793,7 +820,7 @@ static void test_settings(void) {
             cp_configure(0, 1, 1);
             CHECK(!cp_compass_allowed(&s) && cp_minimap_allowed(&s), "Compass off: it goes at once, the minimap stays");
             cp_configure(0, 0, 1);
-            CHECK(!cp_minimap_allowed(&s) && !cp_navigation_wanted(), "Minimap off too: nothing is read or drawn");
+            CHECK(!cp_minimap_allowed(&s) && !cp_compass_allowed(&s), "Minimap off too: nothing is drawn");
             cp_configure(1, 1, 0);
             s.navigation = 0;
             CHECK(!cp_hud_allowed(&s), "F10 open does not show a state that is not valid");
@@ -839,79 +866,6 @@ static void test_settings(void) {
 }
 
 /* ---- real captures (STONEKEEP_SCENE_CAPTURES): the SKMEM001 dumps of Alt+F8 */
-
-typedef struct {
-    uint32_t va;
-    uint8_t* bytes;
-} dump_page_t;
-
-typedef struct {
-    dump_page_t* pages;
-    int count;
-    uint8_t scratch[NAV_CELLS_MAX * NAV_CELL_BYTES + 16];
-} dump_t;
-
-static int page_order(const void* a, const void* b) {
-    const uint32_t x = ((const dump_page_t*)a)->va, y = ((const dump_page_t*)b)->va;
-    return x < y ? -1 : x > y;
-}
-
-static int dump_load(dump_t* d, const char* path) {
-    FILE* f = fopen(path, "rb");
-    char magic[8];
-    memset(d, 0, sizeof *d);
-    if (!f) return 0;
-    if (fread(magic, 1, 8, f) != 8 || memcmp(magic, "SKMEM001", 8)) {
-        fclose(f);
-        return 0;
-    }
-    for (;;) {
-        uint32_t head[2];
-        uint8_t* page;
-        if (fread(head, 4, 2, f) != 2 || head[1] != 4096) break;
-        page = (uint8_t*)malloc(4096);
-        if (!page || fread(page, 1, 4096, f) != 4096) {
-            free(page);
-            break;
-        }
-        d->pages = (dump_page_t*)realloc(d->pages, sizeof *d->pages * (size_t)(d->count + 1));
-        d->pages[d->count].va = head[0];
-        d->pages[d->count++].bytes = page;
-    }
-    fclose(f);
-    qsort(d->pages, (size_t)d->count, sizeof *d->pages, page_order);
-    return d->count > 0;
-}
-
-static void dump_free(dump_t* d) {
-    for (int i = 0; i < d->count; i++) free(d->pages[i].bytes);
-    free(d->pages);
-}
-
-static const uint8_t* dump_page(const dump_t* d, uint32_t base) {
-    int lo = 0, hi = d->count - 1;
-    while (lo <= hi) {
-        const int mid = (lo + hi) / 2;
-        if (d->pages[mid].va == base) return d->pages[mid].bytes;
-        if (d->pages[mid].va < base) lo = mid + 1;
-        else hi = mid - 1;
-    }
-    return NULL;
-}
-
-/* Pages missing from a dump were all zero. */
-static const uint8_t* dump_map(void* user, uint32_t va, uint32_t size) {
-    dump_t* d = (dump_t*)user;
-    if (va < 0x1000 || size > sizeof d->scratch || (uint64_t)va + size > 0x04000000u) return NULL;
-    for (uint32_t i = 0; i < size;) {
-        const uint32_t at = va + i, offset = at & 0xFFFu, chunk = 4096u - offset < size - i ? 4096u - offset : size - i;
-        const uint8_t* page = dump_page(d, at - offset);
-        if (page) memcpy(d->scratch + i, page + offset, chunk);
-        else memset(d->scratch + i, 0, chunk);
-        i += chunk;
-    }
-    return d->scratch;
-}
 
 static void test_real_captures(void) {
     const char* root = getenv("STONEKEEP_SCENE_CAPTURES");

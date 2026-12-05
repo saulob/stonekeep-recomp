@@ -26,8 +26,12 @@ Recompiled, the same author's MIT project, with the voice queue, generators and 
   https://github.com/saulob/jurassic-park-trespasser-recomp
 
 The compass strip and the minimap's placement, rotation, circular clipping and player arrow (src/runtime/compass_policy.*,
-minimap.*, the HUD in overlay_panel.cpp and the ported checks in tests/navigation_tests.c) come from the same Trespasser
-Recompiled project, MIT licensed, adapted to Stonekeep's grid of cells.
+minimap.*, the HUD in overlay_panel.cpp and the ported checks in tests/navigation_tests.c), and the waypoint's diamond and
+edge arrow on the compass and the minimap (minimap_waypoint, minimap_arrow and their checks in tests/waypoint_tests.c), come
+from the same Trespasser Recompiled project, MIT licensed, adapted to Stonekeep's grid of cells. The shape of the objective
+tracker (src/runtime/objective_policy.*, objectives.*: the current objective, completion, the updated and completed notices,
+a load rebuilt quietly from the game's state, and the published snapshot) and of tests/objective_tests.c follows the same
+project's objective_policy and objectives; Stonekeep's table, conditions and texts are this project's own.
 
 FluidSynth 2.6.3 (GNU LGPL 2.1 or later) plays the Enhanced music. It is built from the pinned upstream source
 (https://github.com/FluidSynth/fluidsynth, commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b) as the dynamically linked

@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #define EDGE_FADE_FROM 0.7f
@@ -28,6 +29,17 @@ const char* cp_direction_name(int deg) {
     return deg % 45 ? NULL : names[deg / 45];
 }
 
+float cp_bearing_cells(int from_x, int from_y, int to_x, int to_y) {
+    const double east = (double)(to_x - from_x), north = (double)(from_y - to_y);
+    if (east == 0.0 && north == 0.0) return 0.0f;
+    return cp_wrap360((float)(atan2(east, north) * 57.29577951308232));
+}
+
+int cp_format_steps(int steps, char* out, size_t cap) {
+    const int n = snprintf(out, cap, steps == 1 ? "%d step" : "%d steps", steps < 0 ? 0 : steps);
+    return n > 0 && (size_t)n < cap;
+}
+
 int cp_direction_heading(int direction) {
     static const int headings[4] = { 0, 270, 180, 90 };
     return direction >= 0 && direction < 4 ? headings[direction] : -1;
@@ -46,7 +58,7 @@ float cp_turn_heading(int direction, int delta, int phase, int* turning) {
 }
 
 /* Set by the menu's thread, read by the game's and the presenter's. */
-static atomic_int s_compass, s_minimap, s_reveal;
+static atomic_int s_compass, s_minimap, s_reveal, s_waypoints, s_route, s_objective_text;
 
 void cp_configure(int compass, int minimap, int reveal_map) {
     atomic_store(&s_compass, compass != 0);
@@ -60,7 +72,18 @@ int cp_minimap_enabled(void) { return atomic_load(&s_minimap); }
 
 int cp_reveal_map(void) { return atomic_load(&s_reveal); }
 
-int cp_navigation_wanted(void) { return cp_compass_enabled() || cp_minimap_enabled(); }
+void cp_configure_waypoints(int waypoints, int route) {
+    atomic_store(&s_waypoints, waypoints != 0);
+    atomic_store(&s_route, route != 0);
+}
+
+int cp_waypoints_enabled(void) { return atomic_load(&s_waypoints); }
+
+int cp_route_enabled(void) { return atomic_load(&s_route); }
+
+void cp_configure_objective_text(int on) { atomic_store(&s_objective_text, on != 0); }
+
+int cp_objective_text_enabled(void) { return atomic_load(&s_objective_text); }
 
 int cp_hud_allowed(const cp_scene_t* s) {
     return s->dungeon && s->navigation && !s->game_menu && !s->dialogue;
@@ -83,6 +106,7 @@ void cp_layout(float view_w, float view_h, cp_layout_t* out) {
     out->label_px = at_least(0.026f * view_h * CP_SCALE, 11.0f);
     out->small_px = at_least(0.019f * view_h * CP_SCALE, 10.0f);
     out->line_px = at_least(view_h / 540.0f, 1.0f);
+    out->text_y = out->top + out->height + 0.008f * view_h;
 }
 
 void cp_layout_in(float x, float y, float w, float h, cp_layout_t* out) {
@@ -91,6 +115,7 @@ void cp_layout_in(float x, float y, float w, float h, cp_layout_t* out) {
     out->right += x;
     out->centre += x;
     out->top += y;
+    out->text_y += y;
 }
 
 float cp_outline_px(const cp_layout_t* l) { return at_least(roundf(l->line_px), 1.0f); }

@@ -52,7 +52,9 @@ typedef struct {
 int present_frame_enhanced(const present_frame* f);
 
 /* Hotkeys the title acts on (hotkeys.h). */
-enum { PRESENT_ACTION_MENU = 1, PRESENT_ACTION_FRAME_COUNTER, PRESENT_ACTION_SCENE_CAPTURE };
+enum { PRESENT_ACTION_MENU = 1, PRESENT_ACTION_FRAME_COUNTER, PRESENT_ACTION_SCENE_CAPTURE, PRESENT_ACTION_MAP };
+/* What overlay_pointer reports. */
+enum { PRESENT_POINTER_MOVE, PRESENT_POINTER_LEFT, PRESENT_POINTER_RIGHT, PRESENT_POINTER_WHEEL_UP, PRESENT_POINTER_WHEEL_DOWN };
 
 /* What the title tells the presenter. A hook left NULL is not called. */
 typedef struct {
@@ -69,9 +71,10 @@ typedef struct {
     /* The overlay over the scaled picture, at the window's own pixels. */
     void (*overlay)(void* device, void* context, void* target, int width, int height);
     void (*overlay_release)(void);
-    int  (*overlay_open)(void);                         /* the F10 menu is open: keys and mouse are its */
+    int  (*overlay_open)(void);                         /* a panel is open: keys and mouse are its */
     void (*overlay_key)(unsigned vk, int down, int repeat);
-    void (*overlay_pointer)(int click, int x, int y);   /* client pixels; click 1 on a left press */
+    void (*overlay_pointer)(int event, int x, int y);   /* client pixels; PRESENT_POINTER_* */
+    int  (*map_available)(void);                        /* F1 is the map's, not the game's */
 } present_hooks;
 
 extern present_hooks present_title;

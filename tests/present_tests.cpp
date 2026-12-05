@@ -347,6 +347,10 @@ void TestHotkeys() {
     CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F8, 1, 1) == SK_KEY_DROP);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F8, 0, 0) == SK_KEY_TO_GAME); // F8 alone stays the game's
     CHECK(sk_key_policy(SK_MSG_SYSKEYDOWN, SK_VK_F4, 0, 1) == SK_KEY_SYSTEM);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F1, 0, 0) == SK_KEY_MAP);
+    CHECK(sk_key_policy(SK_MSG_KEYDOWN, SK_VK_F1, 1, 0) == SK_KEY_DROP);
+    CHECK(sk_key_policy(SK_MSG_KEYUP, SK_VK_F1, 0, 0) == SK_KEY_DROP);
+    CHECK(!sk_key_passes_menu(SK_KEY_MAP));
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x72 /* F3 */, 0, 0) == SK_KEY_TO_GAME);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x20 /* Space */, 0, 0) == SK_KEY_TO_GAME);
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x26 /* Up */, 0, 0) == SK_KEY_TO_GAME);
@@ -394,6 +398,27 @@ void TestSettingsMenu() {
         }
         CHECK(gameplay >= 0 && skip > gameplay && std::strcmp(rows[skip].text, "Skip Dialogue") == 0 &&
               std::strcmp(rows[skip].value, "Off") == 0 && !rows[skip].lit);
+    }
+    {
+        // The waypoint rows follow Reveal Full Map and change nothing else.
+        const sm_values_t before = v;
+        CHECK(sm_click(&s, &v, SM_WAYPOINTS) == SM_CHANGED && v.waypoints == 1 && v.waypoint_route == 0);
+        CHECK(sm_click(&s, &v, SM_WAYPOINT_ROUTE) == SM_CHANGED && v.waypoint_route == 1 && v.waypoints == 1);
+        CHECK(v.compass == before.compass && v.minimap == before.minimap && v.reveal_map == before.reveal_map);
+        const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        int reveal = -1, waypoints = -1, route = -1;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].item == SM_REVEAL_MAP) reveal = i;
+            if (rows[i].item == SM_WAYPOINTS) waypoints = i;
+            if (rows[i].item == SM_WAYPOINT_ROUTE) route = i;
+        }
+        CHECK(reveal >= 0 && waypoints == reveal + 1 && route == waypoints + 1);
+        CHECK(std::strcmp(rows[waypoints].text, "Enable Waypoints") == 0 && std::strcmp(rows[waypoints].value, "On") == 0);
+        CHECK(std::strcmp(rows[route].text, "Show Waypoint Route") == 0 && std::strcmp(rows[route].value, "On") == 0);
+        s.cursor = SM_WAYPOINTS;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoints == 0 && v.waypoint_route == 1);
+        s.cursor = SM_WAYPOINT_ROUTE;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
     }
     CHECK(sm_click(&s, &v, SM_CLOSE) == SM_CLOSED && !s.open);
     CHECK(sm_click(&s, &v, SM_VIVID) == SM_NOTHING && v.vivid == 0);

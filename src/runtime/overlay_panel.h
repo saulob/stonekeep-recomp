@@ -1,12 +1,15 @@
-/* The F10 settings panel, the frame counter, the compass and the minimap: Dear ImGui on the presenter's own Direct3D 11
- * device, drawn into the back buffer after the scaled picture (Trespasser's debug_menu_panel). Input never reaches ImGui:
- * the menu's state is settings_menu.c's, and the panel only records where its rows can be clicked. */
+/* The F10 settings panel, the frame counter, the compass, the minimap, the objective's waypoint and the Map & Objectives
+ * panel: Dear ImGui on the presenter's own Direct3D 11 device, drawn into the back buffer after the scaled picture
+ * (Trespasser's debug_menu_panel). Input never reaches ImGui: the menu's state is settings_menu.c's, the map panel's
+ * waypoint.c's, and the panels only record where they can be clicked. */
 #ifndef SK_OVERLAY_PANEL_H
 #define SK_OVERLAY_PANEL_H
 
 #include "menu_layout.h"
 #include "navigation.h"
+#include "route.h"
 #include "settings_menu.h"
+#include "waypoint.h"
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -21,11 +24,38 @@ typedef struct {
     float picture_x, picture_y, picture_w, picture_h;
     float compass_alpha, minimap_alpha; /* lowered while the game's cursor is over them */
     const nav_snapshot_t* nav;
+    int waypoint;           /* Enable Waypoints: the objective on the compass and the minimap, its distance under the strip */
+    int route;              /* Show Waypoint Route: the route on the minimap, the next step under the strip */
+    int target_x, target_y; /* the marker's cell, on the snapshot's floor */
+    float target_relative;  /* where it is from the heading, degrees */
+    const route_t* path;    /* the route there; NULL when none is known */
+    int next_turn;          /* wp_next_turn */
+    char distance[48];      /* "12 steps", "No known route" */
+    char objective[160];    /* Show Objective Text: the current objective, and its distance when the line above is not shown */
+    char notice[64];        /* "Objective updated" while it shows */
+    float waypoint_alpha, notice_alpha;
 } op_hud_t;
+
+/* The Map & Objectives panel: the floor, the party, the objective's marker and route, and its texts. */
+typedef struct {
+    const nav_snapshot_t* nav;
+    int reveal;
+    wp_map_layout_t layout;
+    wp_map_view_t view;
+    int target, target_x, target_y;
+    const route_t* path; /* NULL when no route is known */
+    char title[48];
+    char objective[160];
+    char instruction[256];
+    char note[160];      /* the route, or why there is none */
+    char done[256];      /* the latest objectives completed */
+    char pending[256];   /* objectives still needed from floors already left */
+    const char* help;
+} op_map_t;
 
 typedef struct {
     unsigned frames;
-    unsigned cells, edges;
+    unsigned cells, edges, route_segments;
     double seconds; /* building the HUD's draw lists */
 } op_hud_stats_t;
 
@@ -43,6 +73,7 @@ typedef struct {
     float pointer_x, pointer_y;
     const char* counter;      /* the frame counter's text; NULL for none */
     const op_hud_t* hud;      /* NULL for none */
+    const op_map_t* map;      /* NULL unless the map panel is open */
 } op_frame_t;
 
 #ifdef __cplusplus
@@ -60,6 +91,16 @@ op_hud_stats_t op_hud_stats(void);
 /* Where the compass strip and the minimap circle would be drawn on this picture: 0 for what has no room. */
 int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
 int op_hud_minimap_circle(const op_hud_t* hud, float* cx, float* cy, float* radius);
+/* The lines under the strip that hold the waypoint's distance and the objective. */
+int op_hud_waypoint_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
+/* The HUD's waypoint fields: left alone unless the waypoint is on the snapshot's floor. `route` is Show Waypoint Route;
+ * `no_route` and `here` are the texts for no route and for standing on the goal. */
+void op_hud_set_waypoint(op_hud_t* hud, const wp_state_t* w, const nav_snapshot_t* s, int route, const char* no_route,
+                         const char* here, const char* step, const char* steps);
+/* The open panel over the picture (x, y, width, height), its view and the objective's marker and route; the caller writes
+ * the texts. 0 when it is closed or has no room. */
+int op_map_build(op_map_t* m, wp_map_t* map, const wp_state_t* w, const nav_snapshot_t* s, int reveal, float x, float y,
+                 float width, float height);
 
 #ifdef __cplusplus
 }

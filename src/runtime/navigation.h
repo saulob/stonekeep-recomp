@@ -36,10 +36,14 @@ enum { NAV_NORTH, NAV_WEST, NAV_SOUTH, NAV_EAST };
 #define NAV_SCAN_INTERVAL 4
 /* Retraces a valid pose is kept while the player is momentarily off the grid or in a void cell. */
 #define NAV_HOLD_RETRACES 8
+/* A floor change stores the floor word before it overwrites the grid of a floor of the same size, in the same buffer: a
+ * scan in which more than one cell in NAV_REWRITE_SHARE changed its walls or left or joined the maze is that grid. */
+#define NAV_REWRITE_SHARE 4
 
 typedef struct {
     uint8_t flags; /* cell +0 */
     uint8_t walls; /* cell +2: the low nibble blocks a side, the bit four above it marks a door there */
+    int16_t code;  /* cell +7: the behaviour script (an index into the callback table 0x4EF16A), 0 for none */
 } nav_cell_t;
 
 typedef enum { NAV_EDGE_OPEN, NAV_EDGE_WALL, NAV_EDGE_DOOR_CLOSED, NAV_EDGE_DOOR_OPEN } nav_edge_t;
@@ -68,8 +72,9 @@ typedef struct {
     float heading; /* degrees clockwise from north, following the turn animation */
     int turning;
     int width, height;
-    uint32_t map_serial;   /* changes when another level or grid is loaded */
+    uint32_t map_serial;   /* changes when another level or grid is loaded, or the grid is rewritten in place */
     uint32_t cells_serial; /* changes when any cell's flags or walls changed */
+    int rewritten;         /* the latest map change rewrote the grid in place, on the same floor word */
     nav_cell_t cells[NAV_CELLS_MAX]; /* row major, width x height */
 } nav_snapshot_t;
 
@@ -83,7 +88,7 @@ typedef struct {
 } nav_memory_t;
 
 typedef struct {
-    uint32_t updates, scans, cell_changes, map_changes, publishes;
+    uint32_t updates, scans, cell_changes, map_changes, rewrites, publishes;
     uint32_t invalid[NAV_INVALID_COUNT];
 } nav_stats_t;
 

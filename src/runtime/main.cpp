@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <atomic>
+#include <bitset>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -40,13 +41,17 @@ extern "C" {
 #include "host_calls.h"
 #include "midi_out.h"
 #include "navigation.h"
+#include "objective_policy.h"
+#include "objectives.h"
 #include "overlay_panel.h"
 #include "present/present.h"
 #include "present/present_scene.h"
+#include "route.h"
 #include "settings_menu.h"
 #include "sk_audio.h"
 #include "sos_host.h"
 #include "sprite_code.h"
+#include "waypoint.h"
 
 extern "C" {
 extern const uint32_t recomp_image_base;
@@ -99,6 +104,17 @@ sk_pad_state_t g_pad{};
 unsigned g_pad_menu_buttons = 0;
 unsigned g_pad_held_from_menu = 0; // buttons that closed the menu: not the game's until let go
 unsigned g_gdi_menu_note_until = 0;
+nav_snapshot_t g_nav_view; // the presenter thread's copy
+wp_state_t g_waypoint;
+wp_map_t g_map{};
+bool g_map_allowed = false; // the last overlay frame was dungeon gameplay
+double g_route_seconds = 0.0, g_route_worst = 0.0;
+ob_lang_t g_ob_lang = OB_LANG_EN;
+ob_view_t g_ob_view{};    // the presenter thread's copy
+ob_aim_t g_ob_aim{};      // where the current objective leads on this floor
+const ob_goal_t& g_ob_goal = g_ob_aim.goal;
+uint32_t g_ob_notice_seen = 0;
+DWORD g_ob_notice_from = 0;
 
 int64_t QpcNow() {
     LARGE_INTEGER now;
@@ -331,26 +347,70 @@ void LogNavigationMap(const nav_snapshot_t& s) {
         open += nav_cell_open(s.cells[i]);
         visited += (s.cells[i].flags & NAV_CELL_VISITED) && !(s.cells[i].flags & NAV_CELL_VOID);
     }
-    sk::Log().Info("navigation: level " + std::to_string(s.level) + " loaded, " + std::to_string(s.width) + "x" +
-                   std::to_string(s.height) + " cells, " + std::to_string(visited) + " of " + std::to_string(open) +
-                   " open cells visited");
+    sk::Log().Info("navigation: level " + std::to_string(s.level) + (s.rewritten ? " grid rewritten in place, " : " loaded, ") +
+                   std::to_string(s.width) + "x" + std::to_string(s.height) + " cells, " + std::to_string(visited) + " of " +
+                   std::to_string(open) + " open cells visited");
 }
 
-// The compass and the minimap read the game's state here, between two of its frames, and only while one of them is on.
-void NavigationOnRetrace() {
-    static uint32_t logged_map = 0;
-    if (!cp_navigation_wanted()) {
-        if (nav_source_off(&g_nav_source)) nav_publish(&g_nav_source.snap);
+ob_source_t g_ob_source; // the guest thread's
+
+int SavedFloorExists(void*, const char* name) {
+    std::error_code error;
+    return std::filesystem::is_regular_file(sk::PathFromUtf8(g_game_dir) / "savegame" / name, error) ? 1 : 0;
+}
+
+std::string DescribeTest(const ob_test_t& t) {
+    std::string text;
+    switch (t.kind) {
+    case OB_TEST_VISITED: return "floor " + std::to_string(t.value[0]) + " reached";
+    case OB_TEST_HAS_ANY:
+    case OB_TEST_HAS_ALL: text = t.kind == OB_TEST_HAS_ANY ? "party holds any of type" : "party holds every type"; break;
+    default: return "never";
+    }
+    for (int k = 0; k < OB_TYPES_PER_TEST && t.value[k]; ++k) text += " " + std::to_string(t.value[k]);
+    return text;
+}
+
+void LogObjective(ob_why_t why) {
+    static const char* const kWhy[] = {"start", "progress", "floor change", "load or new game"};
+    static const char* const kEvidence[] = {"proven", "partial", "unknown"};
+    const ob_tracker_t& t = g_ob_source.track;
+    const ob_objective_t* o = ob_at(t.current);
+    std::string line = "objectives: " + std::string(kWhy[why]) + " on level " + std::to_string(g_ob_source.level) + ", " +
+                       std::to_string(std::bitset<64>(t.done).count()) + " done; ";
+    if (!o) {
+        sk::Log().Info(line + "no further objective known");
         return;
     }
+    line += "current " + std::string(o->id) + " (\"" + ob_title(t.current, OB_LANG_EN) + "\", " + kEvidence[o->evidence] +
+            "), done when " + DescribeTest(o->done[0]);
+    if (o->done[1].kind != OB_TEST_NONE) line += " or " + DescribeTest(o->done[1]);
+    if (t.recent_count && why != OB_WHY_START && why != OB_WHY_LOAD) line += "; last completed " + std::string(ob_at(t.recent[0])->id);
+    sk::Log().Info(line);
+}
+
+// The navigation snapshot and the objectives read the game's state here, between two of its frames. The Map & Objectives
+// panel and the objectives work whatever the HUD settings are, so this always runs.
+void NavigationOnRetrace() {
+    static uint32_t logged_map = 0;
     const nav_memory_t memory{GuestBytes, nullptr};
-    if (!nav_source_update(&g_nav_source, &memory)) return;
-    nav_publish(&g_nav_source.snap);
-    g_nav_source.stats.publishes++;
-    if (g_detailed_log && g_nav_source.snap.map_serial != logged_map && g_nav_source.snap.valid) {
-        logged_map = g_nav_source.snap.map_serial;
-        LogNavigationMap(g_nav_source.snap);
+    if (nav_source_update(&g_nav_source, &memory)) {
+        nav_publish(&g_nav_source.snap);
+        g_nav_source.stats.publishes++;
+        if (g_detailed_log && g_nav_source.snap.map_serial != logged_map && g_nav_source.snap.valid) {
+            logged_map = g_nav_source.snap.map_serial;
+            LogNavigationMap(g_nav_source.snap);
+        }
     }
+    const ob_files_t files{SavedFloorExists, nullptr};
+    ob_why_t why = OB_WHY_PLAY;
+    const uint32_t live = g_ob_source.live_serial;
+    const bool changed = ob_source_update(&g_ob_source, &g_nav_source.snap, &memory, &files, &why) != 0;
+    if (!changed && live == g_ob_source.live_serial) return;
+    ob_view_t view;
+    ob_view_from(&g_ob_source, &view);
+    ob_publish(&view);
+    if (changed) LogObjective(why);
 }
 
 void LogNavigationSummary() {
@@ -358,7 +418,8 @@ void LogNavigationSummary() {
     const nav_stats_t& n = g_nav_source.stats;
     const op_hud_stats_t hud = op_hud_stats();
     sk::Log().Info("navigation: " + std::to_string(n.updates) + " retraces read, " + std::to_string(n.scans) + " grid scans (" +
-                   std::to_string(n.cell_changes) + " with changes), " + std::to_string(n.map_changes) + " levels loaded, " +
+                   std::to_string(n.cell_changes) + " with changes), " + std::to_string(n.map_changes) + " levels loaded (" +
+                   std::to_string(n.rewrites) + " grids rewritten in place), " +
                    std::to_string(n.publishes) + " snapshots published; not shown for " +
                    std::to_string(n.invalid[NAV_INVALID_SIZE]) + " retraces without a level, " +
                    std::to_string(n.invalid[NAV_INVALID_SETTLING]) + " settling, " +
@@ -368,7 +429,23 @@ void LogNavigationSummary() {
         sk::Log().Info("navigation: HUD drawn " + std::to_string(hud.frames) + " times, " +
                        std::to_string(hud.seconds * 1e6 / hud.frames) + " us on average, " +
                        std::to_string(hud.cells / hud.frames) + " cells and " + std::to_string(hud.edges / hud.frames) +
-                       " sides per frame");
+                       " sides per frame, " + std::to_string(hud.route_segments) + " route segments in all");
+    const ob_stats_t& o = g_ob_source.stats;
+    sk::Log().Info("objectives: " + std::to_string(o.reads) + " reads of what the party holds, " + std::to_string(o.file_checks) +
+                   " checks of the saved floors, " + std::to_string(o.changes) + " changes, " + std::to_string(o.loads) +
+                   " loads or new games, " + std::to_string(o.locates) + " looks for the objective's items (" +
+                   std::to_string(o.moves) + " found them elsewhere)");
+    const wp_stats_t& w = g_waypoint.stats;
+    if (!w.aimed && !w.searches) return;
+    sk::Log().Info("waypoint: aimed " + std::to_string(w.aimed) + " times, cleared " + std::to_string(w.cleared) + " times");
+    if (w.searches)
+        sk::Log().Info("waypoint: " + std::to_string(w.searches) + " routes searched (" + std::to_string(w.found) + " found, " +
+                       std::to_string(w.missing) + " without a route; " + std::to_string(w.why[WP_WHY_TARGET]) + " new target, " +
+                       std::to_string(w.why[WP_WHY_MOVED]) + " party moved, " + std::to_string(w.why[WP_WHY_CELLS]) +
+                       " cells or doors changed, " + std::to_string(w.why[WP_WHY_MAP]) + " floor or load), " + std::to_string(g_route_seconds * 1e6 / w.searches) +
+                       " us on average, " + std::to_string(g_route_worst * 1e6) + " us at most, " +
+                       std::to_string(w.examined / w.searches) + " cells examined on average, " + std::to_string(w.examined_max) +
+                       " at most");
 }
 
 // Runs on the guest thread at a retrace, so the framebuffer is never captured mid-frame.
@@ -472,6 +549,8 @@ void LoadPresentSettings() {
     g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
     sk_skip_set_enabled(SettingBool(keys::kSkipDialogue, false) ? 1 : 0);
     cp_configure(SettingBool(keys::kCompass, false), SettingBool(keys::kMinimap, false), SettingBool(keys::kRevealMap, false));
+    cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
+    cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -509,6 +588,9 @@ void StorePresentSettings() {
     SetSetting(keys::kCompass, cp_compass_enabled() ? "1" : "0");
     SetSetting(keys::kMinimap, cp_minimap_enabled() ? "1" : "0");
     SetSetting(keys::kRevealMap, cp_reveal_map() ? "1" : "0");
+    SetSetting(keys::kWaypoints, cp_waypoints_enabled() ? "1" : "0");
+    SetSetting(keys::kWaypointRoute, cp_route_enabled() ? "1" : "0");
+    SetSetting(keys::kObjectiveText, cp_objective_text_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -537,6 +619,9 @@ sm_values_t MenuValues() {
     v.compass = cp_compass_enabled();
     v.minimap = cp_minimap_enabled();
     v.reveal_map = cp_reveal_map();
+    v.waypoints = cp_waypoints_enabled();
+    v.waypoint_route = cp_route_enabled();
+    v.objective_text = cp_objective_text_enabled();
     v.controller = g_pad_config.enabled;
     return v;
 }
@@ -564,6 +649,15 @@ void ApplyMenuValues(const sm_values_t& v) {
         cp_configure(v.compass, v.minimap, v.reveal_map);
         sk::Log().Info(std::string("gameplay: Compass ") + (v.compass ? "on" : "off") + ", Minimap " + (v.minimap ? "on" : "off") +
                        ", Reveal Full Map " + (v.reveal_map ? "on" : "off"));
+    }
+    if ((v.waypoints != 0) != (cp_waypoints_enabled() != 0) || (v.waypoint_route != 0) != (cp_route_enabled() != 0)) {
+        cp_configure_waypoints(v.waypoints, v.waypoint_route);
+        sk::Log().Info(std::string("gameplay: Waypoints ") + (v.waypoints ? "on" : "off") + ", Waypoint Route " +
+                       (v.waypoint_route ? "on" : "off"));
+    }
+    if ((v.objective_text != 0) != (cp_objective_text_enabled() != 0)) {
+        cp_configure_objective_text(v.objective_text);
+        sk::Log().Info(std::string("gameplay: Objective Text ") + (v.objective_text ? "on" : "off"));
     }
     g_pad_config.enabled = v.controller;
     present_relayout();
@@ -818,6 +912,59 @@ void LogHealth() {
     }
 }
 
+// ---- the Map & Objectives panel: opened over dungeon gameplay whatever the HUD settings are; while open, keys, clicks and
+// buttons are its
+
+void CloseMap(const char* why) {
+    if (!g_map.open) return;
+    wp_map_close(&g_map);
+    sk::Log().Info(std::string("map: closed") + (why ? std::string(" (") + why + ")" : std::string()));
+}
+
+bool OpenMap(const char* via) {
+    if (g_map.open || g_menu.open || g_present.gdi || !g_map_allowed || !g_nav_view.valid) return false;
+    present_release_input();
+    wp_map_open(&g_map, &g_nav_view);
+    sk::Log().Info(std::string("map: open (") + via + "), level " + std::to_string(g_nav_view.level) + ", party at " +
+                   std::to_string(g_nav_view.x) + "," + std::to_string(g_nav_view.y));
+    return true;
+}
+
+int MapAvailable() { return !g_present.gdi; }
+
+std::string Cell(int x, int y) { return std::to_string(x) + "," + std::to_string(y); }
+
+void MapResult(int result) {
+    if (result == WP_MAP_CLOSED) sk::Log().Info("map: closed");
+}
+
+// The pad on the open map: the d-pad or the left stick move the cursor (repeating while held), the rest acts once per press.
+void PadMap(const present_pad& pad, double seconds) {
+    static double held_for = 0.0;
+    unsigned held = pad.buttons;
+    if (pad.ly < -0.6f) held |= PRESENT_PAD_UP;
+    if (pad.ly > 0.6f) held |= PRESENT_PAD_DOWN;
+    if (pad.lx < -0.6f) held |= PRESENT_PAD_LEFT;
+    if (pad.lx > 0.6f) held |= PRESENT_PAD_RIGHT;
+    unsigned pressed = held & ~g_pad_menu_buttons;
+    g_pad_menu_buttons = held;
+    const unsigned moves = held & (PRESENT_PAD_UP | PRESENT_PAD_DOWN | PRESENT_PAD_LEFT | PRESENT_PAD_RIGHT);
+    if (!moves || (pressed & moves)) {
+        held_for = 0.0;
+    } else if ((held_for += seconds) >= 0.4) {
+        held_for -= 0.09;
+        pressed |= moves;
+    }
+    MapResult(wp_map_pad(&g_map, &g_nav_view, pressed));
+}
+
+// View opens the map unless it is bound to one of the remappable actions.
+bool PadBackFree() {
+    for (int i = 0; i < SK_PAD_ACT_COUNT; ++i)
+        if (g_pad_config.bind[i] == SK_PAD_BACK) return false;
+    return true;
+}
+
 // The pad drives the open menu: the d-pad or the left stick move, A changes, B closes.
 void PadMenu(const present_pad& pad) {
     unsigned held = pad.buttons;
@@ -843,19 +990,25 @@ void PadMenu(const present_pad& pad) {
 void PadTick(double seconds) {
     present_pad pad;
     const bool live = present_pad_read(&pad) != 0;
-    if (g_menu.open) {
+    if (g_menu.open || g_map.open) {
         sk_pad_output_t out;
         sk_pad_update(&g_pad, &g_pad_config, nullptr, 0.0, g_view.w, &out); // the game's pad keys let go
         for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
         present_pad_buttons(0);
-        if (live) PadMenu(pad);
+        if (live && g_menu.open) PadMenu(pad);
+        else if (live && g_pad_config.enabled) PadMap(pad, seconds);
         g_pad_held_from_menu = live ? pad.buttons : 0;
         SkipButton(g_skip_pad, false, SK_SKIP_CONTROLLER);
         return;
     }
+    const unsigned previous = g_pad_menu_buttons;
     g_pad_held_from_menu &= live ? pad.buttons : 0;
     g_pad_menu_buttons = live ? pad.buttons : 0;
     unsigned buttons = live ? pad.buttons & ~g_pad_held_from_menu : 0;
+    if ((buttons & ~previous & PRESENT_PAD_BACK) && g_pad_config.enabled && MapAvailable() && PadBackFree() && OpenMap("View")) {
+        g_pad_held_from_menu = pad.buttons;
+        return;
+    }
     if (SkipButton(g_skip_pad, (buttons & PRESENT_PAD_A) != 0, SK_SKIP_CONTROLLER)) buttons &= ~PRESENT_PAD_A;
     sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open(), InMovie() ? 1 : 0};
     sk_pad_output_t out;
@@ -918,6 +1071,9 @@ void GameAction(int action) {
         last_request = now;
         g_scene_capture_requested = true;
         sk::Log().Info("capture: requested");
+    } else if (action == PRESENT_ACTION_MAP) {
+        if (g_map.open) CloseMap(nullptr);
+        else if (!OpenMap("F1") && g_detailed_log) sk::Log().Info("map: not available here");
     } else if (action == PRESENT_ACTION_MENU) {
         if (g_present.gdi) {
             g_gdi_menu_note_until = GetTickCount() + 4000;
@@ -966,12 +1122,13 @@ const char* ItemHelp(int item) {
     case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
     case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
     case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
+    case SM_WAYPOINTS: return "The current objective's marker on the compass and minimap, with its distance in steps.";
+    case SM_WAYPOINT_ROUTE: return "The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.";
+    case SM_OBJECTIVE_TEXT: return "The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.";
     case SM_CONTROLLER: return "The Xbox controller as keyboard and mouse.";
     default: return nullptr;
     }
 }
-
-nav_snapshot_t g_nav_view; // the presenter thread's copy
 
 // The share of the HUD left while the game's cursor (its 50 x 50 canvas around the hotspot) is over a box: the cursor stays
 // in sight, and the HUD never takes a click.
@@ -986,8 +1143,115 @@ float CursorFade(const present_effective& e, float x0, float y0, float x1, float
     return right < x0 || left > x1 || bottom < y0 || top > y1 ? 1.0f : 0.3f;
 }
 
+std::string RouteNote(const route_t& r) {
+    std::string note;
+    if (r.doors) note += std::string(", ") + ob_text(OB_TEXT_DOOR, g_ob_lang);
+    if (r.unproven) note += std::string(", ") + ob_text(OB_TEXT_LOCKED, g_ob_lang);
+    if (r.unexplored) note += std::string(", ") + ob_text(OB_TEXT_UNEXPLORED, g_ob_lang);
+    return note;
+}
+
+void LogRoute(double seconds) {
+    static const char* const kKind[] = {"none", "its place", "stairway", "unknown"};
+    static const char* const kHow[] = {"", ", where it lies", ", where the level creates it", ", its container",
+                                       ", where its carrier starts"};
+    const ob_objective_t* o = ob_at(g_ob_view.current);
+    if (!g_detailed_log || !o) return;
+    std::string line = "objectives: " + std::string(o->id) + " on level " + std::to_string(g_nav_view.level) + " leads to " +
+                       kKind[g_ob_goal.kind];
+    if (g_ob_goal.kind == OB_GOAL_HERE) line += std::string(g_ob_goal.live ? " (item table" : " (objective table") + kHow[g_ob_goal.how] + ")";
+    if (g_ob_goal.kind == OB_GOAL_STAIRS) line += " towards level " + std::to_string(g_ob_goal.via);
+    if (g_ob_goal.reason != OB_REASON_NONE) line += std::string(": ") + ob_reason_text(g_ob_goal.reason);
+    if (g_ob_goal.goals.count)
+        line += " at " + Cell(g_ob_goal.marker_x, g_ob_goal.marker_y) + " (" + std::to_string(g_ob_goal.goals.count) +
+                " cells to stand on)";
+    const route_t& r = g_waypoint.route;
+    if (wp_status(&g_waypoint, &g_nav_view) == WP_STATUS_ROUTE)
+        line += "; " + std::string(r.unproven ? "conditional" : "confirmed") + " route of " + std::to_string(r.steps) + " steps to " +
+                Cell(r.x[r.count - 1], r.y[r.count - 1]) + " (tier " + std::to_string(r.tier) + ", " + std::to_string(r.doors) +
+                " doors, " + std::to_string(r.unproven) + " never seen open, " + std::to_string(r.locked) + " maybe locked, " +
+                std::to_string(r.unexplored) + " unexplored, " + std::to_string(r.examined) + " cells examined, " +
+                std::to_string(seconds * 1e6) + " us)";
+    else if (g_ob_goal.goals.count) line += "; no route: blocked from " + Cell(g_nav_view.x, g_nav_view.y);
+    sk::Log().Info(line);
+}
+
+// The route is searched again only when wp_update finds something it depends on changed, never while nothing shows it.
+void UpdateObjective(bool wanted) {
+    ob_acquire(&g_ob_view);
+    if (!g_nav_view.valid) return;
+    const bool changed = ob_aim(&g_ob_aim, &g_ob_view, &g_nav_view, &g_waypoint) != 0;
+    if (!wanted && !changed) return;
+    const int64_t start = QpcNow();
+    wp_why_t why = WP_WHY_TARGET;
+    const int events = wp_update(&g_waypoint, &g_nav_view, &why);
+    const double seconds = static_cast<double>(QpcNow() - start) / static_cast<double>(g_qpc_hz.QuadPart);
+    if (events & WP_EVENT_SEARCHED) {
+        g_route_seconds += seconds;
+        g_route_worst = std::max(g_route_worst, seconds);
+    }
+    if (changed) LogRoute(seconds);
+}
+
+// The goal's marker: the object, or the stairway, the route reached; else the first.
+void MarkerCell(int* x, int* y) {
+    *x = g_waypoint.target.x;
+    *y = g_waypoint.target.y;
+    const route_t& r = g_waypoint.route;
+    if (wp_status(&g_waypoint, &g_nav_view) != WP_STATUS_ROUTE || r.count <= 0) return;
+    const int goal = r.goal;
+    if (g_ob_goal.kind == OB_GOAL_STAIRS && goal >= 0 && goal < g_ob_goal.goals.count) {
+        nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
+    } else if (g_ob_goal.kind == OB_GOAL_HERE && goal >= 0 && goal < g_ob_goal.goals.count && g_ob_goal.goals.facing[goal] >= 0) {
+        nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
+    }
+}
+
+std::string Distance() {
+    char steps[48];
+    if (wp_status(&g_waypoint, &g_nav_view) != WP_STATUS_ROUTE) return ob_text(OB_TEXT_NO_ROUTE, g_ob_lang);
+    if (wp_arrived(&g_waypoint, &g_nav_view)) return ob_text(OB_TEXT_HERE, g_ob_lang);
+    ob_format_steps(g_waypoint.route.steps, g_ob_lang, steps, sizeof steps);
+    return steps;
+}
+
+// "Objective completed", then "Objective updated", each for a while after the objectives announce it.
+void ObjectiveNotice(op_hud_t& hud) {
+    constexpr DWORD kShow = 2600;
+    if (g_ob_view.notice_serial != g_ob_notice_seen) {
+        g_ob_notice_seen = g_ob_view.notice_serial;
+        g_ob_notice_from = GetTickCount();
+    }
+    if (!g_ob_view.notice_serial || !g_ob_notice_from) return;
+    const DWORD since = GetTickCount() - g_ob_notice_from;
+    const int index = static_cast<int>(since / kShow);
+    if (index > 1 || g_ob_view.notice[index] == OB_NOTICE_NONE) return;
+    const int left = static_cast<int>(kShow - since % kShow);
+    std::snprintf(hud.notice, sizeof hud.notice, "%s",
+                  ob_text(g_ob_view.notice[index] == OB_NOTICE_COMPLETED ? OB_TEXT_COMPLETED : OB_TEXT_UPDATED, g_ob_lang));
+    hud.notice_alpha = left < 400 ? static_cast<float>(left) / 400.0f : 1.0f;
+}
+
+void WaypointHud(op_hud_t& hud) {
+    const bool waypoints = cp_waypoints_enabled() != 0, text = cp_objective_text_enabled() != 0;
+    if (waypoints) {
+        op_hud_set_waypoint(&hud, &g_waypoint, &g_nav_view, cp_route_enabled(), ob_text(OB_TEXT_NO_ROUTE, g_ob_lang),
+                            ob_text(OB_TEXT_HERE, g_ob_lang), ob_text(OB_TEXT_STEP, g_ob_lang), ob_text(OB_TEXT_STEPS, g_ob_lang));
+        if (hud.waypoint) MarkerCell(&hud.target_x, &hud.target_y);
+        if (hud.waypoint) hud.target_relative = cp_relative(cp_bearing_cells(g_nav_view.x, g_nav_view.y, hud.target_x, hud.target_y),
+                                                            g_nav_view.heading);
+    }
+    if (text && g_ob_view.ready) {
+        const char* title = g_ob_view.current >= 0 ? ob_title(g_ob_view.current, g_ob_lang) : ob_text(OB_TEXT_NONE, g_ob_lang);
+        std::string line = title;
+        if (!hud.waypoint && g_ob_view.current >= 0 && wp_active(&g_waypoint, &g_nav_view)) line += "  \xC2\xB7  " + Distance();
+        std::snprintf(hud.objective, sizeof hud.objective, "%s", line.c_str());
+    }
+    if (waypoints || text) ObjectiveNotice(hud);
+}
+
 bool BuildHud(op_hud_t& hud) {
-    if (!cp_navigation_wanted()) return false;
+    g_map_allowed = false;
     nav_acquire(&g_nav_view);
     const present_effective e = present_get_effective();
     cp_scene_t scene{};
@@ -996,10 +1260,15 @@ bool BuildHud(op_hud_t& hud) {
     scene.settings_menu = g_menu.open;
     scene.dialogue = sk_skip_dialogue_eligible();
     scene.navigation = g_nav_view.valid;
+    UpdateObjective(g_map.open || cp_waypoints_enabled() || cp_objective_text_enabled());
     hud = op_hud_t{};
     hud.compass = cp_compass_allowed(&scene);
     hud.minimap = cp_minimap_allowed(&scene);
-    if ((!hud.compass && !hud.minimap) || e.area_w <= 0 || e.area_h <= 0) return false;
+    g_map_allowed = cp_hud_allowed(&scene) && e.area_w > 0 && e.area_h > 0;
+    if (!g_map_allowed) CloseMap("not over dungeon gameplay");
+    if (g_map_allowed) WaypointHud(hud);
+    if ((!hud.compass && !hud.minimap && !hud.waypoint && !hud.notice[0] && !hud.objective[0]) || e.area_w <= 0 || e.area_h <= 0)
+        return false;
     hud.reveal = cp_reveal_map();
     hud.heading = g_nav_view.heading;
     hud.nav = &g_nav_view;
@@ -1010,6 +1279,51 @@ bool BuildHud(op_hud_t& hud) {
     float x0, y0, x1, y1, cx, cy, r;
     hud.compass_alpha = op_hud_compass_box(&hud, &x0, &y0, &x1, &y1) ? CursorFade(e, x0, y0, x1, y1) : 1.0f;
     hud.minimap_alpha = op_hud_minimap_circle(&hud, &cx, &cy, &r) ? CursorFade(e, cx - r, cy - r, cx + r, cy + r) : 1.0f;
+    hud.waypoint_alpha = op_hud_waypoint_box(&hud, &x0, &y0, &x1, &y1) ? CursorFade(e, x0, y0, x1, y1) : 1.0f;
+    return true;
+}
+
+bool MapLayout(wp_map_layout_t* l) {
+    const present_effective e = present_get_effective();
+    return e.area_w > 0 && e.area_h > 0 &&
+           wp_map_layout(static_cast<float>(e.area_x), static_cast<float>(e.area_y), static_cast<float>(e.area_w),
+                         static_cast<float>(e.area_h), l);
+}
+
+std::string Names(const int* list, int count) {
+    std::string text;
+    for (int i = 0; i < count; ++i) text += (i ? ", " : "") + std::string(ob_title(list[i], g_ob_lang));
+    return text;
+}
+
+bool BuildMap(op_map_t& m) {
+    const present_effective e = present_get_effective();
+    if (!op_map_build(&m, &g_map, &g_waypoint, &g_nav_view, cp_reveal_map(), static_cast<float>(e.area_x),
+                      static_cast<float>(e.area_y), static_cast<float>(e.area_w), static_cast<float>(e.area_h)))
+        return false;
+    MarkerCell(&m.target_x, &m.target_y);
+    std::snprintf(m.title, sizeof m.title, "%s", ob_text(OB_TEXT_PANEL_TITLE, g_ob_lang));
+    m.help = ob_text(OB_TEXT_HELP, g_ob_lang);
+    const int current = g_ob_view.ready ? g_ob_view.current : -1;
+    if (current < 0) {
+        std::snprintf(m.objective, sizeof m.objective, "%s", ob_text(OB_TEXT_NONE, g_ob_lang));
+    } else {
+        std::snprintf(m.objective, sizeof m.objective, "%s: %s", ob_text(OB_TEXT_OBJECTIVE, g_ob_lang), ob_title(current, g_ob_lang));
+        std::snprintf(m.instruction, sizeof m.instruction, "%s", ob_instruction(current, g_ob_lang));
+        std::string note;
+        const bool route = wp_status(&g_waypoint, &g_nav_view) == WP_STATUS_ROUTE;
+        if (g_ob_goal.kind == OB_GOAL_STAIRS) note = std::string(ob_text(OB_TEXT_STAIRS, g_ob_lang)) + ": ";
+        if (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE) note = ob_text(OB_TEXT_EXPLORE, g_ob_lang);
+        else if (route) note += Distance() + RouteNote(g_waypoint.route);
+        else note += std::string(ob_text(OB_TEXT_NO_ROUTE, g_ob_lang)) + ". " + ob_text(OB_TEXT_EXPLORE, g_ob_lang);
+        std::snprintf(m.note, sizeof m.note, "%s", note.c_str());
+    }
+    if (g_ob_view.recent_count)
+        std::snprintf(m.done, sizeof m.done, "%s: %s", ob_text(OB_TEXT_DONE_LIST, g_ob_lang),
+                      Names(g_ob_view.recent, std::min(g_ob_view.recent_count, 3)).c_str());
+    if (g_ob_view.pending_count)
+        std::snprintf(m.pending, sizeof m.pending, "%s: %s", ob_text(OB_TEXT_PENDING_LIST, g_ob_lang),
+                      Names(g_ob_view.pending, g_ob_view.pending_count).c_str());
     return true;
 }
 
@@ -1018,7 +1332,9 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     char counter[32];
     op_frame_t f{};
     op_hud_t hud{};
+    op_map_t map{};
     if (BuildHud(hud)) f.hud = &hud;
+    if (BuildMap(map)) f.map = &map;
     f.view_w = static_cast<float>(width);
     f.view_h = static_cast<float>(height);
     f.dpi_scale = static_cast<float>(present_dpi()) / 96.0f;
@@ -1045,18 +1361,27 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
 
 void GameOverlayRelease() { op_release(); }
 
-int GameOverlayOpen() { return g_menu.open; }
+int GameOverlayOpen() { return g_menu.open || g_map.open; }
 
 void GameOverlayKey(unsigned vk, int down, int repeat) {
+    if (g_map.open) {
+        MapResult(wp_map_key(&g_map, &g_nav_view, vk, down, repeat));
+        return;
+    }
     sm_values_t v = MenuValues();
     MenuResult(sm_key(&g_menu, &v, vk, down, repeat), v);
 }
 
-void GameOverlayPointer(int click, int x, int y) {
+void GameOverlayPointer(int event, int x, int y) {
     g_pointer = 1;
     g_pointer_x = static_cast<float>(x);
     g_pointer_y = static_cast<float>(y);
-    if (!click) return;
+    if (g_map.open) {
+        wp_map_layout_t l;
+        if (MapLayout(&l)) MapResult(wp_map_pointer(&g_map, &g_nav_view, &l, event, g_pointer_x, g_pointer_y));
+        return;
+    }
+    if (event != PRESENT_POINTER_LEFT) return;
     const dml_hits_t* hits = op_hits();
     if (!hits->valid) return;
     sm_values_t v = MenuValues();
@@ -1293,6 +1618,7 @@ int main() {
     sk::Log().Info("game: " + check.version_name + " (" + check.version_id + "), edition " + check.edition +
                    ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
     sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
+    g_ob_lang = ob_language(check.text_language.c_str());
     ApplyConfigSettings(game_dir);
 
     g_config = {};
@@ -1321,6 +1647,7 @@ int main() {
     g_config.log = log_interrupts ? 1 : 0;
 
     nav_source_reset(&g_nav_source);
+    ob_source_reset(&g_ob_source);
     LoadPresentSettings();
     g_detailed_log = SettingBool(keys::kDetailedLogging, true);
     if (!g_scene_dir.empty()) {
@@ -1344,10 +1671,16 @@ int main() {
     present_title.overlay_open = GameOverlayOpen;
     present_title.overlay_key = GameOverlayKey;
     present_title.overlay_pointer = GameOverlayPointer;
+    present_title.map_available = MapAvailable;
+    wp_reset(&g_waypoint);
+    ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
-                   (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off"));
+                   (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
+                   ", Waypoints " + (cp_waypoints_enabled() ? "on" : "off") + ", Waypoint Route " + (cp_route_enabled() ? "on" : "off") +
+                   ", Objective Text " + (cp_objective_text_enabled() ? "on" : "off") + "; objectives in " +
+                   (g_ob_lang == OB_LANG_PT_BR ? "pt-BR" : g_ob_lang == OB_LANG_FR ? "fr" : g_ob_lang == OB_LANG_DE ? "de" : "en"));
     sk_sos_set_frame_count(FramesPresented);
 
     if (!midi_log_path.empty()) {

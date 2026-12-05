@@ -67,6 +67,12 @@ constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture 
 constexpr char kMinimapHelp[] =
     "Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.";
 constexpr char kRevealMapHelp[] = "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
+constexpr char kWaypointsHelp[] =
+    "Marks the current objective on the compass and the minimap, with its distance in steps under the compass. The game sets "
+    "the objectives itself; F1 (View on the controller) shows the Map & Objectives panel at any time.";
+constexpr char kWaypointRouteHelp[] =
+    "Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.";
+constexpr char kObjectiveTextHelp[] = "Shows the current objective under the compass, hidden while a character speaks.";
 constexpr char kControllerHelp[] =
     "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
     "disconnected at any time.";
@@ -287,6 +293,9 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
     ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
     ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");
+    ui.Toggle("Enable Waypoints", kWaypointsHelp, keys::kWaypoints, false, "Off", "On");
+    ui.Toggle("Show Waypoint Route", kWaypointRouteHelp, keys::kWaypointRoute, false, "Off", "On");
+    ui.Toggle("Show Objective Text", kObjectiveTextHelp, keys::kObjectiveText, false, "Off", "On");
     ui.EndRows();
 }
 

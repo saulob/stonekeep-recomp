@@ -88,19 +88,30 @@ int nav_source_off(nav_source_t* s) {
     return invalidate(s, NAV_INVALID_OFF);
 }
 
-/* Flags and walls of every cell against the copy: 1 when any changed. */
+static void new_map(nav_source_t* s, int rewritten) {
+    s->snap.map_serial = ++g_serial;
+    s->snap.rewritten = rewritten;
+    s->stats.map_changes++;
+    s->stats.rewrites += (uint32_t)rewritten;
+}
+
+/* Flags, walls and script of every cell against the copy: 1 when any changed. */
 static int scan(nav_source_t* s, const uint8_t* grid, int full) {
     nav_snapshot_t* n = &s->snap;
     const int count = n->width * n->height;
-    int changed = full;
+    int changed = full, layout = 0;
     s->stats.scans++;
     for (int i = 0; i < count; i++) {
         const uint8_t* c = grid + (size_t)i * NAV_CELL_BYTES;
-        if (!full && n->cells[i].flags == c[0] && n->cells[i].walls == c[2]) continue;
+        const int16_t code = (int16_t)(uint16_t)(c[7] | c[8] << 8);
+        if (!full && n->cells[i].flags == c[0] && n->cells[i].walls == c[2] && n->cells[i].code == code) continue;
+        layout += (n->cells[i].walls & 0x0F) != (c[2] & 0x0F) || ((n->cells[i].flags ^ c[0]) & NAV_CELL_VOID);
         n->cells[i].flags = c[0];
         n->cells[i].walls = c[2];
+        n->cells[i].code = code;
         changed = 1;
     }
+    if (!full && layout * NAV_REWRITE_SHARE > count) new_map(s, 1);
     if (changed) {
         n->cells_serial = ++g_serial;
         s->stats.cell_changes++;
@@ -173,8 +184,7 @@ int nav_source_update(nav_source_t* s, const nav_memory_t* m) {
         n->width = width;
         n->height = height;
         n->level = level;
-        n->map_serial = ++g_serial;
-        s->stats.map_changes++;
+        new_map(s, 0);
         s->since_scan = 0;
         scan(s, cells, 1);
         changed = 1;

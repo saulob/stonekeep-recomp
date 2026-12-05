@@ -1,5 +1,7 @@
-// The F10 settings panel, the frame counter, the compass and the minimap: Dear ImGui on the presenter's D3D11 device, drawn into the back buffer
-// before its Present (Trespasser's debug_menu_panel.cpp). Input never reaches ImGui: the menu's state is settings_menu.c's.
+// The F10 settings panel, the frame counter, the compass, the minimap, the objective's waypoint and the Map & Objectives
+// panel: Dear ImGui on the
+// presenter's D3D11 device, drawn into the back buffer before its Present (Trespasser's debug_menu_panel.cpp). Input never
+// reaches ImGui: the menu's state is settings_menu.c's, the map panel's waypoint.c's.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -11,6 +13,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <algorithm>
 #include <chrono>
 
 #include "backends/imgui_impl_dx11.h"
@@ -45,6 +48,9 @@ const ImVec4 kTitleBackground(0.07f, 0.09f, 0.18f, 0.96f);
 const ImVec4 kFocus(kAccent.x, kAccent.y, kAccent.z, 0.42f);
 const ImU32 kCounterBackground = IM_COL32(7, 10, 22, 190);
 const ImVec4 kNorth(1.0f, 0.42f, 0.36f, 1.0f);
+const ImVec4 kWaypoint(MM_COLOR_WAYPOINT, 1.0f);
+const ImVec4 kNoRoute(0.70f, 0.68f, 0.62f, 1.0f);
+const ImVec4 kRouteDoor(MM_COLOR_DOOR, 1.0f);
 
 int g_imgui_errors;
 
@@ -407,6 +413,62 @@ void compass(ImDrawList* dl, const op_hud_t& h) {
                           colour(kWhite, alpha));
 }
 
+void diamond(ImDrawList* dl, ImVec2 c, float k, const ImVec4& fill, float alpha, float line) {
+    const ImVec2 p[4] = { ImVec2(c.x, c.y - k), ImVec2(c.x + k, c.y), ImVec2(c.x, c.y + k), ImVec2(c.x - k, c.y) };
+    dl->AddQuadFilled(p[0], p[1], p[2], p[3], colour(fill, alpha));
+    dl->AddQuad(p[0], p[1], p[2], p[3], colour(ImVec4(0.0f, 0.0f, 0.0f, 0.8f), alpha), line * 1.5f);
+}
+
+// The waypoint on the strip: a diamond, or past an end an arrow there pointing the way to turn.
+void compass_waypoint(ImDrawList* dl, const op_hud_t& h) {
+    cp_layout_t l;
+    int side;
+    hud_layout(h, &l);
+    const float alpha = h.compass_alpha, x = cp_strip_x(&l, h.target_relative, &side), k = l.height * 0.24f;
+    const float y = l.top + l.height - k * 0.3f;
+    if (!side) {
+        diamond(dl, ImVec2(x, y), k, kWaypoint, alpha, l.line_px);
+        return;
+    }
+    const float tip = x + side * k * 0.9f, back = x - side * k * 0.7f;
+    const ImVec2 a(back, y - k), b(tip, y), c(back, y + k);
+    dl->AddTriangleFilled(a, b, c, colour(kWaypoint, alpha));
+    dl->AddTriangle(a, b, c, colour(ImVec4(0.0f, 0.0f, 0.0f, 0.8f), alpha), l.line_px * 1.5f);
+}
+
+// A chevron for the next step: 0 ahead (up), 1 left, 2 behind (down), 3 right.
+void chevron(ImDrawList* dl, ImVec2 c, float k, int turn, float alpha, float line) {
+    static const float dirs[4][2] = { { 0.0f, -1.0f }, { -1.0f, 0.0f }, { 0.0f, 1.0f }, { 1.0f, 0.0f } };
+    const float dx = dirs[turn & 3][0], dy = dirs[turn & 3][1];
+    const ImVec2 tip(c.x + dx * k, c.y + dy * k);
+    const ImVec2 a(c.x - dx * k * 0.2f - dy * k, c.y - dy * k * 0.2f + dx * k);
+    const ImVec2 b(c.x - dx * k * 0.2f + dy * k, c.y - dy * k * 0.2f - dx * k);
+    const ImVec2 points[3] = { a, tip, b };
+    dl->AddPolyline(points, 3, colour(ImVec4(0.0f, 0.0f, 0.0f, 0.75f), alpha), 0, line * 4.5f);
+    dl->AddPolyline(points, 3, colour(kWaypoint, alpha), 0, line * 2.2f);
+}
+
+// Under the strip: the next step's direction (with the route) or the waypoint's diamond, then its distance in steps; under
+// that the objective. A notice takes the first line while it shows.
+void waypoint_line(ImDrawList* dl, const op_hud_t& h) {
+    cp_layout_t l;
+    hud_layout(h, &l);
+    const float px = l.small_px, k = px * 0.42f, y = l.text_y + px * 0.5f, second = l.text_y + px * 1.45f;
+    const bool notice = h.notice[0] && h.notice_alpha > 0.01f, first = notice || (h.waypoint && h.distance[0]);
+    if (h.objective[0]) outlined_text(dl, px, l.centre, first ? second : l.text_y, kWhite, h.waypoint_alpha, h.objective, l);
+    if (notice) {
+        outlined_text(dl, px, l.centre, l.text_y, kWaypoint, h.notice_alpha, h.notice, l);
+        return;
+    }
+    if (!h.waypoint || !h.distance[0]) return;
+    const float alpha = h.waypoint_alpha, text_w = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, h.distance).x;
+    const float icon_x = l.centre - (text_w + k * 3.0f) * 0.5f + k;
+    const ImVec4& ink = h.path ? kWaypoint : kNoRoute;
+    if (h.route && h.path && h.next_turn >= 0) chevron(dl, ImVec2(icon_x, y), k * 1.1f, h.next_turn, alpha, l.line_px);
+    else diamond(dl, ImVec2(icon_x, y), k * 0.9f, ink, alpha, l.line_px);
+    outlined_text(dl, px, icon_x + k * 2.0f + text_w * 0.5f, l.text_y, ink, alpha, h.distance, l);
+}
+
 void fill_polygon(ImDrawList* dl, const minimap_point_t* pts, int n, ImU32 col) {
     for (int i = 0; i < n; i++) dl->PathLineTo(ImVec2(pts[i].x, pts[i].y));
     dl->PathFillConvex(col);
@@ -440,6 +502,70 @@ void cell_sides(ImDrawList* dl, const minimap_frame_t& fr, const op_hud_t& h, in
         }
         g_hud_stats.edges++;
     }
+}
+
+// Dashes along a to b, the pattern carried on from the last segment so corners do not restart it.
+void dashed(ImDrawList* dl, ImVec2 a, ImVec2 b, float dash, float gap, float* phase, ImU32 ink, ImU32 edge, float width) {
+    const float dx = b.x - a.x, dy = b.y - a.y, length = sqrtf(dx * dx + dy * dy), period = dash + gap;
+    if (!(length > 0.01f) || !(period > 0.0f)) return;
+    for (float at = -*phase; at < length; at += period) {
+        const float from = fmaxf(at, 0.0f), to = fminf(at + dash, length);
+        if (to <= from) continue;
+        const ImVec2 p(a.x + dx * from / length, a.y + dy * from / length), q(a.x + dx * to / length, a.y + dy * to / length);
+        dl->AddLine(p, q, edge, width * 2.4f);
+        dl->AddLine(p, q, ink, width);
+    }
+    *phase = fmodf(*phase + length, period);
+}
+
+ImU32 route_ink(unsigned step, float alpha) {
+    if (step & ROUTE_STEP_DOOR) return colour(kRouteDoor, alpha);
+    return colour(kWaypoint, step & ROUTE_STEP_UNEXPLORED ? alpha * 0.55f : alpha);
+}
+
+// The route through the cells' centres from the party towards the waypoint, dashed, cut to the circle, and only as far as the
+// cells the minimap shows: the way through unexplored ground stays the next step's secret.
+void minimap_route(ImDrawList* dl, const minimap_frame_t& fr, const op_hud_t& h) {
+    const route_t& r = *h.path;
+    const float width = fmaxf(fr.scale * 0.09f, 1.6f), dash = fr.scale * 0.30f, gap = fr.scale * 0.20f;
+    const ImU32 edge = colour(ImVec4(0.0f, 0.0f, 0.0f, 0.7f), h.minimap_alpha);
+    float phase = 0.0f;
+    for (int i = 1; i < r.count && minimap_cell_shown(h.nav, r.x[i], r.y[i], h.reveal); i++) {
+        float ax, ay, bx, by;
+        minimap_point_t a, b;
+        minimap_cell_centre(r.x[i - 1], r.y[i - 1], &ax, &ay);
+        minimap_cell_centre(r.x[i], r.y[i], &bx, &by);
+        minimap_to_screen(&fr, ax, ay, &a.x, &a.y);
+        minimap_to_screen(&fr, bx, by, &b.x, &b.y);
+        const float whole = hypotf(b.x - a.x, b.y - a.y);
+        if (!minimap_clip_segment(&fr, MM_ROUTE_INSET, &a, &b)) {
+            phase = fmodf(phase + whole, dash + gap);
+            continue;
+        }
+        dashed(dl, ImVec2(a.x, a.y), ImVec2(b.x, b.y), dash, gap, &phase, route_ink(r.step[i], h.minimap_alpha), edge, width);
+        g_hud_stats.route_segments++;
+        if (r.step[i] & ROUTE_STEP_DOOR) {
+            minimap_point_t m{ (a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f }, n = m;
+            if (minimap_clip_segment(&fr, MM_ROUTE_INSET, &m, &n))
+                dl->AddCircle(ImVec2(m.x, m.y), fr.scale * 0.16f, colour(kRouteDoor, h.minimap_alpha), 12, width);
+        }
+    }
+}
+
+void minimap_waypoint_marker(ImDrawList* dl, const minimap_frame_t& fr, const op_hud_t& h) {
+    float wx, wy;
+    minimap_marker_t m;
+    minimap_cell_centre(h.target_x, h.target_y, &wx, &wy);
+    minimap_waypoint(&fr, wx, wy, &m);
+    if (m.icon == MM_ICON_DIAMOND) {
+        diamond(dl, ImVec2(m.x, m.y), fr.radius * MM_WAYPOINT_K, kWaypoint, h.minimap_alpha, 1.0f);
+        return;
+    }
+    minimap_point_t t[3];
+    minimap_arrow(m.x, m.y, m.dir_x, m.dir_y, fr.radius * MM_EDGE_ARROW_K, t);
+    const ImVec2 tip(t[0].x, t[0].y), a(t[1].x, t[1].y), b(t[2].x, t[2].y);
+    dl->AddTriangleFilled(a, tip, b, colour(kWaypoint, h.minimap_alpha));
+    dl->AddTriangle(a, tip, b, colour(ImVec4(0.0f, 0.0f, 0.0f, 0.8f), h.minimap_alpha), 1.5f);
 }
 
 void minimap(ImDrawList* dl, const op_hud_t& h) {
@@ -476,6 +602,9 @@ void minimap(ImDrawList* dl, const op_hud_t& h) {
                         cell_sides(dl, fr, h, x, y, wall, door, wall_col[look], door_col[look]);
     }
 
+    if (h.waypoint && h.route && h.path) minimap_route(dl, fr, h);
+    if (h.waypoint) minimap_waypoint_marker(dl, fr, h);
+
     float dx, dy;
     minimap_point_t t[4];
     minimap_heading_dir(0.0f, &dx, &dy);
@@ -501,17 +630,130 @@ void hud(ImDrawList* dl, const op_hud_t* h) {
     const auto start = std::chrono::steady_clock::now();
     if (h->minimap) minimap(dl, *h);
     if (h->compass) compass(dl, *h);
+    if (h->compass && h->waypoint) compass_waypoint(dl, *h);
+    if (h->waypoint || h->objective[0] || h->notice[0]) waypoint_line(dl, *h);
     g_hud_stats.frames++;
     g_hud_stats.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
-bool hud_shown(const op_hud_t* h) { return h && h->nav && h->nav->valid && (h->compass || h->minimap); }
+bool hud_shown(const op_hud_t* h) {
+    return h && h->nav && h->nav->valid && (h->compass || h->minimap || h->waypoint || h->notice[0] || h->objective[0]);
+}
 
-bool shown(const op_frame_t* f) { return f->menu || (f->counter && f->counter[0]) || hud_shown(f->hud); }
+// ---- the map panel: the floor north up, the same colours as the minimap
+
+ImVec2 map_point(const op_map_t& m, float x, float y) { return ImVec2(m.view.x0 + x * m.view.cell, m.view.y0 + y * m.view.cell); }
+
+void map_side(ImDrawList* dl, const op_map_t& m, int x, int y, int d, float from, float to, float k, ImU32 col) {
+    const float t = k * 0.5f;
+    float x0, y0, x1, y1;
+    switch (d) {
+    case NAV_NORTH: x0 = x + from, x1 = x + to, y0 = y - t, y1 = y + t; break;
+    case NAV_SOUTH: x0 = x + from, x1 = x + to, y0 = y + 1 - t, y1 = y + 1 + t; break;
+    case NAV_WEST: x0 = x - t, x1 = x + t, y0 = y + from, y1 = y + to; break;
+    default: x0 = x + 1 - t, x1 = x + 1 + t, y0 = y + from, y1 = y + to; break;
+    }
+    dl->AddRectFilled(map_point(m, x0, y0), map_point(m, x1, y1), col);
+}
+
+void map_cell_sides(ImDrawList* dl, const op_map_t& m, int x, int y, float wall, float door, ImU32 wall_col, ImU32 door_col) {
+    for (int d = 0; d < 4; d++) switch (minimap_side(m.nav, x, y, d, m.reveal)) {
+        case NAV_EDGE_WALL: map_side(dl, m, x, y, d, 0.0f, 1.0f, wall, wall_col); break;
+        case NAV_EDGE_DOOR_CLOSED: map_side(dl, m, x, y, d, 0.0f, 1.0f, door, door_col); break;
+        case NAV_EDGE_DOOR_OPEN:
+            map_side(dl, m, x, y, d, 0.0f, MM_JAMB_K, door, door_col);
+            map_side(dl, m, x, y, d, 1.0f - MM_JAMB_K, 1.0f, door, door_col);
+            break;
+        default: break;
+        }
+}
+
+void map_route(ImDrawList* dl, const op_map_t& m) {
+    const route_t& r = *m.path;
+    const float cell = m.view.cell, width = fmaxf(cell * 0.09f, 1.6f);
+    const ImU32 edge = colour(ImVec4(0.0f, 0.0f, 0.0f, 0.7f), 1.0f);
+    float phase = 0.0f;
+    for (int i = 1; i < r.count && minimap_cell_shown(m.nav, r.x[i], r.y[i], m.reveal); i++) {
+        const ImVec2 a = map_point(m, r.x[i - 1] + 0.5f, r.y[i - 1] + 0.5f), b = map_point(m, r.x[i] + 0.5f, r.y[i] + 0.5f);
+        dashed(dl, a, b, cell * 0.30f, cell * 0.20f, &phase, route_ink(r.step[i], 1.0f), edge, width);
+        if (r.step[i] & ROUTE_STEP_DOOR)
+            dl->AddCircle(ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f), cell * 0.16f, colour(kRouteDoor, 1.0f), 12, width);
+    }
+}
+
+void map_close_box(ImDrawList* dl, const wp_rect_t& c) {
+    const ImVec2 lo(c.x, c.y), hi(c.x + c.w, c.y + c.h);
+    const float in = c.w * 0.3f, t = fmaxf(1.5f, c.w * 0.08f);
+    dl->AddRectFilled(lo, hi, ImGui::ColorConvertFloat4ToU32(ImVec4(1, 1, 1, 0.08f)), c.w * 0.15f);
+    dl->AddLine(ImVec2(lo.x + in, lo.y + in), ImVec2(hi.x - in, hi.y - in), ImGui::ColorConvertFloat4ToU32(kAccent), t);
+    dl->AddLine(ImVec2(hi.x - in, lo.y + in), ImVec2(lo.x + in, hi.y - in), ImGui::ColorConvertFloat4ToU32(kAccent), t);
+}
+
+void map_panel(ImDrawList* dl, const op_map_t& m) {
+    const wp_map_layout_t& l = m.layout;
+    const wp_rect_t& p = l.panel;
+    const float round = l.text_px * 0.35f, cell = m.view.cell;
+    dl->AddRectFilled(ImVec2(p.x, p.y), ImVec2(p.x + p.w, p.y + p.h), ImGui::ColorConvertFloat4ToU32(kPanelBackground), round);
+    dl->AddRect(ImVec2(p.x, p.y), ImVec2(p.x + p.w, p.y + p.h), ImGui::ColorConvertFloat4ToU32(kAccent), round, 0, 1.0f);
+    dl->AddText(g_panel.vector, l.title_px, ImVec2(p.x + l.text_px, l.title.y + (l.title.h - l.title_px) * 0.5f),
+                ImGui::ColorConvertFloat4ToU32(kAccent), m.title);
+    map_close_box(dl, l.close);
+    const ImVec2 lo(l.map.x, l.map.y), hi(l.map.x + l.map.w, l.map.y + l.map.h);
+    dl->AddRectFilled(lo, hi, colour(ImVec4(0.02f, 0.03f, 0.05f, 1.0f), 1.0f));
+    dl->PushClipRect(lo, hi, true);
+    const int x0 = std::max(0, static_cast<int>(floorf((l.map.x - m.view.x0) / cell)));
+    const int y0 = std::max(0, static_cast<int>(floorf((l.map.y - m.view.y0) / cell)));
+    const int x1 = std::min(m.nav->width - 1, static_cast<int>(floorf((hi.x - m.view.x0) / cell)));
+    const int y1 = std::min(m.nav->height - 1, static_cast<int>(floorf((hi.y - m.view.y0) / cell)));
+    const ImU32 floor_col[3] = { 0, colour(ImVec4(MM_COLOR_FLOOR_UNKNOWN, 0.85f), 1.0f), colour(ImVec4(MM_COLOR_FLOOR, 0.9f), 1.0f) };
+    const ImU32 wall_col[3] = { 0, colour(ImVec4(MM_COLOR_WALL_UNKNOWN, 0.6f), 1.0f), colour(ImVec4(MM_COLOR_WALL, 1.0f), 1.0f) };
+    const ImU32 door_col[3] = { 0, colour(ImVec4(MM_COLOR_DOOR_UNKNOWN, 0.7f), 1.0f), colour(ImVec4(MM_COLOR_DOOR, 1.0f), 1.0f) };
+    const float wall = fmaxf(MM_WALL_K, MM_WALL_MIN_PX / cell), door = fmaxf(MM_DOOR_K, MM_DOOR_MIN_PX / cell);
+    for (int y = y0; y <= y1; y++)
+        for (int x = x0; x <= x1; x++) {
+            const minimap_cell_look_t look = minimap_cell_look(m.nav, x, y, m.reveal);
+            if (look != MM_CELL_HIDDEN) dl->AddRectFilled(map_point(m, x, y), map_point(m, x + 1, y + 1), floor_col[look]);
+        }
+    for (int look = MM_CELL_UNEXPLORED; look <= MM_CELL_EXPLORED; look++)
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++)
+                if (minimap_cell_look(m.nav, x, y, m.reveal) == look) map_cell_sides(dl, m, x, y, wall, door, wall_col[look], door_col[look]);
+    if (m.path) map_route(dl, m);
+    if (m.target) diamond(dl, map_point(m, m.target_x + 0.5f, m.target_y + 0.5f), cell * 0.3f, kWaypoint, 1.0f, 1.0f);
+    {
+        float dx, dy;
+        minimap_point_t t[4];
+        const ImVec2 c = map_point(m, m.nav->x + 0.5f, m.nav->y + 0.5f);
+        minimap_heading_dir(m.nav->heading, &dx, &dy);
+        minimap_player_shape(c.x, c.y, dx, dy, cell * 0.36f, t);
+        const ImVec2 arrow[4] = { ImVec2(t[0].x, t[0].y), ImVec2(t[1].x, t[1].y), ImVec2(t[2].x, t[2].y), ImVec2(t[3].x, t[3].y) };
+        dl->AddTriangleFilled(arrow[0], arrow[1], arrow[2], colour(ImVec4(MM_COLOR_PLAYER, 1.0f), 1.0f));
+        dl->AddTriangleFilled(arrow[0], arrow[2], arrow[3], colour(ImVec4(MM_COLOR_PLAYER, 1.0f), 1.0f));
+        dl->AddPolyline(arrow, 4, colour(ImVec4(0.0f, 0.0f, 0.0f, 0.95f), 1.0f), ImDrawFlags_Closed, 1.6f);
+    }
+    dl->PopClipRect();
+    const ImVec4 clip(l.footer.x, l.footer.y, l.footer.x + l.footer.w, l.footer.y + l.footer.h);
+    const float gap = l.text_px * 0.35f;
+    float y = l.footer.y;
+    const struct {
+        const char* text;
+        const ImVec4* ink;
+    } lines[] = { { m.objective, &kWaypoint }, { m.instruction, &kWhite }, { m.note, &kDim }, { m.done, &kDim },
+                  { m.pending, &kDim }, { m.help, &kDim } };
+    for (const auto& line : lines) {
+        if (!line.text || !line.text[0]) continue;
+        dl->AddText(g_panel.vector, l.text_px, ImVec2(l.footer.x, y), colour(*line.ink, 1.0f), line.text, nullptr, l.footer.w,
+                    &clip);
+        y += g_panel.vector->CalcTextSizeA(l.text_px, FLT_MAX, l.footer.w, line.text).y + gap;
+    }
+}
+
+bool shown(const op_frame_t* f) { return f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud); }
 
 void draw_ui(const op_frame_t* f) {
     ImDrawList* background = ImGui::GetBackgroundDrawList();
     hud(background, f->hud);
+    if (f->map && f->map->nav && f->map->nav->valid) map_panel(background, *f->map);
     frame_counter(background, f);
     if (f->menu) panel(f);
 }
@@ -564,6 +806,18 @@ extern "C" int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, flo
     return 1;
 }
 
+extern "C" int op_hud_waypoint_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1) {
+    cp_layout_t l;
+    if (!hud || !(hud->picture_w > 0.0f) || !(hud->picture_h > 0.0f)) return 0;
+    hud_layout(*hud, &l);
+    const float half = hud->objective[0] ? fmaxf(l.height * 3.0f, (l.right - l.left) * 0.5f) : l.height * 3.0f;
+    *x0 = l.centre - half;
+    *x1 = l.centre + half;
+    *y0 = l.text_y - l.small_px * 0.45f; /* the mitred outline of an upward chevron */
+    *y1 = l.text_y + l.small_px * (hud->objective[0] ? 2.75f : 1.3f);
+    return 1;
+}
+
 extern "C" int op_hud_minimap_circle(const op_hud_t* hud, float* cx, float* cy, float* radius) {
     minimap_frame_t fr;
     const minimap_rect_t pic = { hud ? hud->picture_x : 0.0f, hud ? hud->picture_y : 0.0f, hud ? hud->picture_w : 0.0f,
@@ -572,5 +826,36 @@ extern "C" int op_hud_minimap_circle(const op_hud_t* hud, float* cx, float* cy, 
     *cx = fr.cx;
     *cy = fr.cy;
     *radius = fr.radius;
+    return 1;
+}
+
+extern "C" void op_hud_set_waypoint(op_hud_t* hud, const wp_state_t* w, const nav_snapshot_t* s, int route, const char* no_route,
+                                    const char* here, const char* step, const char* steps) {
+    const wp_status_t status = wp_status(w, s);
+    if (status != WP_STATUS_ROUTE && status != WP_STATUS_NO_ROUTE) return;
+    hud->waypoint = 1;
+    hud->route = route;
+    hud->target_x = w->target.x;
+    hud->target_y = w->target.y;
+    hud->target_relative = cp_relative(cp_bearing_cells(s->x, s->y, w->target.x, w->target.y), s->heading);
+    hud->path = status == WP_STATUS_ROUTE ? &w->route : nullptr;
+    hud->next_turn = wp_next_turn(w, s);
+    if (!hud->path) snprintf(hud->distance, sizeof hud->distance, "%s", no_route);
+    else if (wp_arrived(w, s)) snprintf(hud->distance, sizeof hud->distance, "%s", here);
+    else snprintf(hud->distance, sizeof hud->distance, "%d %s", w->route.steps, w->route.steps == 1 ? step : steps);
+}
+
+extern "C" int op_map_build(op_map_t* m, wp_map_t* map, const wp_state_t* w, const nav_snapshot_t* s, int reveal, float x, float y,
+                            float width, float height) {
+    *m = op_map_t{};
+    if (!map->open || !s->valid || !wp_map_layout(x, y, width, height, &m->layout)) return 0;
+    wp_map_follow(map, &m->layout, s->width, s->height);
+    wp_map_view(map, &m->layout, s->width, s->height, &m->view);
+    m->nav = s;
+    m->reveal = reveal;
+    m->target = wp_active(w, s);
+    m->target_x = w->target.x;
+    m->target_y = w->target.y;
+    m->path = wp_status(w, s) == WP_STATUS_ROUTE ? &w->route : nullptr;
     return 1;
 }

@@ -309,6 +309,10 @@ static void act(sk_key_action_t action) {
         present_release_input(); /* nothing the game holds stays held under the menu */
         if (present_title.action) present_title.action(PRESENT_ACTION_MENU);
         break;
+    case SK_KEY_MAP:
+        present_release_input();
+        if (present_title.action) present_title.action(PRESENT_ACTION_MAP);
+        break;
     default: break;
     }
 }
@@ -329,7 +333,8 @@ static int our_key(UINT m, WPARAM vk, LPARAM lp) {
         return 1;
     }
     const int down = m == WM_KEYDOWN || m == WM_SYSKEYDOWN, repeat = (lp & (1 << 30)) != 0 && down;
-    const sk_key_action_t action = sk_key_policy(m, (unsigned)vk, repeat, (lp & (1 << 29)) != 0);
+    sk_key_action_t action = sk_key_policy(m, (unsigned)vk, repeat, (lp & (1 << 29)) != 0);
+    if (action == SK_KEY_MAP && !(present_title.map_available && present_title.map_available())) action = SK_KEY_TO_GAME;
     if ((menu_open() || (!down && s_menu_keys[vk & 0xFF])) && !sk_key_passes_menu(action)) {
         s_menu_keys[vk & 0xFF] = (uint8_t)down;
         if (present_title.overlay_key) present_title.overlay_key((unsigned)vk, down, repeat);
@@ -377,7 +382,7 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_MOUSEMOVE:
         if (menu_open()) {
-            if (present_title.overlay_pointer) present_title.overlay_pointer(0, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+            if (present_title.overlay_pointer) present_title.overlay_pointer(PRESENT_POINTER_MOVE, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             return 0;
         }
         if (lp != s_mouse_lp) { /* Windows sends one where nothing moved too: it took the pad's pointer back */
@@ -397,8 +402,8 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_MBUTTONUP: {
         const int down = m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN;
         if (menu_open()) {
-            if (m == WM_LBUTTONDOWN && present_title.overlay_pointer)
-                present_title.overlay_pointer(1, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+            const int event = m == WM_LBUTTONDOWN ? PRESENT_POINTER_LEFT : m == WM_RBUTTONDOWN ? PRESENT_POINTER_RIGHT : -1;
+            if (event >= 0 && present_title.overlay_pointer) present_title.overlay_pointer(event, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             return 0;
         }
         const int b = (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0);
@@ -410,6 +415,16 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         send_mouse();
         return 0;
     }
+    case WM_MOUSEWHEEL:
+        if (menu_open()) {
+            POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+            ScreenToClient(h, &p);
+            if (present_title.overlay_pointer)
+                present_title.overlay_pointer(GET_WHEEL_DELTA_WPARAM(wp) > 0 ? PRESENT_POINTER_WHEEL_UP : PRESENT_POINTER_WHEEL_DOWN, p.x,
+                                              p.y);
+            return 0;
+        }
+        break;
     case WM_SETCURSOR: /* over the picture the game draws its own; over the bars and the menu, Windows' */
         if (LOWORD(lp) == HTCLIENT) {
             POINT p;

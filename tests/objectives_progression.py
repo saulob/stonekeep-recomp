@@ -1,0 +1,405 @@
+"""The campaign's objectives on the real floors, headless. Guest memory dumps are made from the installed game (tools/sk_maps.py:
+grids, the MAZ items, carried items and container contents off the cells, the journal where level01's init creates it, the
+proven stairway cells as scripted cells), inside a private temporary directory.
+
+1. A replay through stonekeep_objective_tests (STONEKEEP_PROGRESSION): a new game on level01a, the way to the stairway, the
+   floor word changing before level01's grid replaces the entrance's in the same buffer (log 091), the journal found where it
+   lies, routes from (3, 23), (3, 24) and (5, 24), the journal taken and the next objective.
+2. Every objective through stonekeep_nav_evidence --objective, on the floor its stage starts on and on its own floor.
+
+Every route is checked against a search written here from the wall bits with route.c's tiers. Reads the game's files only.
+    python -B tests/objectives_progression.py <stonekeep_objective_tests.exe> <stonekeep_nav_evidence.exe>"""
+import json
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, "tools")]
+import objectives_retail  # noqa: E402
+import sk_maps  # noqa: E402
+from waypoint_floors import private_folder, walkable  # noqa: E402
+
+GRID = 0x00652AB0
+ITEMS, ITEM_BYTES, ITEMS_MAX = 0x67E2E0, 0x2F, 2000
+CELL_ITEMS, ITEM_NEXT = 0x0D, 0x18
+HAND, BACKPACK, PARTY, MEMBER = 0x69C6A8, 0x69C69C, 0x69A1E0, 0x4CF
+DIARY = 41
+JOURNAL_AT = (10, 5)  # 0x44E084 -> 0x423A6C(-1, 41, y 5, x 10): run under Unicorn, docs/reverse-engineering.md
+START = (15, 3, 16)   # a new game: level01a, the party at (3, 16) (every scene capture of a new game)
+OPPOSITE = (2, 3, 0, 1)
+TIERS = ((0, 0, 0), (0, 1, 0), (1, 0, 0), (1, 1, 0), (1, 1, 1))
+BLOCKED, OPEN, DOOR, LOCKED = range(4)
+
+failures = checks = 0
+
+
+def check(ok, what):
+    global failures, checks
+    checks += 1
+    if not ok:
+        failures += 1
+        print("FAIL " + what)
+
+
+# ---- the reference: route.c's search, written again from the wall bits
+
+def side(walls, d):
+    door, blocked = walls & sk_maps.MARK_BIT[d], walls & sk_maps.WALL_BIT[d]
+    if door:
+        return "closed" if blocked else "open"
+    return "wall" if blocked else "open"
+
+
+def edge(cells, codes, x, y, d):
+    nx, ny = x + sk_maps.DX[d], y + sk_maps.DY[d]
+    if not walkable(cells, x, y) or not walkable(cells, nx, ny):
+        return BLOCKED
+    here, there = side(cells[y][x]["walls"], d), side(cells[ny][nx]["walls"], OPPOSITE[d])
+    if "wall" in (here, there):
+        return BLOCKED
+    if "closed" not in (here, there):
+        return OPEN
+    return LOCKED if (x, y) in codes or (nx, ny) in codes else DOOR
+
+
+def reference(cells, codes, explored, start, goals):
+    """(tier, steps) of the first tier that reaches a goal, or (0, None)."""
+    for tier, (unknown, relaxed, locked) in enumerate(TIERS, 1):
+        dist, queue = {start: 0}, [start]
+        for at in queue:
+            if at in goals:
+                return tier, dist[at]
+            for d in range(4):
+                e = edge(cells, codes, at[0], at[1], d)
+                if e == BLOCKED or (e == DOOR and not relaxed) or (e == LOCKED and not locked):
+                    continue
+                n = (at[0] + sk_maps.DX[d], at[1] + sk_maps.DY[d])
+                if n in dist or not (unknown or n in explored or n == start):
+                    continue
+                if n not in goals and n in codes and not relaxed:
+                    continue
+                dist[n] = dist[at] + 1
+                queue.append(n)
+    return 0, None
+
+
+def beside(cells, x, y):
+    out = set()
+    for d in range(4):
+        nx, ny = x + sk_maps.DX[d], y + sk_maps.DY[d]
+        if walkable(cells, nx, ny) and side(cells[ny][nx]["walls"], OPPOSITE[d]) != "wall":
+            out.add((nx, ny))
+    return out
+
+
+def legal(cells, codes, cells_of_route):
+    return all(edge(cells, codes, a[0], a[1], d) != BLOCKED
+               for a, b in zip(cells_of_route, cells_of_route[1:])
+               for d in range(4) if (a[0] + sk_maps.DX[d], a[1] + sk_maps.DY[d]) == b) and \
+        all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip(cells_of_route, cells_of_route[1:]))
+
+
+# ---- floors and guest memory
+
+class Floor:
+    def __init__(self, game, level, stairways):
+        maze = sk_maps.parse_maze(sk_maps.maze_bytes(game, level))
+        self.level, self.cells = level, sk_maps.maze_cells(maze)
+        self.height, self.width = len(self.cells), len(self.cells[0])
+        self.codes = {(x, y) for f, x, y, *_ in stairways if f == level}
+        self.floor_items = [(it[0], it[2], it[1]) for it in maze["items"]]  # (type, x, y)
+        self.held_items = [c[0] for o in maze["objects"] for c in o["contents"]]
+        self.held_items += [c[0] for o in maze["objects"] for cr in o["creatures"] for c in cr["carried"]]
+        self.held_items += [c[0] for m in maze["monsters"] for c in m["carried"]]
+        if level == 1:
+            self.floor_items.append((DIARY,) + JOURNAL_AT)
+
+
+class Memory:
+    def __init__(self):
+        self.pages = {}
+
+    def put(self, va, data):
+        for i, b in enumerate(data):
+            page = self.pages.setdefault((va + i) & ~0xFFF, bytearray(4096))
+            page[(va + i) & 0xFFF] = b
+
+    def w16(self, va, value):
+        self.put(va, struct.pack("<h", value))
+
+    def write(self, path):
+        with open(path, "wb") as f:
+            f.write(b"SKMEM001")
+            for va in sorted(self.pages):
+                f.write(struct.pack("<II", va, 4096) + bytes(self.pages[va]))
+
+
+def guest(floor, level_word, at, facing, visited, taken=(), hand=-5):
+    """The game's state: `floor`'s grid and items under the floor word `level_word`, the party at `at`. Items of `taken`
+    (types) are off the floor; `hand` is the hand's item index."""
+    m = Memory()
+    m.w16(sk_maps.MAP_WIDTH, floor.width)
+    m.w16(sk_maps.MAP_HEIGHT, floor.height)
+    m.w16(sk_maps.PLAYER_LEVEL, level_word)
+    m.w16(sk_maps.PLAYER_X, at[0])
+    m.w16(sk_maps.PLAYER_Y, at[1])
+    m.w16(sk_maps.PLAYER_DIR, facing)
+    m.put(sk_maps.GRID_POINTER, struct.pack("<I", GRID))
+    m.w16(HAND, hand)
+    m.w16(BACKPACK, -4)
+    for i in range(4):
+        m.w16(PARTY + i * MEMBER, -1)
+    heads, index = {}, 0
+    for kind, x, y in floor.floor_items:
+        record = ITEMS + index * ITEM_BYTES
+        m.w16(record, kind)
+        if kind in taken:
+            m.w16(record + 6, -1)
+            m.w16(record + 8, -1)
+            m.w16(record + ITEM_NEXT, -4 if index == hand else -100)
+        else:
+            m.w16(record + 6, y)
+            m.w16(record + 8, x)
+            m.w16(record + ITEM_NEXT, heads.get((x, y), -1))
+            heads[(x, y)] = index
+        index += 1
+    for kind in floor.held_items:
+        record = ITEMS + index * ITEM_BYTES
+        m.w16(record, kind)
+        m.w16(record + 6, -1)
+        m.w16(record + 8, -1)
+        m.w16(record + ITEM_NEXT, -100)
+        index += 1
+    grid = bytearray()
+    for y in range(floor.height):
+        for x in range(floor.width):
+            c = floor.cells[y][x]
+            flags = (c["flags"] & ~sk_maps.VISITED) | (sk_maps.VISITED if (x, y) in visited else 0)
+            grid += bytes((flags & 0xFF, c["flags2"] & 0xFF, c["walls"])) + struct.pack("<4b", *c["sides"])
+            grid += struct.pack("<h", 1 if (x, y) in floor.codes else 0) + bytes(4)
+            grid += struct.pack("<h", heads.get((x, y), -1)) + bytes(sk_maps.CELL_SIZE - CELL_ITEMS - 2)
+    m.put(GRID, grid)
+    return m
+
+
+def item_index(floor, kind):
+    return next(i for i, (k, _, _) in enumerate(floor.floor_items) if k == kind)
+
+
+# ---- 1. the replay
+
+def replay(tests, folder, floors, stairways):
+    l15, l1 = floors[15], floors[1]
+    frames, checks_after = [], []
+
+    def frame(label, memory, retraces, saved="-"):
+        name = "frame_%02d.bin" % len(frames)
+        memory.write(os.path.join(folder, name))
+        frames.append("%s %d %s %s" % (name, retraces, label, saved))
+
+    descend = {(x, y) for f, x, y, d, to, *_ in stairways if f == 15 and to == 1}
+    _, sx, sy = START
+    frame("new_game", guest(l15, 15, (sx, sy), 2, set()), 12)
+    frame("stairway", guest(l15, 15, (3, 23), 0, {(sx, sy)}), 12)
+    frame("floor_word", guest(l15, 1, (3, 22), 0, {(sx, sy), (3, 23)}), 3)
+    walked = set()
+    frame("level01_grid", guest(l1, 1, (3, 22), 2, walked), 16, "15")
+    positions = [(3, 23), (3, 24), (5, 24)]
+    trail = [(3, 22), (3, 23), (3, 24), (4, 24), (5, 24)]
+    for at in positions:
+        walked = set(trail[:trail.index(at)])
+        frame("at_%d_%d" % at, guest(l1, 1, at, 2, walked), 4, "15")
+    journal = item_index(l1, DIARY)
+    frame("journal_taken", guest(l1, 1, (10, 4), 2, set(trail), taken={DIARY}, hand=journal), 16, "15")
+    with open(os.path.join(folder, "frames.txt"), "w") as f:
+        f.write("\n".join(frames) + "\n")
+
+    env = dict(os.environ, STONEKEEP_PROGRESSION=folder)
+    out = subprocess.run([tests], capture_output=True, text=True, timeout=120, env=env)
+    check(out.returncode == 0, "the objective tests pass with the replay (%s)" % out.stdout[-400:])
+    seen = {}
+    for line in out.stdout.splitlines():
+        if line.startswith("{\"frame\""):
+            r = json.loads(line)
+            seen[r["frame"]] = r
+    check(len(seen) == len(frames), "every frame replayed (%d of %d)" % (len(seen), len(frames)))
+    if len(seen) != len(frames):
+        return
+
+    def route_ok(r, floor, explored, goals, what):
+        tier, steps = reference(floor.cells, floor.codes, explored, (r["x"], r["y"]), goals)
+        check(r["status"] == "route" and r["steps"] == steps and r["tier"] == tier,
+              "%s: %s steps, tier %s, as the reference (got %s steps, tier %s)" % (what, steps, tier, r["steps"], r["tier"]))
+        check(legal(floor.cells, floor.codes, [tuple(c) for c in r["cells"]]), "%s: every step passes the walls" % what)
+        check(r["hud_waypoint"] == 1 and r["hud_path"] == 1 and
+              r["hud_distance"] == ("You are there" if steps == 0 else "%d step%s" % (steps, "" if steps == 1 else "s")),
+              "%s: the HUD shows the waypoint, its route and \"%s\"" % (what, r["hud_distance"]))
+        return steps
+
+    r = seen["new_game"]
+    check(r["valid"] and r["level"] == 15 and r["current"] == "entrance.descend" and r["goal"] == "stairs" and r["via"] == 1,
+          "a new game: down to the ruins by a stairway (%s)" % r)
+    steps = route_ok(r, l15, {(sx, sy)}, descend, "the way to the stairway")
+    print("objectives progression: new game at %s, %d steps to a stairway down (tier %d)" % ((sx, sy), steps, r["tier"]))
+    r = seen["stairway"]
+    check(r["status"] == "route" and r["steps"] == 0 and r["hud_distance"] == "You are there", "on the stairway (%s)" % r)
+
+    r = seen["floor_word"]
+    check(r["level"] == 1 and r["current"] == "ruins.journal" and "entrance.descend" in r["done"] and r["notices"] == 1 and
+          r["loads"] == 0, "the floor word: the first objective done, the journal current (%s)" % r)
+    check(r["live"] == "absent" and r["goal"] == "unknown" and r["status"] == "none",
+          "the entrance's items under the new floor word: no journal shown yet (%s %s)" % (r["live"], r["reason"]))
+
+    r = seen["level01_grid"]
+    check(r["rewrites"] == 1 and r["loads"] == 0 and r["current"] == "ruins.journal",
+          "level01's grid in the same buffer: a new map of the same floor, no load (%s)" % r)
+    check(r["live"] == "on_floor" and r["live_cells"] == [list(JOURNAL_AT)] and r["goal"] == "here" and r["from_items"] == 1 and
+          r["marker"] == list(JOURNAL_AT), "the journal found where level01's init lays it (%s)" % r)
+    goals = beside(l1.cells, *JOURNAL_AT)
+    check({(g[0], g[1]) for g in r["goals"]} == goals and goals, "the cells beside the journal: %s" % sorted(goals))
+    steps = route_ok(r, l1, set(), goals, "from the arrival (3, 22)")
+    print("objectives progression: level01 from (3, 22): journal at %s, %d steps (tier %d)" % (JOURNAL_AT, steps, r["tier"]))
+    for at in positions:
+        r = seen["at_%d_%d" % at]
+        walked = set(trail[:trail.index(at)])
+        steps = route_ok(r, l1, walked, goals, "from %s" % (at,))
+        print("objectives progression: from %s: %d steps (tier %d, %d doors never seen open)" % (at, steps, r["tier"], r["unproven"]))
+
+    r = seen["journal_taken"]
+    check("ruins.journal" in r["done"] and r["current"] == "ruins.afri_orb" and r["notices"] == 2 and r["loads"] == 0,
+          "the journal taken: done, and the next objective (%s)" % r)
+    check(r["live"] == "off_cells" and r["goal"] == "here" and r["how"] == 4 and r["marker"] == [14, 13],
+          "Afri's Orb carried: led to where its carrier starts (%s)" % r)
+    route_ok(r, l1, set(trail), beside(l1.cells, 14, 13), "to Afri's Orb's carrier")
+    for name in frames:
+        path = os.path.join(folder, name.split()[0])
+        with open(path, "rb") as f:
+            before = f.read()
+        with open(path, "rb") as f:
+            check(f.read() == before, "%s is only read" % name.split()[0])
+
+
+# ---- 2. every objective
+
+def stage_floors(objectives):
+    """The floor each stage starts on: where the previous stage's exit leads, level01a for the first."""
+    start, stages = {0: 15}, sorted({o["stage"] for o in objectives})
+    for s in stages[1:]:
+        exits = [o["level"] for o in objectives if o["stage"] == s - 1 and o["exit"]]
+        start[s] = exits[0] if exits else None
+    return start
+
+
+def arrivals(stairways, level):
+    if level == 15:
+        return [START[1:]]
+    return list(dict.fromkeys((ax, ay) for f, x, y, d, to, ax, ay, ev in stairways if to == level and ax >= 0))
+
+
+def evaluate(tool, folder, floors, game, stairways, objective, level, at):
+    if level not in floors:
+        floors[level] = Floor(game, level, stairways)
+    floor = floors[level]
+    path = os.path.join(folder, "objective_%d.bin" % level)
+    guest(floor, level, at, 0, set()).write(path)
+    out = subprocess.run([tool, path, "-", "--objective", objective], capture_output=True, text=True, timeout=60)
+    found = {}
+    for line in out.stdout.splitlines():
+        if line.startswith("{\"objective\""):
+            found["goal"] = json.loads(line)
+        elif line.startswith("{\"waypoint\""):
+            found["route"] = json.loads(line)
+    return floor, found
+
+
+def coverage(tool, folder, game, floors, objectives, stairways):
+    starts = stage_floors(objectives)
+    table = {"proven": 0, "resolved": 0, "dynamic": 0, "routed": 0, "confirmed": 0}
+    unrouted, unknown = [], []
+    for o in objectives:
+        rows = []
+        floors_to_try = [starts.get(o["stage"])] + ([] if o["exit"] else [o["level"]])
+        for level in dict.fromkeys(l for l in floors_to_try if l is not None):
+            if not arrivals(stairways, level):
+                rows.append((level, None, "no proven arrival on this floor"))
+                continue
+            best = None
+            for at in arrivals(stairways, level):
+                floor, found = evaluate(tool, folder, floors, game, stairways, o["id"], level, at)
+                g, r = found.get("goal"), found.get("route")
+                check(g is not None, "%s on %d: evaluated" % (o["id"], level))
+                if g is None:
+                    continue
+                if g["kind"] in ("here", "stairs"):
+                    goals = {(c[0], c[1]) for c in g["goals"]}
+                    tier, steps = reference(floor.cells, floor.codes, set(), at, goals)
+                    ok = r is not None and (r["status"] == "route") == (tier > 0) and \
+                        (not tier or (r["steps"], r["tier"]) == (steps, tier))
+                    check(ok, "%s on %d from %s: as the reference (%s %s, got %s)" % (o["id"], level, at, tier, steps, r))
+                    if r and r["status"] == "route":
+                        row = (level, at, "%s%s, %d steps, tier %d, %s" % (
+                            g["kind"], " from the item table" if g["from_items"] else "", r["steps"], r["tier"],
+                            "conditional: %d door(s) never seen open" % r["unproven"] if r["unproven"] else "confirmed"),
+                            (r["unproven"] > 0, r["steps"]))
+                    else:
+                        row = (level, at, "%s%s, no route" % (g["kind"], " from the item table" if g["from_items"] else ""),
+                               (2, 0))
+                else:
+                    row = (level, at, "unknown: " + g["reason"], (3, 0))
+                if best is None or row[3] < best[3]:
+                    best = row
+            if best:
+                rows.append(best[:3])
+        resolved = [row for row in rows if row[2].startswith(("here", "stairs"))]
+        routed = [row for row in rows if "steps" in row[2]]
+        table["proven"] += o["evidence"] == "OB_PROVEN"
+        table["resolved"] += bool(resolved)
+        table["dynamic"] += any("item table" in row[2] for row in rows)
+        table["routed"] += bool(routed)
+        table["confirmed"] += any("confirmed" in row[2] for row in routed)
+        if not resolved:
+            unknown.append(o["id"])
+        elif not routed:
+            unrouted.append(o["id"])
+        for level, at, what in rows:
+            print("objectives coverage: %-20s %-10s floor %2d from %-8s %s" % (o["id"], o["evidence"][3:].lower(), level,
+                                                                             str(at), what))
+    print("objectives coverage: %d objectives identified, %d proven, %d with a destination (%d from the item table), %d with a "
+          "route on the floors' initial grids (%d confirmed, %d conditional only)" %
+          (len(objectives), table["proven"], table["resolved"], table["dynamic"], table["routed"], table["confirmed"],
+           table["routed"] - table["confirmed"]))
+    print("objectives coverage: destination but no route on the initial grid (scripts, levers or doors open it in play): %s" %
+          (", ".join(unrouted) or "none"))
+    print("objectives coverage: destination unknown: %s" % (", ".join(unknown) or "none"))
+
+
+def main():
+    if len(sys.argv) != 3 or not all(os.path.isfile(p) for p in sys.argv[1:]):
+        print("usage: objectives_progression.py <stonekeep_objective_tests.exe> <stonekeep_nav_evidence.exe>")
+        return 2
+    game = os.environ.get("STONEKEEP_GAME") or sk_maps.default_game_dir()
+    if not os.path.isdir(game):
+        print("objectives progression: no installed game at %s, skipped" % game)
+        return 0
+    _, objectives, stairways, _ = objectives_retail.table()
+    text = open(objectives_retail.SOURCE, encoding="utf-8").read()
+    for o in objectives:
+        entry = text[text.index('{ "%s"' % o["id"]):]
+        entry = entry[:entry.index("\n")]
+        fields = [f.strip() for f in entry.split(",")]
+        o["stage"], o["exit"], o["evidence"] = int(fields[1]), "OB_EXIT" in fields[3], fields[4]
+    tests, tool = (os.path.abspath(p) for p in sys.argv[1:])
+    with tempfile.TemporaryDirectory(prefix="sk_objectives_progression_") as folder:
+        folder = private_folder(folder)
+        floors = {level: Floor(game, level, stairways) for level in (15, 1)}
+        replay(tests, folder, floors, stairways)
+        coverage(tool, folder, game, floors, objectives, stairways)
+    print("objectives progression: %d checks, %d failures" % (checks, failures))
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

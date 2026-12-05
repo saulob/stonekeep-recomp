@@ -137,6 +137,59 @@ void minimap_heading_dir(float heading_deg, float* dx, float* dy) {
     *dy = -cosf(rad);
 }
 
+void minimap_arrow(float cx, float cy, float dx, float dy, float k, minimap_point_t out[3]) {
+    out[0] = (minimap_point_t){ cx + dx * k, cy + dy * k };
+    out[1] = (minimap_point_t){ cx - dx * k * 0.5f - dy * k * 0.5f, cy - dy * k * 0.5f + dx * k * 0.5f };
+    out[2] = (minimap_point_t){ cx - dx * k * 0.5f + dy * k * 0.5f, cy - dy * k * 0.5f - dx * k * 0.5f };
+}
+
+void minimap_waypoint(const minimap_frame_t* f, float x, float y, minimap_marker_t* out) {
+    float sx, sy, dx, dy, d, anchor = f->radius * MM_EDGE_ANCHOR, clear = f->radius * MM_WAYPOINT_CLEAR, at;
+    minimap_to_screen(f, x, y, &sx, &sy);
+    dx = sx - f->cx;
+    dy = sy - f->cy;
+    d = sqrtf(dx * dx + dy * dy);
+    if (d > 1e-3f) {
+        dx /= d;
+        dy /= d;
+    } else {
+        dx = 0.0f;
+        dy = -1.0f;
+        d = 0.0f;
+    }
+    out->inside = d <= anchor;
+    out->icon = out->inside ? MM_ICON_DIAMOND : MM_ICON_ARROW;
+    at = d > anchor ? anchor : d < clear ? clear : d;
+    out->x = f->cx + dx * at;
+    out->y = f->cy + dy * at;
+    out->dir_x = dx;
+    out->dir_y = dy;
+}
+
+int minimap_clip_segment(const minimap_frame_t* f, float inset, minimap_point_t* a, minimap_point_t* b) {
+    const float r = f->radius * inset, ax = a->x - f->cx, ay = a->y - f->cy, dx = b->x - a->x, dy = b->y - a->y;
+    const float qa = dx * dx + dy * dy, qb = 2.0f * (ax * dx + ay * dy), qc = ax * ax + ay * ay - r * r;
+    float t0 = 0.0f, t1 = 1.0f;
+    if (!(r > 0.0f) || !isfinite(qa) || !isfinite(qc)) return 0;
+    if (qa < 1e-12f) return qc <= 0.0f;
+    {
+        const float disc = qb * qb - 4.0f * qa * qc;
+        if (disc < 0.0f) return 0;
+        const float root = sqrtf(disc), enter = (-qb - root) / (2.0f * qa), leave = (-qb + root) / (2.0f * qa);
+        if (enter > t0) t0 = enter;
+        if (leave < t1) t1 = leave;
+    }
+    if (t0 >= t1) return 0;
+    {
+        const minimap_point_t from = *a;
+        a->x = from.x + dx * t0;
+        a->y = from.y + dy * t0;
+        b->x = from.x + dx * t1;
+        b->y = from.y + dy * t1;
+    }
+    return 1;
+}
+
 void minimap_player_shape(float cx, float cy, float dx, float dy, float k, minimap_point_t out[4]) {
     static const float local[4][2] = { { 1.0f, 0.0f }, { -0.78f, -0.72f }, { -0.38f, 0.0f }, { -0.78f, 0.72f } };
     /* area centroid of the tip-wing-notch and tip-notch-wing triangles, so the arrow pivots on the player */

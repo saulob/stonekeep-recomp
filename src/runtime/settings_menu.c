@@ -46,6 +46,9 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_COMPASS: v->compass ^= 1; return 1;
     case SM_MINIMAP: v->minimap ^= 1; return 1;
     case SM_REVEAL_MAP: v->reveal_map ^= 1; return 1;
+    case SM_WAYPOINTS: v->waypoints ^= 1; return 1;
+    case SM_WAYPOINT_ROUTE: v->waypoint_route ^= 1; return 1;
+    case SM_OBJECTIVE_TEXT: v->objective_text ^= 1; return 1;
     case SM_CONTROLLER: v->controller ^= 1; return 1;
     default: return 0;
     }
@@ -102,6 +105,9 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_COMPASS, "Enable Compass", k_off_on[v->compass != 0], v->compass != 0);
     item(s, rows, &n, max, SM_MINIMAP, "Enable Minimap", k_off_on[v->minimap != 0], v->minimap != 0);
     item(s, rows, &n, max, SM_REVEAL_MAP, "Reveal Full Map", k_off_on[v->reveal_map != 0], v->reveal_map != 0);
+    item(s, rows, &n, max, SM_WAYPOINTS, "Enable Waypoints", k_off_on[v->waypoints != 0], v->waypoints != 0);
+    item(s, rows, &n, max, SM_WAYPOINT_ROUTE, "Show Waypoint Route", k_off_on[v->waypoint_route != 0], v->waypoint_route != 0);
+    item(s, rows, &n, max, SM_OBJECTIVE_TEXT, "Show Objective Text", k_off_on[v->objective_text != 0], v->objective_text != 0);
     section(rows, &n, max, "Controls");
     item(s, rows, &n, max, SM_CONTROLLER, "Controller", k_off_on[v->controller != 0], v->controller != 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);

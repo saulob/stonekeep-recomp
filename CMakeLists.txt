@@ -98,6 +98,10 @@ add_library(stonekeep_present STATIC
     src/runtime/compass_policy.c
     src/runtime/minimap.c
     src/runtime/navigation.c
+    src/runtime/route.c
+    src/runtime/waypoint.c
+    src/runtime/objective_policy.c
+    src/runtime/objectives.c
     src/runtime/overlay_panel.cpp
     src/runtime/settings_menu.c
     third_party/imgui/backends/imgui_impl_dx11.cpp)
@@ -110,7 +114,8 @@ set_source_files_properties(
     src/runtime/present/present_win.c src/runtime/fps_counter.c src/runtime/hotkeys.c src/runtime/menu_layout.c
     src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
-    src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c
+    src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
+    src/runtime/objective_policy.c src/runtime/objectives.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -301,6 +306,23 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_navigation_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME navigation COMMAND stonekeep_navigation_tests)
 
+    # Waypoints, routes and the map panel, headless (level01a from STONEKEEP_SCENE_CAPTURES when it is set).
+    add_executable(stonekeep_waypoint_tests tests/waypoint_tests.c)
+    target_link_libraries(stonekeep_waypoint_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_waypoint_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME waypoints COMMAND stonekeep_waypoint_tests)
+
+    # The campaign's objectives: the table, the tracker, party_has over a guest of its own, the saved floors, the texts.
+    add_executable(stonekeep_objective_tests tests/objective_tests.c)
+    target_link_libraries(stonekeep_objective_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_objective_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME objectives COMMAND stonekeep_objective_tests)
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        # The objective table against the installed game's files (skipped without it).
+        add_test(NAME objectives_retail COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_retail.py")
+    endif()
+
     # The compass and the minimap drawn by the real overlay on a WARP device with no window: over a capture, or checked
     # pixel by pixel over a level of its own (--self-test).
     add_executable(stonekeep_nav_evidence tools/nav_evidence.cpp)
@@ -308,6 +330,15 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_nav_evidence PRIVATE stonekeep_present)
     target_compile_options(stonekeep_nav_evidence PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME navigation_overlay COMMAND stonekeep_nav_evidence --self-test)
+    # Routes on two more real floors decoded from the installed game (skipped without it).
+    find_package(Python3 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME waypoint_floors COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/waypoint_floors.py"
+                                              $<TARGET_FILE:stonekeep_nav_evidence>)
+        # The campaign replayed on the real level01a and level01, and every objective's goal and route (skipped without it).
+        add_test(NAME objectives_progression COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_progression.py"
+                                                     $<TARGET_FILE:stonekeep_objective_tests> $<TARGET_FILE:stonekeep_nav_evidence>)
+    endif()
 
     add_executable(stonekeep_video_evidence tools/video_evidence.cpp)
     target_link_libraries(stonekeep_video_evidence PRIVATE stonekeep_present)

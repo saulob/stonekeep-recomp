@@ -15,12 +15,13 @@ typedef enum {
     SK_KEY_FRAME_COUNTER, /* F6 */
     SK_KEY_VIVID,         /* F9 */
     SK_KEY_NEXT_FILTER,   /* F12 */
-    SK_KEY_SCENE_CAPTURE  /* Alt+F8 */
+    SK_KEY_SCENE_CAPTURE, /* Alt+F8 */
+    SK_KEY_MAP            /* F1: the waypoint map, which SK.EXE's key handler (0x422581) leaves unused */
 } sk_key_action_t;
 
 enum { SK_MSG_KEYDOWN = 0x100, SK_MSG_KEYUP = 0x101, SK_MSG_SYSKEYDOWN = 0x104, SK_MSG_SYSKEYUP = 0x105 };
-enum { SK_VK_RETURN = 0x0D, SK_VK_F4 = 0x73, SK_VK_F6 = 0x75, SK_VK_F8 = 0x77, SK_VK_F9 = 0x78, SK_VK_F10 = 0x79, SK_VK_F11 = 0x7A,
-       SK_VK_F12 = 0x7B };
+enum { SK_VK_RETURN = 0x0D, SK_VK_F1 = 0x70, SK_VK_F4 = 0x73, SK_VK_F6 = 0x75, SK_VK_F8 = 0x77, SK_VK_F9 = 0x78, SK_VK_F10 = 0x79,
+       SK_VK_F11 = 0x7A, SK_VK_F12 = 0x7B };
 
 sk_key_action_t sk_key_policy(unsigned msg, unsigned vk, int repeat, int alt);
 

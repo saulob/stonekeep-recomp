@@ -9,6 +9,7 @@ sk_key_action_t sk_key_policy(unsigned msg, unsigned vk, int repeat, int alt) {
     if (msg != SK_MSG_KEYDOWN && msg != SK_MSG_KEYUP && msg != SK_MSG_SYSKEYDOWN && msg != SK_MSG_SYSKEYUP)
         return SK_KEY_TO_GAME;
     switch (vk) {
+    case SK_VK_F1: return once(down, repeat, SK_KEY_MAP);
     case SK_VK_F11: return once(down, repeat, SK_KEY_FULLSCREEN);
     case SK_VK_RETURN: return alt ? once(down, repeat, SK_KEY_FULLSCREEN) : SK_KEY_TO_GAME;
     /* F10 alone is Windows' menu-bar key: its key-up must never reach DefWindowProc either. */

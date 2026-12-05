@@ -1,0 +1,221 @@
+/* The campaign's objectives without the guest (Trespasser's objective_policy): a table built from SK.EXE and the MAZ files,
+ * each objective done by the game's own state (an item the party holds, as SK.EXE's party_has 0x45B0D8 decides, or a floor
+ * the game has saved on leaving it), the floors' proven stairways, which objective is current, and the texts in the four
+ * languages of the game versions. tests/objectives_retail.py checks the table against the retail data. */
+#ifndef SK_OBJECTIVE_POLICY_H
+#define SK_OBJECTIVE_POLICY_H
+
+#include <stdint.h>
+
+#include "navigation.h"
+#include "route.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define OB_TYPES 256
+#define OB_OBJECTIVES_MAX 64
+#define OB_TYPES_PER_TEST 9
+#define OB_PLACES_MAX 4
+
+typedef enum { OB_LANG_EN, OB_LANG_PT_BR, OB_LANG_FR, OB_LANG_DE, OB_LANG_COUNT } ob_lang_t;
+/* "en-US", "pt-BR", "fr-FR", "de-DE" (config/game_versions.ini); English for anything else. */
+ob_lang_t ob_language(const char* tag);
+
+typedef enum { OB_PROVEN, OB_PARTIAL, OB_UNKNOWN } ob_evidence_t;
+
+typedef enum {
+    OB_TEST_NONE,
+    OB_TEST_HAS_ANY, /* the party holds one of the types */
+    OB_TEST_HAS_ALL, /* the party holds every type */
+    OB_TEST_VISITED  /* the floor was left (its savegame\<name>.SAV exists) or the party stands on it */
+} ob_test_kind_t;
+
+typedef struct {
+    uint8_t kind;
+    int16_t value[OB_TYPES_PER_TEST]; /* item types, ended by 0; the floor for OB_TEST_VISITED */
+} ob_test_t;
+
+typedef enum {
+    OB_PLACE_NONE,
+    OB_PLACE_STAND, /* stand on the cell facing `facing`: a stairway */
+    OB_PLACE_BESIDE /* face the cell from next to it: an item, a container, a creature */
+} ob_place_kind_t;
+
+/* How the item of an OB_PLACE_BESIDE place is there, as the MAZ or the level's init puts it. */
+typedef enum {
+    OB_HOW_NONE,
+    OB_HOW_FLOOR,     /* lying on the cell */
+    OB_HOW_CREATED,   /* created on the cell by the level's init */
+    OB_HOW_CONTAINER, /* in the container that stands on the cell */
+    OB_HOW_CARRIED    /* carried by the creature that starts on the cell, which may move */
+} ob_how_t;
+
+typedef struct {
+    uint8_t kind, how;
+    int8_t x, y, facing;
+} ob_place_t;
+
+#define OB_EXIT 0x01u /* done when the next stage's floor is reached: ends its stage */
+#define OB_KEEP 0x02u /* needed later: never skipped by its stage ending, current again on its own floor */
+
+typedef struct {
+    const char* id;
+    int stage;
+    int level; /* the floor the places are on; the floor to reach for one without places */
+    unsigned flags;
+    ob_evidence_t evidence;
+    ob_test_t done[2]; /* either */
+    ob_place_t place[OB_PLACES_MAX];
+} ob_objective_t;
+
+int ob_count(void);
+const ob_objective_t* ob_at(int index);
+int ob_index_of(const char* id);
+
+typedef struct {
+    int level;              /* the floor the party stands on */
+    uint32_t visited;       /* floors left this campaign, one bit each */
+    uint8_t has[OB_TYPES];  /* party_has for the types ob_type_needed names */
+} ob_facts_t;
+
+/* The item types the table asks party_has about. */
+int ob_type_needed(int type);
+int ob_test_passes(const ob_test_t* t, const ob_facts_t* f);
+int ob_done(int index, const ob_facts_t* f);
+
+/* ---- floors */
+
+typedef struct {
+    int8_t from, x, y, facing; /* stand here facing that way */
+    int8_t to, arrive_x, arrive_y; /* -1: where it arrives is not proven */
+    ob_evidence_t evidence;
+} ob_stairway_t;
+
+int ob_stairway_count(void);
+const ob_stairway_t* ob_stairway_at(int index);
+/* The first floor on the shortest chain of proven stairways from one floor to another; -1 when none is known. */
+int ob_next_floor(int from, int to);
+/* A floor change the stairways explain: the party arrived where one of them leads. 0 means a load or a new game. */
+int ob_floor_change_proven(int from, int to, int x, int y);
+/* The game's file name of a floor ("level01a"), for its savegame\<name>.SAV. */
+const char* ob_floor_file(int level);
+
+/* ---- progress */
+
+#define OB_RECENT 4
+#define OB_PENDING 8
+
+enum { OB_NOTICE_NONE, OB_NOTICE_UPDATED, OB_NOTICE_COMPLETED };
+
+typedef struct {
+    int ready;
+    uint64_t done; /* latched while play goes on: an item used up stays done, a load starts again from the game's state */
+    int current;   /* -1 when no objective is known */
+    int recent[OB_RECENT], recent_count;  /* the latest done, newest first */
+    int notice[2];                        /* OB_NOTICE_*, shown in order */
+    uint32_t notice_serial, serial;       /* serial changes with current or done */
+    int completed;                        /* the objective notice[0] completed, -1 for none */
+} ob_tracker_t;
+
+void ob_tracker_reset(ob_tracker_t* t);
+/* The current objective for the facts: the first not done of the first stage whose exit is not done, unless one marked
+ * OB_KEEP of an ended stage waits on this floor. */
+int ob_select(uint64_t done, int level);
+/* New facts. `quiet` after a load or a new game: everything is taken from the facts again and nothing is announced.
+ * 1 when the current objective or what is done changed. */
+int ob_track(ob_tracker_t* t, const ob_facts_t* f, int quiet);
+/* Objectives marked OB_KEEP of ended stages still not done; returns how many were written. */
+int ob_pending(const ob_tracker_t* t, int* out, int max);
+
+/* ---- where to go on this floor */
+
+/* Where the items an objective asks for are now, from the game's item table, which holds the current floor's items and the
+ * party's: a floor item heads, or follows in, its cell's list (cell +0x0D, then item +0x18). */
+typedef enum {
+    OB_LIVE_UNKNOWN,   /* not read: the table's places stand */
+    OB_LIVE_ON_FLOOR,  /* lying on cells of this floor */
+    OB_LIVE_OFF_CELLS, /* on this floor on no cell: in a container or carried */
+    OB_LIVE_ABSENT     /* not on this floor: not created yet, or taken elsewhere */
+} ob_live_state_t;
+
+typedef struct {
+    int state;
+    int objective;       /* what was looked for, on which floor's map */
+    int level;
+    uint32_t map_serial;
+    int count;           /* cells, for OB_LIVE_ON_FLOOR */
+    int8_t x[OB_PLACES_MAX], y[OB_PLACES_MAX];
+} ob_live_t;
+
+typedef enum {
+    OB_GOAL_NONE,    /* no objective */
+    OB_GOAL_HERE,    /* the objective's own places on this floor */
+    OB_GOAL_STAIRS,  /* the stairways towards the objective's floor */
+    OB_GOAL_UNKNOWN  /* no known place or way: explore */
+} ob_goal_kind_t;
+
+/* Why a goal has no cells. */
+typedef enum {
+    OB_REASON_NONE,
+    OB_REASON_NO_OBJECTIVE,
+    OB_REASON_NOT_ON_FLOOR, /* the item table has none: not created yet, or taken elsewhere */
+    OB_REASON_HIDDEN,       /* on this floor in a container or carried, and no proven place holds it */
+    OB_REASON_NO_PLACE,     /* no place is known for the objective */
+    OB_REASON_NO_STAIRWAY,  /* no chain of proven stairways leads to the objective's floor */
+    OB_REASON_NO_STAND,     /* no open cell to stand on at the places, on this grid */
+    OB_REASON_COUNT
+} ob_reason_t;
+
+typedef struct {
+    ob_goal_kind_t kind;
+    ob_reason_t reason;
+    int live;           /* the places come from the item table */
+    int how;            /* ob_how_t of the marker's place */
+    int via;            /* the next floor for OB_GOAL_STAIRS */
+    route_goals_t goals;
+    int marker_x, marker_y;
+} ob_goal_t;
+
+/* The goal cells of objective `index` on the snapshot's floor. `live` (may be NULL) counts only when it was read for this
+ * objective on this map: then an item lying on the floor is found where it lies, and one that is not is looked for only
+ * where it can be off the cells. */
+void ob_goal(int index, const nav_snapshot_t* s, const ob_live_t* live, ob_goal_t* out);
+/* "not on this floor", ... for the log. */
+const char* ob_reason_text(ob_reason_t reason);
+
+/* ---- texts, UTF-8 */
+
+typedef enum {
+    OB_TEXT_UPDATED,
+    OB_TEXT_COMPLETED,
+    OB_TEXT_PANEL_TITLE,
+    OB_TEXT_OBJECTIVE,
+    OB_TEXT_DONE_LIST,
+    OB_TEXT_PENDING_LIST,
+    OB_TEXT_NO_ROUTE,
+    OB_TEXT_HERE,
+    OB_TEXT_STAIRS,
+    OB_TEXT_EXPLORE,
+    OB_TEXT_NONE,
+    OB_TEXT_DOOR,
+    OB_TEXT_LOCKED,
+    OB_TEXT_UNEXPLORED,
+    OB_TEXT_STEP,
+    OB_TEXT_STEPS,
+    OB_TEXT_HELP,
+    OB_TEXT_COUNT
+} ob_text_t;
+
+const char* ob_text(ob_text_t text, ob_lang_t lang);
+const char* ob_title(int index, ob_lang_t lang);
+const char* ob_instruction(int index, ob_lang_t lang);
+/* "1 step", "12 steps" in the language. */
+void ob_format_steps(int steps, ob_lang_t lang, char* out, int cap);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

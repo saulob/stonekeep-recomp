@@ -314,7 +314,8 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(gameplay_rows.find("\"Frame rate\"") == std::string::npos && gameplay_rows.find("kFpsLimit") == std::string::npos,
           "there is no frame rate choice: the window follows the monitor");
     for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"",
-                            "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\""}) {
+                            "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\"", "\"Enable Waypoints\"",
+                            "\"Show Waypoint Route\"", "\"Show Objective Text\""}) {
         const size_t found = gameplay_rows.find(row, at);
         Check(found != std::string::npos, "Gameplay holds the row, in the Alienation order");
         if (found != std::string::npos) at = found;
@@ -325,14 +326,23 @@ void TestGameplayPageFollowsTheAlienationOne() {
           "Skip Dialogue says what it does");
     Check(std::string(sk::settings::kSkipDialogue) == "gameplay.skip_dialogue", "Skip Dialogue's settings.ini key");
     for (const char* key : {"keys::kCompass, false, \"Off\", \"On\"", "keys::kMinimap, false, \"Off\", \"On\"",
-                            "keys::kRevealMap, false, \"Off\", \"On\""})
-        Check(gameplay_rows.find(key) != std::string::npos, "the compass, minimap and Reveal Full Map are Off or On, Off by default");
+                            "keys::kRevealMap, false, \"Off\", \"On\"", "keys::kWaypoints, false, \"Off\", \"On\"",
+                            "keys::kWaypointRoute, false, \"Off\", \"On\"", "keys::kObjectiveText, false, \"Off\", \"On\""})
+        Check(gameplay_rows.find(key) != std::string::npos,
+              "the compass, minimap, Reveal Full Map, waypoints, their route and the objective text are Off or On, Off by default");
+    Check(pages.find("the Map & Objectives panel at any time") != std::string::npos &&
+              pages.find("hidden while a character speaks") != std::string::npos,
+          "the waypoints say the game sets the objectives and F1 opens the panel; the objective text says when it hides");
     Check(pages.find("\"Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.\"") !=
               std::string::npos,
           "Reveal Full Map says it changes nothing in the save");
     Check(std::string(sk::settings::kCompass) == "gameplay.compass" && std::string(sk::settings::kMinimap) == "gameplay.minimap" &&
               std::string(sk::settings::kRevealMap) == "gameplay.reveal_map",
           "the compass, minimap and Reveal Full Map settings.ini keys");
+    Check(std::string(sk::settings::kWaypoints) == "gameplay.waypoints" &&
+              std::string(sk::settings::kWaypointRoute) == "gameplay.waypoint_route" &&
+              std::string(sk::settings::kObjectiveText) == "gameplay.objective_text",
+          "the waypoint and objective text settings.ini keys");
     Check(std::string(sk::settings::kFpsInTitle) == "gameplay.fps_in_title" &&
               std::string(sk::settings::kResolutionInTitle) == "gameplay.resolution_in_title",
           "the settings.ini keys");

@@ -18,8 +18,15 @@ extern "C" {
 #define MM_ZOOM_MAX 3.0f
 #define MM_ZOOM 1.0f
 
+/* Marker sizes and the edge anchor, as fractions of the minimap radius. */
 #define MM_PLAYER_K 0.105f
+#define MM_WAYPOINT_K 0.07f
+#define MM_EDGE_ARROW_K 0.10f
+#define MM_WAYPOINT_CLEAR 0.26f
+#define MM_EDGE_ANCHOR 0.84f
 #define MM_NORTH_ANCHOR 0.84f
+/* The route stays this far inside the rim. */
+#define MM_ROUTE_INSET 0.95f
 
 /* Placement in the gameplay picture: bottom-left, diameter a fraction of the picture height. */
 #define MM_HEIGHT_FRACTION 0.25f
@@ -42,6 +49,7 @@ extern "C" {
 #define MM_COLOR_WALL_UNKNOWN 0.50f, 0.51f, 0.54f
 #define MM_COLOR_DOOR_UNKNOWN 0.52f, 0.38f, 0.22f
 #define MM_COLOR_PLAYER 1.0f, 1.0f, 1.0f
+#define MM_COLOR_WAYPOINT 1.0f, 0.84f, 0.22f
 #define MM_COLOR_NORTH 0.95f, 0.30f, 0.25f
 
 #define MM_CLIP_SIDES 160
@@ -62,6 +70,15 @@ typedef struct {
     float x, y, w, h;
 } minimap_rect_t;
 
+typedef enum { MM_ICON_DIAMOND, MM_ICON_ARROW } minimap_icon_t;
+
+typedef struct {
+    minimap_icon_t icon; /* diamond on the map, arrow on the edge */
+    int inside;          /* the waypoint lies within the visible circle */
+    float x, y;          /* marker anchor on screen */
+    float dir_x, dir_y;  /* unit screen direction from the player to the waypoint */
+} minimap_marker_t;
+
 /* The centre of a cell in world units. */
 void minimap_cell_centre(int x, int y, float* wx, float* wy);
 /* The frame for a gameplay picture and the live player position; 0 when the picture is too small. */
@@ -78,6 +95,13 @@ int minimap_clip_polygon(const minimap_frame_t* f, const minimap_point_t* in, in
 int minimap_clip_rect(const minimap_frame_t* f, float x0, float y0, float x1, float y1, minimap_point_t out[MM_CLIP_MAX]);
 /* Unit screen direction of a heading in degrees (0 = north = up, 90 = east = right). */
 void minimap_heading_dir(float heading_deg, float* dx, float* dy);
+/* Triangle pointing along (dx, dy) around (cx, cy) with tip distance k; out[0] is the tip. */
+void minimap_arrow(float cx, float cy, float dx, float dy, float k, minimap_point_t out[3]);
+/* The waypoint at world (x, y): its own position inside the circle, else an anchor on the edge pointing toward it. Never
+ * closer to the player than the marker clearance. */
+void minimap_waypoint(const minimap_frame_t* f, float x, float y, minimap_marker_t* out);
+/* A screen segment cut to the circle shrunk by `inset` (0..1): 0 when none of it is inside. */
+int minimap_clip_segment(const minimap_frame_t* f, float inset, minimap_point_t* a, minimap_point_t* b);
 /* The player's arrowhead: tip, left wing, rear notch, right wing, its centroid exactly on (cx, cy). */
 void minimap_player_shape(float cx, float cy, float dx, float dy, float k, minimap_point_t out[4]);
 /* Where the north mark sits on the rim, on screen. */

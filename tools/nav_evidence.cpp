@@ -1,9 +1,13 @@
-// The compass and the minimap as the game draws them: a capture's guest memory (SKMEM001) through the navigation source and
-// the real overlay (op_draw) on a WARP device with no window, over the capture's own picture. Writes a BMP and prints the
-// snapshot as JSON. Never writes the capture.
+// The compass, the minimap, the objective's waypoint and the Map & Objectives panel as the game draws them: a capture's guest
+// memory (SKMEM001) through the navigation source, the waypoint's route search and the real overlay (op_draw) on a WARP device
+// with no window, over the capture's own picture. Writes a BMP and prints the snapshot and the route as JSON. Never writes the
+// capture.
 //   stonekeep_nav_evidence <memory.bin> <out.bmp> [--background original.bmp] [--size WxH] [--no-compass] [--no-minimap]
 //                          [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hexbytes]...
+//                          [--waypoint x,y[,facing] | --objective ID] [--done ID,...] [--lang tag] [--route] [--text]
+//                          [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]
 //   stonekeep_nav_evidence --self-test [dir]   the same overlay over a level of its own, checked pixel by pixel
+// An <out.bmp> of "-" prints the JSON and draws nothing.
 #include <d3d11.h>
 #include <windows.h>
 
@@ -21,8 +25,12 @@
 #include "runtime/compass_policy.h"
 #include "runtime/minimap.h"
 #include "runtime/navigation.h"
+#include "runtime/objective_policy.h"
+#include "runtime/objectives.h"
 #include "runtime/overlay_panel.h"
+#include "runtime/route.h"
 #include "runtime/settings_menu.h"
+#include "runtime/waypoint.h"
 
 namespace {
 
@@ -134,9 +142,25 @@ void PrintJson(const nav_snapshot_t& s) {
                 visited, open, walls, closed, opened);
 }
 
+void PrintRouteJson(const wp_state_t& w, const nav_snapshot_t& s) {
+    static const char* const kStatus[] = {"none", "other floor", "route", "no route"};
+    const route_t& r = w.route;
+    const wp_status_t status = wp_status(&w, &s);
+    const bool found = status == WP_STATUS_ROUTE;
+    std::printf("{\"waypoint\":[%d,%d],\"goals\":%d,\"status\":\"%s\",\"steps\":%d,\"tier\":%d,\"goal\":%d,\"doors\":%d,"
+                "\"locked\":%d,\"unproven\":%d,\"unexplored\":%d,\"scripted\":%d,\"examined\":%d,\"turn\":%d,\"cells\":[",
+                w.target.x, w.target.y, w.target.goals.count, kStatus[status], found ? r.steps : -1, r.tier, found ? r.goal : -1,
+                r.doors, r.locked, r.unproven, r.unexplored, r.scripted, r.examined, wp_next_turn(&w, &s));
+    for (int i = 0; status == WP_STATUS_ROUTE && i < r.count; ++i)
+        std::printf("%s[%d,%d,%u]", i ? "," : "", r.x[i], r.y[i], static_cast<unsigned>(r.step[i]));
+    std::printf("]}\n");
+}
+
 int Usage() {
     std::fprintf(stderr, "usage: stonekeep_nav_evidence <memory.bin> <out.bmp> [--background bmp] [--size WxH] [--no-compass]"
-                         " [--no-minimap] [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hex]...\n"
+                         " [--no-minimap] [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hex]..."
+                         " [--waypoint x,y[,facing] | --objective ID] [--done ID,...] [--lang tag] [--route] [--text]"
+                         " [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]\n"
                          "       stonekeep_nav_evidence --self-test [existing directory for its pictures]\n");
     return 2;
 }
@@ -180,14 +204,15 @@ op_hud_t Hud(const View& v, const nav_snapshot_t* snapshot, int compass, int min
     hud.picture_y = static_cast<float>(v.py);
     hud.picture_w = static_cast<float>(v.pw);
     hud.picture_h = static_cast<float>(v.ph);
-    hud.compass_alpha = hud.minimap_alpha = 1.0f;
+    hud.compass_alpha = hud.minimap_alpha = hud.waypoint_alpha = hud.notice_alpha = 1.0f;
     hud.nav = snapshot;
     return hud;
 }
 
-// One frame of the overlay over the view's canvas: the HUD (NULL for none; not drawn without `draw_hud`) and, with `menu`, the
-// F10 panel showing the HUD's settings.
-bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>* out, bool draw_hud = true) {
+// One frame of the overlay over the view's canvas: the HUD (NULL for none; not drawn without `draw_hud`), with `menu` the F10
+// panel showing the HUD's settings, and the map panel when one is given.
+bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>* out, bool draw_hud = true,
+            const op_map_t* map = nullptr) {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
     if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device, nullptr,
@@ -217,11 +242,15 @@ bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>
         frame.view_h = static_cast<float>(v.height);
         frame.dpi_scale = 1.0f;
         frame.hud = draw_hud ? hud : nullptr;
+        frame.map = map;
         if (menu) {
             sm_open(&state);
             values.compass = hud && hud->compass;
             values.minimap = hud && hud->minimap;
             values.reveal_map = hud && hud->reveal;
+            values.waypoints = hud && hud->waypoint;
+            values.waypoint_route = hud && hud->route;
+            values.objective_text = hud && hud->objective[0];
             frame.menu = 1;
             frame.title = "Stonekeep Recompiled";
             frame.row_count = sm_rows(&state, &values, rows, SM_ROWS_MAX);
@@ -341,6 +370,225 @@ bool InsidePolygon(const minimap_point_t* p, int n, float x, float y) {
 
 void Keep(const char* dir, const char* name, const std::vector<uint32_t>& img, const View& v) {
     if (dir) WriteBmp((std::string(dir) + "/" + name + ".bmp").c_str(), img, v.width, v.height);
+}
+
+bool Gold(uint32_t c) {
+    const int r = static_cast<int>(c & 0xFF), g = static_cast<int>(c >> 8 & 0xFF), b = static_cast<int>(c >> 16 & 0xFF);
+    return r > 170 && g > 130 && b < 130 && r > b + 70;
+}
+
+int GoldIn(const std::vector<uint32_t>& img, const View& v, float x0, float y0, float x1, float y1) {
+    int n = 0;
+    for (int y = std::max(0, static_cast<int>(y0)); y < std::min(v.height, static_cast<int>(y1) + 1); ++y)
+        for (int x = std::max(0, static_cast<int>(x0)); x < std::min(v.width, static_cast<int>(x1) + 1); ++x)
+            n += Gold(img[static_cast<size_t>(y) * v.width + x]);
+    return n;
+}
+
+int Differ(const std::vector<uint32_t>& a, const std::vector<uint32_t>& b) {
+    int n = 0;
+    for (size_t i = 0; i < a.size() && i < b.size(); ++i) n += a[i] != b[i];
+    return n;
+}
+
+// What main.cpp shows for an objective: its goal on the floor, and the texts of the HUD and of the map panel.
+struct Shown {
+    int current = -1;
+    ob_lang_t lang = OB_LANG_EN;
+    ob_goal_t goal{};
+    std::vector<int> done;
+};
+
+void SetWaypoint(op_hud_t* hud, const wp_state_t& w, const nav_snapshot_t& s, const Shown& o, bool route) {
+    op_hud_set_waypoint(hud, &w, &s, route, ob_text(OB_TEXT_NO_ROUTE, o.lang), ob_text(OB_TEXT_HERE, o.lang),
+                        ob_text(OB_TEXT_STEP, o.lang), ob_text(OB_TEXT_STEPS, o.lang));
+}
+
+std::string Distance(const wp_state_t& w, const nav_snapshot_t& s, const Shown& o) {
+    char steps[48];
+    if (wp_status(&w, &s) != WP_STATUS_ROUTE) return ob_text(OB_TEXT_NO_ROUTE, o.lang);
+    if (wp_arrived(&w, &s)) return ob_text(OB_TEXT_HERE, o.lang);
+    ob_format_steps(w.route.steps, o.lang, steps, sizeof steps);
+    return steps;
+}
+
+void ObjectiveLine(op_hud_t* hud, const wp_state_t& w, const nav_snapshot_t& s, const Shown& o) {
+    std::string line = o.current >= 0 ? ob_title(o.current, o.lang) : ob_text(OB_TEXT_NONE, o.lang);
+    if (!hud->waypoint && o.current >= 0 && wp_active(&w, &s)) line += "  \xC2\xB7  " + Distance(w, s, o);
+    std::snprintf(hud->objective, sizeof hud->objective, "%s", line.c_str());
+}
+
+void MapTexts(op_map_t* m, const wp_state_t& w, const nav_snapshot_t& s, const Shown& o) {
+    std::snprintf(m->title, sizeof m->title, "%s", ob_text(OB_TEXT_PANEL_TITLE, o.lang));
+    m->help = ob_text(OB_TEXT_HELP, o.lang);
+    if (o.current < 0) {
+        std::snprintf(m->objective, sizeof m->objective, "%s", ob_text(OB_TEXT_NONE, o.lang));
+    } else {
+        std::snprintf(m->objective, sizeof m->objective, "%s: %s", ob_text(OB_TEXT_OBJECTIVE, o.lang), ob_title(o.current, o.lang));
+        std::snprintf(m->instruction, sizeof m->instruction, "%s", ob_instruction(o.current, o.lang));
+    }
+    std::string note;
+    if (o.goal.kind == OB_GOAL_STAIRS) note = std::string(ob_text(OB_TEXT_STAIRS, o.lang)) + ": ";
+    if (o.current >= 0 && (o.goal.kind == OB_GOAL_UNKNOWN || o.goal.kind == OB_GOAL_NONE)) note = ob_text(OB_TEXT_EXPLORE, o.lang);
+    else if (wp_status(&w, &s) == WP_STATUS_ROUTE) {
+        note += Distance(w, s, o);
+        if (w.route.doors) note += std::string(", ") + ob_text(OB_TEXT_DOOR, o.lang);
+        if (w.route.unproven) note += std::string(", ") + ob_text(OB_TEXT_LOCKED, o.lang);
+        if (w.route.unexplored) note += std::string(", ") + ob_text(OB_TEXT_UNEXPLORED, o.lang);
+    } else if (w.target.set) note += std::string(ob_text(OB_TEXT_NO_ROUTE, o.lang)) + ". " + ob_text(OB_TEXT_EXPLORE, o.lang);
+    std::snprintf(m->note, sizeof m->note, "%s", note.c_str());
+    std::string done;
+    for (size_t i = 0; i < o.done.size() && i < 3; ++i) done += (i ? ", " : "") + std::string(ob_title(o.done[i], o.lang));
+    if (!done.empty()) std::snprintf(m->done, sizeof m->done, "%s: %s", ob_text(OB_TEXT_DONE_LIST, o.lang), done.c_str());
+}
+
+// main.cpp's MarkerCell: the object, or the stairway, the goal the route reached faces.
+void MarkerCell(const wp_state_t& w, const nav_snapshot_t& s, const Shown& o, int* x, int* y) {
+    *x = w.target.x;
+    *y = w.target.y;
+    const int goal = w.route.goal;
+    if (wp_status(&w, &s) != WP_STATUS_ROUTE || w.route.count <= 0 || goal < 0 || goal >= o.goal.goals.count) return;
+    if (o.goal.kind == OB_GOAL_STAIRS || (o.goal.kind == OB_GOAL_HERE && o.goal.goals.facing[goal] >= 0))
+        nav_neighbour(o.goal.goals.x[goal], o.goal.goals.y[goal], o.goal.goals.facing[goal], x, y);
+}
+
+route_goals_t OneGoal(const nav_snapshot_t& s, int x, int y, int facing) {
+    route_goals_t g{};
+    route_goals_add(&g, &s, x, y, facing);
+    return g;
+}
+
+// The waypoint on the synthetic level: the HUD and the map panel through the same calls main.cpp makes.
+void SelfTestWaypoint(Dump* dump, const char* dir) {
+    static wp_state_t w;
+    static wp_map_t map;
+    static nav_source_t source;
+    const nav_memory_t memory{MapDump, dump};
+    const nav_snapshot_t& s = source.snap;
+    wp_why_t why;
+    Shown shown;
+    nav_source_reset(&source);
+    nav_source_update(&source, &memory);
+    nav_source_update(&source, &memory);
+    View view(1440, 1080);
+    for (uint32_t& p : view.canvas) p = 0xFF283038u;
+    wp_reset(&w);
+    const route_goals_t goal = OneGoal(s, 1, 4, -1);
+    Check(wp_aim(&w, &s, &goal, 1, 4) && (wp_update(&w, &s, &why) & WP_EVENT_SEARCHED) && wp_status(&w, &s) == WP_STATUS_ROUTE &&
+              w.route.steps == 5 && w.route.tier == 1,
+          "a goal on an explored cell: five steps");
+    Check(!wp_aim(&w, &s, &goal, 1, 4) && !(wp_update(&w, &s, &why) & WP_EVENT_SEARCHED), "the same goal: no search again");
+    std::vector<uint32_t> plain, marked, routed, none, blocked, panel, panel_bare, text;
+    op_hud_t hud = Hud(view, &s, 1, 1, 0);
+    Check(Render(view, &hud, false, &plain), "the HUD without a waypoint");
+    op_hud_t with = hud;
+    SetWaypoint(&with, w, s, shown, false);
+    Check(with.waypoint && !with.route && std::strcmp(with.distance, "5 steps") == 0, "the HUD's waypoint: 5 steps");
+    Check(Render(view, &with, false, &marked), "the waypoint is drawn");
+    SetWaypoint(&with, w, s, shown, true);
+    Check(Render(view, &with, false, &routed), "the waypoint and its route are drawn");
+    Keep(dir, "self_waypoint", marked, view);
+    Keep(dir, "self_waypoint_route", routed, view);
+    float cx, cy, r, x0, y0, x1, y1;
+    op_hud_minimap_circle(&hud, &cx, &cy, &r);
+    int tx, ty;
+    CellPoint(hud, s, 1.5f, 4.5f, &tx, &ty);
+    const float k = r * MM_WAYPOINT_K;
+    Check(GoldIn(marked, view, tx - k, ty - k, tx + k, ty + k) > 10 && !GoldIn(plain, view, tx - k, ty - k, tx + k, ty + k),
+          "the minimap's diamond on the waypoint's cell");
+    op_hud_compass_box(&hud, &x0, &y0, &x1, &y1);
+    Check(GoldIn(marked, view, x0, y0, x1, y1) > 10 && !GoldIn(plain, view, x0, y0, x1, y1), "the compass shows the waypoint");
+    op_hud_waypoint_box(&hud, &x0, &y0, &x1, &y1);
+    Check(Differ(marked, plain) > 0 && GoldIn(marked, view, x0, y0, x1, y1) > 10, "the distance under the strip");
+    const int route_gold = GoldIn(routed, view, cx - r, cy - r, cx + r, cy + r), mark_gold = GoldIn(marked, view, cx - r, cy - r, cx + r, cy + r);
+    char what[120];
+    std::snprintf(what, sizeof what, "Show Waypoint Route: the dashed route on the minimap (%d gold pixels, %d without)", route_gold,
+                  mark_gold);
+    Check(route_gold > mark_gold + 40, what);
+    {
+        int outside = 0;
+        for (int y = 0; y < view.height; ++y)
+            for (int x = 0; x < view.width; ++x) {
+                const float dx = x + 0.5f - cx, dy = y + 0.5f - cy;
+                const size_t i = static_cast<size_t>(y) * view.width + x;
+                const bool line = x >= x0 && x <= x1 && y >= y0 && y <= y1; // the next step's chevron beside the distance
+                if (dx * dx + dy * dy > (r + 3.0f) * (r + 3.0f) && !line && routed[i] != marked[i]) ++outside;
+            }
+        std::snprintf(what, sizeof what, "the route stays inside the minimap's circle (%d pixels; line %.0f,%.0f-%.0f,%.0f)", outside,
+                      x0, y0, x1, y1);
+        Check(outside == 0, what);
+    }
+    Check(Render(view, &hud, false, &none) && none == plain, "Enable Waypoints off: the HUD is as without one");
+
+    // Show Objective Text alone: the objective under the strip, no marker.
+    shown.current = ob_index_of("ruins.journal");
+    shown.goal.kind = OB_GOAL_HERE;
+    shown.goal.goals = goal;
+    op_hud_t texted = hud;
+    ObjectiveLine(&texted, w, s, shown);
+    Check(shown.current >= 0 && std::strstr(texted.objective, ob_title(shown.current, OB_LANG_EN)) &&
+              std::strstr(texted.objective, "5 steps") && Render(view, &texted, false, &text),
+          "Show Objective Text alone: the title and the distance");
+    Check(Differ(text, plain) > 0 && !GoldIn(text, view, tx - k, ty - k, tx + k, ty + k), "the text is drawn, no diamond");
+    Keep(dir, "self_objective_text", text, view);
+
+    // Walled in: the waypoint stays, without a route.
+    Wall(dump, 1, 4, NAV_NORTH, false);
+    Wall(dump, 1, 4, NAV_EAST, false);
+    Wall(dump, 1, 4, NAV_SOUTH, false);
+    for (int i = 0; i < NAV_SCAN_INTERVAL; ++i) nav_source_update(&source, &memory); // the walls show by the next scan
+    Check((wp_update(&w, &s, &why) & WP_EVENT_SEARCHED) && why == WP_WHY_CELLS && wp_status(&w, &s) == WP_STATUS_NO_ROUTE &&
+              w.target.set,
+          "walled in: searched again, no known route, the waypoint kept");
+    op_hud_t lost = Hud(view, &s, 1, 1, 0);
+    SetWaypoint(&lost, w, s, shown, true);
+    Check(lost.waypoint && !lost.path && std::strcmp(lost.distance, "No known route") == 0 && Render(view, &lost, false, &blocked),
+          "the HUD says there is no known route");
+    Check(GoldIn(blocked, view, cx - r, cy - r, cx + r, cy + r) < route_gold && GoldIn(blocked, view, tx - k, ty - k, tx + k, ty + k) > 10,
+          "no route drawn, the diamond still is");
+    Keep(dir, "self_waypoint_no_route", blocked, view);
+
+    // The map panel on the objective without a route.
+    wp_map_open(&map, &s);
+    op_map_t m;
+    Check(op_map_build(&m, &map, &w, &s, 0, static_cast<float>(view.px), static_cast<float>(view.py), static_cast<float>(view.pw),
+                       static_cast<float>(view.ph)),
+          "the map panel is laid out");
+    MapTexts(&m, w, s, shown);
+    Check(m.target && !m.path && std::strstr(m.note, "No known route") && m.instruction[0] && m.help,
+          "the map panel names the objective and says there is no known route");
+    Check(Render(view, &lost, false, &panel, true, &m) && Render(view, &lost, false, &panel_bare), "the map panel is drawn");
+    const float mx = m.view.x0 + (1 + 0.5f) * m.view.cell, my = m.view.y0 + (4 + 0.5f) * m.view.cell, mk = m.view.cell * 0.5f;
+    Check(GoldIn(panel, view, mx - mk, my - mk, mx + mk, my + mk) > 4, "the map panel marks the waypoint's cell");
+    {
+        int changed = 0, outside = 0;
+        for (int y = 0; y < view.height; ++y)
+            for (int x = 0; x < view.width; ++x) {
+                const size_t i = static_cast<size_t>(y) * view.width + x;
+                if (panel[i] == panel_bare[i]) continue;
+                const float edge = 2.0f; // the border's stroke straddles the rectangle
+                const bool in = x + 0.5f >= m.layout.panel.x - edge && x + 0.5f <= m.layout.panel.x + m.layout.panel.w + edge &&
+                                y + 0.5f >= m.layout.panel.y - edge && y + 0.5f <= m.layout.panel.y + m.layout.panel.h + edge;
+                ++changed;
+                outside += !in;
+            }
+        std::snprintf(what, sizeof what, "the map panel draws inside its own rectangle only (%d of %d pixels outside)", outside, changed);
+        Check(changed > 1000 && outside == 0, what);
+    }
+    Keep(dir, "self_map_panel", panel, view);
+
+    // Each language of the game versions lays the panel out.
+    for (const char* tag : {"pt-BR", "fr-FR", "de-DE"}) {
+        shown.lang = ob_language(tag);
+        op_map_t local;
+        std::vector<uint32_t> img;
+        op_map_build(&local, &map, &w, &s, 0, static_cast<float>(view.px), static_cast<float>(view.py), static_cast<float>(view.pw),
+                     static_cast<float>(view.ph));
+        MapTexts(&local, w, s, shown);
+        std::snprintf(what, sizeof what, "the map panel in %s", tag);
+        Check(shown.lang != OB_LANG_EN && Render(view, &lost, false, &img, true, &local) && Differ(img, panel) > 0, what);
+        Keep(dir, (std::string("self_map_panel_") + tag).c_str(), img, view);
+    }
 }
 
 int SelfTest(const char* dir) {
@@ -464,6 +712,11 @@ int SelfTest(const char* dir) {
     }
     Check(covered > 0, "the panel was tested over the HUD");
     Check(Checksum(dump) == before, "the game's memory is never written");
+    {
+        static Dump waypoint_level;
+        SyntheticLevel(&waypoint_level);
+        SelfTestWaypoint(&waypoint_level, dir);
+    }
     std::printf("nav_evidence self-test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }
@@ -481,7 +734,12 @@ int main(int argc, char** argv) {
     const char* out = argv[2];
     const char* background = nullptr;
     int width = 1440, height = 1080, compass = 1, minimap = 1, reveal = 0;
-    bool menu = false;
+    int waypoint_x = -1, waypoint_y = -1, waypoint_facing = -1, zoom = 0, route = 0, notice = OB_NOTICE_NONE;
+    float centre_x = -1.0f, centre_y = -1.0f;
+    bool menu = false, map_panel = false, objective_text = false;
+    std::vector<int> seen_open;
+    Shown shown;
+    const char* objective = nullptr;
     for (int i = 3; i < argc; ++i) {
         const std::string a = argv[i];
         if (a == "--background" && i + 1 < argc) background = argv[++i];
@@ -504,11 +762,44 @@ int main(int argc, char** argv) {
             const std::string hex = poke.substr(eq + 1);
             for (size_t k = 0; k + 1 < hex.size(); k += 2)
                 *Byte(&dump, va + static_cast<uint32_t>(k / 2)) = static_cast<uint8_t>(std::strtoul(hex.substr(k, 2).c_str(), nullptr, 16));
-        } else {
+        } else if (a == "--waypoint" && i + 1 < argc) {
+            if (std::sscanf(argv[++i], "%d,%d,%d", &waypoint_x, &waypoint_y, &waypoint_facing) < 2) return Usage();
+        } else if (a == "--objective" && i + 1 < argc) {
+            objective = argv[++i];
+            shown.current = ob_index_of(objective);
+            if (shown.current < 0) {
+                std::fprintf(stderr, "nav_evidence: no objective %s\n", objective);
+                return 2;
+            }
+        } else if (a == "--done" && i + 1 < argc) {
+            std::string list = argv[++i];
+            for (size_t from = 0; from <= list.size();) {
+                const size_t comma = std::min(list.find(',', from), list.size());
+                const int index = ob_index_of(list.substr(from, comma - from).c_str());
+                if (index < 0) return Usage();
+                shown.done.push_back(index);
+                from = comma + 1;
+            }
+        } else if (a == "--lang" && i + 1 < argc) shown.lang = ob_language(argv[++i]);
+        else if (a == "--text") objective_text = true;
+        else if (a == "--notice" && i + 1 < argc) {
+            const std::string kind = argv[++i];
+            if (kind != "updated" && kind != "completed") return Usage();
+            notice = kind == "updated" ? OB_NOTICE_UPDATED : OB_NOTICE_COMPLETED;
+        } else if (a == "--route") route = 1;
+        else if (a == "--seen-open" && i + 1 < argc) {
+            int x, y, side;
+            if (std::sscanf(argv[++i], "%d,%d,%d", &x, &y, &side) != 3 || side < 0 || side > 3) return Usage();
+            seen_open.insert(seen_open.end(), {x, y, side});
+        } else if (a == "--map") map_panel = true;
+        else if (a == "--centre" && i + 1 < argc) {
+            if (std::sscanf(argv[++i], "%f,%f", &centre_x, &centre_y) != 2) return Usage();
+        } else if (a == "--zoom" && i + 1 < argc) zoom = std::atoi(argv[++i]);
+        else {
             return Usage();
         }
     }
-    if (width < 64 || height < 64 || width > 7680 || height > 4320) return Usage();
+    if (width < 64 || height < 64 || width > 7680 || height > 4320 || (objective && waypoint_x >= 0)) return Usage();
 
     static nav_snapshot_t snapshot;
     snapshot = Settle(&dump);
@@ -519,7 +810,71 @@ int main(int argc, char** argv) {
     if (background && ReadBmp(background, &picture, &bw, &bh))
         for (int y = 0; y < view.ph; ++y)
             for (int x = 0; x < view.pw; ++x) view.At(view.px + x, view.py + y) = picture[static_cast<size_t>(y * bh / view.ph) * bw + x * bw / view.pw];
-    const op_hud_t hud = Hud(view, &snapshot, compass, minimap, reveal);
+    op_hud_t hud = Hud(view, &snapshot, compass, minimap, reveal);
+    static wp_state_t w;
+    static wp_map_t map;
+    op_map_t panel{};
+    wp_reset(&w);
+    if (snapshot.valid) {
+        // A door the party saw open earlier in the level: the only proof the route accepts that a closed one opens.
+        route_doors_observe(&w.doors, &snapshot);
+        for (size_t k = 0; k + 2 < seen_open.size(); k += 3)
+            if (nav_cell(&snapshot, seen_open[k], seen_open[k + 1]))
+                w.doors.sides[seen_open[k + 1] * snapshot.width + seen_open[k]] |= static_cast<uint8_t>(1u << seen_open[k + 2]);
+        if (objective) {
+            static const char* const kKind[] = {"none", "here", "stairs", "unknown"};
+            static const char* const kLive[] = {"unknown", "on_floor", "off_cells", "absent"};
+            const nav_memory_t memory{MapDump, &dump};
+            ob_facts_t facts{};
+            facts.level = snapshot.level;
+            for (int t = 1; t < OB_TYPES; ++t) facts.has[t] = ob_type_needed(t) && ob_party_has(&memory, t) == 1;
+            ob_live_t live;
+            ob_locate(&memory, &snapshot, &facts, shown.current, &live);
+            ob_goal(shown.current, &snapshot, &live, &shown.goal);
+            std::printf("{\"objective\":\"%s\",\"level\":%d,\"evidence\":%d,\"kind\":\"%s\",\"reason\":\"%s\",\"live\":\"%s\","
+                        "\"from_items\":%d,\"how\":%d,\"via\":%d,\"goals\":[",
+                        objective, ob_at(shown.current)->level, static_cast<int>(ob_at(shown.current)->evidence),
+                        kKind[shown.goal.kind], ob_reason_text(shown.goal.reason), kLive[live.state], shown.goal.live,
+                        shown.goal.how, shown.goal.via);
+            for (int g = 0; g < shown.goal.goals.count; ++g)
+                std::printf("%s[%d,%d,%d]", g ? "," : "", shown.goal.goals.x[g], shown.goal.goals.y[g], shown.goal.goals.facing[g]);
+            std::printf("],\"marker\":[%d,%d]}\n", shown.goal.marker_x, shown.goal.marker_y);
+            if (shown.goal.goals.count) wp_aim(&w, &snapshot, &shown.goal.goals, shown.goal.marker_x, shown.goal.marker_y);
+        } else if (waypoint_x >= 0) {
+            const route_goals_t goal = OneGoal(snapshot, waypoint_x, waypoint_y, waypoint_facing);
+            if (!goal.count) std::fprintf(stderr, "nav_evidence: (%d, %d) is not a cell to stand on\n", waypoint_x, waypoint_y);
+            else wp_aim(&w, &snapshot, &goal, waypoint_x, waypoint_y);
+        }
+        if (w.target.set) {
+            wp_why_t why;
+            wp_update(&w, &snapshot, &why);
+            SetWaypoint(&hud, w, snapshot, shown, route != 0);
+            MarkerCell(w, snapshot, shown, &hud.target_x, &hud.target_y);
+            hud.target_relative = cp_relative(cp_bearing_cells(snapshot.x, snapshot.y, hud.target_x, hud.target_y), snapshot.heading);
+            PrintRouteJson(w, snapshot);
+        }
+        if (objective_text) ObjectiveLine(&hud, w, snapshot, shown);
+        if (notice != OB_NOTICE_NONE)
+            std::snprintf(hud.notice, sizeof hud.notice, "%s", ob_text(notice == OB_NOTICE_UPDATED ? OB_TEXT_UPDATED : OB_TEXT_COMPLETED, shown.lang));
+        if (map_panel) {
+            wp_map_open(&map, &snapshot);
+            map.zoom = std::clamp(zoom, 0, WP_ZOOMS - 1);
+            if (centre_x >= 0.0f) {
+                map.centre_x = centre_x;
+                map.centre_y = centre_y;
+            }
+            if (op_map_build(&panel, &map, &w, &snapshot, reveal, static_cast<float>(view.px), static_cast<float>(view.py),
+                             static_cast<float>(view.pw), static_cast<float>(view.ph))) {
+                MarkerCell(w, snapshot, shown, &panel.target_x, &panel.target_y);
+                MapTexts(&panel, w, snapshot, shown);
+            } else
+                std::fprintf(stderr, "nav_evidence: the map panel has no room\n");
+        }
+    }
+    if (std::strcmp(out, "-") == 0) return snapshot.valid ? 0 : 1; // the JSON alone
     std::vector<uint32_t> result;
-    return Render(view, snapshot.valid ? &hud : nullptr, menu, &result) && WriteBmp(out, result, width, height) ? 0 : 1;
+    return Render(view, snapshot.valid ? &hud : nullptr, menu, &result, true, panel.nav ? &panel : nullptr) &&
+                   WriteBmp(out, result, width, height)
+               ? 0
+               : 1;
 }

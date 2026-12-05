@@ -4,6 +4,8 @@
 #ifndef SK_COMPASS_POLICY_H
 #define SK_COMPASS_POLICY_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,6 +22,10 @@ float cp_wrap180(float deg);
 float cp_relative(float bearing, float heading);
 /* "N", "NE", ... for a multiple of 45 degrees; NULL otherwise. */
 const char* cp_direction_name(int deg);
+/* From one cell's centre to another's (the game's x east, y south). */
+float cp_bearing_cells(int from_x, int from_y, int to_x, int to_y);
+/* "1 step", "12 steps". */
+int cp_format_steps(int steps, char* out, size_t cap);
 
 /* The game's direction word (0 north, 1 west, 2 south, 3 east) as a heading; -1 for anything else. */
 int cp_direction_heading(int direction);
@@ -41,8 +47,14 @@ void cp_configure(int compass, int minimap, int reveal_map);
 int cp_compass_enabled(void);
 int cp_minimap_enabled(void);
 int cp_reveal_map(void);
-/* The navigation state is read only while one of the two is shown. */
-int cp_navigation_wanted(void);
+/* Enable Waypoints (the objective's marker and distance) and Show Waypoint Route: independent of the three above and of each
+ * other; both default off. The Map & Objectives panel and the objectives themselves never depend on them. */
+void cp_configure_waypoints(int waypoints, int route);
+int cp_waypoints_enabled(void);
+int cp_route_enabled(void);
+/* Show Objective Text: the current objective under the compass; default off. */
+void cp_configure_objective_text(int on);
+int cp_objective_text_enabled(void);
 
 int cp_hud_allowed(const cp_scene_t* s);
 int cp_compass_allowed(const cp_scene_t* s);
@@ -52,6 +64,7 @@ int cp_minimap_allowed(const cp_scene_t* s);
 typedef struct {
     float left, right, centre, top, height;
     float label_px, small_px, line_px;
+    float text_y; /* the lines under the strip: the waypoint's distance, the objective */
 } cp_layout_t;
 
 void cp_layout(float view_w, float view_h, cp_layout_t* out);

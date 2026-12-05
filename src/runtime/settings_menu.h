@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 #define SM_TEXT_MAX 64
-#define SM_ROWS_MAX 24
+#define SM_ROWS_MAX 28
 
 typedef enum {
     SM_DISPLAY_MODE,
@@ -29,6 +29,9 @@ typedef enum {
     SM_COMPASS,
     SM_MINIMAP,
     SM_REVEAL_MAP,
+    SM_WAYPOINTS,
+    SM_WAYPOINT_ROUTE,
+    SM_OBJECTIVE_TEXT,
     SM_CONTROLLER,
     SM_CLOSE,
     SM_ITEM_COUNT
@@ -39,7 +42,7 @@ typedef struct {
     int renderer, render_resolution; /* indexes of sk_renderers and sk_render_resolutions */
     int filter, integer, vivid, video;
     int fps_title, resolution_title, frame_counter, skip_dialogue, controller;
-    int compass, minimap, reveal_map;
+    int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text;
 } sm_values_t;
 
 typedef enum { SM_ROW_SECTION, SM_ROW_ITEM } sm_row_kind_t;
