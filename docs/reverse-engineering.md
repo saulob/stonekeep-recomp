@@ -124,14 +124,16 @@ Each export is `.json`, `.txt` and `.png`. The origin is top left, x grows east,
 | Item | Where |
 | --- | --- |
 | Player x, y, direction, floor | words `0x69C69A`, `0x69C698`, `0x69C6AE`, `0x69C6A0` |
-| Turn in progress, frame | words `0x69C40A` (±2), `0x69C448` (1-8) |
+| Turn in progress, frame | words `0x69C40A` (+2 left, -2 right; kept after the turn), `0x69C448` (1-7, 0 at rest); the new direction is stored before the frame word is cleared (`0x472899`) |
+| Step frame | word `0x69C40E` (7 at rest); a forward step stores the position after its frames (`0x4726E3`) |
 | Map height, width | words `0x69C4F2`, `0x69C4F4` |
 | Cell grid | pointer `0x4ECD0D`; 21 bytes a cell, row major |
-| Cell | `+0` flags (bit 0 visited, `0x10` boundary), `+2` walls, `+3` four side features (-100 none), `+7` behaviour code, `+0x11` first object |
+| Cell | `+0` flags (bit 0 visited, set when the player leaves the cell; `0x10` outside the walkable maze: padding and solid areas), `+2` walls, `+3` four side features (-100 none), `+7` behaviour code, `+0x11` first object |
 | Walls | low nibble blocks: N 8, W 2, S 4, E 1; the high nibble bit above it marks a door side |
 | Behaviour code | index into the native callback table `0x4EF16A`; `eax` is the phase |
 | Floor change | `0x492BA6(y, x, direction, floor)` |
 | Objects | array `0x695210`, stride `0x30` |
+| Movies | `0x46A560(index)` plays entry `index` of the table at `0x4E542C` (0x20 bytes each: high and low resolution names); 2 is `failh.mve`/`faill.mve` |
 | Journal map | `savegame\bmap.dat`; visited cells are also in `<level>.SAV` |
 
 Limits of the navigation probes: a wall bit is only one condition of a step (objects, creatures and cell scripts can

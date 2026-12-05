@@ -112,7 +112,7 @@ int present_pad_read(present_pad* p);
 
 /* What the last Direct3D draw actually used: the render target the Enhanced scene was composed in (0 x 0 when the framebuffer
  * was drawn instead), the filter, and the picture's area inside the client. */
-typedef struct { int scene_w, scene_h, filter, area_w, area_h; } present_effective;
+typedef struct { int scene_w, scene_h, filter, area_w, area_h, area_x, area_y; } present_effective;
 present_effective present_get_effective(void);
 
 /* Where the picture goes in a client area of cw x ch. */

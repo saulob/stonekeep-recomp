@@ -95,6 +95,9 @@ add_library(stonekeep_present STATIC
     src/runtime/fps_counter.c
     src/runtime/hotkeys.c
     src/runtime/menu_layout.c
+    src/runtime/compass_policy.c
+    src/runtime/minimap.c
+    src/runtime/navigation.c
     src/runtime/overlay_panel.cpp
     src/runtime/settings_menu.c
     third_party/imgui/backends/imgui_impl_dx11.cpp)
@@ -107,6 +110,7 @@ set_source_files_properties(
     src/runtime/present/present_win.c src/runtime/fps_counter.c src/runtime/hotkeys.c src/runtime/menu_layout.c
     src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
+    src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -290,6 +294,20 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_present_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_present_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME present COMMAND stonekeep_present_tests)
+
+    # The compass, the minimap and the navigation source, headless (real captures with STONEKEEP_SCENE_CAPTURES).
+    add_executable(stonekeep_navigation_tests tests/navigation_tests.c)
+    target_link_libraries(stonekeep_navigation_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_navigation_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME navigation COMMAND stonekeep_navigation_tests)
+
+    # The compass and the minimap drawn by the real overlay on a WARP device with no window: over a capture, or checked
+    # pixel by pixel over a level of its own (--self-test).
+    add_executable(stonekeep_nav_evidence tools/nav_evidence.cpp)
+    target_include_directories(stonekeep_nav_evidence PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(stonekeep_nav_evidence PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_nav_evidence PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME navigation_overlay COMMAND stonekeep_nav_evidence --self-test)
 
     add_executable(stonekeep_video_evidence tools/video_evidence.cpp)
     target_link_libraries(stonekeep_video_evidence PRIVATE stonekeep_present)

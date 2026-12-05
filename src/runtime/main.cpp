@@ -27,6 +27,7 @@ extern "C" {
 #include "audio/sk_speech.h"
 #include "audio/sk_synth.h"
 }
+#include "compass_policy.h"
 #include "dos32.h"
 #include "fps_counter.h"
 #include "menu_state.h"
@@ -38,6 +39,7 @@ extern "C" {
 #include "hmi_host.h"
 #include "host_calls.h"
 #include "midi_out.h"
+#include "navigation.h"
 #include "overlay_panel.h"
 #include "present/present.h"
 #include "present/present_scene.h"
@@ -313,8 +315,65 @@ void ArmSceneCapture() {
                    (scene_saved ? ", scene.bin" : "") + (enhanced_saved ? ", enhanced.bmp" : "") + ")");
 }
 
+nav_source_t g_nav_source; // the guest thread's
+
+// dos32's flat guest memory (DOS32_MEM, 64 MB) below its host vectors; the first page is never the game's.
+constexpr uint32_t kGuestFirst = 0x1000, kGuestEnd = 0x04000000u - 0x10000u;
+
+const uint8_t* GuestBytes(void*, uint32_t va, uint32_t size) {
+    if (va < kGuestFirst || size == 0 || static_cast<uint64_t>(va) + size > kGuestEnd) return nullptr;
+    return dos32_mem(va);
+}
+
+void LogNavigationMap(const nav_snapshot_t& s) {
+    int open = 0, visited = 0;
+    for (int i = 0; i < s.width * s.height; ++i) {
+        open += nav_cell_open(s.cells[i]);
+        visited += (s.cells[i].flags & NAV_CELL_VISITED) && !(s.cells[i].flags & NAV_CELL_VOID);
+    }
+    sk::Log().Info("navigation: level " + std::to_string(s.level) + " loaded, " + std::to_string(s.width) + "x" +
+                   std::to_string(s.height) + " cells, " + std::to_string(visited) + " of " + std::to_string(open) +
+                   " open cells visited");
+}
+
+// The compass and the minimap read the game's state here, between two of its frames, and only while one of them is on.
+void NavigationOnRetrace() {
+    static uint32_t logged_map = 0;
+    if (!cp_navigation_wanted()) {
+        if (nav_source_off(&g_nav_source)) nav_publish(&g_nav_source.snap);
+        return;
+    }
+    const nav_memory_t memory{GuestBytes, nullptr};
+    if (!nav_source_update(&g_nav_source, &memory)) return;
+    nav_publish(&g_nav_source.snap);
+    g_nav_source.stats.publishes++;
+    if (g_detailed_log && g_nav_source.snap.map_serial != logged_map && g_nav_source.snap.valid) {
+        logged_map = g_nav_source.snap.map_serial;
+        LogNavigationMap(g_nav_source.snap);
+    }
+}
+
+void LogNavigationSummary() {
+    if (!g_detailed_log || !g_nav_source.stats.updates) return;
+    const nav_stats_t& n = g_nav_source.stats;
+    const op_hud_stats_t hud = op_hud_stats();
+    sk::Log().Info("navigation: " + std::to_string(n.updates) + " retraces read, " + std::to_string(n.scans) + " grid scans (" +
+                   std::to_string(n.cell_changes) + " with changes), " + std::to_string(n.map_changes) + " levels loaded, " +
+                   std::to_string(n.publishes) + " snapshots published; not shown for " +
+                   std::to_string(n.invalid[NAV_INVALID_SIZE]) + " retraces without a level, " +
+                   std::to_string(n.invalid[NAV_INVALID_SETTLING]) + " settling, " +
+                   std::to_string(n.invalid[NAV_INVALID_PLAYER] + n.invalid[NAV_INVALID_VOID]) + " off the maze, " +
+                   std::to_string(n.invalid[NAV_INVALID_MEMORY]) + " outside memory");
+    if (hud.frames)
+        sk::Log().Info("navigation: HUD drawn " + std::to_string(hud.frames) + " times, " +
+                       std::to_string(hud.seconds * 1e6 / hud.frames) + " us on average, " +
+                       std::to_string(hud.cells / hud.frames) + " cells and " + std::to_string(hud.edges / hud.frames) +
+                       " sides per frame");
+}
+
 // Runs on the guest thread at a retrace, so the framebuffer is never captured mid-frame.
 void CaptureOnRetrace() {
+    NavigationOnRetrace();
     gfx_cursor_tick();
     if (g_scene_capture_requested.exchange(false)) ArmSceneCapture();
     gfx_capture_tick();
@@ -412,6 +471,7 @@ void LoadPresentSettings() {
     g_fps_title = SettingBool(keys::kFpsInTitle, false);
     g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
     sk_skip_set_enabled(SettingBool(keys::kSkipDialogue, false) ? 1 : 0);
+    cp_configure(SettingBool(keys::kCompass, false), SettingBool(keys::kMinimap, false), SettingBool(keys::kRevealMap, false));
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -446,6 +506,9 @@ void StorePresentSettings() {
     SetSetting(keys::kFpsInTitle, g_fps_title ? "1" : "0");
     SetSetting(keys::kResolutionInTitle, g_resolution_title ? "1" : "0");
     SetSetting(keys::kSkipDialogue, sk_skip_enabled() ? "1" : "0");
+    SetSetting(keys::kCompass, cp_compass_enabled() ? "1" : "0");
+    SetSetting(keys::kMinimap, cp_minimap_enabled() ? "1" : "0");
+    SetSetting(keys::kRevealMap, cp_reveal_map() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -471,6 +534,9 @@ sm_values_t MenuValues() {
     v.resolution_title = g_resolution_title;
     v.frame_counter = g_frame_counter;
     v.skip_dialogue = sk_skip_enabled();
+    v.compass = cp_compass_enabled();
+    v.minimap = cp_minimap_enabled();
+    v.reveal_map = cp_reveal_map();
     v.controller = g_pad_config.enabled;
     return v;
 }
@@ -492,6 +558,12 @@ void ApplyMenuValues(const sm_values_t& v) {
     if ((v.skip_dialogue != 0) != (sk_skip_enabled() != 0)) {
         sk_skip_set_enabled(v.skip_dialogue);
         sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (v.skip_dialogue ? "on" : "off"));
+    }
+    if ((v.compass != 0) != (cp_compass_enabled() != 0) || (v.minimap != 0) != (cp_minimap_enabled() != 0) ||
+        (v.reveal_map != 0) != (cp_reveal_map() != 0)) {
+        cp_configure(v.compass, v.minimap, v.reveal_map);
+        sk::Log().Info(std::string("gameplay: Compass ") + (v.compass ? "on" : "off") + ", Minimap " + (v.minimap ? "on" : "off") +
+                       ", Reveal Full Map " + (v.reveal_map ? "on" : "off"));
     }
     g_pad_config.enabled = v.controller;
     present_relayout();
@@ -809,7 +881,7 @@ void GameTick(double seconds) {
 }
 
 void LogEffectiveVideo() {
-    static present_effective last = {-1, -1, -1, -1, -1};
+    static present_effective last = {-1, -1, -1, -1, -1, -1, -1};
     const present_effective now = present_get_effective();
     if (now.scene_w == last.scene_w && now.scene_h == last.scene_h && now.filter == last.filter && now.area_w == last.area_w &&
         now.area_h == last.area_h)
@@ -891,15 +963,62 @@ const char* ItemHelp(int item) {
     case SM_RESOLUTION_TITLE: return "The resolution the picture is drawn at, in the window title.";
     case SM_FRAME_COUNTER: return "The presented frame rate in the corner. F6 switches.";
     case SM_SKIP_DIALOGUE: return "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
+    case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
+    case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
+    case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
     case SM_CONTROLLER: return "The Xbox controller as keyboard and mouse.";
     default: return nullptr;
     }
+}
+
+nav_snapshot_t g_nav_view; // the presenter thread's copy
+
+// The share of the HUD left while the game's cursor (its 50 x 50 canvas around the hotspot) is over a box: the cursor stays
+// in sight, and the HUD never takes a click.
+float CursorFade(const present_effective& e, float x0, float y0, float x1, float y1) {
+    double fx, fy;
+    if (!present_visual_pointer(&fx, &fy)) return 1.0f;
+    constexpr double kHotspot = static_cast<int>(GS_CURSOR_HOTSPOT), kSize = static_cast<int>(GS_CURSOR_SIZE);
+    const double sx = static_cast<double>(e.area_w) / static_cast<int>(GS_W);
+    const double sy = static_cast<double>(e.area_h) / static_cast<int>(GS_H);
+    const double left = e.area_x + (fx - kHotspot) * sx, top = e.area_y + (fy - kHotspot) * sy;
+    const double right = left + kSize * sx, bottom = top + kSize * sy;
+    return right < x0 || left > x1 || bottom < y0 || top > y1 ? 1.0f : 0.3f;
+}
+
+bool BuildHud(op_hud_t& hud) {
+    if (!cp_navigation_wanted()) return false;
+    nav_acquire(&g_nav_view);
+    const present_effective e = present_get_effective();
+    cp_scene_t scene{};
+    scene.dungeon = !InMovie() && g_view.w == GS_W && g_view.h == GS_H;
+    scene.game_menu = sk_game_menu_open();
+    scene.settings_menu = g_menu.open;
+    scene.dialogue = sk_skip_dialogue_eligible();
+    scene.navigation = g_nav_view.valid;
+    hud = op_hud_t{};
+    hud.compass = cp_compass_allowed(&scene);
+    hud.minimap = cp_minimap_allowed(&scene);
+    if ((!hud.compass && !hud.minimap) || e.area_w <= 0 || e.area_h <= 0) return false;
+    hud.reveal = cp_reveal_map();
+    hud.heading = g_nav_view.heading;
+    hud.nav = &g_nav_view;
+    hud.picture_x = static_cast<float>(e.area_x);
+    hud.picture_y = static_cast<float>(e.area_y);
+    hud.picture_w = static_cast<float>(e.area_w);
+    hud.picture_h = static_cast<float>(e.area_h);
+    float x0, y0, x1, y1, cx, cy, r;
+    hud.compass_alpha = op_hud_compass_box(&hud, &x0, &y0, &x1, &y1) ? CursorFade(e, x0, y0, x1, y1) : 1.0f;
+    hud.minimap_alpha = op_hud_minimap_circle(&hud, &cx, &cy, &r) ? CursorFade(e, cx - r, cy - r, cx + r, cy + r) : 1.0f;
+    return true;
 }
 
 void GameOverlay(void* device, void* context, void* target, int width, int height) {
     sm_row_t rows[SM_ROWS_MAX];
     char counter[32];
     op_frame_t f{};
+    op_hud_t hud{};
+    if (BuildHud(hud)) f.hud = &hud;
     f.view_w = static_cast<float>(width);
     f.view_h = static_cast<float>(height);
     f.dpi_scale = static_cast<float>(present_dpi()) / 96.0f;
@@ -1201,6 +1320,7 @@ int main() {
     g_config.stack = recomp_image_stack;
     g_config.log = log_interrupts ? 1 : 0;
 
+    nav_source_reset(&g_nav_source);
     LoadPresentSettings();
     g_detailed_log = SettingBool(keys::kDetailedLogging, true);
     if (!g_scene_dir.empty()) {
@@ -1226,6 +1346,8 @@ int main() {
     present_title.overlay_pointer = GameOverlayPointer;
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
+                   (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off"));
     sk_sos_set_frame_count(FramesPresented);
 
     if (!midi_log_path.empty()) {
@@ -1298,6 +1420,7 @@ int main() {
         sk_sos_shutdown();
         sk_midi_close();
         LogSceneSummary();
+        LogNavigationSummary();
         sk_audio_shutdown();
         if (g_midi_log) std::fclose(g_midi_log);
         sk::Log().Info("headless: exit " + std::to_string(g_game_exit.load()));
@@ -1307,6 +1430,7 @@ int main() {
     GameStart();
     present_run();
     LogSceneSummary();
+    LogNavigationSummary();
     sk::Log().Info("present: window closed");
     dos32_quit = 1;
     for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));

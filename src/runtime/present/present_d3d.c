@@ -353,6 +353,8 @@ int present_d3d_draw(HWND hw, const present_frame* f, const present_rect* r, int
     s_effective.filter = filter;
     s_effective.area_w = r->right - r->left;
     s_effective.area_h = r->bottom - r->top;
+    s_effective.area_x = r->left;
+    s_effective.area_y = r->top;
     if (scene) present_scene_target_size(d.scene, &s_effective.scene_w, &s_effective.scene_h);
     else s_effective.scene_w = s_effective.scene_h = 0;
     if (!scene && !upload(f)) return fail("texture", 0);

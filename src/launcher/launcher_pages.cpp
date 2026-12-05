@@ -63,6 +63,10 @@ constexpr char kResolutionTitleHelp[] =
 constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
 constexpr char kSkipDialogueHelp[] = "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
+constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
+constexpr char kMinimapHelp[] =
+    "Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.";
+constexpr char kRevealMapHelp[] = "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
 constexpr char kControllerHelp[] =
     "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
     "disconnected at any time.";
@@ -280,6 +284,9 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Render resolution in title", kResolutionTitleHelp, keys::kResolutionInTitle, false, "Off", "On");
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
     ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
+    ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
+    ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
+    ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");
     ui.EndRows();
 }
 

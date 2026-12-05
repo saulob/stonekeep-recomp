@@ -25,6 +25,10 @@ audio_policy.* and tests/audio_pacer_tests.c, audio_backend_tests.c, audio_porta
 Recompiled, the same author's MIT project, with the voice queue, generators and statistics added to the mixer:
   https://github.com/saulob/jurassic-park-trespasser-recomp
 
+The compass strip and the minimap's placement, rotation, circular clipping and player arrow (src/runtime/compass_policy.*,
+minimap.*, the HUD in overlay_panel.cpp and the ported checks in tests/navigation_tests.c) come from the same Trespasser
+Recompiled project, MIT licensed, adapted to Stonekeep's grid of cells.
+
 FluidSynth 2.6.3 (GNU LGPL 2.1 or later) plays the Enhanced music. It is built from the pinned upstream source
 (https://github.com/FluidSynth/fluidsynth, commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b) as the dynamically linked
 libfluidsynth-3.dll, without GLib, readline, libsndfile or audio drivers.
