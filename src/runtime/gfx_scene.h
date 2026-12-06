@@ -82,6 +82,7 @@ typedef struct {
     int x, y;
     const uint8_t* lut;      /* 256 bytes */
     const uint8_t* surface;  /* the 320x200 framebuffer the blit draws into */
+    int mask;                /* the blitter ANDs each source pixel with it before the lookup; 0 means 0xFF */
 } gs_blit;
 
 /* The sprite's run stream, known once the blitter has set its clip: the sprite is `stride` wide and the blit shows sw x sh

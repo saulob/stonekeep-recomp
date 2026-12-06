@@ -93,10 +93,10 @@ uint8_t IdentityLut[256];
 
 // The visible window of the sprite is `visible_w` x `visible_h` from (skip_x, skip_y), as the blitter's clip leaves it.
 void Draw(Surface& surface, const Sprite& sprite, int x, int y, int dw, int dh, bool mirror, const uint8_t* lut,
-          int skip_x = 0, int skip_y = 0, int visible_w = 0, int visible_h = 0) {
+          int skip_x = 0, int skip_y = 0, int visible_w = 0, int visible_h = 0, int mask = 0) {
     if (!visible_w) visible_w = sprite.w;
     if (!visible_h) visible_h = sprite.h;
-    const gs_blit blit = {visible_w, visible_h, dw, dh, mirror ? 1 : 0, x, y, lut, surface.px.data()};
+    const gs_blit blit = {visible_w, visible_h, dw, dh, mirror ? 1 : 0, x, y, lut, surface.px.data(), mask};
     const int followed = gs_blit_begin(&blit);
     uint16_t texels[GS_PIXELS];
     sk_sprite_decode(sprite.stream.data(), sprite.stream.size(), sprite.w, sprite.h, texels);
@@ -110,7 +110,7 @@ void Draw(Surface& surface, const Sprite& sprite, int x, int y, int dw, int dh, 
             sx += skip_x;
             const uint16_t t = texels[sy * sprite.w + sx];
             if (!(t & SK_TEXEL_OPAQUE)) continue;
-            const uint8_t value = lut[t & 0xFF];
+            const uint8_t value = lut[(t & 0xFF) & (mask ? mask : 0xFF)];
             const uint32_t at = static_cast<uint32_t>((y + j) * GS_W + x + i);
             surface.px[at] = value;
             if (followed) gs_store(at, value, 1);
@@ -198,12 +198,33 @@ void TestRecorderFollowsClippedSprites() {
     gs_reset();
 }
 
+void TestRecorderAppliesThePixelMask() {
+    gs_reset();
+    Surface surface;
+    uint8_t lut[256];
+    for (int i = 0; i < 256; ++i) lut[i] = static_cast<uint8_t>(i < 128 ? 200 + (i & 15) : 10);
+    const Sprite sprite = MakeSprite(4, 2, {0x81, 0x01, 0xFF, 0x7F, 5, -1, 0x80, 1});
+    Draw(surface, sprite, 10, 10, 4, 2, false, lut, 0, 0, 0, 0, 0x7F);
+    Draw(surface, sprite, 40, 10, 4, 2, false, lut);
+    gs_present(surface.px.data());
+    gs_frame frame;
+    CHECK(gs_acquire(&frame, 0) && frame.count == 2);
+    CHECK(frame.cmds[0].lut[0x81] == lut[0x01] && frame.cmds[0].lut[0xFF] == lut[0x7F] && frame.cmds[0].lut[5] == lut[5]);
+    CHECK(frame.cmds[1].lut[0x81] == lut[0x81]);
+    CHECK(surface.px[10 * GS_W + 10] == 201 && surface.px[40 + 10 * GS_W] == 10);
+    std::vector<uint8_t> out(GS_PIXELS);
+    gs_raster(&frame, out.data());
+    CHECK(out == surface.px);
+    gs_release(&frame);
+    gs_reset();
+}
+
 void TestRecorderRefusesWhatItCannotFollow() {
     gs_reset();
     Surface surface;
     const Sprite a = MakeSprite(2, 2, {1, 2, 3, 4});
     Draw(surface, a, 10, 10, 2, 2, false, IdentityLut);
-    const gs_blit broken = {2, 2, 2, 2, 0, 20, 20, IdentityLut, surface.px.data()};
+    const gs_blit broken = {2, 2, 2, 2, 0, 20, 20, IdentityLut, surface.px.data(), 0};
     CHECK(gs_blit_begin(&broken) == 1);
     gs_store(20 * GS_W + 20, 1, 1);
     const gs_source cut = {a.stream.data(), 1, 2, 0, 0};
@@ -1012,6 +1033,7 @@ int main() {
     TestRecorderTakesSpritesOut();
     TestRecorderFollowsLightingMirrorAndScale();
     TestRecorderFollowsClippedSprites();
+    TestRecorderAppliesThePixelMask();
     TestRecorderRefusesWhatItCannotFollow();
     TestGpuComposesSpritesAtTheRenderResolution();
     TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames();

@@ -2,7 +2,7 @@
 // device, with no window, and writes the picture four ways from the same state: the 320x200 framebuffer, that
 // framebuffer enlarged by Bilinear and by Catmull-Rom, and the sprites composed at the render resolution.
 //   stonekeep_scene_evidence <blits.bin> <mem.bin> <palette.bin> <out-dir> [tick]
-//   stonekeep_scene_evidence --capture <scene_capture_N> <out-dir> [render-size index]
+//   stonekeep_scene_evidence --capture <scene_capture_N> <out-dir> [render-size index] [--replay] [--infer-masks]
 #include <d3d11.h>
 #include <windows.h>
 
@@ -263,7 +263,7 @@ bool Replay(const std::vector<Record>& records, const Memory& memory, uint32_t t
             if (at >= r.stream.size() && at < stream.size()) stream[at] = s.pixel;
         }
         const gs_blit blit = {static_cast<int>(r.desc[6]), static_cast<int>(r.desc[7]), w, h, static_cast<int>(r.desc[11] & 1),
-                              dx, dy, lut, surface.data()};
+                              dx, dy, lut, surface.data(), static_cast<int>(r.desc[12] & 0xFF)};
         const int stride = static_cast<int>(r.globals[10]), skip_x = static_cast<int>(r.globals[11]), skip_y = static_cast<int>(r.globals[12]);
         static uint16_t trial[GS_PIXELS];
         const int rows = skip_y + static_cast<int>(r.desc[7]);
@@ -417,11 +417,38 @@ Image Region(const Image& src, int w, int x0, int y0, int cw, int ch) {
 // How the screen is set up for a capture: as original.bmp shows it; `coherent`: as the game published it; moved: as the game's
 // mouse handler leaves it after moving the cursor. The shift places the host pointer off the centre of the cursor's pixel.
 struct CaptureOptions {
-    bool coherent = false, moved = false;
+    bool coherent = false, moved = false, replay = false, infer_masks = false;
     int move_x = 0, move_y = 0;
     float shift_x = 0.0f, shift_y = 0.0f;
     bool shifted = false;
 };
+
+// scene.bin files from before the pixel mask was recorded: the mask is the one whose lookup best reproduces the screen.
+void InferMasks(gs_frame* frame, const uint8_t* screen) {
+    static const int kMasks[] = {0xFF, 0x7F, 0x3F, 0x1F, 0x0F};
+    for (int k = 0; k < frame->count; ++k) {
+        gs_cmd& c = frame->cmds[k];
+        int best = 0xFF, best_hits = -1;
+        for (const int mask : kMasks) {
+            int hits = 0;
+            for (int y = std::max(c.clip_t, 0); y < std::min(c.clip_b, int{GS_H}); ++y)
+                for (int x = std::max(c.clip_l, 0); x < std::min(c.clip_r, int{GS_W}); ++x) {
+                    const int lx = x - c.x, ly = y - c.y;
+                    if (lx < 0 || ly < 0 || lx >= c.dw || ly >= c.dh) continue;
+                    const auto at = [](int d, int s, int n) { return std::min<int>(static_cast<int>((int64_t{d} * (((int64_t{s} << 16) / n) + 1)) >> 16), s - 1); };
+                    int sx = at(lx, c.win_w, c.dw);
+                    if (c.mirror) sx = c.win_w - 1 - sx;
+                    const uint16_t texel = c.texture->texels[(c.win_y + at(ly, c.win_h, c.dh)) * c.texture->w + c.win_x + sx];
+                    hits += (texel & SK_TEXEL_OPAQUE) && c.lut[(texel & 0xFF) & mask] == screen[y * GS_W + x];
+                }
+            if (hits > best_hits) best_hits = hits, best = mask;
+        }
+        uint8_t lut[GS_LUT];
+        std::memcpy(lut, c.lut, GS_LUT);
+        for (int i = 0; i < GS_LUT; ++i) c.lut[i] = lut[i & best];
+        std::printf("sprite %2d at %3d,%3d: pixel mask 0x%02X\n", k, c.x, c.y, best);
+    }
+}
 
 int RunCapture(const std::string& dir, const std::string& out, int size_index, const int* crop, const CaptureOptions& options) {
     const present_scene_size& size = present_scene_sizes[size_index];
@@ -440,8 +467,9 @@ int RunCapture(const std::string& dir, const std::string& out, int size_index, c
     std::string source;
     Memory memory;
     Composite composite;
-    if (LoadSceneFile(dir + "/scene.bin", &frame, &shown, &cursor)) {
+    if (!options.replay && LoadSceneFile(dir + "/scene.bin", &frame, &shown, &cursor)) {
         source = "scene.bin (the last published frame, the screen and the cursor of one instant)";
+        if (options.infer_masks) InferMasks(&frame, frame.presented);
     } else {
         std::vector<Record> records;
         if (!ParseTrace(ReadFile((dir + "/blits.bin").c_str()), &records) || !memory.Load((dir + "/memory.bin").c_str())) {
@@ -591,6 +619,8 @@ int main(int argc, char** argv) {
         std::vector<int> numbers;
         for (int i = 4; i < argc; ++i) {
             if (std::strcmp(argv[i], "--coherent") == 0) options.coherent = true;
+            else if (std::strcmp(argv[i], "--replay") == 0) options.replay = true;
+            else if (std::strcmp(argv[i], "--infer-masks") == 0) options.infer_masks = true;
             else if (std::strcmp(argv[i], "--move") == 0 && i + 2 < argc) {
                 options.moved = true;
                 options.move_x = std::atoi(argv[++i]);

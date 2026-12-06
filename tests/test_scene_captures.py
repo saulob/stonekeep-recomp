@@ -106,5 +106,48 @@ class CursorCaptureTests(unittest.TestCase):
         self.assertGreater(shapes, 0)
 
 
+def blit_store_checks(folder):
+    """(mask, stores whose source byte was captured, mismatches with the mask, mismatches without it) per blit."""
+    with open(os.path.join(folder, "blits.bin"), "rb") as stream:
+        data = stream.read()
+    if data[:8] != b"SKBLIT04":
+        return []
+    memory = Memory(os.path.join(folder, "memory.bin"))
+    at, checks = 8, []
+    while at + 28 + 0x40 + 0xC0 <= len(data):
+        width, height = struct.unpack_from("<2I", data, at + 20)
+        descriptor = struct.unpack_from("<16I", data, at + 28)
+        at += 28 + 0x40 + 0xC0 + 2 * width * height
+        (count,) = struct.unpack_from("<I", data, at)
+        at += 4
+        stores = [struct.unpack_from("<IIBBBx", data, at + i * 12) for i in range(count)]
+        at += count * 12
+        area = descriptor[6] * descriptor[7]
+        source = data[at:at + area] if area <= 320 * 200 else b""
+        at += len(source)
+        lut = memory.read(descriptor[10] & ~0xFF, 256)
+        mask = descriptor[12] & 0xFF or 0xFF
+        known = [(source[s[0] - descriptor[0]], s[3]) for s in stores if 0 <= s[0] - descriptor[0] < len(source)]
+        checks.append((mask, len(known), sum(lut[raw & mask] != out for raw, out in known), sum(lut[raw] != out for raw, out in known)))
+    return checks
+
+
+@unittest.skipUnless(capture_folders(), "STONEKEEP_SCENE_CAPTURES is not set")
+class SpriteMaskCaptureTests(unittest.TestCase):
+    def test_every_recorded_store_is_the_lookup_of_the_masked_source_pixel(self):
+        blits = 0
+        for folder in capture_folders():
+            for mask, count, wrong, _ in blit_store_checks(folder):
+                self.assertEqual(wrong, 0, "%s: a blit with mask %02X" % (folder, mask))
+                blits += 1
+        self.assertGreater(blits, 0)
+
+    def test_the_lookup_without_the_mask_is_wrong_for_the_blits_that_have_one(self):
+        masked = [c for folder in capture_folders() for c in blit_store_checks(folder) if c[0] != 0xFF]
+        if not masked:
+            self.skipTest("no captured blit has a pixel mask")
+        self.assertTrue(any(unmasked > 0 for _, _, _, unmasked in masked))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -194,7 +194,8 @@ int gs_blit_begin(const gs_blit* b) {
     }
     recorded* r = &g_blits[g_blit_count];
     r->cmd.texture = NULL;
-    memcpy(r->cmd.lut, b->lut, GS_LUT);
+    const int mask = b->mask ? b->mask & 0xFF : 0xFF;
+    for (int i = 0; i < GS_LUT; ++i) r->cmd.lut[i] = b->lut[i & mask];
     r->cmd.x = b->x;
     r->cmd.y = b->y;
     r->cmd.dw = b->dw;

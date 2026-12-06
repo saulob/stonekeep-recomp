@@ -330,28 +330,19 @@ function Get-DiscoveredSources {
     return $sources
 }
 
-function Get-ExeInFolder([string]$Folder) {
-    if (-not $Folder) { return $null }
-    $path = $Folder.Trim()
-    if (Test-Path -LiteralPath $path -PathType Leaf) { $path = Split-Path -Parent $path }
-    $exe = Join-Path $path 'SK.EXE'
-    if (Test-Path -LiteralPath $exe -PathType Leaf) { return (Get-Item -LiteralPath $exe).FullName }
-    return $null
-}
-
 function Resolve-Original {
     $known = Get-KnownExeHashes
     $explicit = -not [string]::IsNullOrWhiteSpace($GamePath)
     $sources = if ($explicit) { @($GamePath) } else { @(Get-DiscoveredSources) }
     $rejected = @()
     foreach ($source in $sources) {
-        $exe = Get-ExeInFolder $source
-        if (-not $exe) { continue }
-        $hash = Get-Sha256 $exe
-        if ($known.Hashes -contains $hash) {
-            return @{ Dir = (Split-Path -Parent $exe); Exe = $exe; Sha256 = $hash; Known = $known; Source = $(if ($explicit) { 'GamePath/STONEKEEP_GAME' } else { 'discovered' }) }
+        foreach ($exe in @(Get-ExeCandidates $source)) {
+            $hash = Get-Sha256 $exe
+            if ($known.Hashes -contains $hash) {
+                return @{ Dir = (Get-InstallRoot $exe); Exe = $exe; Sha256 = $hash; Known = $known; Source = $(if ($explicit) { 'GamePath/STONEKEEP_GAME' } else { 'discovered' }) }
+            }
+            $rejected += "$exe (SHA-256 $hash)"
         }
-        $rejected += "$exe (SHA-256 $hash)"
     }
     if ($explicit -and -not $rejected) { throw "SK.EXE not found in '$GamePath'." }
     $message = "No supported SK.EXE found. Expected SHA-256 $($known.Hashes -join ', ') (config\game_versions.ini)."
@@ -360,17 +351,63 @@ function Resolve-Original {
     throw $message
 }
 
+function Get-ExeCandidates([string]$Folder) {
+    if (-not $Folder) { return @() }
+    $path = $Folder.Trim()
+    if (Test-Path -LiteralPath $path -PathType Leaf) { $path = Split-Path -Parent $path }
+    return @('SK.EXE', 'PATCH\SK_V12.EXE' | ForEach-Object { Join-Path $path $_ } |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
+}
+
+function Get-InstallRoot([string]$Exe) {
+    $dir = Split-Path -Parent $Exe
+    if ((Split-Path -Leaf $dir) -ieq 'PATCH') { return Split-Path -Parent $dir }
+    return $dir
+}
+
+function Test-KeyFile([string]$Root, [string]$Entry) {
+    $part = $Entry.Split('|')
+    $path = Join-Path $Root $part[0].Replace('/', '\')
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
+    if ((Get-Item -LiteralPath $path).Length -ne [int64]$part[1]) { return $false }
+    return (-not $part[2]) -or ((Get-Sha256 $path) -ieq $part[2])
+}
+
+# Shared executables are told apart by their data, as sk::ValidateSource does; only the identified edition is judged.
+function Test-OriginalInstall($Original) {
+    $root = $Original.Dir
+    $editions = @($Original.Known.Ini.GetEnumerator() | Where-Object {
+        $_.Value['exe_sha256'] -ieq $Original.Sha256 -and $_.Value['supported'] -ne '0' -and $_.Value.ContainsKey('required') })
+    $prepared = Join-Path $root 'install.ini'
+    $installed = if (Test-Path -LiteralPath $prepared -PathType Leaf) { Get-IniValue (Read-Ini $prepared) 'install' 'name' } else { $null }
+    $best = $null
+    $bestScore = 0
+    foreach ($edition in $editions) {
+        $keys = @($edition.Value['key_files'].Split(';') | Where-Object { $_ })
+        $score = 0
+        foreach ($key in $keys) { if (Test-KeyFile $root $key) { $score += $(if ($key -eq $keys[0]) { 1 } else { 2 }) } }
+        if ($installed -and "$($edition.Value['name']) v$($edition.Value['version'])" -ieq $installed) { $score += 0.5 }
+        if ($score -gt $bestScore) { $best = $edition; $bestScore = $score }
+    }
+    $result = @{ Edition = $null; Kind = $(if ($installed) { 'prepared' } else { 'original' }); Problems = @() }
+    if (-not $best) {
+        $result.Problems = @("The data in $root matches none of the supported editions that use this SK.EXE ($(($editions | ForEach-Object { $_.Value['name'] }) -join ', ')).")
+        return $result
+    }
+    $result.Edition = $best.Key
+    $name = $best.Value['name']
+    $missing = @($best.Value['required'].Split('|') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_.Replace('/', '\'))) })
+    $differs = @($best.Value['key_files'].Split(';') | Where-Object { $_ } | Where-Object { $_.Split('|')[0] -notin $missing } |
+        Where-Object { -not (Test-KeyFile $root $_) } | ForEach-Object { $_.Split('|')[0] })
+    if ($missing) { $result.Problems += "$name is incomplete: $($missing -join ', ') missing from $root. Copy them from the original game folder, or import it again with the launcher." }
+    if ($differs) { $result.Problems += "$name has files that differ from the supported release: $($differs -join ', ') in $root." }
+    return $result
+}
+
 function Show-Original($Original) {
     Write-Note "SK.EXE:  $($Original.Exe) ($($Original.Source))"
     Write-Note "SHA-256: $($Original.Sha256) (supported)"
-    foreach ($section in $Original.Known.Ini.Values) {
-        if (-not ($section.ContainsKey('exe_sha256') -and $section['exe_sha256'] -ieq $Original.Sha256 -and $section.ContainsKey('required'))) { continue }
-        foreach ($entry in $section['required'].Split('|')) {
-            if (-not (Test-Path -LiteralPath (Join-Path $Original.Dir $entry.Replace('/', '\')))) {
-                Write-Warn "$entry is missing from the original folder; the launcher import will not accept it."
-            }
-        }
-    }
+    foreach ($problem in (Test-OriginalInstall $Original).Problems) { Write-Warn $problem }
 }
 
 function Test-LiftCurrent([string]$Fingerprint) {
