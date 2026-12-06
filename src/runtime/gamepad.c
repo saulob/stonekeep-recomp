@@ -97,7 +97,6 @@ static void emit(sk_pad_output_t* out, int scancode, int down) {
 }
 
 static int control_held(const sk_pad_state_t* s, const sk_pad_input_t* in, int control) {
-    if (control == SK_PAD_B && s->b_consumed) return 0;
     if (control == SK_PAD_LT) return s->lt;
     if (control == SK_PAD_RT) return s->rt;
     return control > 0 && control < SK_PAD_CONTROL_COUNT && (in->buttons & k_control_bits[control]) != 0;
@@ -116,17 +115,12 @@ void sk_pad_update(sk_pad_state_t* s, const sk_pad_config_t* c, const sk_pad_inp
         else if (mx == 0.0f && my == 0.0f) s->stick_locked = 0;
         s->stick_dir = s->stick_locked ? 0 : stick_direction(s->stick_dir, mx, my);
         if (s->stick_dir) arrows |= 1 << (s->stick_dir - 1);
-        const int b_down = (in->buttons & SK_PAD_BIT_B) != 0;
-        if (!b_down) s->b_consumed = 0;
-        else if (in->movie && !s->b_prev) s->b_consumed = 1;
-        s->b_prev = b_down;
         arrows |= in->buttons & (SK_PAD_BIT_UP | SK_PAD_BIT_DOWN | SK_PAD_BIT_LEFT | SK_PAD_BIT_RIGHT);
         for (int i = 0; i < SK_PAD_ACT_COUNT; i++) {
             if (!control_held(s, in, c->bind[i])) continue;
             actions |= 1 << i;
             buttons |= sk_pad_actions[i].mouse_button;
         }
-        if (s->b_consumed && in->movie) actions |= 1 << SK_PAD_ACT_ESCAPE;
         sk_pad_radial(in->rx, in->ry, c->stick_deadzone, &cx, &cy);
         if (in->menu && mx * mx + my * my > cx * cx + cy * cy) {
             cx = mx;
@@ -141,7 +135,7 @@ void sk_pad_update(sk_pad_state_t* s, const sk_pad_config_t* c, const sk_pad_inp
     } else {
         s->lt = s->rt = 0;
         s->stick_dir = 0;
-        s->stick_locked = s->b_consumed = s->b_prev = 0;
+        s->stick_locked = 0;
     }
     for (int i = 0; i < 4; i++)
         if (((s->arrows ^ arrows) >> i) & 1) emit(out, k_arrows[i], (arrows >> i) & 1);

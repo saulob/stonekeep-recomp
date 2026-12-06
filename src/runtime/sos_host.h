@@ -44,6 +44,8 @@ extern "C" {
 void sk_sos_register_host_calls(void);
 void sk_sos_digital_service(void);
 void sk_sos_shutdown(void);
+/* Presenter tick: the song's volume follows the Music setting while it plays; Sound FX changes are logged. */
+void sk_sos_audio_tick(void);
 /* Frames the presenter has shown, for the dialogue summary in the log. */
 void sk_sos_set_frame_count(uint64_t (*count)(void));
 

@@ -120,6 +120,10 @@ std::vector<std::string> Migrate(IniFile& ini) {
         for (const auto& binding : kFirstLayout) ini.Remove("input", binding[0]);
         log.push_back("input.pad_* first controller layout -> the current defaults");
     }
+    if (Has(ini, "input", "mouse_sensitivity")) {
+        ini.Remove("input", "mouse_sensitivity");
+        log.push_back("input.mouse_sensitivity dropped: the Options menu's value in CONFIG and the saves applies");
+    }
     if (Has(ini, "input", "mouse_mode")) {
         ini.Remove("input", "mouse_mode");
         log.push_back("input.mouse_mode dropped: the mouse is absolute");

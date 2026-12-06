@@ -165,8 +165,19 @@ item heads or follows in its cell's list, and its record's cell matches.
 
 ### Objectives
 
-The game has no objective table, flag or journal field. The objectives in `objective_policy.c` are our own, built from
-the game's data. Each one is done when one of these holds:
+The game has no objective table. The objectives in `objective_policy.c` are our own, built from the game's data. Each one
+is done when one of these holds:
+
+- **The diary was picked up.** The diary (type 41) is never held. Taking it from the floor runs the case at `0x4239B8` of
+  the floor-item click handler: it sets the word `0x69C6AC` to 1, calls the cell's item callbacks (`0x46E650`), and frees
+  the item's record with `0x46D9E0` (type -1, the item count `0x69C584` down by one), after taking it off its cell's list.
+  The hand (`0x69C6A8`), the backpack and every slot are untouched. `0x46DA60` (acting on the item word `0x69C496`) does the
+  same for type 41 inline. Other routines test the word (`0x404292`, `0x406041`, `0x4382BD`, `0x44E95B`, `0x45C3AF`,
+  `0x4698DC`; what each enables is not decoded). `0x44C9D1` saves it and `0x44C0A2` loads it among the game's words, and
+  `0x49A046` clears it (a new game). `ruins.journal` is therefore done by the flag, not by `party_has`: once picked up, no record of type 41
+  exists and `party_has(41)` is 0. `tests/test_unicorn.py` (`JournalPickupTests`) runs the original case on a level-1 capture
+  with the diary on the floor and checks all of this. The flag only rises in play, so a fall means a load or a new game and
+  the objectives are rebuilt from the state without notices.
 
 - **An item is held.** `0x45B0D8` (`party_has`, type in `eax`) checks, in this order:
   - the hand item (word `0x69C6A8`, -5 for none);
@@ -208,7 +219,7 @@ Where things are:
   - level13b: CRES (14, 5), CROS (4, 12);
   - level13c: CIRC (1, 5);
   - level13d: eart and plut carried by a creature (5, 10).
-- The journal (DIARY, 41) is created by level01's init: `0x44E084` calls `0x423A6C(eax -1, edx 41, ebx 5, ecx 10, push 3)`.
+- The journal (DIARY, 41) is created by level01's init (the item lies until it is picked up, see above): `0x44E084` calls `0x423A6C(eax -1, edx 41, ebx 5, ecx 10, push 3)`.
   Run under Unicorn on a capture, it fills a free record with type 41, y 5 and x 10, and writes the record's index into
   cell (10, 5) +0x0D. Its open neighbours are (10, 4) and (11, 5).
 - How the MAZ holds the items asked for (`tests/objectives_retail.py`): on the floor (RC01, CYLN, FETH, uran, CRES, CROS,
@@ -220,6 +231,21 @@ Where things are:
   - KY18 (`0x4535FF`).
 
   OBJTYPE.DEF types: 180 eart, 181 mars, 182 jupi.
+
+Audit of the 31 objectives (each completion test against what the game does with the item):
+- 15 exits (`VISITED`): no item involved; the floor files are the game's own.
+- `ruins.journal`: the item is consumed on pickup and the flag proves the acquisition (fixed; it asked `party_has(41)`, which can
+  never be true after the pickup).
+- 15 held items: `ruins.afri_orb`, `ruins2.runecaster`, `sewers.cylinders`, `sewers.statue`, `mines.aquila_orb`,
+  `fg1.feather`, `clanhall.smith_key`, `faerie.yoth_orb`, `ice.helion_orb`, `pits.saffrini_orb`, `tower2.crescent`,
+  `tower2.cross`, `tower3.circle`, `tower4.khull`, `tower4.orbs`. The pickup case treats only type 41 specially: every other
+  type goes to the hand, so `party_has` (which also finds worn items and keyring keys) is the game's own question for them. No
+  call of the record-freeing routine `0x46D9E0` lies within 0x500 bytes of the comparisons with these types
+  (it has 12 direct callers, none beside them except `0x4569BC` near a Mercury comparison), but whether the
+  cylinders, the statue, the feather, the key or the orbs are consumed by their puzzles is not proven. Done objectives are latched
+  while play goes on, so a consumption after completion changes nothing; after a load, an item used up would show its
+  objective as pending again. That is unknown, not fixed.
+- `tower4.orbs` and the `ALL` tests ask the party for every type at once: an orb placed on a pedestal would stop counting.
 
 Not established:
 - where mars is, and what triggers the jupi and ANKH gifts;
@@ -237,6 +263,15 @@ lacks are looked for, and an item counts as lying on a cell only when that cell'
 - lying on cells of this floor: the goal is beside those cells, wherever the item was dropped;
 - on this floor but on no cell: only a container's or a carrier's place can hold it;
 - not on this floor: no goal ("not created yet, or taken elsewhere"); a missing item is never shown as there.
+
+The journal is looked for by `OB_TEST_LIES` (it never completes anything) until its flag is set. When a goal has no cells the
+HUD and the panel say why (`ob_goal_help`): not on this floor right now, held in a container or by a creature, no open cell
+known beside it, or, for the rest, to explore; the objective's own instruction stays in the panel.
+
+After the diary, `ruins.afri_orb` is current at once. Level01's MAZ gives the orb to the creature of type 8 that starts at
+(14, 13) with three other items; the item record is on no cell, so the goal is the cells beside (14, 13), 17 steps from the
+journal with 3 doors never seen open (tier 5). The orb comes to the party only when that creature drops it; what makes it
+come out or die is not established.
 
 The presenter works the goal out again whenever the objective, the map, the cells or that result change, so an unknown
 goal is never kept past one of them. The log names the reason when there is no goal.
@@ -268,6 +303,32 @@ not show.
 
 A goal for an item, container or creature is a cell beside it, facing it, never its own cell. A goal for a stairway is
 its stand cell. The tool never writes the game's memory, opens doors or runs scripts.
+
+## Damage, volumes and the mouse
+
+The game's Options values and the health of the party are plain words in the guest image. Addresses are virtual addresses of
+SK.EXE 1.2.
+
+| What | Where |
+|---|---|
+| Music, Sound FX, Mouse Sensitivity (0..9) | words at `0x69C6C6`, `0x69C6C2`, `0x69C6A6`; `CONFIG` keys `music_vol`, `sfx_vol`, `mouse_sen`, read at start (`0x414E91`) and never written by the game; the saves hold the same words (writer `0x44CA9x`, reader `0x44C1xx`) |
+| Adjusters | `0x422D69` Music, `0x422D9F` Sound FX, `0x422E2F` Mouse Sensitivity; called by the Options screen and the hotkeys, not by a load |
+| Party records | `0x69A1E0`, four of `0x4CF` bytes; word id at +0 (-1 empty, 7 Drake), current health at +0x145, maximum at +0x147 |
+| Damage | `0x4367A0(eax = slot, edx = damage)`: the only place health drops. It subtracts in 16 bits, clamps at 0, kills Drake at 0, then plays the pain voice and updates the low-health display. Damage 0 leaves at once. Callers: `0x45A99E` (every melee, missile and trap hit), the periodic loops `0x4435ED`, `0x456BC5`, `0x48D492`, `0x48D62C` |
+| Music volume | `0x46FAC8` and friends: `music * 127 / 9`; `0x46FAA3` fades to half in menus; both reach `sosMIDISetSongVolume` (`0x4B6FF1`, `eax` handle, `dl` volume), which the original sequencer applies to every channel's volume and this host's `sk_music` did not |
+| Sound FX effects | each sample is scaled once in `0x470715` by `sfx / 9` (callers `0x4708B8`, `0x470B0A`, `0x470B94`), then started from `0x47092D`: steps, doors, UI, magic and ambient all go through it. Movie sound starts from the library (`0x4C09FC`, `0x4C1F9D`) and is not scaled by the setting |
+| Speech volume | `0x43090C` stores `3276 * (n + 1) + 7` in the dwords `0x6385F0` and `0x6385F4`; each speech session (`0x43129A`) builds its amplitude tables from them (`0x430FF6`). Only the Options adjuster calls it, so a loaded save left the speech at the old level |
+| Mouse | `0x46955D` asks DOS for `mickeys per 8 pixels = base * table[sens] / 100` with `table` at `0x4E541B` = 200 180 160 140 120 100 90 80 70 50; INT 33h AX=0Fh has no effect in dos32, whose pointer is absolute |
+
+Infinite Health lends `0x4367A0` the damage (health + damage in the record), runs the game's own routine so every reaction
+still happens, and puts the health back; `tests/test_unicorn.py` (`DamageRoutineTests`) runs the original routine on an
+Alt+F8 capture with its callees recorded and checks that the borrowed hit calls exactly what an unprotected hit calls, that
+a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit.
+
+Music follows `songvol[handle] * live / applied` where `applied` is the setting when the game last gave the song its
+volume, so the menu's half-volume fade is kept and a change in Options is heard at once, in steps of 8/127 per frame. Mouse
+Sensitivity scales the moves of the OS pointer in frame pixels (`1 / table[sens]`, 50% to 200%); the setting 5 is today's
+absolute pointer. The controller's cursor speed is separate.
 
 ## Tests
 

@@ -16,16 +16,19 @@ enum { N = NAV_NORTH, W = NAV_WEST, S = NAV_SOUTH, E = NAV_EAST };
 #define HAS(...) { OB_TEST_HAS_ANY, { __VA_ARGS__ } }
 #define ALL(...) { OB_TEST_HAS_ALL, { __VA_ARGS__ } }
 #define VISITED(l) { OB_TEST_VISITED, { l } }
+#define FLAG(f) { OB_TEST_FLAG, { f } }
+#define LIES(t) { OB_TEST_LIES, { t } }
 #define FLOOR(x, y) { OB_PLACE_BESIDE, OB_HOW_FLOOR, x, y, -1 }
 #define CREATED(x, y) { OB_PLACE_BESIDE, OB_HOW_CREATED, x, y, -1 }
 #define CHEST(x, y) { OB_PLACE_BESIDE, OB_HOW_CONTAINER, x, y, -1 }
 #define CARRIER(x, y) { OB_PLACE_BESIDE, OB_HOW_CARRIED, x, y, -1 }
 
 /* Floors are the game's own level indexes (0x69C6A0). Items and carriers are the MAZ files' (or the level init's, for the
- * journal); a floor's exit has no places: the stairways below lead there. docs/reverse-engineering.md has the evidence. */
+ * journal); a floor's exit has no places: the stairways below lead there. The journal is never held: taking it sets
+ * its flag and frees its record. docs/reverse-engineering.md has the evidence. */
 static const ob_objective_t k_objectives[] = {
     { "entrance.descend", 0, 1, OB_EXIT, OB_PROVEN, { VISITED(1) }, { { 0 } } },
-    { "ruins.journal", 1, 1, 0, OB_PROVEN, { HAS(T_DIARY) }, { CREATED(10, 5) } },
+    { "ruins.journal", 1, 1, 0, OB_PROVEN, { FLAG(OB_FLAG_JOURNAL), LIES(T_DIARY) }, { CREATED(10, 5) } },
     { "ruins.afri_orb", 1, 1, OB_KEEP, OB_PARTIAL, { HAS(T_SATU) }, { CARRIER(14, 13) } },
     { "ruins.descend", 1, 2, OB_EXIT, OB_PROVEN, { VISITED(2) }, { { 0 } } },
     { "ruins2.runecaster", 2, 2, 0, OB_PROVEN, { HAS(T_RC01) }, { FLOOR(11, 14) } },
@@ -97,6 +100,7 @@ int ob_test_passes(const ob_test_t* t, const ob_facts_t* f) {
         const int level = t->value[0];
         return level == f->level || (level >= 0 && level < 32 && (f->visited >> level & 1u));
     }
+    case OB_TEST_FLAG: return t->value[0] > 0 && t->value[0] < OB_FLAG_COUNT && f->flag[t->value[0]];
     default: return 0;
     }
 }
@@ -394,6 +398,12 @@ static const char* const k_texts[OB_TEXT_COUNT][OB_LANG_COUNT] = {
       "Flèches/croix : défiler   +/-, PgUp/PgDn, LB/RB, molette : zoom   Clic : centrer   Home/Y : vous   Esc/B/F1/View : fermer",
       "Pfeile/Steuerkreuz: verschieben   +/-, Bild auf/ab, LB/RB, Mausrad: Zoom   Klick: zentrieren   Pos1/Y: du   "
       "Esc/B/F1/View: schließen" },
+    { "Not on this floor right now", "Fora deste andar no momento", "Pas à cet étage pour le moment",
+      "Im Moment nicht auf dieser Ebene" },
+    { "Held in a container or by a creature", "Em um recipiente ou com uma criatura", "Dans un coffre ou porté par une créature",
+      "In einem Behälter oder bei einem Wesen" },
+    { "No open cell known beside it yet", "Nenhuma célula livre conhecida ao lado ainda", "Aucune case libre connue à côté",
+      "Noch kein freies Feld daneben bekannt" },
 };
 
 typedef struct {
@@ -542,6 +552,17 @@ const char* ob_title(int index, ob_lang_t lang) { return ob_at(index) ? k_words[
 
 const char* ob_instruction(int index, ob_lang_t lang) {
     return ob_at(index) ? k_words[index].instruction[lang_or_en(lang)] : "";
+}
+
+void ob_goal_help(ob_reason_t reason, ob_lang_t lang, int brief, char* out, int cap) {
+    const ob_text_t why = reason == OB_REASON_NOT_ON_FLOOR ? OB_TEXT_WHY_ABSENT
+                          : reason == OB_REASON_HIDDEN     ? OB_TEXT_WHY_HELD
+                          : reason == OB_REASON_NO_STAND   ? OB_TEXT_WHY_STAND
+                                                           : OB_TEXT_COUNT;
+    if (cap <= 0) return;
+    if (why == OB_TEXT_COUNT) snprintf(out, (size_t)cap, "%s", ob_text(OB_TEXT_EXPLORE, lang));
+    else if (brief) snprintf(out, (size_t)cap, "%s", ob_text(why, lang));
+    else snprintf(out, (size_t)cap, "%s. %s", ob_text(why, lang), ob_text(OB_TEXT_EXPLORE, lang));
 }
 
 void ob_format_steps(int steps, ob_lang_t lang, char* out, int cap) {

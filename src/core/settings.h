@@ -32,6 +32,7 @@ inline constexpr char kFrameCounter[] = "gameplay.frame_counter";
 inline constexpr char kFpsInTitle[] = "gameplay.fps_in_title";
 inline constexpr char kResolutionInTitle[] = "gameplay.resolution_in_title";
 inline constexpr char kSkipDialogue[] = "gameplay.skip_dialogue";
+inline constexpr char kInfiniteHealth[] = "gameplay.infinite_health";
 inline constexpr char kCompass[] = "gameplay.compass";
 inline constexpr char kMinimap[] = "gameplay.minimap";
 inline constexpr char kRevealMap[] = "gameplay.reveal_map";
@@ -42,7 +43,6 @@ inline constexpr char kController[] = "input.controller";
 inline constexpr char kCursorSpeed[] = "input.cursor_speed";
 inline constexpr char kStickDeadzone[] = "input.stick_deadzone";
 inline constexpr char kTriggerThreshold[] = "input.trigger_threshold";
-inline constexpr char kMouseSensitivity[] = "input.mouse_sensitivity";
 inline constexpr char kDetailedLogging[] = "logging.detailed";
 inline constexpr char kGameSource[] = "game.source";
 inline constexpr char kGamePath[] = "game.path";
@@ -74,7 +74,6 @@ inline constexpr int kStickDeadzoneMax = 60;
 inline constexpr int kDefaultTriggerThreshold = 30;
 inline constexpr int kTriggerThresholdMin = 5;
 inline constexpr int kTriggerThresholdMax = 90;
-inline constexpr int kDefaultMouseSensitivity = 5;
 
 // The index of `key` in `choices`, else of `fallback`, else 0.
 template <size_t N>
@@ -90,7 +89,7 @@ int ChoiceIndex(const Choice (&choices)[N], const std::string& key, const char* 
 int FpsLimitValue(const std::string& key);
 
 // Earlier builds' keys (display.fullscreen, display.scale, display.output_size, display.fps_overlay, the [audio] and
-// [sound] mute and volumes, the presenter's own display.controller and display.gdi) moved to this contract, the audio
+// [sound] mute and volumes, input.mouse_sensitivity, the presenter's own display.controller and display.gdi) moved to this contract, the audio
 // ones dropped so an old mute can never silence the game. Returns the lines to log; empty when nothing changed.
 std::vector<std::string> Migrate(IniFile& ini);
 

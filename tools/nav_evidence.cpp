@@ -415,6 +415,11 @@ std::string Distance(const wp_state_t& w, const nav_snapshot_t& s, const Shown& 
 void ObjectiveLine(op_hud_t* hud, const wp_state_t& w, const nav_snapshot_t& s, const Shown& o) {
     std::string line = o.current >= 0 ? ob_title(o.current, o.lang) : ob_text(OB_TEXT_NONE, o.lang);
     if (!hud->waypoint && o.current >= 0 && wp_active(&w, &s)) line += "  \xC2\xB7  " + Distance(w, s, o);
+    else if (!hud->waypoint && o.current >= 0 && (o.goal.kind == OB_GOAL_UNKNOWN || o.goal.kind == OB_GOAL_NONE)) {
+        char help[96];
+        ob_goal_help(o.goal.reason, o.lang, 1, help, sizeof help);
+        line += std::string("  \xC2\xB7  ") + help;
+    }
     std::snprintf(hud->objective, sizeof hud->objective, "%s", line.c_str());
 }
 
@@ -429,8 +434,11 @@ void MapTexts(op_map_t* m, const wp_state_t& w, const nav_snapshot_t& s, const S
     }
     std::string note;
     if (o.goal.kind == OB_GOAL_STAIRS) note = std::string(ob_text(OB_TEXT_STAIRS, o.lang)) + ": ";
-    if (o.current >= 0 && (o.goal.kind == OB_GOAL_UNKNOWN || o.goal.kind == OB_GOAL_NONE)) note = ob_text(OB_TEXT_EXPLORE, o.lang);
-    else if (wp_status(&w, &s) == WP_STATUS_ROUTE) {
+    if (o.current >= 0 && (o.goal.kind == OB_GOAL_UNKNOWN || o.goal.kind == OB_GOAL_NONE)) {
+        char help[192];
+        ob_goal_help(o.goal.reason, o.lang, 0, help, sizeof help);
+        note = help;
+    } else if (wp_status(&w, &s) == WP_STATUS_ROUTE) {
         note += Distance(w, s, o);
         if (w.route.doors) note += std::string(", ") + ob_text(OB_TEXT_DOOR, o.lang);
         if (w.route.unproven) note += std::string(", ") + ob_text(OB_TEXT_LOCKED, o.lang);

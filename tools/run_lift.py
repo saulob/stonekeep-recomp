@@ -63,6 +63,11 @@ OVERRIDES = {
     0x4005E0: "gfx_present_screen",
     0x400610: "gfx_present_screen",
     0x400660: "gfx_present_screen",
+    0x4367A0: "sk_apply_damage",
+    0x4B6FF1: "sos_midi_set_song_volume",
+    0x422D69: "sk_option_adjusted",
+    0x422D9F: "sk_option_adjusted",
+    0x422E2F: "sk_option_adjusted",
 }
 
 

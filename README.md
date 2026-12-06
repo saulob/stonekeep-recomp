@@ -46,6 +46,7 @@ Implemented:
   keys), right stick moves the mouse cursor, X and A are the left and right
   mouse buttons and Menu is Esc (the game's menu). Space (skip speech and
   movies) and Enter (pause speech) can be bound to any button in the launcher.
+  With Skip Dialogue on, A or Space also advances a dialogue page or skips a movie.
   Windows' own key messages for the controller are dropped, so touching it never
   ends a movie.
 - Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay,

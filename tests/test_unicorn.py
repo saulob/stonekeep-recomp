@@ -310,5 +310,215 @@ class CaptureTests(unittest.TestCase):
         self.assertFalse(replayer.replay(blit)["match"])
 
 
+DAMAGE_ROUTINE, PARTY_RECORDS, RECORD_SIZE = 0x4367A0, 0x69A1E0, 0x4CF
+HEALTH_OFFSET, MAX_HEALTH_OFFSET, DRAKE_ID = 0x145, 0x147, 7
+SPEECH_BUSY = 0x6386AC
+ITEM_CHECK, RANDOM, MESSAGE, DEATH_SOUND = 0x45B06F, 0x4A70B6, 0x48C984, 0x46FB7D
+STACK_ARGUMENT_CALLEES = {0x4751C3: 4}
+
+
+@unittest.skipUnless(HAS_GAME and capture_folders(), "no installed game or captures")
+class DamageRoutineTests(unittest.TestCase):
+    """0x4367A0, the only place a party member's health drops, against the host's Infinite Health override
+    (infinite_health.c: lend the routine the damage, run it, put the health back)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.capture = capture_folders()[-1]
+
+    def party(self, slot):
+        return PARTY_RECORDS + slot * RECORD_SIZE
+
+    def run_hit(self, slot, damage, protected, *, item_cancels=False, record=None, health=None):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        machine, calls = target.machine, []
+        base = self.party(slot)
+        if record is not None:
+            machine.write16(base, record)
+        if health is not None:
+            machine.write16(base + HEALTH_OFFSET, health)
+        for index in range(-8, 8):  # a character's pain voice waits for the one that speaks: no voice to stub
+            machine.write16(SPEECH_BUSY + 2 * index, 1)
+        for address in range(DAMAGE_ROUTINE, 0x4369FC):
+            instruction = machine.instruction_at(address)
+            if instruction is None or instruction.mnemonic != "call" or not instruction.op_str.startswith("0x"):
+                continue
+            callee = int(instruction.op_str, 16)
+
+            def handler(m, callee=callee):
+                calls.append((callee, m.reg("eax") & 0xFFFF))
+                if callee == ITEM_CHECK:
+                    return 1 if item_cancels else 0
+                if callee == RANDOM:
+                    return 0
+                return 0
+
+            machine.stub(callee, "callee_%X" % callee, handler,
+                         "a side effect of the hit (sound, message, display), recorded and not run",
+                         STACK_ARGUMENT_CALLEES.get(callee, 0))
+        before = machine.u16(base + HEALTH_OFFSET)
+        if protected:
+            machine.write16(base + HEALTH_OFFSET, before + damage)
+        result = target.call(DAMAGE_ROUTINE, slot, damage)
+        self.assertEqual("returned", result.status, result.detail)
+        after = machine.u16(base + HEALTH_OFFSET)
+        if protected:
+            machine.write16(base + HEALTH_OFFSET, before)
+            after = before
+        return before, after, calls, machine.u16(base + MAX_HEALTH_OFFSET), machine.u16(base)
+
+    def test_the_captured_party_has_drake_in_slot_zero(self):
+        machine = sk_emu.Stonekeep(EXE, self.capture).machine
+        self.assertEqual(DRAKE_ID, machine.u16(PARTY_RECORDS))
+        self.assertGreater(machine.u16(PARTY_RECORDS + HEALTH_OFFSET), 0)
+
+    def test_the_original_subtracts_clamps_and_kills(self):
+        before, after, calls, maximum, _ = self.run_hit(0, 5, False)
+        self.assertEqual(before - 5, after)
+        self.assertGreaterEqual(maximum, before)
+        self.assertTrue(any(c == 0x45AF9F for c, _ in calls), "the reactions to a hit run")
+        before, after, calls, _, _ = self.run_hit(0, 0, False)
+        self.assertEqual(before, after)
+        self.assertEqual([], [c for c, _ in calls if c == 0x45AF9F], "damage 0 leaves early, with no reaction")
+        _, after, calls, _, _ = self.run_hit(0, 1000, False)
+        self.assertEqual(0, after)
+        self.assertIn((DEATH_SOUND, 0x66), calls)
+        self.assertTrue(any(c == MESSAGE and a in (0xF5, 0xF6) for c, a in calls), "Drake's death cry")
+
+    def test_the_override_keeps_health_and_every_reaction(self):
+        _, _, plain, _, _ = self.run_hit(0, 5, False)
+        before, after, calls, maximum, _ = self.run_hit(0, 5, True)
+        self.assertEqual(before, after)
+        self.assertEqual(plain, calls, "the same calls in the same order as an unprotected hit")
+        self.assertGreaterEqual(maximum, before)
+
+    def test_the_override_holds_against_lethal_damage(self):
+        _, _, plain, _, _ = self.run_hit(0, 5, True)
+        before, after, calls, _, _ = self.run_hit(0, 30000, True)
+        self.assertEqual(before, after)
+        self.assertNotIn((DEATH_SOUND, 0x66), calls, "Drake does not die")
+        self.assertEqual(plain, calls, "a lethal hit reacts like any other")
+        before, after, calls, _, _ = self.run_hit(0, before, True)
+        self.assertEqual(before, after, "damage equal to his health does not kill either")
+
+    def test_the_item_that_cancels_a_hit_needs_the_health_put_back(self):
+        before, after, _, _, _ = self.run_hit(0, 9, False, item_cancels=True)
+        self.assertEqual(before, after)
+        before, after, _, _, _ = self.run_hit(0, 9, True, item_cancels=True)
+        self.assertEqual(before, after, "the loan is returned even when the routine took none of it")
+
+    def test_a_companion_in_another_slot_takes_the_damage(self):
+        # The host only lends to slot 0 holding Drake; slot 1 runs the routine as it is.
+        before, after, _, _, record = self.run_hit(1, 15, False, record=8, health=40)
+        self.assertEqual(8, record)
+        self.assertEqual(25, after)
+        _, after, _, _, _ = self.run_hit(1, 100, False, record=8, health=40)
+        self.assertEqual(0, after)
+
+
+EFFECT_VOLUME, MOUSE_TABLE, MOUSE_SETTING, SFX_SETTING = 0x470715, 0x4E541B, 0x69C6A6, 0x69C6C2
+
+
+@unittest.skipUnless(HAS_GAME and capture_folders(), "no installed game or captures")
+class OptionsCurveTests(unittest.TestCase):
+    """The curves the host follows, read from the original: Sound FX scales each effect by n / 9, Mouse Sensitivity is the
+    game's mickeys-per-8-pixels table."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.capture = capture_folders()[-1]
+
+    def test_the_original_scales_an_effect_by_the_setting_over_nine(self):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        sample = target.allocate(0x80)
+        target.machine.write16(sample + 0x47, 0)  # no global scale: the base 0x100
+        for setting in range(10):
+            target.machine.write16(SFX_SETTING, setting)
+            result = target.call(EFFECT_VOLUME, sample, 0x4000)
+            self.assertEqual("returned", result.status, result.detail)
+            self.assertEqual(0x4000 * setting // 9, result.registers["eax"], setting)
+
+    def test_the_mouse_table_is_the_games_mickeys_per_eight_pixels(self):
+        machine = sk_emu.Stonekeep(EXE, self.capture).machine
+        table = list(machine.read(MOUSE_TABLE, 10))
+        self.assertEqual([200, 180, 160, 140, 120, 100, 90, 80, 70, 50], table)
+        self.assertEqual([50, 55, 62, 71, 83, 100, 111, 125, 142, 200], [10000 // ratio for ratio in table])
+
+
+class JournalPickupTests(unittest.TestCase):
+    """What picking up the diary (item type 41) does in SK.EXE: the case at 0x4239B8 of the floor-item click handler sets the
+    word at 0x69C6AC, frees the item's record and takes it off its cell, so the party never holds it. The words saved and
+    loaded by the game include 0x69C6AC, and a new game clears it."""
+    ITEMS, RECORD, TYPE_NONE = 0x67E2E0, 0x2F, -1
+    FLAG, HAND, BACKPACK, COUNT, CELL_ITEMS = 0x69C6AC, 0x69C6A8, 0x69C69C, 0x69C584, 0x0D
+    PICKUP_CASE, HANDLER_EXIT, ITEM_SOUND = 0x4239B8, 0x4236F7, 0x48507D
+    SAVE_WORD, LOAD_WORD, NEW_GAME_CLEAR = 0x44C9D1, 0x44C0A2, 0x49A046
+
+    @classmethod
+    def setUpClass(cls):
+        cls.capture = None
+        for folder in capture_folders():
+            snapshot = sk_maps.Snapshot(os.path.join(folder, "memory.bin"))
+            if snapshot.s16(cls.FLAG) == 0 and snapshot.s16(0x69C6A0) == 1:
+                for index in range(2000):
+                    if snapshot.s16(cls.ITEMS + index * cls.RECORD) == 41:
+                        cls.capture, cls.diary = os.path.join(folder, "memory.bin"), index
+                        return
+        raise unittest.SkipTest("no capture of level 1 with the diary still on the floor")
+
+    def word(self, machine, address):
+        value = machine.u16(address)
+        return value - 0x10000 if value & 0x8000 else value
+
+    def pick_up(self):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        machine = target.machine
+        machine.stub(self.ITEM_SOUND, "item_sound", lambda m: None,
+                     "loads the item's pickup sample from the sound library; writes no item or party state")
+        record = self.ITEMS + self.diary * self.RECORD
+        y, x = self.word(machine, record + 6), self.word(machine, record + 8)
+        frame = [0] * 13
+        frame[10], frame[11], frame[12] = x, self.diary, y
+        before = {name: self.word(machine, address) for name, address in
+                  (("flag", self.FLAG), ("hand", self.HAND), ("backpack", self.BACKPACK), ("count", self.COUNT))}
+        result = machine.call(self.PICKUP_CASE, {}, stack=frame, stops=(self.HANDLER_EXIT,), stack_top=target.stack_top)
+        self.assertEqual("stopped", result.status, result.detail)
+        return machine, before, (x, y), result
+
+    def test_the_diary_lies_on_its_cell_before_the_pickup(self):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        machine = target.machine
+        record = self.ITEMS + self.diary * self.RECORD
+        self.assertEqual((5, 10), (self.word(machine, record + 6), self.word(machine, record + 8)))
+        self.assertEqual(0, self.word(machine, self.FLAG))
+
+    def test_the_pickup_sets_the_flag_and_frees_the_record(self):
+        machine, before, _, _ = self.pick_up()
+        record = self.ITEMS + self.diary * self.RECORD
+        self.assertEqual(1, self.word(machine, self.FLAG))
+        self.assertEqual(self.TYPE_NONE, self.word(machine, record))
+        self.assertEqual(before["count"] - 1, self.word(machine, self.COUNT))
+
+    def test_the_party_never_holds_it(self):
+        machine, before, _, _ = self.pick_up()
+        self.assertEqual(before["hand"], self.word(machine, self.HAND))
+        self.assertEqual(before["backpack"], self.word(machine, self.BACKPACK))
+        self.assertFalse([i for i in range(2000) if self.word(machine, self.ITEMS + i * self.RECORD) == 41])
+
+    def test_it_leaves_its_cell(self):
+        machine, _, (x, y), _ = self.pick_up()
+        grid = int.from_bytes(machine.read(sk_maps.GRID_POINTER, 4), "little")
+        width = self.word(machine, sk_maps.MAP_WIDTH)
+        head = self.word(machine, grid + (y * width + x) * sk_maps.CELL_SIZE + self.CELL_ITEMS)
+        self.assertNotEqual(self.diary, head)
+
+    def test_the_flag_is_one_of_the_words_saved_loaded_and_cleared(self):
+        machine = sk_emu.Stonekeep(EXE, self.capture).machine
+        flag = bytes.fromhex("BAACC66900")  # mov edx, 0x69C6AC
+        self.assertEqual(b"\xBB\x02\x00\x00\x00" + flag, machine.read(self.SAVE_WORD, 10))
+        self.assertEqual(b"\xBB\x02\x00\x00\x00" + flag, machine.read(self.LOAD_WORD, 10))
+        self.assertEqual(bytes.fromhex("31C9") + bytes.fromhex("66890DACC66900"), machine.read(self.NEW_GAME_CLEAR, 9))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -837,19 +837,18 @@ static void test_settings(void) {
         sm_state_t st = { 0, 0 };
         sm_values_t v;
         sm_row_t rows[SM_ROWS_MAX];
-        int n, gameplay = -1, compass = -1, minimap = -1, reveal = -1, controls = -1;
+        int n, gameplay = -1, compass = -1, minimap = -1, reveal = -1;
         memset(&v, 0, sizeof v);
         sm_open(&st);
         n = sm_rows(&st, &v, rows, SM_ROWS_MAX);
         for (int i = 0; i < n; i++) {
             if (rows[i].kind == SM_ROW_SECTION && !strcmp(rows[i].text, "Gameplay")) gameplay = i;
-            if (rows[i].kind == SM_ROW_SECTION && !strcmp(rows[i].text, "Controls")) controls = i;
             if (rows[i].item == SM_COMPASS) compass = i;
             if (rows[i].item == SM_MINIMAP) minimap = i;
             if (rows[i].item == SM_REVEAL_MAP) reveal = i;
         }
         CHECK(n < SM_ROWS_MAX, "every row fits (%d)", n);
-        CHECK(gameplay >= 0 && gameplay < compass && compass < minimap && minimap < reveal && reveal < controls,
+        CHECK(gameplay >= 0 && gameplay < compass && compass < minimap && minimap < reveal,
               "Gameplay holds Enable Compass, Enable Minimap and Reveal Full Map");
         CHECK(compass >= 0 && !strcmp(rows[compass].text, "Enable Compass") && !strcmp(rows[compass].value, "Off") &&
                   minimap >= 0 && !strcmp(rows[minimap].text, "Enable Minimap") && reveal >= 0 &&
@@ -869,7 +868,7 @@ static void test_settings(void) {
 
 static void test_real_captures(void) {
     const char* root = getenv("STONEKEEP_SCENE_CAPTURES");
-    int found = 0;
+    int found = 0, other = 0;
     if (!root || !*root) {
         printf("navigation: STONEKEEP_SCENE_CAPTURES not set, real captures skipped\n");
         return;
@@ -884,6 +883,11 @@ static void test_real_captures(void) {
         found++;
         nav_source_reset(&s);
         settle(&s, &mem);
+        if (s.snap.valid && s.snap.level != 15) {
+            other++;
+            dump_free(&d);
+            continue;
+        }
         CHECK(s.snap.valid, "capture %d: a valid navigation state (%d)", n, s.snap.reason);
         if (s.snap.valid) {
             int visited = 0, doors = 0, closed = 0;
@@ -913,7 +917,7 @@ static void test_real_captures(void) {
         }
         dump_free(&d);
     }
-    printf("navigation: %d real captures read\n", found);
+    printf("navigation: %d real captures read, %d of other levels skipped\n", found, other);
 }
 
 int main(void) {

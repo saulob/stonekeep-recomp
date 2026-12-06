@@ -19,6 +19,7 @@ extern "C" {
 #include "recomp_types.h"
 #include "runtime/midi_out.h"
 #include "runtime/sk_audio.h"
+#include "runtime/sk_levels.h"
 #include "runtime/sk_music.h"
 #include "runtime/dialogue_skip.h"
 #include "runtime/sos_host.h"
@@ -87,6 +88,8 @@ void sos_speech_session(void (*lifted)(void));
 void sos_speech_tick(void (*lifted)(void));
 void sos_digi_master_volume(void (*lifted)(void));
 void sos_midi_init_song(void (*lifted)(void));
+void sos_midi_start_song(void (*lifted)(void));
+void sos_midi_set_song_volume(void (*lifted)(void));
 void sos_midi_song_done(void (*lifted)(void));
 }
 
@@ -593,6 +596,12 @@ void TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds() {
 
 int g_lifted_position_calls;
 
+size_t DoneCallbacks() {
+    size_t done = 0;
+    for (const Callback& c : g_callbacks) done += c.args.size() == 4 && c.args[2] == SOS_CALLBACK_DONE;
+    return done;
+}
+
 uint32_t AskPosition() {
     g_esp = kStack;
     g_eax = 0;
@@ -640,9 +649,13 @@ void TestSpeechClockFollowsTheTrackAndSurvivesItsEnd() {
     uint32_t previous = 0;
     bool monotonic = true, exact = true;
     uint32_t next = 1;
-    for (int pass = 0; pass < 60; ++pass) {
-        std::vector<int16_t> chunk(512 * 2);
-        audio_render(chunk.data(), 512);
+    constexpr int kPassFrames = 512;
+    // Three quarters of the track, in mixer passes: the end is the next stage's to reach, with the game not yet told.
+    const int observed = static_cast<int>(static_cast<double>(kBytes / 2) * audio_rate() / 22050.0 / kPassFrames * 0.75);
+    Check(observed >= 8, "the clock is observed over several passes");
+    for (int pass = 0; pass < observed; ++pass) {
+        std::vector<int16_t> chunk(kPassFrames * 2);
+        audio_render(chunk.data(), kPassFrames);
         if (next < kBlocks) {
             g_continue_sample = Sample(1);
             g_continue_with = kSource + next * kBlock;
@@ -656,13 +669,17 @@ void TestSpeechClockFollowsTheTrackAndSurvivesItsEnd() {
         exact &= answer == static_cast<uint32_t>(sk_speech_position() * 2) || !sk_speech_playing();
         previous = answer;
     }
+    Check(sk_speech_playing(), "the speech outlasts the passes that observe its clock");
     Check(g_lifted_position_calls == 0, "while a speech plays the host answers the clock");
     Check(monotonic && exact, "the clock is the track position in source bytes, never behind it");
     Check(previous > 0, "the clock moved with the audio");
 
+    // The mixer reaches the end of the track; the timer has not serviced the sample since, so the game has not been told.
+    g_lifted_position_calls = 0;
+    const size_t told = DoneCallbacks();
     for (int pass = 0; pass < 400 && sk_speech_playing(); ++pass) {
-        std::vector<int16_t> chunk(512 * 2);
-        audio_render(chunk.data(), 512);
+        std::vector<int16_t> chunk(kPassFrames * 2);
+        audio_render(chunk.data(), kPassFrames);
         if (!sk_speech_playing()) break;
         if (next < kBlocks) {
             g_continue_sample = Sample(1);
@@ -673,9 +690,14 @@ void TestSpeechClockFollowsTheTrackAndSurvivesItsEnd() {
         g_continue_sample = 0;
         g_continue_with = 0;
     }
-    Check(AskPosition() == kBytes && g_lifted_position_calls == 0, "after the track ended the clock reads the whole length until the game is told");
+    Check(!sk_speech_playing() && (Get16(Sample(1) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == told,
+          "the track has ended and the game has not been told");
+    Check(AskPosition() == kBytes && AskPosition() == kBytes && g_lifted_position_calls == 0,
+          "after the track ended the clock reads the whole length until the game is told");
     sk_sos_digital_service();
+    Check(!(Get16(Sample(1) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == told + 1, "the game is told once, and the sample is released");
     sk_sos_digital_service();
+    Check(DoneCallbacks() == told + 1, "and not told again");
     AskPosition();
     Check(g_lifted_position_calls == 1, "once the game is told the speech is done its own routine answers again");
 
@@ -746,13 +768,13 @@ struct LineFiles {
     }
 };
 
-bool OpenVoices(LineFiles* files, const char* tag, const std::vector<uint8_t>& speech, uint32_t pages) {
+bool OpenVoices(LineFiles* files, const char* tag, const std::vector<std::vector<uint8_t>>& speeches, uint32_t pages) {
     namespace fs = std::filesystem;
     files->folder = fs::weakly_canonical(fs::temp_directory_path()) /
                     (std::string("stonekeep_sos_") + tag + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(files->folder);
     {
-        const std::vector<uint8_t> voices = SyntheticVoices({speech}, pages);
+        const std::vector<uint8_t> voices = SyntheticVoices(speeches, pages);
         std::ofstream(files->folder / "VOICES", std::ios::binary)
             .write(reinterpret_cast<const char*>(voices.data()), static_cast<std::streamsize>(voices.size()));
     }
@@ -761,6 +783,10 @@ bool OpenVoices(LineFiles* files, const char* tag, const std::vector<uint8_t>& s
     sk_audio_settings settings = sk_audio_default_settings();
     sk_audio_configure(&settings);
     return sk_speech_start() && sk_speech_open_voices((files->folder / "VOICES").string().c_str());
+}
+
+bool OpenVoices(LineFiles* files, const char* tag, const std::vector<uint8_t>& speech, uint32_t pages) {
+    return OpenVoices(files, tag, std::vector<std::vector<uint8_t>>{speech}, pages);
 }
 
 // What 0x43129A has done when its loop starts: the speech's first block started, its pages read from the resource.
@@ -814,12 +840,6 @@ bool SilentAfterTheTail() {
     for (size_t i = 0; i < tail.size(); i += 2)
         if (tail[i] != 0 || tail[i + 1] != 0) sounding = i / 2 + 1;
     return sounding <= 4 && Render(1024) == 0;
-}
-
-size_t DoneCallbacks() {
-    size_t done = 0;
-    for (const Callback& c : g_callbacks) done += c.args.size() == 4 && c.args[2] == SOS_CALLBACK_DONE;
-    return done;
 }
 
 // What the press does, on the game thread, the way the next tick takes it.
@@ -1073,6 +1093,186 @@ void TestTheLoopWaitsForTheMixerInsteadOfSpinning() {
     audio_stop_all();
 }
 
+// ---- The game's speech clock (0x432550) through the life of a line
+
+uint32_t HeardBytes() { return static_cast<uint32_t>(sk_speech_position() * 2); }
+
+// A line with no press and its clock asked at every step: the track's own position in source bytes, held at the full length
+// from the end of the track until the game is told, and the game's routine afterwards.
+void PlayLineAskingTheClock(const uint8_t* pcm, uint32_t bytes, uint32_t pages) {
+    g_callbacks.clear();
+    const sk_speech_stats before = sk_speech_get_stats();
+    StartLine(pcm, bytes, pages);
+    g_lifted_position_calls = 0;
+    uint32_t previous = 0, answers = 0;
+    bool monotonic = true, exact = true;
+    for (int step = 0; step < 60000; ++step) {
+        Render(256);
+        if (!sk_speech_playing()) break;
+        sk_sos_digital_service();
+        Tick();
+        const uint32_t answer = AskPosition();
+        monotonic &= answer >= previous;
+        exact &= answer == HeardBytes() && answer <= bytes;
+        previous = answer;
+        ++answers;
+    }
+    Check(answers > 10 && previous > 0 && monotonic && exact, "the clock is the track's position in source bytes, never behind it");
+    Check(!sk_speech_playing() && (Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == 0,
+          "the track has ended and the game has not been told");
+    Check(AskPosition() == bytes && AskPosition() == bytes, "from the end of the track the clock reads the whole length");
+    Check(g_lifted_position_calls == 0, "the game's own routine was not asked while the host held the clock");
+    // The tick reads the clock, then its idle poll runs the timer's service: that is the moment the game is told.
+    Tick();
+    Check(Page() + 1 >= pages && g_lifted_position_calls == 0, "the tick at the end read the whole length and showed the last page");
+    Check(!(Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == 1, "the game is told once, and the sample is released");
+    AskPosition();
+    Check(g_lifted_position_calls == 1, "once it is told, the clock is the game's own routine again");
+    sk_sos_digital_service();
+    Check(DoneCallbacks() == 1, "it is not told twice");
+    const sk_speech_stats after = sk_speech_get_stats();
+    Check(after.completed == before.completed + 1 && after.started == before.started + 1 && after.skipped == before.skipped &&
+              after.interrupted == before.interrupted && after.frames_consumed - before.frames_consumed == bytes / 2,
+          "the line completed, every frame of it heard");
+    EndStream();
+}
+
+void TestTheClockServesAWholeLineAndHandsBackWhenTheGameIsTold() {
+    for (uint32_t pages : {1u, 3u}) {
+        constexpr uint32_t kBytes = 4096 * 12;
+        const std::vector<uint8_t> speech = Speech(0.3 * pages, kBytes);
+        LineFiles files;
+        Check(OpenVoices(&files, "clockline", speech, pages), "the clock line has its resource");
+        PlayLineAskingTheClock(speech.data(), kBytes, pages);
+        sk_speech_stop_engine();
+        audio_stop_all();
+    }
+}
+
+void TestTheGameReleasingTheStreamEarlyHandsTheClockBack() {
+    constexpr uint32_t kBytes = 4096 * 20;
+    const std::vector<uint8_t> speech = Speech(0.8, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "released", speech, 2), "the release test has its resource");
+    g_callbacks.clear();
+    StartLine(speech.data(), kBytes, 2);
+    for (int i = 0; i < 6; ++i) Step();
+    g_lifted_position_calls = 0;
+    const uint32_t heard = AskPosition();
+    Check(heard > 0 && heard == HeardBytes() && g_lifted_position_calls == 0, "while the line plays the host answers the clock");
+    const sk_speech_stats before = sk_speech_get_stats();
+    EndStream();
+    const sk_speech_stats after = sk_speech_get_stats();
+    Check(!sk_speech_playing() && sk_speech_current() == -1 && after.interrupted == before.interrupted + 1 &&
+              after.completed == before.completed && after.skipped == before.skipped,
+          "a stream the game released stops the track as an interruption");
+    AskPosition();
+    Check(g_lifted_position_calls == 1, "and the clock is the game's own routine at once");
+    Check(DoneCallbacks() == 0, "a sample the game released itself is not told it is done");
+    Check(SilentAfterTheTail(), "nothing is heard after");
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+void TestTheNextSpeechTakesTheClockFromTheOneBeforeIt() {
+    constexpr uint32_t kFirst = 4096 * 16, kSecond = 4096 * 8, kSource2 = 0x70000, kSlot2 = 2;
+    const std::vector<uint8_t> first = Speech(0.5, kFirst), second = Speech(1.9, kSecond);
+    LineFiles files;
+    Check(OpenVoices(&files, "next", {first, second}, 2), "both speeches are in the resource");
+    g_callbacks.clear();
+    StartLine(first.data(), kFirst, 2);
+    for (int i = 0; i < 8; ++i) Step();
+    g_lifted_position_calls = 0;
+    const uint32_t first_heard = AskPosition();
+    Check(first_heard > 0 && first_heard == HeardBytes(), "the first speech runs on its own clock");
+
+    // The game starts the next speech in another slot while the first still plays.
+    Put32(kLengthVa, kSecond);
+    std::memcpy(&g_guest[kSource2], second.data(), kSecond);
+    g_cur_func = 0x43129A;
+    g_eax = kSlot2;
+    sos_digi_start([] { g_eax = kSlot2; });
+    Activate(kSlot2, 0x10, 0);
+    Put32(Sample(kSlot2) + SOS_SAMPLE_DATA, kSource2);
+    Put32(Sample(kSlot2) + SOS_SAMPLE_LENGTH, 4096);
+    Put16(Sample(kSlot2) + SOS_SAMPLE_CHANNEL, SOS_INTERLEAVED);
+    Put32(Sample(kSlot2) + SOS_SAMPLE_CALLBACK, 0x430648);
+    g_stream_sample = Sample(kSlot2);
+    g_stream_source = kSource2;
+    g_stream_next = 1;
+    g_stream_blocks = kSecond / 4096;
+    const sk_speech_stats before = sk_speech_get_stats();
+    const size_t done = DoneCallbacks();
+    sk_sos_digital_service();
+    const sk_speech_stats started = sk_speech_get_stats();
+    Check(started.started == before.started + 1 && started.interrupted == before.interrupted + 1 && started.completed == before.completed,
+          "the next speech interrupts the first, once");
+    Check(!(Get16(Sample(kLineSlot) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == done + 1, "the first is told it is done, once");
+    Check(AskPosition() == 0 && g_lifted_position_calls == 0, "the clock starts again from the beginning of the next speech");
+
+    uint32_t previous = 0;
+    bool monotonic = true, exact = true;
+    for (int step = 0; step < 60000; ++step) {
+        Render(256);
+        if (!sk_speech_playing()) break;
+        sk_sos_digital_service();
+        const uint32_t answer = AskPosition();
+        monotonic &= answer >= previous;
+        exact &= answer == HeardBytes();
+        previous = answer;
+    }
+    Check(monotonic && exact && previous > 0, "the clock follows the next speech's track");
+    Check(AskPosition() == kSecond && g_lifted_position_calls == 0, "its end is the next speech's length, not the first one's");
+    sk_sos_digital_service();
+    Check(!(Get16(Sample(kSlot2) + SOS_SAMPLE_FLAGS) & SOS_ACTIVE) && DoneCallbacks() == done + 2, "each speech is told it is done once");
+    AskPosition();
+    Check(g_lifted_position_calls == 1, "then the game's own routine answers");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The voice level reaches the track at every service; at zero the line is silent and its clock, subtitles and end are not.
+void TestVoiceVolumeChangesAndMusicLeaveTheClockAlone() {
+    constexpr uint32_t kBytes = 4096 * 40;
+    const std::vector<uint8_t> speech = Speech(0.4, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "volume", speech, 2), "the volume test has its resource");
+    g_callbacks.clear();
+    StartLine(speech.data(), kBytes, 2);
+    sk_audio_settings settings = sk_audio_default_settings();
+    auto level = [&](int voice) {
+        settings.voice = voice;
+        sk_audio_configure(&settings);
+        sk_sos_digital_service();
+        Render(1024);
+        sk_sos_digital_service();
+        return Render(1024);
+    };
+    g_lifted_position_calls = 0;
+    const int full = level(100);
+    const int half = level(50);
+    Check(full > 1000, "the speech is heard at the full level");
+    Check(std::abs(half * 127 - full * 63) <= full * 127 * 3 / 100, "changed while it plays, the level follows at once");
+    const uint32_t before_zero = AskPosition();
+    Check(level(0) == 0, "at zero the speech is silent");
+    const uint32_t at_zero = AskPosition();
+    Check(sk_speech_playing() && at_zero > before_zero && at_zero == HeardBytes() && g_lifted_position_calls == 0,
+          "and its clock goes on, so the subtitles and the end are the same");
+    const int back = level(100);
+    Check(std::abs(back - full) <= full * 3 / 100, "raised again, it is heard again");
+    Put16(SK_MUSIC_VOLUME_VA, 0);
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    Check(std::abs(level(100) - full) <= full * 3 / 100, "the Music setting at zero does not touch the speech");
+    Put16(SK_MUSIC_VOLUME_VA, 9);
+    Check(AskPosition() == HeardBytes() && g_lifted_position_calls == 0, "nor its clock");
+    settings = sk_audio_default_settings();
+    sk_audio_configure(&settings);
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
 // The lines the task names, from the game's own VOICES: one press per page.
 void TestSkipDialogueOnRealVoices(const char* path) {
     const char* const kNames[] = {"1-1-1", "1-3-4", "1-3-5", "1-3-6"};
@@ -1098,6 +1298,27 @@ void TestSkipDialogueOnRealVoices(const char* path) {
         std::printf("%s: %u pages skipped through, %zu shown\n", kNames[line], kPages[line], g_pages_seen.size());
         Check(g_line_ok && g_pages_seen.size() == kPages[line], "each press turns one page, the last ends it");
         EndStream();
+    }
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The same clock on the game's own lines: whole, no press, one to three pages.
+void TestClockOnRealVoices(const char* path) {
+    const char* const kNames[] = {"1-1-1", "1-3-4", "1-3-6"};
+    audio_init(1);
+    audio_master(127);
+    Check(sk_speech_start() && sk_speech_open_voices(path), "VOICES opens for the clock test");
+    for (const char* name : kNames) {
+        int entry = -1;
+        for (int i = 0; i < sk_speech_entry_count(); ++i)
+            if (!std::strcmp(sk_speech_entry_name(i), name)) entry = i;
+        Check(entry >= 0, "the line is in VOICES");
+        if (entry < 0) continue;
+        const uint32_t bytes = sk_speech_entry_bytes(entry);
+        std::vector<uint8_t> pcm(bytes);
+        sk_speech_read_entry(entry, 0, pcm.data(), bytes);
+        PlayLineAskingTheClock(pcm.data(), bytes, sk_speech_entry_pages(entry));
     }
     sk_speech_stop_engine();
     audio_stop_all();
@@ -1206,32 +1427,127 @@ void TestSongOverridesPlayThroughTheMidiSink() {
     sk_music_unload(static_cast<int>(Get32(handle)));
 }
 
+
+int LastChannelVolume(const Recorded& recorded) {
+    int value = -1;
+    for (const auto& m : recorded.messages)
+        if (m.size() == 3 && m[0] == 0xB0 && m[1] == 7) value = m[2];
+    return value;
 }
 
-int main() {
-    TestInitDriverFollowsTheWatcomAbi();
-    TestCapsDescribeTheConfiguredCard();
-    TestServicePlaysFinishesAndCallsBack();
-    TestContinueSampleQueuesTheNextBlockWithoutAGap();
-    TestUnderrunStillAsksForMoreAndResumes();
-    TestLoopingSampleKeepsPlayingAndStopsWhenTheLibraryClearsIt();
-    TestVolumePanAndMute();
-    TestVolumeFieldOnlyCountsWithTheVolumeFlag();
-    TestSpeechCallersUseTheVoiceGroup();
-    TestSpeechIsContinuedByProcessedNotRestartedByDone();
-    TestSpeechSurvivesTheGameReusingItsBuffer();
-    TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds();
-    TestSpeechClockFollowsTheTrackAndSurvivesItsEnd();
-    TestSkipDialogueTurnsEachPageThenEndsTheLine();
-    TestWithoutAPressTheLinePlaysAsBefore();
-    TestPagingByKeyUsesTheGamesOwnKey();
-    TestShutdownDuringALine();
-    TestTheLoopWaitsForTheMixerInsteadOfSpinning();
-    if (const char* voices = std::getenv("STONEKEEP_VOICES")) TestSkipDialogueOnRealVoices(voices);
-    TestHmpParserReadsNotesAndTiming();
-    TestRevision2HmpStartsItsTracksLater();
-    TestRealHmpFromTheGame();
-    TestSongOverridesPlayThroughTheMidiSink();
+// Music 0..9 reaches the notes: the song's level is the game's own volume for the setting, at once when a song starts,
+// in steps while it plays, and never the game's fades ignored.
+void TestMusicVolumeFollowsTheOptionsSetting() {
+    std::vector<uint8_t> hmp = SyntheticHmp();
+    const uint32_t data = 0x40000, desc = 0x41000, handle = 0x41100;
+    std::memcpy(&g_guest[data], hmp.data(), hmp.size());
+    Put32(desc, data);
+    Put32(kStack + 4, handle);
+    g_esp = kStack;
+    g_eax = desc;
+    Put16(SK_MUSIC_VOLUME_VA, 9);
+    sos_midi_init_song(nullptr);
+    const int song = static_cast<int>(Get32(handle));
+    Recorded recorded;
+    sk_midi_set_recorder(Record, &recorded);
+    const uint8_t channel_volume[3] = {0xB0, 7, 100};
+    sk_midi_send(channel_volume, 3);
+    auto start = [&](int setting) {
+        Put16(SK_MUSIC_VOLUME_VA, static_cast<uint16_t>(setting));
+        g_esp = kStack;
+        g_eax = static_cast<uint32_t>(song);
+        sos_midi_start_song(nullptr);
+        for (int i = 0; i < 300 && sk_music_playing(song); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    };
+    start(9);
+    Check(LastChannelVolume(recorded) == 100, "Music 9 is full volume: the song plays as the game wrote it");
+    start(0);
+    Check(LastChannelVolume(recorded) == 0, "Music 0 is silent when the song starts");
+    start(4);
+    Check(LastChannelVolume(recorded) == 100 * sk_music_midi_volume(4) / 127, "Music 4 is 4/9 of full");
+
+    // A change while the song plays: immediate in direction, in steps, no jump.
+    Put16(SK_MUSIC_VOLUME_VA, 9);
+    sk_sos_audio_tick();
+    const int first = LastChannelVolume(recorded);
+    Check(first > 100 * sk_music_midi_volume(4) / 127 && first < 100, "raising Music moves the level one step, not at once");
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    Check(LastChannelVolume(recorded) == 100, "and reaches the full level");
+    Put16(SK_MUSIC_VOLUME_VA, 0);
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    Check(LastChannelVolume(recorded) == 0, "Music 0 reaches silence while the song plays");
+
+    // The game's own fades (the menu's half volume) are kept: same setting, its volume stands.
+    Put16(SK_MUSIC_VOLUME_VA, 9);
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    g_esp = kStack;
+    g_eax = static_cast<uint32_t>(song);
+    g_edx = 63;
+    sos_midi_set_song_volume([] {});
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    Check(LastChannelVolume(recorded) == 100 * 63 / 127, "a fade the game asks for at the same setting is applied");
+    Put16(SK_MUSIC_VOLUME_VA, 3);
+    for (int i = 0; i < 40; ++i) sk_sos_audio_tick();
+    Check(LastChannelVolume(recorded) == 100 * (63 * 3 / 9) / 127, "and the setting scales it");
+    sk_midi_set_recorder(nullptr, nullptr);
+    sk_midi_set_volume(SK_MIDI_FULL);
+    sk_music_unload(song);
+}
+
+// Sound FX reaches the speech through the game's own table scale, also after a save restored the setting without it.
+void TestSoundFxReachesTheSpeechAfterALoad() {
+    for (int setting : {0, 4, 9}) {
+        Put16(SK_SFX_VOLUME_VA, static_cast<uint16_t>(setting));
+        Put32(SK_SPEECH_VOLUME_VA, 32767);
+        Put32(SK_SPEECH_VOLUME_ALT_VA, 32767);
+        sos_speech_session([] {});
+        const uint32_t word = static_cast<uint32_t>(3276 * (setting + 1) + 7);
+        Check(Get32(SK_SPEECH_VOLUME_VA) == word && Get32(SK_SPEECH_VOLUME_ALT_VA) == word, "the speech scale is the setting's");
+    }
+    Put16(SK_SFX_VOLUME_VA, 99);
+    sos_speech_session([] {});
+    Check(Get32(SK_SPEECH_VOLUME_VA) == 3276u * 10 + 7, "a setting past 9 is held to 9");
+}
+
+}
+
+// An argument keeps only the tests whose name contains it, so each runs alone.
+#define RUN(test) if (!only || std::strstr(#test, only)) test()
+
+int main(int argc, char** argv) {
+    const char* only = argc > 1 ? argv[1] : nullptr;
+    RUN(TestInitDriverFollowsTheWatcomAbi);
+    RUN(TestCapsDescribeTheConfiguredCard);
+    RUN(TestServicePlaysFinishesAndCallsBack);
+    RUN(TestContinueSampleQueuesTheNextBlockWithoutAGap);
+    RUN(TestUnderrunStillAsksForMoreAndResumes);
+    RUN(TestLoopingSampleKeepsPlayingAndStopsWhenTheLibraryClearsIt);
+    RUN(TestVolumePanAndMute);
+    RUN(TestVolumeFieldOnlyCountsWithTheVolumeFlag);
+    RUN(TestSpeechCallersUseTheVoiceGroup);
+    RUN(TestSpeechIsContinuedByProcessedNotRestartedByDone);
+    RUN(TestSpeechSurvivesTheGameReusingItsBuffer);
+    RUN(TestSpeechPlaysWholeFromTheResourceAndEndsWhenItReallyEnds);
+    RUN(TestSpeechClockFollowsTheTrackAndSurvivesItsEnd);
+    RUN(TestSkipDialogueTurnsEachPageThenEndsTheLine);
+    RUN(TestWithoutAPressTheLinePlaysAsBefore);
+    RUN(TestPagingByKeyUsesTheGamesOwnKey);
+    RUN(TestShutdownDuringALine);
+    RUN(TestTheLoopWaitsForTheMixerInsteadOfSpinning);
+    RUN(TestTheClockServesAWholeLineAndHandsBackWhenTheGameIsTold);
+    RUN(TestTheGameReleasingTheStreamEarlyHandsTheClockBack);
+    RUN(TestTheNextSpeechTakesTheClockFromTheOneBeforeIt);
+    RUN(TestVoiceVolumeChangesAndMusicLeaveTheClockAlone);
+    if (const char* voices = std::getenv("STONEKEEP_VOICES")) {
+        if (!only || std::strstr("TestSkipDialogueOnRealVoices", only)) TestSkipDialogueOnRealVoices(voices);
+        if (!only || std::strstr("TestClockOnRealVoices", only)) TestClockOnRealVoices(voices);
+    }
+    RUN(TestHmpParserReadsNotesAndTiming);
+    RUN(TestRevision2HmpStartsItsTracksLater);
+    RUN(TestRealHmpFromTheGame);
+    RUN(TestSongOverridesPlayThroughTheMidiSink);
+    RUN(TestMusicVolumeFollowsTheOptionsSetting);
+    RUN(TestSoundFxReachesTheSpeechAfterALoad);
     if (g_failures == 0) std::printf("sos_host tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

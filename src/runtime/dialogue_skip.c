@@ -84,7 +84,7 @@ sk_skip_source_t sk_skip_take(uint64_t* posted_ns) {
     return (sk_skip_source_t)((state & SOURCE_MASK) >> SOURCE_SHIFT);
 }
 
-int sk_skip_button(sk_skip_button_t* button, int down, int eligible, sk_skip_source_t source) {
+int sk_skip_press(sk_skip_button_t* button, int down, sk_skip_target_t target, sk_skip_source_t source) {
     if (!down) {
         const int owned = button->owned;
         button->held = button->owned = 0;
@@ -92,9 +92,31 @@ int sk_skip_button(sk_skip_button_t* button, int down, int eligible, sk_skip_sou
     }
     if (button->held) return button->owned;
     button->held = 1;
-    button->owned = eligible != 0;
-    if (button->owned) sk_skip_post(source);
+    button->owned = target != SK_SKIP_FOR_NOTHING;
+    if (target == SK_SKIP_FOR_DIALOGUE) sk_skip_post(source);
     return button->owned;
+}
+
+int sk_skip_button(sk_skip_button_t* button, int down, int eligible, sk_skip_source_t source) {
+    return sk_skip_press(button, down, eligible ? SK_SKIP_FOR_DIALOGUE : SK_SKIP_FOR_NOTHING, source);
+}
+
+sk_skip_target_t sk_skip_target(int enabled, int blocked, int movie, int dialogue_eligible) {
+    if (!enabled || blocked) return SK_SKIP_FOR_NOTHING;
+    if (movie) return SK_SKIP_FOR_MOVIE;
+    return dialogue_eligible ? SK_SKIP_FOR_DIALOGUE : SK_SKIP_FOR_NOTHING;
+}
+
+sk_skip_movie_key_t sk_skip_movie_step(sk_skip_movie_t* movie, int requested, int in_movie, uint64_t now_ns) {
+    if (movie->pending) {
+        if (in_movie && now_ns - movie->down_ns < SK_SKIP_MOVIE_KEY_NS) return SK_SKIP_MOVIE_KEY_NONE;
+        movie->pending = 0;
+        return SK_SKIP_MOVIE_KEY_UP;
+    }
+    if (!requested || !in_movie) return SK_SKIP_MOVIE_KEY_NONE;
+    movie->pending = 1;
+    movie->down_ns = now_ns;
+    return SK_SKIP_MOVIE_KEY_DOWN;
 }
 
 uint32_t sk_skip_page_units(uint32_t total_bytes, uint32_t pages) {

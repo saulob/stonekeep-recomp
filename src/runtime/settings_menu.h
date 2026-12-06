@@ -32,7 +32,7 @@ typedef enum {
     SM_WAYPOINTS,
     SM_WAYPOINT_ROUTE,
     SM_OBJECTIVE_TEXT,
-    SM_CONTROLLER,
+    SM_INFINITE_HEALTH,
     SM_CLOSE,
     SM_ITEM_COUNT
 } sm_item_t;
@@ -41,8 +41,8 @@ typedef struct {
     int fullscreen, stretch, vsync;
     int renderer, render_resolution; /* indexes of sk_renderers and sk_render_resolutions */
     int filter, integer, vivid, video;
-    int fps_title, resolution_title, frame_counter, skip_dialogue, controller;
-    int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text;
+    int fps_title, resolution_title, frame_counter, skip_dialogue;
+    int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
 } sm_values_t;
 
 typedef enum { SM_ROW_SECTION, SM_ROW_ITEM } sm_row_kind_t;

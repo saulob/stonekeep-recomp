@@ -1,6 +1,6 @@
 /* The campaign's objectives without the guest (Trespasser's objective_policy): a table built from SK.EXE and the MAZ files,
- * each objective done by the game's own state (an item the party holds, as SK.EXE's party_has 0x45B0D8 decides, or a floor
- * the game has saved on leaving it), the floors' proven stairways, which objective is current, and the texts in the four
+ * each objective done by the game's own state (an item the party holds, as SK.EXE's party_has 0x45B0D8 decides, a flag word
+ * of the game, or a floor the game has saved on leaving it), the floors' proven stairways, which objective is current, and the texts in the four
  * languages of the game versions. tests/objectives_retail.py checks the table against the retail data. */
 #ifndef SK_OBJECTIVE_POLICY_H
 #define SK_OBJECTIVE_POLICY_H
@@ -29,12 +29,21 @@ typedef enum {
     OB_TEST_NONE,
     OB_TEST_HAS_ANY, /* the party holds one of the types */
     OB_TEST_HAS_ALL, /* the party holds every type */
-    OB_TEST_VISITED  /* the floor was left (its savegame\<name>.SAV exists) or the party stands on it */
+    OB_TEST_VISITED, /* the floor was left (its savegame\<name>.SAV exists) or the party stands on it */
+    OB_TEST_FLAG,    /* a word the game keeps in its saves is not zero (ob_flag_t) */
+    OB_TEST_LIES     /* never done by itself: the item type to look for on the floor until the other test is done */
 } ob_test_kind_t;
+
+/* Words of the game's state that record a one-way event; the item involved may no longer exist. */
+typedef enum {
+    OB_FLAG_NONE,
+    OB_FLAG_JOURNAL, /* 0x69C6AC: set when the diary is picked up, which also frees its item record */
+    OB_FLAG_COUNT
+} ob_flag_t;
 
 typedef struct {
     uint8_t kind;
-    int16_t value[OB_TYPES_PER_TEST]; /* item types, ended by 0; the floor for OB_TEST_VISITED */
+    int16_t value[OB_TYPES_PER_TEST]; /* item types, ended by 0; the floor for OB_TEST_VISITED; the ob_flag_t for OB_TEST_FLAG */
 } ob_test_t;
 
 typedef enum {
@@ -78,6 +87,7 @@ typedef struct {
     int level;              /* the floor the party stands on */
     uint32_t visited;       /* floors left this campaign, one bit each */
     uint8_t has[OB_TYPES];  /* party_has for the types ob_type_needed names */
+    uint8_t flag[OB_FLAG_COUNT];
 } ob_facts_t;
 
 /* The item types the table asks party_has about. */
@@ -205,6 +215,9 @@ typedef enum {
     OB_TEXT_STEP,
     OB_TEXT_STEPS,
     OB_TEXT_HELP,
+    OB_TEXT_WHY_ABSENT,
+    OB_TEXT_WHY_HELD,
+    OB_TEXT_WHY_STAND,
     OB_TEXT_COUNT
 } ob_text_t;
 
@@ -213,6 +226,9 @@ const char* ob_title(int index, ob_lang_t lang);
 const char* ob_instruction(int index, ob_lang_t lang);
 /* "1 step", "12 steps" in the language. */
 void ob_format_steps(int steps, ob_lang_t lang, char* out, int cap);
+/* What to tell the player when the goal has no cells: what is missing for `reason`, then to explore; `brief` leaves the
+ * explore line out when there is something more specific to say, and is the one line of the HUD. */
+void ob_goal_help(ob_reason_t reason, ob_lang_t lang, int brief, char* out, int cap);
 
 #ifdef __cplusplus
 }

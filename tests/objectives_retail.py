@@ -41,7 +41,7 @@ def table():
         entry = " ".join(entry.split())
         ident = entry[:entry.index('"')]
         level = int(entry.split(", ")[2])
-        tests = [(kind, [types[t.strip()[2:]] for t in args.split(",")]) for kind, args in re.findall(r"\b(HAS|ALL)\(([^)]*)\)", entry)]
+        tests = [(kind, [types[t.strip()[2:]] for t in args.split(",")]) for kind, args in re.findall(r"\b(HAS|ALL|LIES)\(([^)]*)\)", entry)]
         places = [(int(x), int(y), how) for how, x, y in re.findall(r"\b(FLOOR|CREATED|CHEST|CARRIER)\((\d+), (\d+)\)", entry)]
         objectives.append({"id": ident, "level": level, "tests": tests, "places": places})
     stairways = [(int(a), int(x), int(y), DIRECTIONS[d], int(b), int(ax), int(ay), ev) for a, x, y, d, b, ax, ay, ev in

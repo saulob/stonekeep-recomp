@@ -108,6 +108,21 @@ static void lay(guest_t* g, int width, int index, int type, int x, int y) {
     cell[1] = (uint8_t)((unsigned)index >> 8);
 }
 
+/* The diary picked up as SK.EXE does (0x4239B8): off its cell's list, its record freed as 0x46D9E0 frees one, the flag
+ * set. It is never in the hand, the backpack or a slot. */
+static void take_journal(guest_t* g, int width, int index, int x, int y) {
+    uint8_t* cell = &g->grid[(size_t)(y * width + x) * NAV_CELL_BYTES + OB_CELL_ITEMS];
+    const uint8_t* record = guest_map(g, item_va(index) + OB_ITEM_NEXT, 2);
+    cell[0] = record[0];
+    cell[1] = record[1];
+    put16(g, item_va(index), -1);
+    put16(g, item_va(index) + 0x0A, 5);
+    put16(g, item_va(index) + 0x0C, 5);
+    put16(g, item_va(index) + 0x16, -100);
+    put16(g, item_va(index) + OB_ITEM_NEXT, -100);
+    put16(g, OB_JOURNAL_VA, 1);
+}
+
 /* An item of the floor on no cell: in a container or carried. */
 static void off_cells(guest_t* g, int index, int type) {
     item(g, index, type, -100);
@@ -299,7 +314,8 @@ static void test_table(void) {
         CHECK(exits == 1, "stage %d: one exit (%d)", s, exits);
     }
     CHECK(ob_at(-1) == NULL && ob_at(ob_count()) == NULL && ob_index_of("nope") < 0 && ob_index_of(NULL) < 0, "out of the table");
-    CHECK(ob_type_needed(41) && ob_type_needed(186) && !ob_type_needed(0) && !ob_type_needed(175), "the types party_has is asked");
+    CHECK(!ob_type_needed(41) && ob_type_needed(186) && !ob_type_needed(0) && !ob_type_needed(175),
+          "the types party_has is asked: not the diary, which the game never holds");
     for (int i = 0; i < ob_stairway_count(); i++) {
         const ob_stairway_t* w = ob_stairway_at(i);
         CHECK(w->from != w->to && w->from >= 0 && w->to >= 0 && w->from < NAV_LEVELS && w->to < NAV_LEVELS && w->facing >= 0 &&
@@ -391,22 +407,33 @@ static void test_tracker(void) {
     CHECK(ob_track(&t, &f, 0) && t.current == ix("ruins.journal") && t.notice_serial == serial,
           "a later objective done first: no notice, the current one stays");
     f.has[41] = 1;
-    CHECK(ob_track(&t, &f, 0) && t.current == ix("ruins.descend") && t.notice[0] == OB_NOTICE_COMPLETED &&
-              t.notice[1] == OB_NOTICE_UPDATED,
-          "the journal: on to the way down, the orb already held");
+    CHECK(!ob_track(&t, &f, 0) && t.current == ix("ruins.journal"), "a held type 41 does not do it: only the flag");
     f.has[41] = 0;
-    CHECK(!ob_track(&t, &f, 0) && (t.done & bit("ruins.journal")), "the journal put away: still done");
+    f.flag[OB_FLAG_JOURNAL] = 1;
+    CHECK(ob_track(&t, &f, 0) && t.current == ix("ruins.descend") && t.notice[0] == OB_NOTICE_COMPLETED &&
+              t.notice[1] == OB_NOTICE_UPDATED && t.completed == ix("ruins.journal"),
+          "the journal flag: completed, on to the way down, the orb already held");
+    CHECK(!ob_track(&t, &f, 0) && (t.done & bit("ruins.journal")), "the flag stays: still done");
 
-    /* Standing beside the journal never did it: the facts hold no place, only what the party has. */
+    /* Standing beside the journal, or its item vanishing, never did it: only the flag. */
     ob_tracker_reset(&t);
     facts(&f, 1, 1u << 15);
     ob_track(&t, &f, 0);
-    CHECK(t.current == ix("ruins.journal"), "near it or not, the journal is not done until held");
+    CHECK(t.current == ix("ruins.journal"), "near it or not, the journal is not done until its flag is set");
+
+    /* The journal alone on its floor: completed, then Afri's Orb is current with its own notice. */
+    ob_tracker_reset(&t);
+    facts(&f, 1, 1u << 15);
+    ob_track(&t, &f, 0);
+    f.flag[OB_FLAG_JOURNAL] = 1;
+    CHECK(ob_track(&t, &f, 0) && t.completed == ix("ruins.journal") && t.current == ix("ruins.afri_orb") &&
+              t.notice[0] == OB_NOTICE_COMPLETED && t.notice[1] == OB_NOTICE_UPDATED,
+          "the journal alone: completed, then Afri's Orb");
 
     /* Coming back to a floor whose kept objective is not done makes it current, without a completed notice. */
     ob_tracker_reset(&t);
     facts(&f, 2, (1u << 15) | (1u << 1));
-    f.has[41] = 1;
+    f.flag[OB_FLAG_JOURNAL] = 1;
     ob_track(&t, &f, 0);
     CHECK(t.current == ix("ruins2.runecaster"), "on the lower ruins");
     int pending[OB_PENDING];
@@ -568,10 +595,16 @@ static void test_locate(void) {
     ob_locate(&m, &s, &f, journal, &live);
     CHECK(live.state == OB_LIVE_OFF_CELLS, "a record whose cell's list does not hold it is not taken on trust");
     put16(&g, item_va(49) + OB_ITEM_X, 10);
-    f.has[41] = 1;
+    f.flag[OB_FLAG_JOURNAL] = 1;
     ob_locate(&m, &s, &f, journal, &live);
-    CHECK(live.state == OB_LIVE_UNKNOWN, "held: nothing to look for");
-    f.has[41] = 0;
+    CHECK(live.state == OB_LIVE_UNKNOWN, "taken: nothing to look for");
+    f.flag[OB_FLAG_JOURNAL] = 0;
+    take_journal(&g, 29, 49, 10, 5);
+    put16(&g, OB_JOURNAL_VA, 0);
+    ob_locate(&m, &s, &f, journal, &live);
+    CHECK(live.state == OB_LIVE_ABSENT && !ob_done(journal, &f),
+          "the record gone and no flag: absent, and not done because an item disappeared");
+    lay(&g, 29, 49, 41, 10, 5);
     off_cells(&g, 51, 183);
     ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
     CHECK(live.state == OB_LIVE_OFF_CELLS, "Afri's Orb carried: on the floor, on no cell");
@@ -622,17 +655,16 @@ static void test_source(void) {
               src.track.current == ix("ruins.journal"),
           "down the stairway: completed and updated");
 
-    put16(&g, OB_BACKPACK_VA, 4);
-    item(&g, 4, 41, -4);
+    put16(&g, OB_JOURNAL_VA, 1);
     int changed = 0;
     for (int i = 0; i < OB_READ_INTERVAL && !changed; i++) changed = ob_source_update(&src, &s, &m, &files, &why);
     CHECK(changed && why == OB_WHY_PLAY && src.track.current == ix("ruins.afri_orb") && src.track.notice_serial == notices + 2,
-          "the journal picked up");
+          "the journal picked up: its flag, no item anywhere");
 
     /* A save of the same floor loaded: fewer visited marks. */
     s.cells[3 * 30 + 3].flags = 0;
     s.cells_serial++;
-    put16(&g, OB_BACKPACK_VA, -4);
+    put16(&g, OB_JOURNAL_VA, 0);
     CHECK(ob_source_update(&src, &s, &m, &files, &why) && why == OB_WHY_LOAD && src.track.current == ix("ruins.journal") &&
               src.track.notice_serial == notices + 2,
           "a load on the same floor: back to the journal, quietly");
@@ -718,16 +750,100 @@ static void test_source_rewrite(void) {
     for (int i = 0; i < OB_FILES_INTERVAL + 1; i++) ob_source_update(&src, &s, &m, &files, &why);
     CHECK(src.stats.loads == 1, "a floor file play cannot write: a load");
 
-    put16(&g, OB_BACKPACK_VA, 49);
-    put16(&g, item_va(49) + OB_ITEM_NEXT, -4);
-    g.grid[(5 * 29 + 10) * NAV_CELL_BYTES + OB_CELL_ITEMS] = 0xFF;
-    g.grid[(5 * 29 + 10) * NAV_CELL_BYTES + OB_CELL_ITEMS + 1] = 0xFF;
-    put16(&g, item_va(49) + OB_ITEM_Y, -1);
-    put16(&g, item_va(49) + OB_ITEM_X, -1);
+    take_journal(&g, 29, 49, 10, 5);
     int changed = 0;
     for (int i = 0; i < OB_READ_INTERVAL && !changed; i++) changed = ob_source_update(&src, &s, &m, &files, &why);
     CHECK(changed && src.track.current == ix("ruins.afri_orb") && src.live.objective == ix("ruins.afri_orb"),
           "the journal taken: the next objective, looked for at once");
+}
+
+/* The diary lies on level01 and is picked up: the next objective follows at once. A save from before the pickup brings the
+ * flag down and the objective back, quietly. */
+static void test_journal_sequence(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t src;
+    static ob_view_t view;
+    static ob_aim_t aim;
+    static wp_state_t w;
+    const nav_memory_t m = { guest_map, &g };
+    files_t f = { { 0 }, 0, 0 };
+    const ob_files_t files = { files_exist, &f };
+    ob_why_t why = OB_WHY_PLAY;
+    empty(&g);
+    no_floor_items(&g);
+    for (int i = 0; i < 60; i++) item(&g, i, 97, -1);
+    lay(&g, 29, 49, 41, 10, 5);
+    off_cells(&g, 51, 183);
+    save(&f, 15);
+    floor_of(&s, 1, 29, 26);
+    s.map_serial = 1;
+    s.cells_serial = 10;
+    s.x = 11;
+    s.y = 5;
+    ob_source_reset(&src);
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    CHECK(ob_source_update(&src, &s, &m, &files, &why) && why == OB_WHY_START && src.track.current == ix("ruins.journal") &&
+              src.live.state == OB_LIVE_ON_FLOOR,
+          "the journal current, found at (10, 5)");
+    ob_view_from(&src, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.kind == OB_GOAL_HERE && aim.goal.live && aim.goal.marker_x == 10 && aim.goal.marker_y == 5,
+          "the waypoint is aimed at the journal");
+
+    take_journal(&g, 29, 49, 10, 5);
+    int changed = 0;
+    for (int i = 0; i < OB_READ_INTERVAL && !changed; i++) changed = ob_source_update(&src, &s, &m, &files, &why);
+    ob_view_from(&src, &view);
+    CHECK(changed && why == OB_WHY_PLAY && src.track.completed == ix("ruins.journal") && src.track.current == ix("ruins.afri_orb") &&
+              view.notice[0] == OB_NOTICE_COMPLETED && view.notice[1] == OB_NOTICE_UPDATED,
+          "the journal taken: completed and Afri's Orb current, by themselves");
+    CHECK(src.live.state == OB_LIVE_OFF_CELLS && src.live.objective == ix("ruins.afri_orb"), "Afri's Orb looked for at once: carried");
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.kind == OB_GOAL_HERE && aim.goal.how == OB_HOW_CARRIED && aim.goal.marker_x == 14 && aim.goal.marker_y == 13 &&
+              aim.goal.goals.count > 0,
+          "the waypoint moves to Afri's Orb's carrier: the player is never left without a destination");
+    for (int i = 0; i < 40; i++) CHECK(!ob_source_update(&src, &s, &m, &files, &why), "nothing more changes");
+
+    /* A save from before the pickup: the flag is down, the diary lies again. */
+    lay(&g, 29, 49, 41, 10, 5);
+    put16(&g, OB_JOURNAL_VA, 0);
+    changed = 0;
+    for (int i = 0; i < OB_READ_INTERVAL && !changed; i++) changed = ob_source_update(&src, &s, &m, &files, &why);
+    ob_view_from(&src, &view);
+    CHECK(changed && why == OB_WHY_LOAD && src.track.current == ix("ruins.journal") && view.notice_serial == 1,
+          "the flag fell: a load, the journal current again, nothing announced");
+
+    /* A save from after it: the flag up and no record, rebuilt from the state and quiet. */
+    take_journal(&g, 29, 49, 10, 5);
+    s.map_serial = 2;
+    s.rewritten = 0;
+    save(&f, 1);
+    changed = 0;
+    for (int i = 0; i < OB_READ_INTERVAL + 2 && !changed; i++) changed = ob_source_update(&src, &s, &m, &files, &why);
+    CHECK(src.track.current == ix("ruins.afri_orb") && (src.track.done & bit("ruins.journal")), "a save from after it: Afri's Orb");
+    CHECK(src.stats.loads >= 1, "taken as a load");
+}
+
+/* ---- the unreadable flag */
+
+static void test_flag_unreadable(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t src;
+    const nav_memory_t m = { guest_map, &g };
+    files_t f = { { 0 }, 0, 0 };
+    const ob_files_t files = { files_exist, &f };
+    ob_why_t why = OB_WHY_PLAY;
+    empty(&g);
+    ob_source_reset(&src);
+    floor_of(&s, 1, 29, 26);
+    g.refuse = 1;
+    CHECK(!ob_source_update(&src, &s, &m, &files, &why) && !src.track.ready, "memory that cannot be read: nothing decided");
+    CHECK(!ob_test_passes(&(ob_test_t){ OB_TEST_FLAG, { OB_FLAG_COUNT } }, &(ob_facts_t){ 0 }) &&
+              !ob_test_passes(&(ob_test_t){ OB_TEST_FLAG, { 0 } }, &(ob_facts_t){ 0 }),
+          "a flag out of range is never set");
 }
 
 /* ---- a campaign replayed: guest memory dumps made from the installed game by tests/objectives_progression.py, each read for
@@ -859,6 +975,21 @@ static void test_texts(void) {
     CHECK(!strcmp(out, "3 Schritte"), "%s", out);
     CHECK(ob_title(-1, OB_LANG_EN)[0] == 0 && ob_text(OB_TEXT_COUNT, OB_LANG_EN)[0] == 0 && ob_title(0, (ob_lang_t)9)[0],
           "out of range");
+    char help[192];
+    for (int l = 0; l < OB_LANG_COUNT; l++) {
+        ob_goal_help(OB_REASON_NOT_ON_FLOOR, (ob_lang_t)l, 1, help, sizeof help);
+        CHECK(!strcmp(help, ob_text(OB_TEXT_WHY_ABSENT, (ob_lang_t)l)), "the brief line says what is missing in %d", l);
+        ob_goal_help(OB_REASON_HIDDEN, (ob_lang_t)l, 0, help, sizeof help);
+        CHECK(strstr(help, ob_text(OB_TEXT_WHY_HELD, (ob_lang_t)l)) && strstr(help, ob_text(OB_TEXT_EXPLORE, (ob_lang_t)l)),
+              "the panel line says what is missing, then to explore, in %d", l);
+        ob_goal_help(OB_REASON_NO_STAND, (ob_lang_t)l, 1, help, sizeof help);
+        CHECK(!strcmp(help, ob_text(OB_TEXT_WHY_STAND, (ob_lang_t)l)), "no open cell in %d", l);
+        ob_goal_help(OB_REASON_NO_STAIRWAY, (ob_lang_t)l, 1, help, sizeof help);
+        CHECK(!strcmp(help, ob_text(OB_TEXT_EXPLORE, (ob_lang_t)l)), "nothing more is known: explore, in %d", l);
+    }
+    ob_goal_help(OB_REASON_HIDDEN, OB_LANG_EN, 0, help, 8);
+    CHECK(strlen(help) == 7, "cut to the buffer");
+    ob_goal_help(OB_REASON_HIDDEN, OB_LANG_EN, 0, help, 0);
 }
 
 int main(void) {
@@ -873,6 +1004,8 @@ int main(void) {
     test_locate();
     test_source();
     test_source_rewrite();
+    test_journal_sequence();
+    test_flag_unreadable();
     test_texts();
     test_progression_retail();
     printf("objectives: %d checks, %d failures\n", g_checks, g_failures);

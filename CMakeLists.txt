@@ -39,6 +39,7 @@ else()
 endif()
 
 add_library(stonekeep_core STATIC
+    src/core/game_config.cpp
     src/core/game_version.cpp
     src/core/ini.cpp
     src/core/install.cpp
@@ -85,6 +86,7 @@ target_compile_definitions(stonekeep_imgui_core PRIVATE _CRT_SECURE_NO_WARNINGS)
 # Direct3D 11 device (Trespasser's debug_menu_panel).
 add_library(stonekeep_present STATIC
     src/runtime/present/present.c
+    src/runtime/present/pointer_follow.c
     src/runtime/present/present_d3d.c
     src/runtime/present/present_pad.c
     src/runtime/present/present_scene.c
@@ -192,12 +194,14 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/gfx_trace.c
         src/runtime/sk_audio_diag.c
         src/runtime/hmi_host.c
+        src/runtime/infinite_health.c
         src/runtime/sprite_code.c
         src/runtime/sprite_host.c
         src/runtime/host_calls.c
         src/runtime/menu_state.c
         src/runtime/midi_out.c
         src/runtime/sk_audio.c
+        src/runtime/sk_levels.c
         src/runtime/sk_music.c
         src/runtime/sos_host.c
         src/runtime/main.cpp
@@ -400,7 +404,8 @@ if(STONEKEEP_BUILD_TESTS)
     endforeach()
 
     add_executable(stonekeep_sos_tests tests/sos_host_tests.cpp src/runtime/sos_host.c src/runtime/sk_music.c
-                   src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c src/runtime/dialogue_skip.c)
+                   src/runtime/midi_out.c src/runtime/sk_audio.c src/runtime/sk_audio_diag.c src/runtime/sk_levels.c
+                   src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_sos_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_link_libraries(stonekeep_sos_tests PRIVATE stonekeep_audio)
@@ -408,6 +413,18 @@ if(STONEKEEP_BUILD_TESTS)
         target_link_libraries(stonekeep_sos_tests PRIVATE winmm)
     endif()
     add_test(NAME sos_host COMMAND stonekeep_sos_tests)
+
+    add_executable(stonekeep_infinite_health_tests tests/infinite_health_tests.cpp src/runtime/infinite_health.c)
+    target_include_directories(stonekeep_infinite_health_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_compile_options(stonekeep_infinite_health_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME infinite_health COMMAND stonekeep_infinite_health_tests)
+
+    add_executable(stonekeep_levels_tests tests/levels_tests.cpp src/runtime/sk_levels.c
+                   src/runtime/present/pointer_follow.c)
+    target_include_directories(stonekeep_levels_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_compile_options(stonekeep_levels_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME levels COMMAND stonekeep_levels_tests)
 
     add_executable(stonekeep_launcher_tests tests/launcher_tests.cpp)
     target_link_libraries(stonekeep_launcher_tests PRIVATE stonekeep_launcher_pages)

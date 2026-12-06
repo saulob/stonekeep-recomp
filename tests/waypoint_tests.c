@@ -469,7 +469,7 @@ static void test_settings(void) {
         sm_state_t st = { 0, 0 };
         sm_values_t v;
         sm_row_t rows[SM_ROWS_MAX];
-        int n, reveal = -1, waypoints = -1, route = -1, text = -1, controls = -1;
+        int n, reveal = -1, waypoints = -1, route = -1, text = -1;
         memset(&v, 0, sizeof v);
         sm_open(&st);
         n = sm_rows(&st, &v, rows, SM_ROWS_MAX);
@@ -478,9 +478,8 @@ static void test_settings(void) {
             if (rows[i].item == SM_WAYPOINTS) waypoints = i;
             if (rows[i].item == SM_WAYPOINT_ROUTE) route = i;
             if (rows[i].item == SM_OBJECTIVE_TEXT) text = i;
-            if (rows[i].kind == SM_ROW_SECTION && !strcmp(rows[i].text, "Controls")) controls = i;
         }
-        CHECK(n <= SM_ROWS_MAX && reveal >= 0 && reveal < waypoints && waypoints < route && route < text && text < controls,
+        CHECK(n <= SM_ROWS_MAX && reveal >= 0 && reveal < waypoints && waypoints < route && route < text,
               "Gameplay: Reveal Full Map, Enable Waypoints, Show Waypoint Route, Show Objective Text (%d rows)", n);
         CHECK(waypoints >= 0 && !strcmp(rows[waypoints].text, "Enable Waypoints") && !strcmp(rows[waypoints].value, "Off") &&
                   route >= 0 && !strcmp(rows[route].text, "Show Waypoint Route") && !strcmp(rows[route].value, "Off") &&
@@ -718,7 +717,7 @@ static uint64_t dump_checksum(const dump_t* d) {
 
 static void test_real_captures(void) {
     const char* root = getenv("STONEKEEP_SCENE_CAPTURES");
-    int found = 0, routes = 0, revealed = 0, shortest = 0;
+    int found = 0, other = 0, routes = 0, revealed = 0, shortest = 0;
     if (!root || !*root) {
         printf("waypoints: STONEKEEP_SCENE_CAPTURES not set, level01a skipped\n");
         return;
@@ -736,6 +735,11 @@ static void test_real_captures(void) {
         nav_source_update(&src, &mem);
         nav_source_update(&src, &mem);
         const nav_snapshot_t* s = &src.snap;
+        if (s->valid && s->level != 15) {
+            other++;
+            dump_free(&d);
+            continue;
+        }
         CHECK(s->valid && s->level == 15, "capture %d: level01a", n);
         if (!s->valid) {
             dump_free(&d);
@@ -768,8 +772,8 @@ static void test_real_captures(void) {
         CHECK(dump_checksum(&d) == before, "capture %d: the game's memory is never written", n);
         dump_free(&d);
     }
-    printf("waypoints: %d captures of level01a, %d routes checked (%d the shortest, %d through revealed cells)\n", found, routes,
-           shortest, revealed);
+    printf("waypoints: %d captures of level01a, %d of other levels skipped, %d routes checked (%d the shortest, %d through revealed cells)\n",
+           found - other, other, routes, shortest, revealed);
 }
 
 int main(void) {

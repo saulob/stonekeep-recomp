@@ -26,6 +26,7 @@ GRID = 0x00652AB0
 ITEMS, ITEM_BYTES, ITEMS_MAX = 0x67E2E0, 0x2F, 2000
 CELL_ITEMS, ITEM_NEXT = 0x0D, 0x18
 HAND, BACKPACK, PARTY, MEMBER = 0x69C6A8, 0x69C69C, 0x69A1E0, 0x4CF
+JOURNAL_FLAG = 0x69C6AC  # set by the pickup (0x4239F1), which also frees the diary's record (0x46D9E0)
 DIARY = 41
 JOURNAL_AT = (10, 5)  # 0x44E084 -> 0x423A6C(-1, 41, y 5, x 10): run under Unicorn, docs/reverse-engineering.md
 START = (15, 3, 16)   # a new game: level01a, the party at (3, 16) (every scene capture of a new game)
@@ -137,9 +138,10 @@ class Memory:
                 f.write(struct.pack("<II", va, 4096) + bytes(self.pages[va]))
 
 
-def guest(floor, level_word, at, facing, visited, taken=(), hand=-5):
-    """The game's state: `floor`'s grid and items under the floor word `level_word`, the party at `at`. Items of `taken`
-    (types) are off the floor; `hand` is the hand's item index."""
+def guest(floor, level_word, at, facing, visited, journal="lies"):
+    """The game's state: `floor`'s grid and items under the floor word `level_word`, the party at `at`. `journal`: "lies" on
+    its cell, "taken" as the original's pickup leaves it (record freed, flag set, nothing held), or "vanished" (record freed,
+    flag clear)."""
     m = Memory()
     m.w16(sk_maps.MAP_WIDTH, floor.width)
     m.w16(sk_maps.MAP_HEIGHT, floor.height)
@@ -148,18 +150,21 @@ def guest(floor, level_word, at, facing, visited, taken=(), hand=-5):
     m.w16(sk_maps.PLAYER_Y, at[1])
     m.w16(sk_maps.PLAYER_DIR, facing)
     m.put(sk_maps.GRID_POINTER, struct.pack("<I", GRID))
-    m.w16(HAND, hand)
+    m.w16(HAND, -5)
     m.w16(BACKPACK, -4)
+    m.w16(JOURNAL_FLAG, 1 if journal == "taken" else 0)
     for i in range(4):
         m.w16(PARTY + i * MEMBER, -1)
     heads, index = {}, 0
     for kind, x, y in floor.floor_items:
         record = ITEMS + index * ITEM_BYTES
-        m.w16(record, kind)
-        if kind in taken:
-            m.w16(record + 6, -1)
-            m.w16(record + 8, -1)
-            m.w16(record + ITEM_NEXT, -4 if index == hand else -100)
+        gone = kind == DIARY and journal != "lies"
+        m.w16(record, -1 if gone else kind)
+        if gone:
+            m.w16(record + 0x0A, 5)
+            m.w16(record + 0x0C, 5)
+            m.w16(record + 0x16, -100)
+            m.w16(record + ITEM_NEXT, -100)
         else:
             m.w16(record + 6, y)
             m.w16(record + 8, x)
@@ -212,8 +217,10 @@ def replay(tests, folder, floors, stairways):
     for at in positions:
         walked = set(trail[:trail.index(at)])
         frame("at_%d_%d" % at, guest(l1, 1, at, 2, walked), 4, "15")
-    journal = item_index(l1, DIARY)
-    frame("journal_taken", guest(l1, 1, (10, 4), 2, set(trail), taken={DIARY}, hand=journal), 16, "15")
+    frame("journal_taken", guest(l1, 1, (10, 4), 2, set(trail), "taken"), 16, "15")
+    frame("save_before", guest(l1, 1, (10, 4), 2, set(), "lies"), 16, "15")
+    frame("vanished", guest(l1, 1, (10, 4), 2, set(), "vanished"), 40, "15")
+    frame("save_after", guest(l1, 1, (10, 4), 2, set(), "taken"), 16, "15")
     with open(os.path.join(folder, "frames.txt"), "w") as f:
         f.write("\n".join(frames) + "\n")
 
@@ -274,6 +281,17 @@ def replay(tests, folder, floors, stairways):
     check(r["live"] == "off_cells" and r["goal"] == "here" and r["how"] == 4 and r["marker"] == [14, 13],
           "Afri's Orb carried: led to where its carrier starts (%s)" % r)
     route_ok(r, l1, set(trail), beside(l1.cells, 14, 13), "to Afri's Orb's carrier")
+
+    r = seen["save_before"]
+    check(r["loads"] == 1 and r["current"] == "ruins.journal" and "ruins.journal" not in r["done"] and r["notices"] == 2 and
+          r["live"] == "on_floor" and r["goal"] == "here", "a save from before the pickup: the flag fell, the journal again, quietly (%s)" % r)
+    r = seen["vanished"]
+    check(r["current"] == "ruins.journal" and "ruins.journal" not in r["done"] and r["live"] == "absent" and
+          r["goal"] == "unknown" and r["notices"] == 2,
+          "the item gone with no flag: not done, no destination invented (%s)" % r)
+    r = seen["save_after"]
+    check(r["current"] == "ruins.afri_orb" and "ruins.journal" in r["done"] and r["goal"] == "here" and r["marker"] == [14, 13],
+          "a save from after the pickup: Afri's Orb and its carrier's place (%s)" % r)
     for name in frames:
         path = os.path.join(folder, name.split()[0])
         with open(path, "rb") as f:

@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "../common/sk_options.h"
+#include "hotkeys.h"
 
 #define VK_RETURN_ 0x0Du
 #define VK_ESCAPE_ 0x1Bu
@@ -49,7 +50,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_WAYPOINTS: v->waypoints ^= 1; return 1;
     case SM_WAYPOINT_ROUTE: v->waypoint_route ^= 1; return 1;
     case SM_OBJECTIVE_TEXT: v->objective_text ^= 1; return 1;
-    case SM_CONTROLLER: v->controller ^= 1; return 1;
+    case SM_INFINITE_HEALTH: v->infinite_health ^= 1; return 1;
     default: return 0;
     }
 }
@@ -77,6 +78,16 @@ static void item(const sm_state_t* s, sm_row_t* rows, int* n, int max, int which
     ++*n;
 }
 
+/* The row's name followed by the hotkey that does the same, as in "Filter (F12)". */
+static void item_key(const sm_state_t* s, sm_row_t* rows, int* n, int max, int which, const char* text,
+                     const char* value, int lit, sk_key_action_t action) {
+    char key[SM_TEXT_MAX / 2];
+    char name[SM_TEXT_MAX];
+    sk_hotkey_label(action, key, sizeof key);
+    snprintf(name, sizeof name, key[0] ? "%s (%s)" : "%s", text, key);
+    item(s, rows, n, max, which, name, value, lit);
+}
+
 static const char* label(const sk_choice_t* choices, int count, int index) {
     return choices[index >= 0 && index < count ? index : 0].label;
 }
@@ -84,7 +95,8 @@ static const char* label(const sk_choice_t* choices, int count, int index) {
 int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) {
     int n = 0;
     section(rows, &n, max, "Display");
-    item(s, rows, &n, max, SM_DISPLAY_MODE, "Display mode", sk_display_modes[v->fullscreen ? 1 : 0].label, 0);
+    item_key(s, rows, &n, max, SM_DISPLAY_MODE, "Display mode", sk_display_modes[v->fullscreen ? 1 : 0].label, 0,
+             SK_KEY_FULLSCREEN);
     item(s, rows, &n, max, SM_PRESENTATION, "Presentation", sk_presentations[v->stretch ? 1 : 0].label, 0);
     item(s, rows, &n, max, SM_VSYNC, "VSync", k_off_on[v->vsync != 0], v->vsync != 0);
     section(rows, &n, max, "Graphics");
@@ -92,15 +104,17 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
          v->renderer != 0);
     item(s, rows, &n, max, SM_RENDER_RESOLUTION, "Render resolution",
          label(sk_render_resolutions, SK_COUNT_OF(sk_render_resolutions), v->render_resolution), 0);
-    item(s, rows, &n, max, SM_FILTER, "Filter", label(sk_filters, SK_COUNT_OF(sk_filters), v->filter), 0);
+    item_key(s, rows, &n, max, SM_FILTER, "Filter", label(sk_filters, SK_COUNT_OF(sk_filters), v->filter), 0,
+             SK_KEY_NEXT_FILTER);
     item(s, rows, &n, max, SM_INTEGER, "Integer scaling", k_off_on[v->integer != 0], v->integer != 0);
-    item(s, rows, &n, max, SM_VIVID, "Vivid color", k_off_on[v->vivid != 0], v->vivid != 0);
+    item_key(s, rows, &n, max, SM_VIVID, "Vivid color", k_off_on[v->vivid != 0], v->vivid != 0, SK_KEY_VIVID);
     item(s, rows, &n, max, SM_VIDEO, "Video enhancements", k_off_on[v->video != 0], v->video != 0);
     section(rows, &n, max, "Gameplay");
     item(s, rows, &n, max, SM_FPS_TITLE, "Frame rate in title", k_off_on[v->fps_title != 0], v->fps_title != 0);
     item(s, rows, &n, max, SM_RESOLUTION_TITLE, "Render resolution in title", k_off_on[v->resolution_title != 0],
          v->resolution_title != 0);
-    item(s, rows, &n, max, SM_FRAME_COUNTER, "Frame counter", k_off_on[v->frame_counter != 0], v->frame_counter != 0);
+    item_key(s, rows, &n, max, SM_FRAME_COUNTER, "Frame counter", k_off_on[v->frame_counter != 0], v->frame_counter != 0,
+             SK_KEY_FRAME_COUNTER);
     item(s, rows, &n, max, SM_SKIP_DIALOGUE, "Skip Dialogue", k_off_on[v->skip_dialogue != 0], v->skip_dialogue != 0);
     item(s, rows, &n, max, SM_COMPASS, "Enable Compass", k_off_on[v->compass != 0], v->compass != 0);
     item(s, rows, &n, max, SM_MINIMAP, "Enable Minimap", k_off_on[v->minimap != 0], v->minimap != 0);
@@ -108,8 +122,8 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_WAYPOINTS, "Enable Waypoints", k_off_on[v->waypoints != 0], v->waypoints != 0);
     item(s, rows, &n, max, SM_WAYPOINT_ROUTE, "Show Waypoint Route", k_off_on[v->waypoint_route != 0], v->waypoint_route != 0);
     item(s, rows, &n, max, SM_OBJECTIVE_TEXT, "Show Objective Text", k_off_on[v->objective_text != 0], v->objective_text != 0);
-    section(rows, &n, max, "Controls");
-    item(s, rows, &n, max, SM_CONTROLLER, "Controller", k_off_on[v->controller != 0], v->controller != 0);
+    item(s, rows, &n, max, SM_INFINITE_HEALTH, "Infinite Health", k_off_on[v->infinite_health != 0],
+         v->infinite_health != 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);
     return n;
 }

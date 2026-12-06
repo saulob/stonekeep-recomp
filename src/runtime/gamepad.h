@@ -1,8 +1,7 @@
 /* The Xbox controller as Stonekeep's keyboard and mouse. Fixed: the left stick and the d-pad are the arrow keys (step
  * forward and back, turn left and right on the grid), the right stick moves the mouse cursor, and in the game's menus
- * the left stick does too. B skips a movie like Start. Remappable: the mouse
- * buttons (X, A), Esc (Start, the game's menu), and Space and Enter, which the game's speech reads (skip, pause) and
- * no button presses by default. No Windows calls: present_pad.c reads the controller. */
+ * the left stick does too. Remappable: the mouse buttons (X, A), Esc (Start, the game's menu), and Space and Enter,
+ * which the game's speech reads (skip, pause) and no button presses by default. No Windows calls: present_pad.c reads the controller. */
 #ifndef SK_GAMEPAD_H
 #define SK_GAMEPAD_H
 
@@ -65,7 +64,6 @@ typedef struct {
     float lx, ly, rx, ry, lt, rt;
     unsigned buttons;
     int menu;  /* the game is in one of its menus */
-    int movie; /* the game is playing a movie */
 } sk_pad_input_t;
 
 enum { SK_PAD_BIT_UP = 1, SK_PAD_BIT_DOWN = 2, SK_PAD_BIT_LEFT = 4, SK_PAD_BIT_RIGHT = 8, SK_PAD_BIT_START = 0x10,
@@ -83,8 +81,6 @@ typedef struct {
     int actions;         /* bits of the actions sent down */
     int mouse_buttons;
     int stick_locked;    /* the left stick was a cursor in a menu: it steers again once it has been let go */
-    int b_consumed;      /* B skipped a movie: nothing else sees that press */
-    int b_prev;
 } sk_pad_state_t;
 
 #define SK_PAD_MAX_KEYS 16

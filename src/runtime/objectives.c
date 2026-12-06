@@ -102,11 +102,13 @@ void ob_locate(const nav_memory_t* m, const nav_snapshot_t* nav, const ob_facts_
     out->level = nav ? nav->level : -1;
     out->map_serial = nav ? nav->map_serial : 0;
     if (!o || !nav || !nav->valid || o->level != nav->level || !m || !m->map) return;
+    const int finished = ob_done(index, f);
     for (int t = 0; t < 2; t++) {
         const ob_test_t* test = &o->done[t];
-        if (test->kind != OB_TEST_HAS_ANY && test->kind != OB_TEST_HAS_ALL) continue;
+        if (test->kind != OB_TEST_HAS_ANY && test->kind != OB_TEST_HAS_ALL && test->kind != OB_TEST_LIES) continue;
         for (int k = 0; k < OB_TYPES_PER_TEST && test->value[k] && count < OB_TYPES_PER_TEST; k++)
-            if (test->value[k] > 0 && test->value[k] < OB_TYPES && !f->has[test->value[k]]) wanted[count++] = test->value[k];
+            if (test->value[k] > 0 && test->value[k] < OB_TYPES && !(test->kind == OB_TEST_LIES ? finished : f->has[test->value[k]]))
+                wanted[count++] = test->value[k];
     }
     if (!count) return;
     const uint8_t* pointer = m->map(m->user, NAV_GRID_POINTER_VA, 4);
@@ -190,6 +192,9 @@ static int read_facts(const nav_snapshot_t* nav, const nav_memory_t* m, uint32_t
         if (held < 0) return 0;
         f->has[t] = (uint8_t)held;
     }
+    int journal;
+    if (!word_at(m, OB_JOURNAL_VA, &journal)) return 0;
+    f->flag[OB_FLAG_JOURNAL] = journal != 0;
     return 1;
 }
 
@@ -234,12 +239,16 @@ int ob_source_update(ob_source_t* s, const nav_snapshot_t* nav, const nav_memory
     if (!read_facts(nav, m, s->visited, &f)) return 0;
     s->since_read = 0;
     s->stats.reads++;
+    /* Play never clears a flag: one that fell means a load or a new game. */
+    for (int k = 1; k < OB_FLAG_COUNT; k++)
+        if (s->have && s->flag[k] && !f.flag[k]) s->track.ready = 0;
     const int first = !s->have, load = !s->track.ready && s->have;
     s->have = 1;
     if (load) s->stats.loads++;
     const int changed = ob_track(&s->track, &f, !s->track.ready);
-    const int items = memcmp(f.has, s->has, sizeof f.has) != 0;
+    const int items = memcmp(f.has, s->has, sizeof f.has) != 0 || memcmp(f.flag, s->flag, sizeof f.flag) != 0;
     memcpy(s->has, f.has, sizeof s->has);
+    memcpy(s->flag, f.flag, sizeof s->flag);
     if (changed || floor || items || ++s->since_locate >= OB_LOCATE_READS) locate(s, nav, m, &f);
     if (!changed) return 0;
     s->stats.changes++;

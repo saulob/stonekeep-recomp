@@ -315,15 +315,23 @@ void TestGameplayPageFollowsTheAlienationOne() {
           "there is no frame rate choice: the window follows the monitor");
     for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"",
                             "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\"", "\"Enable Waypoints\"",
-                            "\"Show Waypoint Route\"", "\"Show Objective Text\""}) {
+                            "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Infinite Health\""}) {
         const size_t found = gameplay_rows.find(row, at);
         Check(found != std::string::npos, "Gameplay holds the row, in the Alienation order");
         if (found != std::string::npos) at = found;
     }
     Check(gameplay_rows.find("\"Hidden\", \"Shown\"") != std::string::npos, "the frame counter is Hidden or Shown");
     Check(gameplay_rows.find("keys::kSkipDialogue, false, \"Off\", \"On\"") != std::string::npos, "Skip Dialogue is Off or On, Off by default");
-    Check(pages.find("\"Press A on the controller or Space on the keyboard to advance the current dialogue line.\"") != std::string::npos,
-          "Skip Dialogue says what it does");
+    Check(pages.find("\"Press A or Space to advance dialogue pages or skip videos.\"") != std::string::npos,
+          "Skip Dialogue says it also skips videos");
+    Check(gameplay_rows.find("keys::kInfiniteHealth, false, \"Off\", \"On\"") != std::string::npos,
+          "Infinite Health is Off or On, Off by default");
+    Check(pages.find("\"Prevents the player from losing health or dying from damage.\"") != std::string::npos,
+          "Infinite Health says what it does");
+    Check(std::string(sk::settings::kInfiniteHealth) == "gameplay.infinite_health", "Infinite Health's settings.ini key");
+    Check(pages.find("kMouseSensitivity") == std::string::npos && pages.find("\"Mouse sensitivity\"") == std::string::npos,
+          "the launcher has no second Mouse Sensitivity: the game's Options menu owns it");
+    Check(pages.find("ui.Toggle(\"Controller\"") != std::string::npos, "the Controller toggle stays in the launcher");
     Check(std::string(sk::settings::kSkipDialogue) == "gameplay.skip_dialogue", "Skip Dialogue's settings.ini key");
     for (const char* key : {"keys::kCompass, false, \"Off\", \"On\"", "keys::kMinimap, false, \"Off\", \"On\"",
                             "keys::kRevealMap, false, \"Off\", \"On\"", "keys::kWaypoints, false, \"Off\", \"On\"",

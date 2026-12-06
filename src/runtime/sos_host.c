@@ -6,6 +6,7 @@
 #include "recomp_types.h"
 #include "dos32.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "audio/audio_log.h"
@@ -14,7 +15,9 @@
 #include "dialogue_skip.h"
 #include "host_calls.h"
 #include "sk_audio.h"
+#include "midi_out.h"
 #include "sk_audio_diag.h"
+#include "sk_levels.h"
 #include "sk_music.h"
 #include "sos_host.h"
 
@@ -618,8 +621,21 @@ static void wait_for_the_mixer(uint32_t seen) {
     g_line.wait_ns += sk_skip_now_ns() - before;
 }
 
+/* Speech follows Sound FX through the two dwords 0x43090C stores when the Options screen changes the setting. A loaded
+ * save restores the setting without calling it, so the speech would keep the old level: the loop gets the live one. */
+static void sync_speech_volume(void) {
+    const int setting = sk_option_clamp(m16(SK_SFX_VOLUME_VA));
+    const uint32_t word = (uint32_t)sk_speech_volume_word(setting);
+    if (m32(SK_SPEECH_VOLUME_VA) == word && m32(SK_SPEECH_VOLUME_ALT_VA) == word) return;
+    host_log_perf("audio", "speech volume follows Sound FX %d: table scale %u of 32768 (was %u)", setting, word,
+                  m32(SK_SPEECH_VOLUME_VA));
+    w32(SK_SPEECH_VOLUME_VA, word);
+    w32(SK_SPEECH_VOLUME_ALT_VA, word);
+}
+
 /* The speech loop (0x43129A): blocking from the first chunk to the end of the line. */
 void sos_speech_session(void (*lifted)(void)) {
+    sync_speech_volume();
     line_begin();
     lifted();
     line_end();
@@ -673,6 +689,64 @@ static uint32_t hmp_size(uint32_t data) {
     return declared >= 0x308 && declared < 0x400000 ? declared + 0x20 : 0x400000;
 }
 
+enum { MUSIC_SONGS = 16, MUSIC_RAMP_STEP = 8 };
+static int g_song_volume[MUSIC_SONGS];  /* what the game gave each song: 0..127 */
+static int g_song_applied[MUSIC_SONGS]; /* the Music setting at that moment */
+static int g_song_current = -1;
+static int g_music_level = SK_MIDI_FULL;
+static int g_music_setting = -1;
+static atomic_flag g_music_lock = ATOMIC_FLAG_INIT;
+
+static int song_index(int handle) { return handle >= 0 && handle < MUSIC_SONGS ? handle : -1; }
+
+/* The song's volume: the game's own Music setting and fades, which its sequencer applied to the notes and this host's
+ * does not. The level is sent as the channels' volume (CC7 scale), at once for a song that starts and in steps while it plays. */
+static void sync_music_volume(int jump) {
+    while (atomic_flag_test_and_set(&g_music_lock)) {}
+    const int setting = sk_option_clamp(m16(SK_MUSIC_VOLUME_VA));
+    const int song = song_index(g_song_current);
+    const int volume = song >= 0 ? g_song_volume[song] : SK_MIDI_FULL;
+    const int applied = song >= 0 ? g_song_applied[song] : SK_OPTION_MAX;
+    const int target = sk_music_target(volume, applied, setting);
+    const int level = jump ? target : sk_music_ramp(g_music_level, target, MUSIC_RAMP_STEP);
+    if (setting != g_music_setting) {
+        host_log_perf("audio", "Music volume %d -> %d: level %d of 127 (the game set %d at setting %d), output gain %d%%",
+                      g_music_setting, setting, target, volume, applied, sk_audio_gain(SK_GROUP_MUSIC) * 100 / SK_MIDI_FULL);
+        g_music_setting = setting;
+    }
+    if (level != g_music_level || jump) {
+        g_music_level = level;
+        sk_midi_set_volume(level * sk_audio_gain(SK_GROUP_MUSIC) / SK_MIDI_FULL);
+    }
+    atomic_flag_clear(&g_music_lock);
+}
+
+static void log_sound_fx_change(void) {
+    static int logged = -1;
+    const int setting = sk_option_clamp(m16(SK_SFX_VOLUME_VA));
+    if (setting == logged) return;
+    host_log_perf("audio", "Sound FX volume %d -> %d: effects %d%% of the game's volume (0x470715), speech table scale %d of "
+                  "32768, output gain effects %d%% voices %d%%",
+                  logged, setting, sk_effect_percent(setting), sk_speech_volume_word(setting),
+                  sk_audio_gain(SK_GROUP_SFX) * 100 / SK_MIDI_FULL, sk_audio_gain(SK_GROUP_VOICE) * 100 / SK_MIDI_FULL);
+    logged = setting;
+}
+
+void sk_sos_audio_tick(void) {
+    sync_music_volume(0);
+    log_sound_fx_change();
+}
+
+/* sosMIDISetSongVolume(handle, volume): the game's volume and fades land here (0x46FAC8, 0x46FAA3, the fade service). */
+void sos_midi_set_song_volume(void (*lifted)(void)) {
+    const int song = song_index((int)g_eax);
+    const int volume = (int)(g_edx & 0xFF);
+    lifted();
+    if (song < 0) return;
+    g_song_volume[song] = volume > SK_MIDI_FULL ? SK_MIDI_FULL : volume;
+    g_song_applied[song] = sk_option_clamp(m16(SK_MUSIC_VOLUME_VA));
+}
+
 /* sosMIDIInitSong(far *song, far *trackMap, far *handle); the song's HMP is the far pointer
  * at song +0. */
 void sos_midi_init_song(void (*lifted)(void)) {
@@ -685,11 +759,17 @@ void sos_midi_init_song(void (*lifted)(void)) {
         return;
     }
     w32(handle_out, (uint32_t)handle);
+    if (song_index(handle) >= 0) {
+        g_song_volume[handle] = SK_MIDI_FULL;
+        g_song_applied[handle] = SK_OPTION_MAX;
+    }
     near_return(0, 8);
 }
 
 void sos_midi_start_song(void (*lifted)(void)) {
     (void)lifted;
+    g_song_current = (int)g_eax;
+    sync_music_volume(1);
     sk_music_start((int)g_eax);
     near_return(0, 0);
 }

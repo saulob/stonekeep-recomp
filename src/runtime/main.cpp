@@ -17,6 +17,7 @@
 
 #include "common/sk_display.h"
 #include "common/sk_options.h"
+#include "core/game_config.h"
 #include "core/game_version.h"
 #include "core/ini.h"
 #include "core/log.h"
@@ -38,6 +39,7 @@ extern "C" {
 #include "gamepad.h"
 #include "dialogue_skip.h"
 #include "hmi_host.h"
+#include "infinite_health.h"
 #include "host_calls.h"
 #include "midi_out.h"
 #include "navigation.h"
@@ -49,6 +51,7 @@ extern "C" {
 #include "route.h"
 #include "settings_menu.h"
 #include "sk_audio.h"
+#include "sk_levels.h"
 #include "sos_host.h"
 #include "sprite_code.h"
 #include "waypoint.h"
@@ -156,43 +159,6 @@ void SetSetting(const char* key, const std::string& value) {
 void SaveSettings() {
     std::string error;
     if (!g_settings.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
-}
-
-void ApplyConfigSettings(const std::filesystem::path& game_dir) {
-    std::string value = Setting(keys::kMouseSensitivity);
-    if (value.empty()) return;
-    std::filesystem::path config = game_dir / L"CONFIG";
-    std::ifstream input(config, std::ios::binary);
-    if (!input) return;
-    std::vector<std::string> lines;
-    std::string line;
-    bool changed = false;
-    while (std::getline(input, line)) {
-        if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line.rfind("mouse_sen=", 0) == 0) {
-            std::string replacement = "mouse_sen=" + value;
-            if (line != replacement) {
-                line = replacement;
-                changed = true;
-            }
-        }
-        lines.push_back(line);
-    }
-    input.close();
-    if (!changed) return;
-    std::filesystem::path temporary = config;
-    temporary += ".tmp";
-    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-    for (const std::string& current : lines) output << current << "\n";
-    output.close();
-    std::error_code ec;
-    std::filesystem::rename(temporary, config, ec);
-    if (ec) {
-        std::filesystem::remove(config, ec);
-        ec.clear();
-        std::filesystem::rename(temporary, config, ec);
-    }
-    sk::Log().Info("config: mouse_sen=" + value);
 }
 
 bool WriteBmp(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
@@ -551,6 +517,7 @@ void LoadPresentSettings() {
     cp_configure(SettingBool(keys::kCompass, false), SettingBool(keys::kMinimap, false), SettingBool(keys::kRevealMap, false));
     cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
+    sk_infinite_health_set(SettingBool(keys::kInfiniteHealth, false) ? 1 : 0);
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -591,6 +558,7 @@ void StorePresentSettings() {
     SetSetting(keys::kWaypoints, cp_waypoints_enabled() ? "1" : "0");
     SetSetting(keys::kWaypointRoute, cp_route_enabled() ? "1" : "0");
     SetSetting(keys::kObjectiveText, cp_objective_text_enabled() ? "1" : "0");
+    SetSetting(keys::kInfiniteHealth, sk_infinite_health_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -622,7 +590,7 @@ sm_values_t MenuValues() {
     v.waypoints = cp_waypoints_enabled();
     v.waypoint_route = cp_route_enabled();
     v.objective_text = cp_objective_text_enabled();
-    v.controller = g_pad_config.enabled;
+    v.infinite_health = sk_infinite_health_enabled();
     return v;
 }
 
@@ -659,7 +627,11 @@ void ApplyMenuValues(const sm_values_t& v) {
         cp_configure_objective_text(v.objective_text);
         sk::Log().Info(std::string("gameplay: Objective Text ") + (v.objective_text ? "on" : "off"));
     }
-    g_pad_config.enabled = v.controller;
+    if ((v.infinite_health != 0) != (sk_infinite_health_enabled() != 0)) {
+        sk_infinite_health_set(v.infinite_health);
+        sk::Log().Info(std::string("gameplay: Infinite Health ") + (v.infinite_health ? "on" : "off") + ", " +
+                       std::to_string(sk_infinite_health_blocked()) + " hit(s) absorbed so far");
+    }
     present_relayout();
     StorePresentSettings();
 }
@@ -863,15 +835,46 @@ void LogMovieInput(const std::string& what) {
     sk::Log().Info("movie: input " + what);
 }
 
-// A press is the dialogue's only while a line plays and no menu is in front of it.
-bool SkipEligible() { return sk_skip_enabled() && sk_skip_dialogue_eligible() && !g_menu.open && !sk_game_menu_open(); }
+bool SkipBlocked() { return g_menu.open || sk_game_menu_open(); }
+
+std::atomic<bool> g_movie_skip_requested{false};
+std::atomic<int> g_movie_skip_source{SK_SKIP_NONE};
+sk_skip_movie_t g_movie_skip{};
+unsigned g_movies_skipped = 0;
 
 // Space or A for Skip Dialogue: true when the event is the skip's, so the game must not see it.
 bool SkipButton(sk_skip_button_t& button, bool down, sk_skip_source_t source) {
     const bool press = down && !button.held;
-    const bool owned = sk_skip_button(&button, down ? 1 : 0, press && SkipEligible() ? 1 : 0, source) != 0;
-    if (press && owned) sk_speech_wake();
+    const sk_skip_target_t target =
+        press ? sk_skip_target(sk_skip_enabled(), SkipBlocked() ? 1 : 0, InMovie() ? 1 : 0, sk_skip_dialogue_eligible())
+              : SK_SKIP_FOR_NOTHING;
+    const bool owned = sk_skip_press(&button, down ? 1 : 0, target, source) != 0;
+    if (press && owned) {
+        if (target == SK_SKIP_FOR_MOVIE) {
+            g_movie_skip_source.store(static_cast<int>(source));
+            g_movie_skip_requested.store(true);
+        } else {
+            sk_speech_wake();
+        }
+    }
     return owned;
+}
+
+// The movie ends on Esc, as when the player presses it: one pulse per press, whatever the source.
+void MovieSkipTick() {
+    const bool requested = g_movie_skip_requested.exchange(false);
+    switch (sk_skip_movie_step(&g_movie_skip, requested ? 1 : 0, InMovie() ? 1 : 0, sk_skip_now_ns())) {
+    case SK_SKIP_MOVIE_KEY_DOWN:
+        ++g_movies_skipped;
+        present_key(SK_SC_ESCAPE, 1);
+        if (g_detailed_log)
+            sk::Log().Info(std::string("movie: skipped by ") +
+                           (g_movie_skip_source.load() == SK_SKIP_CONTROLLER ? "A" : "Space") + ", " +
+                           std::to_string(g_movies_skipped) + " so far");
+        break;
+    case SK_SKIP_MOVIE_KEY_UP: present_key(SK_SC_ESCAPE, 0); break;
+    default: break;
+    }
 }
 
 sk_skip_button_t g_skip_key{}, g_skip_pad{};
@@ -1010,7 +1013,7 @@ void PadTick(double seconds) {
         return;
     }
     if (SkipButton(g_skip_pad, (buttons & PRESENT_PAD_A) != 0, SK_SKIP_CONTROLLER)) buttons &= ~PRESENT_PAD_A;
-    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open(), InMovie() ? 1 : 0};
+    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open()};
     sk_pad_output_t out;
     sk_pad_update(&g_pad, &g_pad_config, live ? &in : nullptr, seconds, g_view.w, &out);
     for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
@@ -1018,7 +1021,49 @@ void PadTick(double seconds) {
     present_pad_buttons(out.mouse_buttons);
 }
 
+// The Options menu's Music, Sound FX and Mouse Sensitivity, which the game reads from CONFIG at start and never writes: a
+// change the player made is written there once it has settled, and at exit.
+double g_options_due = 0.0;
+
+uint16_t GuestWord(uint32_t va) { return *reinterpret_cast<volatile uint16_t*>(dos32_mem(va)); }
+
+void WriteGameOptions() {
+    g_options_due = 0.0;
+    sk::GameOptions options;
+    options.music = sk_option_clamp(GuestWord(SK_MUSIC_VOLUME_VA));
+    options.sfx = sk_option_clamp(GuestWord(SK_SFX_VOLUME_VA));
+    options.mouse = sk_option_clamp(GuestWord(SK_MOUSE_SENSITIVITY_VA));
+    std::string error;
+    if (sk::UpdateGameConfig(sk::PathFromUtf8(g_game_dir), options, &error))
+        sk::Log().Info("config: music_vol=" + std::to_string(options.music) + " sfx_vol=" + std::to_string(options.sfx) +
+                       " mouse_sen=" + std::to_string(options.mouse));
+    else
+        sk::Log().Warn("config: " + error);
+}
+
+// Mouse Sensitivity as the Options menu shows it: the pointer's speed in percent of the neutral setting.
+int PointerPercent() { return sk_mouse_percent(GuestWord(SK_MOUSE_SENSITIVITY_VA)); }
+
+void LogMouseSensitivity() {
+    static int logged = -1;
+    const int setting = sk_option_clamp(GuestWord(SK_MOUSE_SENSITIVITY_VA));
+    if (setting == logged || !g_detailed_log) return;
+    sk::Log().Info("input: Mouse Sensitivity " + std::to_string(logged) + " -> " + std::to_string(setting) + ": the pointer's moves at " +
+                   std::to_string(sk_mouse_percent(setting)) + "% (the controller's cursor speed is separate)");
+    logged = setting;
+}
+
+void PersistGameOptions() {
+    const double now = NowSeconds();
+    if (sk_options_take_changed()) g_options_due = now + 0.5;
+    if (g_options_due > 0.0 && now >= g_options_due) WriteGameOptions();
+}
+
 void GameTick(double seconds) {
+    MovieSkipTick();
+    sk_sos_audio_tick();
+    PersistGameOptions();
+    LogMouseSensitivity();
     PadTick(seconds);
     LogHealth();
     fps_counter_idle(&g_fps, QpcNow());
@@ -1106,26 +1151,26 @@ const char* GameNote() {
 
 const char* ItemHelp(int item) {
     switch (item) {
-    case SM_DISPLAY_MODE: return "Borderless Fullscreen fills the monitor. F11 switches.";
+    case SM_DISPLAY_MODE: return "Borderless Fullscreen fills the monitor.";
     case SM_PRESENTATION: return "Letterbox keeps the original shape. Stretch fills the window.";
     case SM_VSYNC: return "On prevents tearing.";
     case SM_RENDERER: return "Enhanced composes the dungeon from its sprites on the GPU.";
     case SM_RENDER_RESOLUTION: return "The size Enhanced composes at, 4:3.";
-    case SM_FILTER: return "How the original pixels are scaled. F12 switches.";
+    case SM_FILTER: return "How the original pixels are scaled. The hotkey steps to the next filter.";
     case SM_INTEGER: return "Whole multiples of the original pixels, with black borders.";
-    case SM_VIVID: return "More saturated colors. F9 switches.";
+    case SM_VIVID: return "More saturated colors.";
     case SM_VIDEO: return "Movies: block edges softened, one smooth scale.";
     case SM_FPS_TITLE: return "The presented frame rate in the window title.";
     case SM_RESOLUTION_TITLE: return "The resolution the picture is drawn at, in the window title.";
-    case SM_FRAME_COUNTER: return "The presented frame rate in the corner. F6 switches.";
-    case SM_SKIP_DIALOGUE: return "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
+    case SM_FRAME_COUNTER: return "The presented frame rate in the corner.";
+    case SM_SKIP_DIALOGUE: return "Press A or Space to advance dialogue pages or skip videos.";
     case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
     case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
     case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
     case SM_WAYPOINTS: return "The current objective's marker on the compass and minimap, with its distance in steps.";
     case SM_WAYPOINT_ROUTE: return "The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.";
     case SM_OBJECTIVE_TEXT: return "The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.";
-    case SM_CONTROLLER: return "The Xbox controller as keyboard and mouse.";
+    case SM_INFINITE_HEALTH: return "Prevents the player from losing health or dying from damage.";
     default: return nullptr;
     }
 }
@@ -1245,6 +1290,11 @@ void WaypointHud(op_hud_t& hud) {
         const char* title = g_ob_view.current >= 0 ? ob_title(g_ob_view.current, g_ob_lang) : ob_text(OB_TEXT_NONE, g_ob_lang);
         std::string line = title;
         if (!hud.waypoint && g_ob_view.current >= 0 && wp_active(&g_waypoint, &g_nav_view)) line += "  \xC2\xB7  " + Distance();
+        else if (!hud.waypoint && g_ob_view.current >= 0 && (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE)) {
+            char help[96];
+            ob_goal_help(g_ob_goal.reason, g_ob_lang, 1, help, sizeof help);
+            line += std::string("  \xC2\xB7  ") + help;
+        }
         std::snprintf(hud.objective, sizeof hud.objective, "%s", line.c_str());
     }
     if (waypoints || text) ObjectiveNotice(hud);
@@ -1313,8 +1363,11 @@ bool BuildMap(op_map_t& m) {
         std::string note;
         const bool route = wp_status(&g_waypoint, &g_nav_view) == WP_STATUS_ROUTE;
         if (g_ob_goal.kind == OB_GOAL_STAIRS) note = std::string(ob_text(OB_TEXT_STAIRS, g_ob_lang)) + ": ";
-        if (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE) note = ob_text(OB_TEXT_EXPLORE, g_ob_lang);
-        else if (route) note += Distance() + RouteNote(g_waypoint.route);
+        if (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE) {
+            char help[192];
+            ob_goal_help(g_ob_goal.reason, g_ob_lang, 0, help, sizeof help);
+            note = help;
+        } else if (route) note += Distance() + RouteNote(g_waypoint.route);
         else note += std::string(ob_text(OB_TEXT_NO_ROUTE, g_ob_lang)) + ". " + ob_text(OB_TEXT_EXPLORE, g_ob_lang);
         std::snprintf(m.note, sizeof m.note, "%s", note.c_str());
     }
@@ -1619,7 +1672,6 @@ int main() {
                    ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
     sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
     g_ob_lang = ob_language(check.text_language.c_str());
-    ApplyConfigSettings(game_dir);
 
     g_config = {};
     g_config.root = g_game_dir.c_str();
@@ -1672,9 +1724,11 @@ int main() {
     present_title.overlay_key = GameOverlayKey;
     present_title.overlay_pointer = GameOverlayPointer;
     present_title.map_available = MapAvailable;
+    present_title.pointer_percent = PointerPercent;
     wp_reset(&g_waypoint);
     ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
                    (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
@@ -1765,6 +1819,10 @@ int main() {
     LogSceneSummary();
     LogNavigationSummary();
     sk::Log().Info("present: window closed");
+    if (sk_options_take_changed() || g_options_due > 0.0) WriteGameOptions();
+    if (g_movies_skipped) sk::Log().Info("movie: " + std::to_string(g_movies_skipped) + " skipped with A or Space");
+    if (sk_infinite_health_blocked())
+        sk::Log().Info("gameplay: Infinite Health absorbed " + std::to_string(sk_infinite_health_blocked()) + " hit(s)");
     dos32_quit = 1;
     for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     sk_sos_shutdown();

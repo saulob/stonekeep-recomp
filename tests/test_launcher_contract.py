@@ -38,8 +38,7 @@ class SettingsContractTests(unittest.TestCase):
         launcher_only = {"kGameSource", "kLastExit", "kWindowed", "kBorderless", "kLetterbox", "kStretch",
                          "kDefaultMonitor", "kDefaultFilter", "kDefaultCursorSpeed", "kCursorSpeedMin",
                          "kCursorSpeedMax", "kDefaultStickDeadzone", "kStickDeadzoneMin", "kStickDeadzoneMax",
-                         "kDefaultTriggerThreshold", "kTriggerThresholdMin", "kTriggerThresholdMax",
-                         "kDefaultMouseSensitivity"}
+                         "kDefaultTriggerThreshold", "kTriggerThresholdMin", "kTriggerThresholdMax"}
         for key in self.keys_used(PAGES) - launcher_only:
             self.assertIn(key, runtime | {"kDisplayModes"}, key)
 
@@ -59,6 +58,50 @@ class SettingsContractTests(unittest.TestCase):
         self.assertNotIn("present_ini", PRESENT)
         self.assertNotIn("GetPrivateProfileString", PRESENT)
 
+class OptionsAndInputContractTests(unittest.TestCase):
+    def test_the_f10_menu_has_no_controller_row_or_controls_section(self):
+        menu = read("src", "runtime", "settings_menu.c") + read("src", "runtime", "settings_menu.h")
+        self.assertNotIn("SM_CONTROLLER", menu)
+        self.assertNotIn('"Controls"', menu)
+        self.assertNotIn('"Controller"', menu)
+        self.assertIn("SM_INFINITE_HEALTH", menu)
+        self.assertNotIn("v.controller", RUNTIME)
+        self.assertIn("SetSetting(keys::kController, g_pad_config.enabled", RUNTIME)  # the launcher's setting still applies
+        self.assertIn('ui.Toggle("Controller"', PAGES)
+
+    def test_the_game_options_have_one_owner(self):
+        self.assertNotIn("kMouseSensitivity", SETTINGS + PAGES + RUNTIME)
+        self.assertNotIn("ApplyConfigSettings", RUNTIME)
+        self.assertIn("UpdateGameConfig", RUNTIME)
+
+    def test_b_no_longer_skips_a_movie(self):
+        pad = read("src", "runtime", "gamepad.c") + read("src", "runtime", "gamepad.h")
+        self.assertNotIn("b_consumed", pad)
+        self.assertNotIn("B skips", pad)
+        self.assertIn("sk_skip_movie_step", RUNTIME)
+        self.assertIn("sk_skip_target(", RUNTIME)
+
+    def test_the_new_overrides_are_registered_in_the_lift(self):
+        lift = read("tools", "run_lift.py")
+        for address, host in {"0x4367A0": "sk_apply_damage", "0x4B6FF1": "sos_midi_set_song_volume",
+                              "0x422D69": "sk_option_adjusted", "0x422D9F": "sk_option_adjusted",
+                              "0x422E2F": "sk_option_adjusted"}.items():
+            self.assertRegex(lift, r'%s: "%s"' % (address, host))
+
+    def test_the_mouse_setting_scales_moves_in_the_presenter_not_positions(self):
+        self.assertIn("sk_pointer_follow", PRESENT)
+        self.assertIn("pointer_percent", RUNTIME)
+        self.assertNotIn("0x0F", PRESENT)
+
+    def test_every_hotkey_comes_from_one_table(self):
+        hotkeys = read("src", "runtime", "hotkeys.c")
+        self.assertIn("k_hotkeys", hotkeys)
+        self.assertNotIn("switch (vk)", hotkeys)
+        menu = read("src", "runtime", "settings_menu.c")
+        self.assertIn("sk_hotkey_label", menu)
+        for text in ('"F11 switches', '"F12 switches', '"F9 switches', '"F6 switches'):
+            self.assertNotIn(text, RUNTIME)
+
 
 class HotkeyDocumentationTests(unittest.TestCase):
     def test_every_hotkey_is_documented_on_the_controls_page(self):
@@ -66,9 +109,10 @@ class HotkeyDocumentationTests(unittest.TestCase):
         documented = {"SK_VK_F6": "F6", "SK_VK_F9": "F9", "SK_VK_F10": "F10", "SK_VK_F11": "F11",
                       "SK_VK_F12": "F12"}
         for constant, name in documented.items():
-            self.assertIn("case %s" % constant, policy)
+            self.assertRegex(policy, r"\{SK_KEY_\w+, %s," % constant)
             self.assertRegex(PAGES, r'ui\.Info\("[^"]+", "%s' % name)
         self.assertIn("Alt+Enter", PAGES)
+        self.assertRegex(PAGES, r'ui\.Info\("[^"]+", "F1"')
         self.assertIn("Alt+F4", PAGES)
 
 

@@ -25,6 +25,7 @@ extern "C" {
 #define OB_CELL_ITEMS 0x0D         /* a cell's first floor item, -1 for none */
 #define OB_HAND_VA 0x69C6A8u       /* the item in the pointer's hand; -5 for none */
 #define OB_BACKPACK_VA 0x69C69Cu   /* the backpack list's first item; -4 for none */
+#define OB_JOURNAL_VA 0x69C6ACu    /* the diary's flag: nonzero once it was picked up (0x4239F1, 0x46DC29); saved and loaded, zero in a new game */
 #define OB_PARTY_VA 0x69A1E0u
 #define OB_MEMBER_BYTES 0x4CF
 #define OB_MEMBERS 4
@@ -79,6 +80,7 @@ typedef struct {
     uint32_t visited;
     uint32_t since_read, since_files, since_locate;
     uint8_t has[OB_TYPES];
+    uint8_t flag[OB_FLAG_COUNT];
     ob_live_t live;
     uint32_t live_serial; /* changes with `live` */
     ob_stats_t stats;

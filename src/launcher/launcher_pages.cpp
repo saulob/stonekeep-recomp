@@ -20,7 +20,7 @@ constexpr char kGameFilesHelp[] =
     "SK.EXE's contents, never from a file or folder name. The folder is only read: nothing in it is changed and no "
     "setup program or executable runs. The files are copied into the user folder and checked before they can be "
     "played. Reinstalling keeps your saves. No game files are included.";
-constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 switches while playing.";
+constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.";
 constexpr char kWindowSizeHelp[] =
     "The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. "
     "This is only the output size: the game still draws its original 320x200 picture (640x480 for movies) and it is "
@@ -62,7 +62,8 @@ constexpr char kResolutionTitleHelp[] =
     "never the size of the window.";
 constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
-constexpr char kSkipDialogueHelp[] = "Press A on the controller or Space on the keyboard to advance the current dialogue line.";
+constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
+constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
 constexpr char kMinimapHelp[] =
     "Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.";
@@ -82,10 +83,9 @@ constexpr char kStickDeadzoneHelp[] =
 constexpr char kTriggerHelp[] = "How far LT and RT are pressed before they click.";
 constexpr char kBindingHelp[] =
     "Choosing a button another action uses gives that action this one's button. The sticks and the d-pad are fixed.";
-constexpr char kMouseSensitivityHelp[] =
-    "The game's own mouse speed (mouse_sen in its CONFIG file), written before the game starts. 5 is the original.";
 constexpr char kKeyboardHelp[] =
-    "The game's own keyboard and mouse controls. They keep working while a controller is connected.";
+    "The game's own keyboard and mouse controls. They keep working while a controller is connected. Mouse speed is the "
+    "game's own Mouse Sensitivity in its Options menu.";
 
 std::string Dimensions(int width, int height) { return std::to_string(width) + " x " + std::to_string(height); }
 
@@ -296,6 +296,7 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Enable Waypoints", kWaypointsHelp, keys::kWaypoints, false, "Off", "On");
     ui.Toggle("Show Waypoint Route", kWaypointRouteHelp, keys::kWaypointRoute, false, "Off", "On");
     ui.Toggle("Show Objective Text", kObjectiveTextHelp, keys::kObjectiveText, false, "Off", "On");
+    ui.Toggle("Infinite Health", kInfiniteHealthHelp, keys::kInfiniteHealth, false, "Off", "On");
     ui.EndRows();
 }
 
@@ -339,12 +340,11 @@ void ControlsRows(trg::Ui& ui, const ControlsPageView& view) {
         ui.EndRows();
     }
     if (ui.Section("Keyboard & Mouse", true)) {
-        ui.SliderInt("Mouse sensitivity", kMouseSensitivityHelp, keys::kMouseSensitivity, keys::kDefaultMouseSensitivity,
-                     1, 10, "%d");
         ui.Help(kKeyboardHelp);
         ui.EndRows();
     }
     if (ui.Section("Port hotkeys", true)) {
+        ui.Info("Map & Objectives", "F1");
         ui.Info("Frame counter", "F6");
         ui.Info("Settings menu", "F10");
         ui.Info("Windowed / Borderless Fullscreen", "F11 or Alt+Enter");

@@ -10,6 +10,7 @@
 #include <sstream>
 #include <string>
 
+#include "core/game_config.h"
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/ini.h"
@@ -225,7 +226,7 @@ void TestSettingsMigration() {
     assert(!ini.Has("graphics", "fps_limit")); // the limit now follows the monitor
     assert(ini.Get("input", "controller") == "0");
     assert(ini.Get("display", "window") == "1,2,800,600");
-    assert(ini.Get("input", "mouse_sensitivity") == "7");
+    assert(!ini.Has("input", "mouse_sensitivity")); // the Options menu's value in CONFIG and the saves applies
     for (const char* key : {"fullscreen", "scale", "vivid", "output_size", "fps_overlay", "fps_limit", "controller", "gdi"})
         assert(!ini.Has("display", key));
     for (const char* key : {"mute", "master_volume", "music_volume"}) assert(!ini.Has("audio", key));
@@ -243,7 +244,9 @@ void TestSettingsMigration() {
     keys::ResetToDefaults(ini);
     assert(ini.Get("game", "source") == "D:\\Games\\SK");
     assert(ini.Get("display", "window") == "1,2,800,600");
-    assert(!ini.Has("display", "mode") && !ini.Has("graphics", "filter") && !ini.Has("input", "mouse_sensitivity"));
+    assert(!ini.Has("display", "mode") && !ini.Has("graphics", "filter"));
+    assert(!ini.Has("gameplay", "infinite_health"));
+    assert(std::string(keys::kInfiniteHealth) == "gameplay.infinite_health");
 
     sk::IniFile pad;
     assert(pad.LoadText("[input]\npad_left_click = lt\npad_right_click = rt\npad_skip = x\npad_escape = back\n"
@@ -281,6 +284,49 @@ void TestSettingsMigration() {
 
 }
 
+std::string ReadAll(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::ostringstream all;
+    all << in.rdbuf();
+    return all.str();
+}
+
+void TestGameConfig(const std::filesystem::path& dir) {
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path config = dir / "CONFIG";
+    {
+        std::ofstream out(config, std::ios::binary);
+        out << "SFX_VOL=9\r\nmusic_vol = 9\r\nBRIGHTNESS=0\r\nmouse_sen=5\r\nSOUND_CARD=1\r\n";
+    }
+    sk::GameOptions options;
+    options.music = 3;
+    options.sfx = 0;
+    options.mouse = 8;
+    std::string error;
+    assert(sk::UpdateGameConfig(dir, options, &error));
+    assert(ReadAll(config) == "sfx_vol=0\r\nmusic_vol=3\r\nBRIGHTNESS=0\r\nmouse_sen=8\r\nSOUND_CARD=1\r\n");
+    assert(!std::filesystem::exists(dir / "CONFIG.tmp"));
+
+    sk::GameOptions only_music;
+    only_music.music = 7;
+    assert(sk::RewriteConfig("a=1\nmusic_vol=2\nb=2\n", only_music) == "a=1\nmusic_vol=7\nb=2\n"); // other keys and LF kept
+    assert(sk::RewriteConfig("a=1\n", only_music) == "a=1\nmusic_vol=7\n");                        // a missing key is added
+    sk::GameOptions high;
+    high.sfx = 12;
+    assert(sk::RewriteConfig("sfx_vol=1\n", high) == "sfx_vol=9\n");
+    assert(sk::RewriteConfig("music_vol=4\n", sk::GameOptions{}) == "music_vol=4\n");
+
+    assert(sk::UpdateGameConfig(dir, options, &error)); // nothing to change: nothing rewritten
+    const std::filesystem::path bare = dir / "bare";
+    std::filesystem::create_directories(bare);
+    assert(!sk::UpdateGameConfig(bare, options, &error) && !std::filesystem::exists(bare / "CONFIG")); // never created
+    for (const char* refused : {"", ".", "..", "./", "../"}) {
+        error.clear();
+        assert(!sk::UpdateGameConfig(refused, options, &error) && !error.empty());
+    }
+    assert(!sk::UpdateGameConfig(dir / "missing", options, &error));
+}
+
 int main() {
     std::filesystem::path root = std::filesystem::temp_directory_path() / "stonekeep_core_tests";
     std::error_code ec;
@@ -298,6 +344,7 @@ int main() {
     TestIni();
     TestSettingsMigration();
     TestPaths();
+    TestGameConfig(root / "config-test");
     TestVersions();
     TestImport(root / "import-test");
     std::filesystem::create_directories(root / "variants");

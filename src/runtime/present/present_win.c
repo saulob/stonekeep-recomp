@@ -14,6 +14,7 @@
 #include "../../common/sk_display.h"
 #include "../../common/sk_monitors.h"
 #include "../hotkeys.h"
+#include "pointer_follow.h"
 #include "present_int.h"
 
 static HWND s_wnd;
@@ -28,6 +29,7 @@ static POINT s_at;                 /* where the game's pointer is, frame pixels 
 static double s_pad_x, s_pad_y;    /* the pad's pointer, frame pixels, to the fraction */
 static double s_visual_x, s_visual_y; /* the pointer's last point, frame pixels, to the fraction */
 static int s_visual_known;
+static sk_pointer_t s_pointer;
 static LPARAM s_mouse_lp = -1;     /* the last WM_MOUSEMOVE's client point */
 static LARGE_INTEGER s_qpc_hz, s_last_tick;
 
@@ -84,14 +86,18 @@ void present_relayout(void) { layout(); }
 
 static int buttons(void) { return s_buttons | s_pad_buttons; }
 
+/* The game pointer for the OS pointer at a client point: the same point, or its moves at Mouse Sensitivity's speed. */
 static POINT to_frame(int x, int y) {
-    int fx, fy;
+    double ex, ey;
     POINT p;
-    present_to_frame(&s_dst, s_frame.w, s_frame.h, x, y, &fx, &fy);
-    present_to_frame_exact(&s_dst, s_frame.w, s_frame.h, x, y, &s_visual_x, &s_visual_y);
+    present_to_frame_exact(&s_dst, s_frame.w, s_frame.h, x, y, &ex, &ey);
+    sk_pointer_follow(&s_pointer, ex, ey, present_title.pointer_percent ? present_title.pointer_percent() : 100, s_frame.w,
+                      s_frame.h);
+    s_visual_x = s_pointer.x;
+    s_visual_y = s_pointer.y;
     s_visual_known = 1;
-    p.x = fx;
-    p.y = fy;
+    p.x = (LONG)s_visual_x;
+    p.y = (LONG)s_visual_y;
     return p;
 }
 
@@ -134,6 +140,7 @@ void present_pad_pointer(double dx, double dy) {
     s_visual_x = s_pad_x;
     s_visual_y = s_pad_y;
     s_visual_known = 1;
+    sk_pointer_put(&s_pointer, s_pad_x, s_pad_y);
     send_mouse();
 }
 
@@ -382,6 +389,7 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         break;
     case WM_MOUSEMOVE:
         if (menu_open()) {
+            sk_pointer_untrack(&s_pointer);
             if (present_title.overlay_pointer) present_title.overlay_pointer(PRESENT_POINTER_MOVE, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             return 0;
         }
@@ -393,6 +401,7 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_ACTIVATE: /* Alt+Tab, the Windows key: nothing stays held */
         if (LOWORD(wp) == WA_INACTIVE) present_release_input();
+        sk_pointer_untrack(&s_pointer);
         break;
     case WM_LBUTTONDOWN:
     case WM_RBUTTONDOWN:
@@ -452,7 +461,10 @@ static void render(void) {
     if (present_title.frame && present_title.frame(&f)) {
         int moved = f.w != s_frame.w || f.h != s_frame.h || f.aspect_w != s_frame.aspect_w || f.aspect_h != s_frame.aspect_h;
         s_frame = f;
-        if (moved) layout();
+        if (moved) {
+            layout();
+            sk_pointer_reset(&s_pointer);
+        }
     }
     caption();
     draw();

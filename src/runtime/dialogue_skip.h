@@ -1,5 +1,5 @@
-/* Skip Dialogue: one press of A or Space advances the speech the game is playing by one subtitle page, or ends it on its
- * last page. The input thread posts the press (Sons of Sparta's sos_skip_dialogue mailbox); the game thread takes it in the
+/* Skip Dialogue: one press of A or Space advances the speech the game is playing by one subtitle page, ends it on its
+ * last page, or ends the movie that plays. The input thread posts the press (Sons of Sparta's sos_skip_dialogue mailbox); the game thread takes it in the
  * speech loop (0x43129A) and acts. No Windows or guest calls. */
 #ifndef SK_DIALOGUE_SKIP_H
 #define SK_DIALOGUE_SKIP_H
@@ -32,6 +32,23 @@ typedef struct {
     int held, owned;
 } sk_skip_button_t;
 int sk_skip_button(sk_skip_button_t* button, int down, int eligible, sk_skip_source_t source);
+
+/* What a press that starts now is for: a movie wins over a line of dialogue, so one press never does both. `blocked`: a
+ * menu or the map is in front of the game. */
+typedef enum { SK_SKIP_FOR_NOTHING, SK_SKIP_FOR_DIALOGUE, SK_SKIP_FOR_MOVIE } sk_skip_target_t;
+sk_skip_target_t sk_skip_target(int enabled, int blocked, int movie, int dialogue_eligible);
+/* sk_skip_button for a press with a target: only a dialogue press is posted to the speech loop. */
+int sk_skip_press(sk_skip_button_t* button, int down, sk_skip_target_t target, sk_skip_source_t source);
+
+/* The movie's end is the game's own: it ends on Esc. The key goes down on the press and up when the movie is over or after
+ * SK_SKIP_MOVIE_KEY_NS, so it never reaches the next movie or the game's menu. */
+enum { SK_SKIP_MOVIE_KEY_NS = 150000000 };
+typedef struct {
+    int pending;
+    uint64_t down_ns;
+} sk_skip_movie_t;
+typedef enum { SK_SKIP_MOVIE_KEY_NONE, SK_SKIP_MOVIE_KEY_DOWN, SK_SKIP_MOVIE_KEY_UP } sk_skip_movie_key_t;
+sk_skip_movie_key_t sk_skip_movie_step(sk_skip_movie_t* movie, int requested, int in_movie, uint64_t now_ns);
 
 /* The game's subtitle state for the line, in its own units (1/12 s of audio = 3675 bytes of 22050 Hz 8-bit stereo). */
 typedef struct {

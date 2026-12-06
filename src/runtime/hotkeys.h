@@ -25,6 +25,10 @@ enum { SK_VK_RETURN = 0x0D, SK_VK_F1 = 0x70, SK_VK_F4 = 0x73, SK_VK_F6 = 0x75, S
 
 sk_key_action_t sk_key_policy(unsigned msg, unsigned vk, int repeat, int alt);
 
+/* The keys that trigger `action` as the F10 menu shows them: "F11, Alt+Enter". Returns the length; empty for an
+ * action with no key. */
+int sk_hotkey_label(sk_key_action_t action, char* out, int size);
+
 /* Windows' own key messages for an Xbox controller (VK_GAMEPAD_*) and any key message without a scan code: no
  * keyboard key, yet the game would read them as a press (E0 00), which ends a movie. */
 int sk_key_is_synthetic(unsigned vk, unsigned scancode);

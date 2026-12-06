@@ -75,6 +75,7 @@ typedef struct {
     void (*overlay_key)(unsigned vk, int down, int repeat);
     void (*overlay_pointer)(int event, int x, int y);   /* client pixels; PRESENT_POINTER_* */
     int  (*map_available)(void);                        /* F1 is the map's, not the game's */
+    int  (*pointer_percent)(void);                      /* the game pointer's speed, percent of the mouse's; 100 when NULL */
 } present_hooks;
 
 extern present_hooks present_title;

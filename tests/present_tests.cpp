@@ -356,13 +356,29 @@ void TestHotkeys() {
     CHECK(sk_key_policy(SK_MSG_KEYDOWN, 0x26 /* Up */, 0, 0) == SK_KEY_TO_GAME);
     CHECK(sk_key_passes_menu(SK_KEY_FULLSCREEN) && sk_key_passes_menu(SK_KEY_SYSTEM));
     CHECK(!sk_key_passes_menu(SK_KEY_MENU) && !sk_key_passes_menu(SK_KEY_TO_GAME) && !sk_key_passes_menu(SK_KEY_DROP));
+    char label[32];
+    sk_hotkey_label(SK_KEY_FULLSCREEN, label, sizeof label);
+    CHECK(std::strcmp(label, "F11, Alt+Enter") == 0);
+    sk_hotkey_label(SK_KEY_NEXT_FILTER, label, sizeof label);
+    CHECK(std::strcmp(label, "F12") == 0);
+    sk_hotkey_label(SK_KEY_VIVID, label, sizeof label);
+    CHECK(std::strcmp(label, "F9") == 0);
+    sk_hotkey_label(SK_KEY_FRAME_COUNTER, label, sizeof label);
+    CHECK(std::strcmp(label, "F6") == 0);
+    sk_hotkey_label(SK_KEY_SCENE_CAPTURE, label, sizeof label);
+    CHECK(std::strcmp(label, "Alt+F8") == 0);
+    sk_hotkey_label(SK_KEY_MAP, label, sizeof label);
+    CHECK(std::strcmp(label, "F1") == 0);
+    sk_hotkey_label(SK_KEY_TO_GAME, label, sizeof label);
+    CHECK(label[0] == 0);
+    char tiny[6];
+    CHECK(sk_hotkey_label(SK_KEY_FULLSCREEN, tiny, sizeof tiny) < (int)sizeof tiny);
 }
 
 void TestSettingsMenu() {
     sm_state_t s{};
     sm_values_t v{};
     v.vsync = 1;
-    v.controller = 1;
     sm_row_t rows[SM_ROWS_MAX];
     CHECK(sm_key(&s, &v, 0x26, 1, 0) == SM_NOTHING); // closed: not the menu's
     sm_open(&s);
@@ -419,6 +435,42 @@ void TestSettingsMenu() {
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoints == 0 && v.waypoint_route == 1);
         s.cursor = SM_WAYPOINT_ROUTE;
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
+    }
+    {
+        // Infinite Health ends the Gameplay section; the Controls section and its Controller row are gone.
+        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
+        const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        int health = -1, objective = -1, close = -1, sections = 0;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].kind == SM_ROW_SECTION) {
+                ++sections;
+                CHECK(std::strcmp(rows[i].text, "Controls") != 0);
+            }
+            CHECK(std::strcmp(rows[i].text, "Controller") != 0);
+            if (rows[i].item == SM_INFINITE_HEALTH) health = i;
+            if (rows[i].item == SM_OBJECTIVE_TEXT) objective = i;
+            if (rows[i].item == SM_CLOSE) close = i;
+        }
+        CHECK(sections == 3 && health == objective + 1 && close == health + 1);
+        CHECK(std::strcmp(rows[health].text, "Infinite Health") == 0 && std::strcmp(rows[health].value, "On") == 0 && rows[health].lit);
+        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 0);
+        CHECK(sm_rows(&s, &v, rows, SM_ROWS_MAX) <= SM_ROWS_MAX);
+    }
+    {
+        // A row's name carries the hotkey that does the same, and only a hotkey that exists.
+        static const struct {
+            int item;
+            const char* text;
+        } kExpected[] = {{SM_DISPLAY_MODE, "Display mode (F11, Alt+Enter)"}, {SM_FILTER, "Filter (F12)"},
+                         {SM_VIVID, "Vivid color (F9)"},                     {SM_FRAME_COUNTER, "Frame counter (F6)"},
+                         {SM_PRESENTATION, "Presentation"},                  {SM_VSYNC, "VSync"},
+                         {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
+                         {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
+                         {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_INFINITE_HEALTH, "Infinite Health"}};
+        const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        for (const auto& expected : kExpected)
+            for (int i = 0; i < count; ++i)
+                if (rows[i].item == expected.item) CHECK(std::strcmp(rows[i].text, expected.text) == 0);
     }
     CHECK(sm_click(&s, &v, SM_CLOSE) == SM_CLOSED && !s.open);
     CHECK(sm_click(&s, &v, SM_VIVID) == SM_NOTHING && v.vivid == 0);
@@ -550,51 +602,22 @@ void TestLeavingAMenuDoesNotStepWithTheStickStillHeld() {
     CHECK(HasKey(Step(s, c, &in), SK_SC_UP, 1)); // let go once: it steers again
 }
 
-void TestBSkipsMoviesLikeStart() {
+void TestBNoLongerSkipsMovies() {
     sk_pad_config_t c;
     sk_pad_config_defaults(&c);
     sk_pad_state_t s{};
     sk_pad_input_t in{};
-    in.movie = 1;
     in.buttons = SK_PAD_BIT_START;
-    CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 1)); // Start as before
+    CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 1)); // Start is still the game's Esc
     in.buttons = 0;
     CHECK(HasKey(Step(s, c, &in), SK_SC_ESCAPE, 0));
-    in.buttons = SK_PAD_BIT_B;
-    sk_pad_output_t out = Step(s, c, &in);
-    CHECK(out.key_count == 1 && HasKey(out, SK_SC_ESCAPE, 1)); // B: the same Esc
-    in.movie = 0; // the next screen: the press is spent
-    out = Step(s, c, &in);
-    CHECK(HasKey(out, SK_SC_ESCAPE, 0) && out.mouse_buttons == 0);
-    in.buttons = 0;
+    in.buttons = SK_PAD_BIT_B; // B has no game action by default: it sends nothing, in a movie or not
     CHECK(Step(s, c, &in).key_count == 0);
-    sk_pad_state_t g{};
-    in = {};
-    in.buttons = SK_PAD_BIT_B; // outside movies B does nothing
-    CHECK(Step(g, c, &in).key_count == 0);
-    in.buttons = 0;
-    Step(g, c, &in);
-    in.movie = 1;
-    in.buttons = SK_PAD_BIT_B;
-    sk_pad_state_t held{};
-    in.movie = 0;
-    Step(held, c, &in); // held when the movie starts: not a skip
-    in.movie = 1;
-    CHECK(Step(held, c, &in).key_count == 0);
     sk_pad_config_t bound = c;
     bound.bind[SK_PAD_ACT_LEFT_CLICK] = SK_PAD_B;
     sk_pad_state_t b{};
-    in = {};
-    in.movie = 1;
-    in.buttons = SK_PAD_BIT_B;
-    out = Step(b, bound, &in);
-    CHECK(HasKey(out, SK_SC_ESCAPE, 1) && out.mouse_buttons == 0); // no click reaches the next screen
-    in.movie = 0;
-    CHECK(Step(b, bound, &in).mouse_buttons == 0);
-    in.buttons = 0;
-    Step(b, bound, &in);
-    in.buttons = SK_PAD_BIT_B;
-    CHECK(Step(b, bound, &in).mouse_buttons == 1); // released, then pressed in the game: B is a click again
+    const sk_pad_output_t out = Step(b, bound, &in);
+    CHECK(out.mouse_buttons == 1 && !HasKey(out, SK_SC_ESCAPE, 1)); // a bound B is only what it is bound to
 }
 
 void TestPadTriggersAndButtons() {
@@ -706,7 +729,7 @@ int main() {
     TestPadSticksAndDeadzones();
     TestLeftStickMovesTheCursorOnlyInTheGameMenus();
     TestLeavingAMenuDoesNotStepWithTheStickStillHeld();
-    TestBSkipsMoviesLikeStart();
+    TestBNoLongerSkipsMovies();
     TestPadTriggersAndButtons();
     TestPadLetsGoOnFocusLossAndDisconnect();
     TestPadCursorSpeedIsTimeBased();

@@ -126,11 +126,76 @@ void TestThePlanKeepsTheGamesOwnWays() {
 
 }  // namespace
 
+void TestTheTargetOfAPress() {
+    Check(sk_skip_target(0, 0, 1, 1) == SK_SKIP_FOR_NOTHING, "Skip Dialogue off: nothing is skipped, in a movie or a line");
+    Check(sk_skip_target(0, 0, 0, 0) == SK_SKIP_FOR_NOTHING, "off and idle: the press is the game's");
+    Check(sk_skip_target(1, 0, 1, 0) == SK_SKIP_FOR_MOVIE, "a movie plays: the press skips it");
+    Check(sk_skip_target(1, 0, 0, 1) == SK_SKIP_FOR_DIALOGUE, "a line plays: the press advances it");
+    Check(sk_skip_target(1, 0, 1, 1) == SK_SKIP_FOR_MOVIE, "a movie right after a line: one press, one target, the movie");
+    Check(sk_skip_target(1, 0, 0, 0) == SK_SKIP_FOR_NOTHING, "gameplay: the press is the game's");
+    Check(sk_skip_target(1, 1, 1, 1) == SK_SKIP_FOR_NOTHING, "a menu in front: the press is the menu's");
+}
+
+void TestAMoviePressIsOwnedAndNeverPostedToADialogue() {
+    sk_skip_dialogue_begin();
+    sk_skip_button_t a{};
+    Check(sk_skip_press(&a, 1, SK_SKIP_FOR_MOVIE, SK_SKIP_CONTROLLER) == 1, "the press that skips a movie is owned");
+    Check(sk_skip_take(nullptr) == SK_SKIP_NONE, "and is not also posted to a line that plays");
+    Check(sk_skip_press(&a, 1, SK_SKIP_FOR_DIALOGUE, SK_SKIP_CONTROLLER) == 1, "held: still owned, so no attack or click");
+    Check(sk_skip_take(nullptr) == SK_SKIP_NONE, "held: a later target does not skip a second time");
+    Check(sk_skip_press(&a, 0, SK_SKIP_FOR_NOTHING, SK_SKIP_CONTROLLER) == 1, "the release is owned too");
+    Check(a.held == 0 && a.owned == 0, "and clears the button");
+    Check(sk_skip_press(&a, 1, SK_SKIP_FOR_NOTHING, SK_SKIP_CONTROLLER) == 0, "with Skip Dialogue off the press is the game's");
+    Check(sk_skip_press(&a, 1, SK_SKIP_FOR_DIALOGUE, SK_SKIP_CONTROLLER) == 0, "a press the game owns stays the game's while held");
+    Check(sk_skip_press(&a, 0, SK_SKIP_FOR_NOTHING, SK_SKIP_CONTROLLER) == 0, "and so is its release");
+    Check(sk_skip_press(&a, 1, SK_SKIP_FOR_DIALOGUE, SK_SKIP_KEYBOARD) == 1 && sk_skip_take(nullptr) == SK_SKIP_KEYBOARD,
+          "a dialogue press is posted to the line");
+    sk_skip_dialogue_end();
+}
+
+void TestOneMovieKeyPulsePerPress() {
+    sk_skip_movie_t movie{};
+    const uint64_t ms = 1000000ull, t0 = 5000 * ms;
+    Check(sk_skip_movie_step(&movie, 0, 1, t0) == SK_SKIP_MOVIE_KEY_NONE, "no press: no key");
+    Check(sk_skip_movie_step(&movie, 1, 0, t0) == SK_SKIP_MOVIE_KEY_NONE && !movie.pending, "a press with no movie playing is dropped");
+    Check(sk_skip_movie_step(&movie, 1, 1, t0) == SK_SKIP_MOVIE_KEY_DOWN, "a press in a movie sends Esc down");
+    Check(sk_skip_movie_step(&movie, 1, 1, t0 + ms) == SK_SKIP_MOVIE_KEY_NONE, "a second request while it is down adds nothing");
+    Check(sk_skip_movie_step(&movie, 0, 1, t0 + 50 * ms) == SK_SKIP_MOVIE_KEY_NONE, "the movie still plays: the key stays down");
+    Check(sk_skip_movie_step(&movie, 0, 0, t0 + 60 * ms) == SK_SKIP_MOVIE_KEY_UP, "the movie ended: the key goes up at once");
+    Check(sk_skip_movie_step(&movie, 0, 1, t0 + 61 * ms) == SK_SKIP_MOVIE_KEY_NONE, "and the next movie sees no key");
+    Check(sk_skip_movie_step(&movie, 1, 1, t0 + 100 * ms) == SK_SKIP_MOVIE_KEY_DOWN, "a new press skips the next movie");
+    Check(sk_skip_movie_step(&movie, 0, 1, t0 + 100 * ms + SK_SKIP_MOVIE_KEY_NS - 1) == SK_SKIP_MOVIE_KEY_NONE, "still within the pulse");
+    Check(sk_skip_movie_step(&movie, 0, 1, t0 + 100 * ms + SK_SKIP_MOVIE_KEY_NS) == SK_SKIP_MOVIE_KEY_UP,
+          "a movie that outlasts the pulse: the key goes up so it cannot skip the one after");
+}
+
+void TestAHeldButtonSkipsOneMovieOnly() {
+    sk_skip_button_t a{};
+    sk_skip_movie_t movie{};
+    uint64_t now = 1000000000ull;
+    int pulses = 0;
+    for (int frame = 0; frame < 200; ++frame) {
+        now += 16000000ull;
+        const int in_movie = frame < 50 || (frame >= 60 && frame < 120); // two movies, a gap of ten frames
+        const int press = !a.held;                                         // the button is held the whole time
+        const sk_skip_target_t target = press ? sk_skip_target(1, 0, in_movie, 0) : SK_SKIP_FOR_NOTHING;
+        const int owned = sk_skip_press(&a, 1, target, SK_SKIP_CONTROLLER);
+        const int requested = press && owned && target == SK_SKIP_FOR_MOVIE;
+        pulses += sk_skip_movie_step(&movie, requested, in_movie, now) == SK_SKIP_MOVIE_KEY_DOWN;
+        if (frame > 0) Check(owned == (a.owned != 0), "ownership does not change while held");
+    }
+    Check(pulses == 1, "holding A through two movies skips the first only");
+}
+
 int main() {
     TestAPressReachesOnlyTheLineThatIsPlaying();
     TestAButtonCountsOnItsEdgeOnly();
     TestEveryPageButTheLastSeeksToWhereTheGameTurnsIt();
     TestThePlanKeepsTheGamesOwnWays();
+    TestTheTargetOfAPress();
+    TestAMoviePressIsOwnedAndNeverPostedToADialogue();
+    TestOneMovieKeyPulsePerPress();
+    TestAHeldButtonSkipsOneMovieOnly();
     sk_skip_set_enabled(1);
     Check(sk_skip_enabled() == 1, "the setting switches on");
     sk_skip_set_enabled(0);
