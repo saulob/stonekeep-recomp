@@ -65,6 +65,7 @@ class OptionsAndInputContractTests(unittest.TestCase):
         self.assertNotIn('"Controls"', menu)
         self.assertNotIn('"Controller"', menu)
         self.assertIn("SM_INFINITE_HEALTH", menu)
+        self.assertIn("SM_UNLOCK_DOORS", menu)
         self.assertNotIn("v.controller", RUNTIME)
         self.assertIn("SetSetting(keys::kController, g_pad_config.enabled", RUNTIME)  # the launcher's setting still applies
         self.assertIn('ui.Toggle("Controller"', PAGES)

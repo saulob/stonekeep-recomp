@@ -101,6 +101,7 @@ add_library(stonekeep_present STATIC
     src/runtime/minimap.c
     src/runtime/navigation.c
     src/runtime/route.c
+    src/runtime/door_policy.c
     src/runtime/waypoint.c
     src/runtime/objective_policy.c
     src/runtime/objectives.c
@@ -117,7 +118,7 @@ set_source_files_properties(
     src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
-    src/runtime/objective_policy.c src/runtime/objectives.c
+    src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -195,6 +196,7 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/sk_audio_diag.c
         src/runtime/hmi_host.c
         src/runtime/infinite_health.c
+        src/runtime/door_unlock.c
         src/runtime/sprite_code.c
         src/runtime/sprite_host.c
         src/runtime/host_calls.c
@@ -419,6 +421,13 @@ if(STONEKEEP_BUILD_TESTS)
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_compile_options(stonekeep_infinite_health_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME infinite_health COMMAND stonekeep_infinite_health_tests)
+
+    add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
+                   src/runtime/door_policy.c)
+    target_include_directories(stonekeep_door_unlock_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_compile_options(stonekeep_door_unlock_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME door_unlock COMMAND stonekeep_door_unlock_tests)
 
     add_executable(stonekeep_levels_tests tests/levels_tests.cpp src/runtime/sk_levels.c
                    src/runtime/present/pointer_follow.c)

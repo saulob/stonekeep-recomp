@@ -69,6 +69,11 @@ OVERRIDES = {
     0x422D9F: "sk_option_adjusted",
     0x422E2F: "sk_option_adjusted",
 }
+# A host function run right after the call instruction at the address returns, with the guest registers it left: the
+# door routine's authorisation answer (Unlock All Doors).
+CALL_HOOKS = {
+    0x41CEC2: "sk_door_authorize",
+}
 
 
 def apply_override(body, addr, name):
@@ -78,6 +83,23 @@ def apply_override(body, addr, name):
     body = body.replace("void %s(void) {" % name, "void %s_lifted(void) {" % name, 1)
     return "void %s(void (*lifted)(void));\n" % host + body + "\nvoid %s(void) { %s(%s_lifted); }\n" % (
         name, host, name)
+
+
+def apply_call_hooks(body, applied):
+    """Run each CALL_HOOKS host right after its call returned, before the instruction that reads the result."""
+    for addr, host in CALL_HOOKS.items():
+        marker = "/* 0x%08X: call " % addr
+        at = body.find(marker)
+        if at < 0:
+            continue
+        flags = body.find("RECOMP_FLAGS_IN();", at)
+        end = body.find("\n", flags)
+        if flags < 0 or end < 0 or body.find("\nL_", at, end) >= 0:
+            raise RuntimeError("call hook 0x%08X: no call result to hook" % addr)
+        body = ("void %s(void);\n" % host + body[:end + 1] +
+                "    RECOMP_REGS_OUT(); %s(); RECOMP_REGS_IN();\n" % host + body[end + 1:])
+        applied.add(addr)
+    return body
 
 
 def head_disassemble_function(md, code, cs, start, end, heads):
@@ -278,6 +300,7 @@ def main():
             os.remove(os.path.join(args.out, name))
 
     entries, chunk, file_index, errors = [], [], 0, 0
+    hooked = set()
     started = time.time()
     for address, end in functions:
         name = "sub_%08X" % address
@@ -291,7 +314,7 @@ def main():
             if not insns:
                 raise RuntimeError("no instructions")
             body = lift_function_linear(lifter, name, insns, leaders, address)
-            chunk.append((apply_override(body, address, name), address, name))
+            chunk.append((apply_call_hooks(apply_override(body, address, name), hooked), address, name))
         except Exception as exc:  # noqa: BLE001
             errors += 1
             body = ('void %s(void) { fprintf(stderr, "stonekeep: unlifted function 0x%08X: %s\\n"); abort(); }\n'
@@ -336,6 +359,9 @@ def main():
           % (len(entries), file_index, errors, time.time() - started))
     if errors:
         sys.exit("run_lift: %d functions could not be lifted; refusing to produce a silent build" % errors)
+    missing = sorted(set(CALL_HOOKS) - hooked)
+    if missing:
+        sys.exit("run_lift: call hooks not applied at %s" % ", ".join("0x%08X" % a for a in missing))
 
 
 if __name__ == "__main__":

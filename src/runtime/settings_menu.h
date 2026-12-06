@@ -33,6 +33,7 @@ typedef enum {
     SM_WAYPOINT_ROUTE,
     SM_OBJECTIVE_TEXT,
     SM_INFINITE_HEALTH,
+    SM_UNLOCK_DOORS,
     SM_CLOSE,
     SM_ITEM_COUNT
 } sm_item_t;
@@ -43,6 +44,7 @@ typedef struct {
     int filter, integer, vivid, video;
     int fps_title, resolution_title, frame_counter, skip_dialogue;
     int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
+    int unlock_doors;
 } sm_values_t;
 
 typedef enum { SM_ROW_SECTION, SM_ROW_ITEM } sm_row_kind_t;

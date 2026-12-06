@@ -437,10 +437,11 @@ void TestSettingsMenu() {
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
     }
     {
-        // Infinite Health ends the Gameplay section; the Controls section and its Controller row are gone.
+        // Infinite Health and Unlock All Doors end the Gameplay section; the Controls section and its Controller row are gone.
         CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
+        CHECK(sm_click(&s, &v, SM_UNLOCK_DOORS) == SM_CHANGED && v.unlock_doors == 1 && v.infinite_health == 1);
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
-        int health = -1, objective = -1, close = -1, sections = 0;
+        int health = -1, doors = -1, objective = -1, close = -1, sections = 0;
         for (int i = 0; i < count; ++i) {
             if (rows[i].kind == SM_ROW_SECTION) {
                 ++sections;
@@ -448,12 +449,17 @@ void TestSettingsMenu() {
             }
             CHECK(std::strcmp(rows[i].text, "Controller") != 0);
             if (rows[i].item == SM_INFINITE_HEALTH) health = i;
+            if (rows[i].item == SM_UNLOCK_DOORS) doors = i;
             if (rows[i].item == SM_OBJECTIVE_TEXT) objective = i;
             if (rows[i].item == SM_CLOSE) close = i;
         }
-        CHECK(sections == 3 && health == objective + 1 && close == health + 1);
+        CHECK(sections == 3 && health == objective + 1 && doors == health + 1 && close == doors + 1);
         CHECK(std::strcmp(rows[health].text, "Infinite Health") == 0 && std::strcmp(rows[health].value, "On") == 0 && rows[health].lit);
+        CHECK(std::strcmp(rows[doors].text, "Unlock All Doors") == 0 && std::strcmp(rows[doors].value, "On") == 0 && rows[doors].lit);
         CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 0);
+        s.cursor = SM_UNLOCK_DOORS;
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.unlock_doors == 0);
+        CHECK(std::strcmp(sm_rows(&s, &v, rows, SM_ROWS_MAX) > doors ? rows[doors].value : "", "Off") == 0 && !rows[doors].lit);
         CHECK(sm_rows(&s, &v, rows, SM_ROWS_MAX) <= SM_ROWS_MAX);
     }
     {
@@ -466,7 +472,8 @@ void TestSettingsMenu() {
                          {SM_PRESENTATION, "Presentation"},                  {SM_VSYNC, "VSync"},
                          {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
                          {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
-                         {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_INFINITE_HEALTH, "Infinite Health"}};
+                         {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_INFINITE_HEALTH, "Infinite Health"},
+                         {SM_UNLOCK_DOORS, "Unlock All Doors"}};
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         for (const auto& expected : kExpected)
             for (int i = 0; i < count; ++i)

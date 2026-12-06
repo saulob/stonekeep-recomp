@@ -330,6 +330,24 @@ volume, so the menu's half-volume fade is kept and a change in Options is heard 
 Sensitivity scales the moves of the OS pointer in frame pixels (`1 / table[sens]`, 50% to 200%); the setting 5 is today's
 absolute pointer. The controller's cursor speed is separate.
 
+## Doors
+
+| What | Where |
+|---|---|
+| Door routine | `0x41CE8B`: copies the party's x, y and facing to `0x69C41A`, `0x69C41C`, `0x69C402`, calls the party cell's callback (`[0x699DF4]`) with `eax = 0x0F` at `0x41CEC2`. AX 0 refuses at `0x41CED1` (rattle sound); otherwise `0x41CFA7` clears the door's wall bit on both cells, keeps its mark, animates and plays the door sound. Callers: `0x421797` (walking into a closed door), the level scripts `0x441643`, `0x44409F` |
+| Cell callbacks | table `0x4EF16A` indexed by the cell's word +7; each level's init (`0x4EF10E[level]`) sets the codes with `0x42DFBA`. Code 0 runs the level handler `[0x699DDC]` and always opens |
+| Lock word | cell word +9, `-1` locked; key type in word +0xB. The generic lock (`0x45A239`, `0x45A2FB`) refuses phase 0x0F only while +9 is -1. Using the key (`0x45A433`, hand `0x69C6A8` or the keyring `0x417D8D`) toggles +9 between 1 and -1; keys are not consumed |
+| Cell fields | `0x42C14D(eax = field, edx = y, ebx = x)` reads, `0x42C231` writes; rows at `0x699DF8[y]`, 21-byte cells |
+
+`tools/unicorn/sk_doors.py --snapshot <capture>\memory.bin [levels]` builds each floor with the original MAZ loader and
+level init, then asks every door side's callback with the lock word -1, 0 and 1, undoing every write. Sides are plain,
+lock-word, never (code 97 on level01 at (14, 6)/(14, 7); 209, 211, 212 on level05b), condition (87, the stairway door on
+level01; 231; 415) or undetermined (the callback reaches DOS). The 32 codes whose every side is a pure lock-word refusal
+are the list in `src/runtime/door_policy.c`. Unlock All Doors turns AX 0 into 1 after `0x41CEC2` only for those codes,
+with +9 = -1, the facing side a closed door and the callback the cell's own; it writes nothing in the guest, so the lock
+word, keys and saves stay as the game keeps them. `DoorUnlockTests` checks this on level01's key door at (14, 10);
+with `STONEKEEP_DOOR_AUDIT=1` it also audits every floor against the list.
+
 ## Tests
 
 ```powershell

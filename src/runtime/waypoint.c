@@ -14,6 +14,8 @@ static int on_floor(const wp_target_t* t, const nav_snapshot_t* s) {
 
 int wp_active(const wp_state_t* w, const nav_snapshot_t* s) { return on_floor(&w->target, s); }
 
+void wp_set_unlock_doors(wp_state_t* w, int on) { w->doors.unlock = on != 0; }
+
 static int same_goals(const route_goals_t* a, const route_goals_t* b) {
     if (a->count != b->count) return 0;
     for (int i = 0; i < a->count; i++)
@@ -53,6 +55,7 @@ static wp_why_t why_again(const wp_state_t* w, const nav_snapshot_t* s, uint32_t
     if (w->key_map != s->map_serial) return WP_WHY_MAP;
     if (w->key_x != s->x || w->key_y != s->y) return WP_WHY_MOVED;
     if (w->key_cells != s->cells_serial || w->key_doors != doors) return WP_WHY_CELLS;
+    if (w->key_unlock != w->doors.unlock) return WP_WHY_UNLOCK;
     return WP_WHY_COUNT;
 }
 
@@ -75,6 +78,7 @@ int wp_update(wp_state_t* w, const nav_snapshot_t* s, wp_why_t* why) {
     w->key_map = s->map_serial;
     w->key_cells = s->cells_serial;
     w->key_doors = w->doors_version;
+    w->key_unlock = w->doors.unlock;
     w->key_x = s->x;
     w->key_y = s->y;
     w->stats.searches++;

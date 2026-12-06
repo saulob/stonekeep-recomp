@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "door_policy.h"
 #include "minimap.h"
 
 static int opposite(int direction) { return (direction + 2) & 3; }
@@ -36,6 +37,11 @@ int route_cell_walkable(const nav_snapshot_t* s, int x, int y) {
     return c && nav_cell_open(*c);
 }
 
+/* The door routine asks only the party's own cell, so the side the party stands on decides. */
+static int cheat_opens(const nav_snapshot_t* s, int x, int y, const route_doors_t* doors) {
+    return doors && doors->unlock && door_lock_code(nav_cell(s, x, y)->code);
+}
+
 route_edge_t route_edge(const nav_snapshot_t* s, int x, int y, int direction, const route_doors_t* doors) {
     int nx, ny;
     if (!route_cell_walkable(s, x, y) || !nav_neighbour(x, y, direction, &nx, &ny) || !route_cell_walkable(s, nx, ny))
@@ -45,6 +51,7 @@ route_edge_t route_edge(const nav_snapshot_t* s, int x, int y, int direction, co
     if (here == NAV_EDGE_WALL || there == NAV_EDGE_WALL) return ROUTE_EDGE_BLOCKED;
     if (here != NAV_EDGE_DOOR_CLOSED && there != NAV_EDGE_DOOR_CLOSED) return ROUTE_EDGE_OPEN;
     if (door_seen(doors, s, x, y, direction) || door_seen(doors, s, nx, ny, opposite(direction))) return ROUTE_EDGE_DOOR;
+    if (cheat_opens(s, x, y, doors)) return ROUTE_EDGE_DOOR;
     return a->code || b->code ? ROUTE_EDGE_LOCKED : ROUTE_EDGE_DOOR;
 }
 
@@ -153,7 +160,7 @@ static void trace(const nav_snapshot_t* s, int start, int goal, const route_door
         const route_edge_t edge = route_edge(s, out->x[i - 1], out->y[i - 1], direction, doors);
         unsigned f = step_flags(s, out->x[i], out->y[i], edge);
         if ((edge == ROUTE_EDGE_DOOR || edge == ROUTE_EDGE_LOCKED) && unproven(s, out->x[i - 1], out->y[i - 1], direction, doors))
-            f |= ROUTE_STEP_UNPROVEN;
+            f |= cheat_opens(s, out->x[i - 1], out->y[i - 1], doors) ? ROUTE_STEP_UNLOCKED : ROUTE_STEP_UNPROVEN;
         out->step[i] = (uint8_t)f;
         out->flags |= f;
         out->doors += (f & ROUTE_STEP_DOOR) != 0;
@@ -161,13 +168,14 @@ static void trace(const nav_snapshot_t* s, int start, int goal, const route_door
         out->scripted += (f & ROUTE_STEP_SCRIPTED) != 0;
         out->locked += (f & ROUTE_STEP_LOCKED) != 0;
         out->unproven += (f & ROUTE_STEP_UNPROVEN) != 0;
+        out->unlocked += (f & ROUTE_STEP_UNLOCKED) != 0;
     }
 }
 
 static void clear(route_t* out) {
     out->found = out->steps = out->count = out->tier = out->goal = 0;
     out->flags = 0;
-    out->doors = out->unexplored = out->scripted = out->locked = out->unproven = out->examined = 0;
+    out->doors = out->unexplored = out->scripted = out->locked = out->unproven = out->unlocked = out->examined = 0;
 }
 
 static int run(const nav_snapshot_t* s, int start, const tier_t* tiers, int tier_count, const route_doors_t* doors,

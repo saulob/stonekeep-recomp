@@ -101,5 +101,36 @@ class SanitizeRangesTest(unittest.TestCase):
         self.assertEqual(merged, 0)
 
 
+class CallHookTests(unittest.TestCase):
+    """Unlock All Doors answers the door callback's call at 0x41CEC2 before `test ax, ax` reads it."""
+    BODY = ("void sub_0041CE8B(void) {\n"
+            "    /* 0x0041CEC2: call dword ptr [0x699df4] */\n"
+            "    RECOMP_ICALL(addr);\n"
+            "    RECOMP_FLAGS_IN();\n"
+            "    /* 0x0041CEC8: test ax, ax */\n"
+            "}\n")
+
+    def test_the_door_hook_runs_after_the_call_returns(self):
+        applied = set()
+        body = run_lift.apply_call_hooks(self.BODY, applied)
+        self.assertEqual({0x41CEC2}, applied)
+        self.assertEqual("sk_door_authorize", run_lift.CALL_HOOKS[0x41CEC2])
+        self.assertTrue(body.startswith("void sk_door_authorize(void);\n"))
+        flags, hook, test = (body.index(s) for s in ("RECOMP_FLAGS_IN();", "RECOMP_REGS_OUT(); sk_door_authorize(); "
+                                                     "RECOMP_REGS_IN();", "0x0041CEC8: test ax, ax"))
+        self.assertLess(flags, hook)
+        self.assertLess(hook, test)
+
+    def test_a_label_between_call_and_result_is_refused(self):
+        body = self.BODY.replace("    RECOMP_FLAGS_IN();", "L_0041CEC8:\n    RECOMP_FLAGS_IN();")
+        with self.assertRaises(RuntimeError):
+            run_lift.apply_call_hooks(body, set())
+
+    def test_other_functions_are_untouched(self):
+        applied = set()
+        self.assertEqual("void f(void) {}\n", run_lift.apply_call_hooks("void f(void) {}\n", applied))
+        self.assertEqual(set(), applied)
+
+
 if __name__ == "__main__":
     unittest.main()

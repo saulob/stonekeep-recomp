@@ -148,9 +148,10 @@ void PrintRouteJson(const wp_state_t& w, const nav_snapshot_t& s) {
     const wp_status_t status = wp_status(&w, &s);
     const bool found = status == WP_STATUS_ROUTE;
     std::printf("{\"waypoint\":[%d,%d],\"goals\":%d,\"status\":\"%s\",\"steps\":%d,\"tier\":%d,\"goal\":%d,\"doors\":%d,"
-                "\"locked\":%d,\"unproven\":%d,\"unexplored\":%d,\"scripted\":%d,\"examined\":%d,\"turn\":%d,\"cells\":[",
+                "\"locked\":%d,\"unproven\":%d,\"unlocked\":%d,\"unexplored\":%d,\"scripted\":%d,\"examined\":%d,\"turn\":%d,"
+                "\"cells\":[",
                 w.target.x, w.target.y, w.target.goals.count, kStatus[status], found ? r.steps : -1, r.tier, found ? r.goal : -1,
-                r.doors, r.locked, r.unproven, r.unexplored, r.scripted, r.examined, wp_next_turn(&w, &s));
+                r.doors, r.locked, r.unproven, r.unlocked, r.unexplored, r.scripted, r.examined, wp_next_turn(&w, &s));
     for (int i = 0; status == WP_STATUS_ROUTE && i < r.count; ++i)
         std::printf("%s[%d,%d,%u]", i ? "," : "", r.x[i], r.y[i], static_cast<unsigned>(r.step[i]));
     std::printf("]}\n");
@@ -160,7 +161,8 @@ int Usage() {
     std::fprintf(stderr, "usage: stonekeep_nav_evidence <memory.bin> <out.bmp> [--background bmp] [--size WxH] [--no-compass]"
                          " [--no-minimap] [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hex]..."
                          " [--waypoint x,y[,facing] | --objective ID] [--done ID,...] [--lang tag] [--route] [--text]"
-                         " [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]\n"
+                         " [--notice updated|completed] [--seen-open x,y,side]... [--unlock-doors] [--map] [--centre x,y]"
+                         " [--zoom 0-3]\n"
                          "       stonekeep_nav_evidence --self-test [existing directory for its pictures]\n");
     return 2;
 }
@@ -744,7 +746,7 @@ int main(int argc, char** argv) {
     int width = 1440, height = 1080, compass = 1, minimap = 1, reveal = 0;
     int waypoint_x = -1, waypoint_y = -1, waypoint_facing = -1, zoom = 0, route = 0, notice = OB_NOTICE_NONE;
     float centre_x = -1.0f, centre_y = -1.0f;
-    bool menu = false, map_panel = false, objective_text = false;
+    bool menu = false, map_panel = false, objective_text = false, unlock_doors = false;
     std::vector<int> seen_open;
     Shown shown;
     const char* objective = nullptr;
@@ -799,7 +801,8 @@ int main(int argc, char** argv) {
             int x, y, side;
             if (std::sscanf(argv[++i], "%d,%d,%d", &x, &y, &side) != 3 || side < 0 || side > 3) return Usage();
             seen_open.insert(seen_open.end(), {x, y, side});
-        } else if (a == "--map") map_panel = true;
+        } else if (a == "--unlock-doors") unlock_doors = true;
+        else if (a == "--map") map_panel = true;
         else if (a == "--centre" && i + 1 < argc) {
             if (std::sscanf(argv[++i], "%f,%f", &centre_x, &centre_y) != 2) return Usage();
         } else if (a == "--zoom" && i + 1 < argc) zoom = std::atoi(argv[++i]);
@@ -823,6 +826,7 @@ int main(int argc, char** argv) {
     static wp_map_t map;
     op_map_t panel{};
     wp_reset(&w);
+    wp_set_unlock_doors(&w, unlock_doors);
     if (snapshot.valid) {
         // A door the party saw open earlier in the level: the only proof the route accepts that a closed one opens.
         route_doors_observe(&w.doors, &snapshot);

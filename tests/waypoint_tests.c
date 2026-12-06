@@ -230,6 +230,61 @@ static void test_doors(void) {
     CHECK(!find(&s, 9, 1, 0, &g_doors), "a door marked on one side and walled on the other is a wall");
 }
 
+static route_goals_t one_goal(const nav_snapshot_t* s, int x, int y, int facing);
+
+/* Unlock All Doors: a door whose party-side cell is a proven lock-word code opens; every other scripted door keeps its tier. */
+static void test_unlock_doors(void) {
+    static nav_snapshot_t s;
+    static route_doors_t doors;
+    wp_why_t why;
+    loop_floor(&s, 1);
+    edge(&s, 1, 4, NAV_SOUTH, 1);
+    at(&s, 5, 1)->code = 100;
+    at(&s, 6, 1)->code = 101;
+    route_doors_reset(&doors);
+    route_doors_observe(&doors, &s);
+    CHECK(route_edge(&s, 5, 1, NAV_EAST, &doors) == ROUTE_EDGE_LOCKED && find(&s, 9, 1, 0, &doors) && g_route.tier == 3 &&
+              g_route.locked == 1 && g_route.unproven == 1 && !g_route.unlocked,
+          "off: level01's key door is conditional, maybe locked");
+    doors.unlock = 1;
+    CHECK(route_edge(&s, 5, 1, NAV_EAST, &doors) == ROUTE_EDGE_DOOR && find(&s, 9, 1, 0, &doors) && g_route.tier == 2 &&
+              !g_route.locked && !g_route.unproven && g_route.unlocked == 1 && (g_route.step[4] & ROUTE_STEP_UNLOCKED) &&
+              (g_route.step[4] & ROUTE_STEP_DOOR) && !(g_route.flags & ROUTE_STEP_UNPROVEN) && route_legal(&s, &g_route),
+          "on: the route through it is confirmed, the door flagged as opened by the cheat (tier %d)", g_route.tier);
+    CHECK(route_edge(&s, 6, 1, NAV_WEST, &doors) == ROUTE_EDGE_DOOR, "from the other side its own lock code answers");
+    at(&s, 6, 1)->code = 97;
+    CHECK(route_edge(&s, 6, 1, NAV_WEST, &doors) == ROUTE_EDGE_LOCKED, "a door that never opens by hand stays maybe locked");
+    at(&s, 5, 1)->code = 87;
+    CHECK(route_edge(&s, 5, 1, NAV_EAST, &doors) == ROUTE_EDGE_LOCKED && find(&s, 9, 1, 0, &doors) && g_route.locked == 1 &&
+              !g_route.unlocked,
+          "a story door is not counted as opened");
+    at(&s, 5, 1)->code = 0;
+    at(&s, 6, 1)->code = 100;
+    CHECK(route_edge(&s, 5, 1, NAV_EAST, &doors) == ROUTE_EDGE_LOCKED,
+          "a lock code on the far cell is not the one the door routine asks from here");
+    CHECK(at(&s, 5, 1)->walls == (uint8_t)(k_bit[NAV_EAST] << 4 | k_bit[NAV_EAST] | k_bit[NAV_NORTH] | k_bit[NAV_SOUTH]),
+          "the route only reads the walls");
+
+    at(&s, 5, 1)->code = 100;
+    wp_reset(&g_wp);
+    route_goals_t g = one_goal(&s, 9, 1, NAV_NORTH);
+    wp_aim(&g_wp, &s, &g, 9, 0);
+    CHECK(wp_update(&g_wp, &s, &why) == WP_EVENT_SEARCHED && g_wp.route.locked == 1, "off: the waypoint's route may be locked");
+    CHECK(wp_update(&g_wp, &s, &why) == 0, "nothing changed");
+    wp_set_unlock_doors(&g_wp, 1);
+    CHECK(wp_update(&g_wp, &s, &why) == WP_EVENT_SEARCHED && why == WP_WHY_UNLOCK && g_wp.route.unlocked == 1 &&
+              !g_wp.route.unproven,
+          "turned on during play: searched again at once, now confirmed");
+    CHECK(wp_update(&g_wp, &s, &why) == 0 && g_wp.stats.why[WP_WHY_UNLOCK] == 1, "searched once for the change");
+    wp_set_unlock_doors(&g_wp, 0);
+    CHECK(wp_update(&g_wp, &s, &why) == WP_EVENT_SEARCHED && why == WP_WHY_UNLOCK && g_wp.route.locked == 1 &&
+              !g_wp.route.unlocked,
+          "turned off: conditional again");
+    edge(&s, 5, 1, NAV_EAST, 3);
+    CHECK(wp_update(&g_wp, &s, &why) == WP_EVENT_SEARCHED && why == WP_WHY_CELLS && !g_wp.route.locked && !g_wp.route.doors,
+          "a door the party really opened is an open passage whatever the setting");
+}
+
 static void test_scripted(void) {
     static nav_snapshot_t s;
     loop_floor(&s, 1);
@@ -779,6 +834,7 @@ static void test_real_captures(void) {
 int main(void) {
     test_routes();
     test_doors();
+    test_unlock_doors();
     test_scripted();
     test_fog();
     test_goals();

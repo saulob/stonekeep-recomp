@@ -51,6 +51,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_WAYPOINT_ROUTE: v->waypoint_route ^= 1; return 1;
     case SM_OBJECTIVE_TEXT: v->objective_text ^= 1; return 1;
     case SM_INFINITE_HEALTH: v->infinite_health ^= 1; return 1;
+    case SM_UNLOCK_DOORS: v->unlock_doors ^= 1; return 1;
     default: return 0;
     }
 }
@@ -124,6 +125,7 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_OBJECTIVE_TEXT, "Show Objective Text", k_off_on[v->objective_text != 0], v->objective_text != 0);
     item(s, rows, &n, max, SM_INFINITE_HEALTH, "Infinite Health", k_off_on[v->infinite_health != 0],
          v->infinite_health != 0);
+    item(s, rows, &n, max, SM_UNLOCK_DOORS, "Unlock All Doors", k_off_on[v->unlock_doors != 0], v->unlock_doors != 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);
     return n;
 }

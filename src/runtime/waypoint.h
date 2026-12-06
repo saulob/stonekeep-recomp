@@ -22,7 +22,7 @@ typedef struct {
 } wp_target_t;
 
 /* Why a route was searched again. */
-typedef enum { WP_WHY_TARGET, WP_WHY_MOVED, WP_WHY_CELLS, WP_WHY_MAP, WP_WHY_COUNT } wp_why_t;
+typedef enum { WP_WHY_TARGET, WP_WHY_MOVED, WP_WHY_CELLS, WP_WHY_MAP, WP_WHY_UNLOCK, WP_WHY_COUNT } wp_why_t;
 
 typedef struct {
     uint32_t aimed, cleared;
@@ -38,6 +38,7 @@ typedef struct {
     /* What the route was searched from. */
     int have_route;
     uint32_t key_target, key_map, key_cells, key_doors;
+    int key_unlock;
     int key_x, key_y;
     route_t route;
     route_scratch_t scratch;
@@ -52,6 +53,8 @@ void wp_reset(wp_state_t* w);
 int wp_aim(wp_state_t* w, const nav_snapshot_t* s, const route_goals_t* goals, int marker_x, int marker_y);
 /* No goal on this floor; 1 when one was held. */
 int wp_clear(wp_state_t* w);
+/* Unlock All Doors, for the doors the route may use: a change searches again. */
+void wp_set_unlock_doors(wp_state_t* w, int on);
 /* The target belongs to the floor the snapshot holds. */
 int wp_active(const wp_state_t* w, const nav_snapshot_t* s);
 

@@ -315,7 +315,8 @@ void TestGameplayPageFollowsTheAlienationOne() {
           "there is no frame rate choice: the window follows the monitor");
     for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"",
                             "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\"", "\"Enable Waypoints\"",
-                            "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Infinite Health\""}) {
+                            "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Infinite Health\"",
+                            "\"Unlock All Doors\""}) {
         const size_t found = gameplay_rows.find(row, at);
         Check(found != std::string::npos, "Gameplay holds the row, in the Alienation order");
         if (found != std::string::npos) at = found;
@@ -329,6 +330,16 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(pages.find("\"Prevents the player from losing health or dying from damage.\"") != std::string::npos,
           "Infinite Health says what it does");
     Check(std::string(sk::settings::kInfiniteHealth) == "gameplay.infinite_health", "Infinite Health's settings.ini key");
+    Check(gameplay_rows.find("keys::kUnlockAllDoors, false, \"Off\", \"On\"") != std::string::npos,
+          "Unlock All Doors is Off or On, Off by default");
+    const size_t health_row = gameplay_rows.find("ui.Toggle(\"Infinite Health\"");
+    Check(health_row != std::string::npos &&
+              gameplay_rows.find("ui.Toggle(", health_row + 1) == gameplay_rows.find("ui.Toggle(\"Unlock All Doors\""),
+          "Unlock All Doors is the row right below Infinite Health");
+    Check(pages.find("\"Allows locked doors to be opened without keys while preserving essential story events.\"") !=
+              std::string::npos,
+          "Unlock All Doors says what it does");
+    Check(std::string(sk::settings::kUnlockAllDoors) == "gameplay.unlock_all_doors", "Unlock All Doors' settings.ini key");
     Check(pages.find("kMouseSensitivity") == std::string::npos && pages.find("\"Mouse sensitivity\"") == std::string::npos,
           "the launcher has no second Mouse Sensitivity: the game's Options menu owns it");
     Check(pages.find("ui.Toggle(\"Controller\"") != std::string::npos, "the Controller toggle stays in the launcher");

@@ -520,5 +520,120 @@ class JournalPickupTests(unittest.TestCase):
         self.assertEqual(bytes.fromhex("31C9") + bytes.fromhex("66890DACC66900"), machine.read(self.NEW_GAME_CLEAR, 9))
 
 
+def policy_lock_codes():
+    import re
+    with open(os.path.join(ROOT, "src", "runtime", "door_policy.c"), encoding="utf-8") as stream:
+        body = re.search(r"k_lock_codes\[\]\s*=\s*\{([^}]*)\}", stream.read()).group(1)
+    return [int(code) for code in body.replace(",", " ").split()]
+
+
+@unittest.skipUnless(HAS_GAME, "no installed game")
+class DoorUnlockTests(unittest.TestCase):
+    """Unlock All Doors (door_unlock.c) against the door routine 0x41CE8B on level01's key door at (14, 10), facing
+    south toward Afri's orb: the hook turns the callback's lock-word refusal at 0x41CEC2 into a yes and nothing else."""
+    ROUTINE, AFTER_ASK, OPENS, REFUSES, WALLS_DONE = 0x41CE8B, 0x41CEC8, 0x41CFA7, 0x41CED1, 0x41D060
+    CURRENT_CALLBACK, ROUTINE_SCRATCH, SOUTH = 0x699DF4, 0x650D9A, 2
+
+    @classmethod
+    def setUpClass(cls):
+        import sk_doors
+        cls.sk_doors = sk_doors
+        cls.capture = next((f for f in capture_folders()
+                            if sk_maps.Snapshot(os.path.join(f, "memory.bin")).s16(sk_maps.PLAYER_LEVEL) == 1), None)
+        if cls.capture is None:
+            raise unittest.SkipTest("no capture of level 1")
+        cls.codes = policy_lock_codes()
+
+    def party_at(self, x, y, direction, lock):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        machine = target.machine
+        machine.stub(sk_emu.DOS_KBHIT, "dos_kbhit", lambda m: 0, "INT 21h AH=0Bh; 0 means no key waiting")
+        for address, value in ((sk_maps.PLAYER_X, x), (sk_maps.PLAYER_Y, y), (sk_maps.PLAYER_DIR, direction)):
+            machine.write16(address, value)
+        cell = self.cell(machine, x, y)
+        machine.write16(cell + 9, lock & 0xFFFF)
+        code = machine.u16(cell + 7)
+        machine.write32(self.CURRENT_CALLBACK, machine.u32(sk_emu.CELL_CALLBACKS + 4 * code))
+        return target, machine, code
+
+    def cell(self, machine, x, y):
+        return machine.u32(sk_maps.GRID_POINTER) + (y * machine.u16(sk_maps.MAP_WIDTH) + x) * sk_maps.CELL_SIZE
+
+    def walls(self, machine):
+        return machine.read(self.cell(machine, 14, 10) + 2, 1)[0], machine.read(self.cell(machine, 14, 11) + 2, 1)[0]
+
+    def hook(self, machine, code, lock, answer, x, y, direction):
+        """door_unlock.c's rule, from the guest as it stands at 0x41CEC2."""
+        walls = machine.read(self.cell(machine, x, y) + 2, 1)[0]
+        closed = walls & sk_maps.WALL_BIT[direction] and walls & sk_maps.MARK_BIT[direction]
+        own = machine.u32(self.CURRENT_CALLBACK) == machine.u32(sk_emu.CELL_CALLBACKS + 4 * code)
+        return 1 if not answer and closed and own and code in self.codes and lock == -1 else answer
+
+    def open_door(self, lock, cheat):
+        target, machine, code = self.party_at(14, 10, self.SOUTH, lock)
+        asked = target.call(self.ROUTINE, stops=(self.AFTER_ASK,))
+        self.assertEqual("stopped", asked.status, asked.detail)
+        asked.heap = [a for a in asked.changes if not 0 <= target.stack_top + 0x100 - a < 0x10100]
+        registers = dict(asked.registers)
+        answer = registers["eax"] & 0xFFFF
+        if cheat:
+            registers["eax"] = (registers["eax"] & 0xFFFF0000) | self.hook(machine, code, lock, answer, 14, 10, self.SOUTH)
+        decided = machine.call(self.AFTER_ASK, registers, stops=(self.OPENS, self.REFUSES), stack_top=target.stack_top)
+        self.assertEqual("stopped", decided.status, decided.detail)
+        before = self.walls(machine)
+        if decided.stop == self.OPENS:
+            done = machine.call(self.OPENS, dict(decided.registers), stops=(self.WALLS_DONE,), stack_top=target.stack_top)
+            self.assertEqual("stopped", done.status, done.detail)
+        return code, answer, asked, decided.stop, before, self.walls(machine), machine
+
+    def test_the_policy_list_is_sorted_and_names_level01s_key_doors(self):
+        self.assertEqual(sorted(set(self.codes)), self.codes)
+        self.assertEqual(32, len(self.codes))
+        self.assertTrue({100, 101}.issubset(self.codes))
+        self.assertFalse({0, 87, 97, 209, 211, 212, 231, 415} & set(self.codes))
+
+    def test_the_original_refuses_the_locked_door(self):
+        code, answer, _, stop, before, after, _ = self.open_door(-1, cheat=False)
+        self.assertEqual((100, 0, self.REFUSES), (code, answer, stop))
+        self.assertEqual(before, after)
+
+    def test_the_used_key_opens_it_and_the_cheat_leaves_that_alone(self):
+        for cheat in (False, True):
+            _, answer, _, stop, before, after, _ = self.open_door(1, cheat)
+            self.assertEqual((1, self.OPENS), (answer, stop))
+            self.assertEqual((0x47, 0x8B), before)
+            self.assertEqual((0x43, 0x83), after, "both cells lose the door's wall bit and keep its mark")
+
+    def test_the_cheat_takes_the_keys_own_opening_path(self):
+        _, answer, asked, stop, before, after, machine = self.open_door(-1, cheat=True)
+        self.assertEqual((0, self.OPENS), (answer, stop))
+        self.assertEqual(((0x47, 0x8B), (0x43, 0x83)), (before, after))
+        self.assertEqual(0xFFFF, machine.u16(self.cell(machine, 14, 10) + 9), "the lock word stays locked")
+        self.assertTrue(all(self.ROUTINE_SCRATCH <= a < self.ROUTINE_SCRATCH + 2 for a in asked.heap),
+                        "asking writes only the stack and the word the routine clears first: %s" % asked.heap)
+
+    def test_level01_audit_matches_the_policy(self):
+        floor = self.sk_doors.Floor(os.path.join(self.capture, "memory.bin"), 1, EXE, GAME)
+        sides = self.sk_doors.audit_floor(floor)
+        kinds = {}
+        for side in sides:
+            kinds.setdefault(side["code"], set()).add(side["kind"])
+        self.assertEqual({self.sk_doors.NEVER}, kinds[97], "the door south of (14, 6) never opens by hand")
+        self.assertEqual({self.sk_doors.CONDITION}, kinds[87], "the stairway door waits for its story event")
+        self.assertEqual({self.sk_doors.WORD_LOCK}, kinds[100])
+        for code in self.sk_doors.lock_codes(sides):
+            self.assertIn(code, self.codes)
+        for code in set(kinds) & set(self.codes):
+            self.assertEqual({self.sk_doors.WORD_LOCK}, kinds[code], code)
+        self.assertNotIn(self.sk_doors.WORD_LOCK, kinds.get(0, set()), "code 0 is never a lock")
+
+    @unittest.skipUnless(os.environ.get("STONEKEEP_DOOR_AUDIT"), "set STONEKEEP_DOOR_AUDIT=1 for every floor (minutes)")
+    def test_every_floor_audit_gives_exactly_the_policy(self):
+        sides = []
+        for level in range(1, len(sk_maps.LEVEL_NAMES)):
+            sides += self.sk_doors.audit_floor(self.sk_doors.Floor(os.path.join(self.capture, "memory.bin"), level, EXE, GAME))
+        self.assertEqual(self.codes, self.sk_doors.lock_codes(sides))
+
+
 if __name__ == "__main__":
     unittest.main()

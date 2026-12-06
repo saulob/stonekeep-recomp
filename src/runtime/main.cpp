@@ -38,6 +38,8 @@ extern "C" {
 #include "gfx_trace.h"
 #include "gamepad.h"
 #include "dialogue_skip.h"
+#include "door_policy.h"
+#include "door_unlock.h"
 #include "hmi_host.h"
 #include "infinite_health.h"
 #include "host_calls.h"
@@ -379,6 +381,17 @@ void NavigationOnRetrace() {
     if (changed) LogObjective(why);
 }
 
+void LogDoor(const char* line) { sk::Log().Info(line); }
+
+void LogDoorSummary() {
+    const door_stats_t d = door_stats();
+    if (!d.asked) return;
+    const unsigned guarded = d.protected_[DOOR_PROTECTED_SCRIPT] + d.protected_[DOOR_PROTECTED_STATE];
+    sk::Log().Info("gameplay: Unlock All Doors looked at " + std::to_string(d.asked) + " refusal(s): " +
+                   std::to_string(d.unlocked) + " unlocked, " + std::to_string(guarded) + " protected by the level's script, " +
+                   std::to_string(d.protected_[DOOR_PROTECTED_CONTEXT]) + " outside a door of the party's own cell");
+}
+
 void LogNavigationSummary() {
     if (!g_detailed_log || !g_nav_source.stats.updates) return;
     const nav_stats_t& n = g_nav_source.stats;
@@ -408,7 +421,8 @@ void LogNavigationSummary() {
         sk::Log().Info("waypoint: " + std::to_string(w.searches) + " routes searched (" + std::to_string(w.found) + " found, " +
                        std::to_string(w.missing) + " without a route; " + std::to_string(w.why[WP_WHY_TARGET]) + " new target, " +
                        std::to_string(w.why[WP_WHY_MOVED]) + " party moved, " + std::to_string(w.why[WP_WHY_CELLS]) +
-                       " cells or doors changed, " + std::to_string(w.why[WP_WHY_MAP]) + " floor or load), " + std::to_string(g_route_seconds * 1e6 / w.searches) +
+                       " cells or doors changed, " + std::to_string(w.why[WP_WHY_MAP]) + " floor or load, " +
+                       std::to_string(w.why[WP_WHY_UNLOCK]) + " Unlock All Doors), " + std::to_string(g_route_seconds * 1e6 / w.searches) +
                        " us on average, " + std::to_string(g_route_worst * 1e6) + " us at most, " +
                        std::to_string(w.examined / w.searches) + " cells examined on average, " + std::to_string(w.examined_max) +
                        " at most");
@@ -518,6 +532,7 @@ void LoadPresentSettings() {
     cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
     sk_infinite_health_set(SettingBool(keys::kInfiniteHealth, false) ? 1 : 0);
+    door_unlock_set(SettingBool(keys::kUnlockAllDoors, false) ? 1 : 0);
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -559,6 +574,7 @@ void StorePresentSettings() {
     SetSetting(keys::kWaypointRoute, cp_route_enabled() ? "1" : "0");
     SetSetting(keys::kObjectiveText, cp_objective_text_enabled() ? "1" : "0");
     SetSetting(keys::kInfiniteHealth, sk_infinite_health_enabled() ? "1" : "0");
+    SetSetting(keys::kUnlockAllDoors, door_unlock_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -591,6 +607,7 @@ sm_values_t MenuValues() {
     v.waypoint_route = cp_route_enabled();
     v.objective_text = cp_objective_text_enabled();
     v.infinite_health = sk_infinite_health_enabled();
+    v.unlock_doors = door_unlock_enabled();
     return v;
 }
 
@@ -631,6 +648,12 @@ void ApplyMenuValues(const sm_values_t& v) {
         sk_infinite_health_set(v.infinite_health);
         sk::Log().Info(std::string("gameplay: Infinite Health ") + (v.infinite_health ? "on" : "off") + ", " +
                        std::to_string(sk_infinite_health_blocked()) + " hit(s) absorbed so far");
+    }
+    if ((v.unlock_doors != 0) != (door_unlock_enabled() != 0)) {
+        door_unlock_set(v.unlock_doors);
+        const door_stats_t d = door_stats();
+        sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (v.unlock_doors ? "on" : "off") + ", " +
+                       std::to_string(d.unlocked) + " door(s) unlocked so far");
     }
     present_relayout();
     StorePresentSettings();
@@ -1215,6 +1238,7 @@ void LogRoute(double seconds) {
         line += "; " + std::string(r.unproven ? "conditional" : "confirmed") + " route of " + std::to_string(r.steps) + " steps to " +
                 Cell(r.x[r.count - 1], r.y[r.count - 1]) + " (tier " + std::to_string(r.tier) + ", " + std::to_string(r.doors) +
                 " doors, " + std::to_string(r.unproven) + " never seen open, " + std::to_string(r.locked) + " maybe locked, " +
+                std::to_string(r.unlocked) + " opened by Unlock All Doors, " +
                 std::to_string(r.unexplored) + " unexplored, " + std::to_string(r.examined) + " cells examined, " +
                 std::to_string(seconds * 1e6) + " us)";
     else if (g_ob_goal.goals.count) line += "; no route: blocked from " + Cell(g_nav_view.x, g_nav_view.y);
@@ -1226,6 +1250,7 @@ void UpdateObjective(bool wanted) {
     ob_acquire(&g_ob_view);
     if (!g_nav_view.valid) return;
     const bool changed = ob_aim(&g_ob_aim, &g_ob_view, &g_nav_view, &g_waypoint) != 0;
+    wp_set_unlock_doors(&g_waypoint, door_unlock_enabled());
     if (!wanted && !changed) return;
     const int64_t start = QpcNow();
     wp_why_t why = WP_WHY_TARGET;
@@ -1235,7 +1260,9 @@ void UpdateObjective(bool wanted) {
         g_route_seconds += seconds;
         g_route_worst = std::max(g_route_worst, seconds);
     }
-    if (changed) LogRoute(seconds);
+    if ((events & WP_EVENT_SEARCHED) && why == WP_WHY_UNLOCK && g_detailed_log)
+        sk::Log().Info(std::string("waypoint: route searched again, Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off"));
+    if (changed || ((events & WP_EVENT_SEARCHED) && why == WP_WHY_UNLOCK)) LogRoute(seconds);
 }
 
 // The goal's marker: the object, or the stairway, the route reached; else the first.
@@ -1729,6 +1756,9 @@ int main() {
     ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off") + ", " +
+                   std::to_string(door_lock_code_count()) + " lock scripts proven");
+    if (g_detailed_log) sk_door_set_log(LogDoor);
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
                    (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
@@ -1823,6 +1853,7 @@ int main() {
     if (g_movies_skipped) sk::Log().Info("movie: " + std::to_string(g_movies_skipped) + " skipped with A or Space");
     if (sk_infinite_health_blocked())
         sk::Log().Info("gameplay: Infinite Health absorbed " + std::to_string(sk_infinite_health_blocked()) + " hit(s)");
+    LogDoorSummary();
     dos32_quit = 1;
     for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     sk_sos_shutdown();

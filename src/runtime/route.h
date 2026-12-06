@@ -22,6 +22,8 @@ extern "C" {
 /* Through a closed door never seen open. No script by it is no proof that it opens: the original opened every such door it
  * could decide but left most undecided (docs/reverse-engineering.md), so a route through one is conditional. */
 #define ROUTE_STEP_UNPROVEN 0x10u
+/* Through a closed door whose only lock is its cell's lock word (door_policy.h): Unlock All Doors opens it. */
+#define ROUTE_STEP_UNLOCKED 0x20u
 
 typedef enum { ROUTE_EDGE_BLOCKED, ROUTE_EDGE_OPEN, ROUTE_EDGE_DOOR, ROUTE_EDGE_LOCKED } route_edge_t;
 
@@ -30,6 +32,7 @@ typedef struct {
     uint32_t map_serial;
     uint8_t sides[NAV_CELLS_MAX];
     uint8_t visited[NAV_CELLS_MAX]; /* play never clears a visited mark: one cleared means a save was loaded */
+    int unlock;                     /* Unlock All Doors is on */
 } route_doors_t;
 
 void route_doors_reset(route_doors_t* d);
@@ -37,8 +40,9 @@ void route_doors_reset(route_doors_t* d);
  * knows changed. */
 int route_doors_observe(route_doors_t* d, const nav_snapshot_t* s);
 
-/* The step from (x, y) towards `direction`. A closed door is ROUTE_EDGE_DOOR when it was seen open or neither of its cells
- * has a behaviour script (likely to open, not proven: ROUTE_STEP_UNPROVEN), else ROUTE_EDGE_LOCKED. */
+/* The step from (x, y) towards `direction`. A closed door is ROUTE_EDGE_DOOR when it was seen open, when Unlock All Doors opens
+ * it from (x, y), or when neither of its cells has a behaviour script (likely to open, not proven: ROUTE_STEP_UNPROVEN), else
+ * ROUTE_EDGE_LOCKED. */
 route_edge_t route_edge(const nav_snapshot_t* s, int x, int y, int direction, const route_doors_t* doors);
 /* A cell the route may be asked to reach: open, inside the maze, and known (explored, or shown by Reveal Full Map). */
 int route_cell_known(const nav_snapshot_t* s, int x, int y, int reveal);
@@ -68,6 +72,7 @@ typedef struct {
     unsigned flags;     /* ROUTE_STEP_* over the whole route */
     int doors, unexplored, scripted, locked;
     int unproven;       /* doors never seen open, locked ones included: the route is confirmed only without them */
+    int unlocked;       /* doors Unlock All Doors opens */
     int examined;       /* cells taken from the queue over every tier tried */
     int16_t x[NAV_CELLS_MAX], y[NAV_CELLS_MAX];
     uint8_t step[NAV_CELLS_MAX]; /* ROUTE_STEP_* of the step into cell i; 0 for the start */

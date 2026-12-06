@@ -33,6 +33,7 @@ inline constexpr char kFpsInTitle[] = "gameplay.fps_in_title";
 inline constexpr char kResolutionInTitle[] = "gameplay.resolution_in_title";
 inline constexpr char kSkipDialogue[] = "gameplay.skip_dialogue";
 inline constexpr char kInfiniteHealth[] = "gameplay.infinite_health";
+inline constexpr char kUnlockAllDoors[] = "gameplay.unlock_all_doors";
 inline constexpr char kCompass[] = "gameplay.compass";
 inline constexpr char kMinimap[] = "gameplay.minimap";
 inline constexpr char kRevealMap[] = "gameplay.reveal_map";

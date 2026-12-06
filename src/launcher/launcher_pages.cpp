@@ -64,6 +64,7 @@ constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
 constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
 constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
+constexpr char kUnlockAllDoorsHelp[] = "Allows locked doors to be opened without keys while preserving essential story events.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
 constexpr char kMinimapHelp[] =
     "Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.";
@@ -297,6 +298,7 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Show Waypoint Route", kWaypointRouteHelp, keys::kWaypointRoute, false, "Off", "On");
     ui.Toggle("Show Objective Text", kObjectiveTextHelp, keys::kObjectiveText, false, "Off", "On");
     ui.Toggle("Infinite Health", kInfiniteHealthHelp, keys::kInfiniteHealth, false, "Off", "On");
+    ui.Toggle("Unlock All Doors", kUnlockAllDoorsHelp, keys::kUnlockAllDoors, false, "Off", "On");
     ui.EndRows();
 }
 

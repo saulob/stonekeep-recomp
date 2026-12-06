@@ -247,6 +247,8 @@ void TestSettingsMigration() {
     assert(!ini.Has("display", "mode") && !ini.Has("graphics", "filter"));
     assert(!ini.Has("gameplay", "infinite_health"));
     assert(std::string(keys::kInfiniteHealth) == "gameplay.infinite_health");
+    assert(!ini.Has("gameplay", "unlock_all_doors"));
+    assert(std::string(keys::kUnlockAllDoors) == "gameplay.unlock_all_doors");
 
     sk::IniFile pad;
     assert(pad.LoadText("[input]\npad_left_click = lt\npad_right_click = rt\npad_skip = x\npad_escape = back\n"
