@@ -625,6 +625,65 @@ void minimap(ImDrawList* dl, const op_hud_t& h) {
     outlined_text(dl, l.small_px, nx, ny - l.small_px * 0.5f, kNorth, a, "N", l);
 }
 
+const ImVec4 kHealthFill(0.78f, 0.10f, 0.10f, 1.0f);
+const ImVec4 kHealthBack(0.06f, 0.04f, 0.04f, 0.82f);
+const ImVec4 kHealthEdge(0.85f, 0.80f, 0.74f, 0.55f);
+
+struct enemy_layout_t {
+    float x0, y0, x1, y1;       // the whole stack
+    float row_h, bar_h, px, pad;
+};
+
+// The stack of bars sits at the picture's top right, under the strip's height; every size follows the strip's own.
+bool enemy_layout(const op_hud_t& h, enemy_layout_t* e) {
+    cp_layout_t l;
+    if (h.enemy_count <= 0 || !(h.picture_w > 0.0f) || !(h.picture_h > 0.0f)) return false;
+    hud_layout(h, &l);
+    e->px = l.small_px;
+    e->pad = l.small_px * 0.55f;
+    e->bar_h = l.small_px * 0.62f;
+    e->row_h = l.small_px * 1.55f + e->bar_h + e->pad;
+    const float width = fminf(l.small_px * 13.0f, h.picture_w * 0.36f);
+    e->x1 = h.picture_x + h.picture_w - l.small_px;
+    e->x0 = e->x1 - width;
+    e->y0 = h.picture_y + l.top + l.height + l.small_px * 0.8f;
+    e->y1 = e->y0 + e->row_h * static_cast<float>(h.enemy_count);
+    return true;
+}
+
+void enemy_text(ImDrawList* dl, float px, ImVec2 at, const ImVec4& c, const char* text, float o) {
+    const ImU32 dark = colour(ImVec4(0.0f, 0.0f, 0.0f, 0.85f), 1.0f);
+    const ImVec2 around[] = { ImVec2(-o, 0.0f), ImVec2(o, 0.0f), ImVec2(0.0f, -o), ImVec2(0.0f, o) };
+    for (const ImVec2& d : around) dl->AddText(g_panel.vector, px, ImVec2(at.x + d.x, at.y + d.y), dark, text);
+    dl->AddText(g_panel.vector, px, at, colour(c, 1.0f), text);
+}
+
+// One bar for each creature: its name, "36 / 50 HP" when the maximum is known (the current health alone otherwise), and a
+// red fill of the share left. Bars are tied to the creatures in reach, not to their sprites.
+void enemy_bars(ImDrawList* dl, const op_hud_t& h) {
+    enemy_layout_t e;
+    cp_layout_t l;
+    if (!enemy_layout(h, &e)) return;
+    hud_layout(h, &l);
+    for (int i = 0; i < h.enemy_count; ++i) {
+        const eh_enemy_t& m = h.enemy[i];
+        char value[32];
+        if (m.max_health > 0) snprintf(value, sizeof value, "%d / %d HP", m.health, m.max_health);
+        else snprintf(value, sizeof value, "%d HP", m.health);
+        const float top = e.y0 + e.row_h * static_cast<float>(i), text_y = top;
+        const ImVec2 value_size = g_panel.vector->CalcTextSizeA(e.px, FLT_MAX, 0.0f, value);
+        enemy_text(dl, e.px, ImVec2(e.x0, text_y), kWhite, m.name[0] ? m.name : "Enemy", l.line_px);
+        enemy_text(dl, e.px, ImVec2(e.x1 - value_size.x, text_y), kWhite, value, l.line_px);
+        if (m.max_health <= 0) continue;
+        const float by = top + e.px * 1.45f;
+        const ImVec2 a(e.x0, by), b(e.x1, by + e.bar_h);
+        const float share = fminf(1.0f, fmaxf(0.0f, static_cast<float>(m.health) / static_cast<float>(m.max_health)));
+        dl->AddRectFilled(a, b, colour(kHealthBack, 1.0f));
+        if (share > 0.0f) dl->AddRectFilled(a, ImVec2(a.x + (b.x - a.x) * share, b.y), colour(kHealthFill, 1.0f));
+        dl->AddRect(a, b, colour(kHealthEdge, 1.0f), 0.0f, 0, fmaxf(1.0f, l.line_px * 0.7f));
+    }
+}
+
 void hud(ImDrawList* dl, const op_hud_t* h) {
     if (!h || !h->nav || !h->nav->valid) return;
     const auto start = std::chrono::steady_clock::now();
@@ -632,12 +691,13 @@ void hud(ImDrawList* dl, const op_hud_t* h) {
     if (h->compass) compass(dl, *h);
     if (h->compass && h->waypoint) compass_waypoint(dl, *h);
     if (h->waypoint || h->objective[0] || h->notice[0]) waypoint_line(dl, *h);
+    if (h->enemy_count > 0) enemy_bars(dl, *h);
     g_hud_stats.frames++;
     g_hud_stats.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 
 bool hud_shown(const op_hud_t* h) {
-    return h && h->nav && h->nav->valid && (h->compass || h->minimap || h->waypoint || h->notice[0] || h->objective[0]);
+    return h && h->nav && h->nav->valid && (h->compass || h->minimap || h->waypoint || h->notice[0] || h->objective[0] || h->enemy_count > 0);
 }
 
 // ---- the map panel: the floor north up, the same colours as the minimap
@@ -803,6 +863,16 @@ extern "C" int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, flo
     *x1 = l.right;
     *y0 = l.top - l.height * 0.1f;
     *y1 = l.top + l.height;
+    return 1;
+}
+
+extern "C" int op_hud_enemy_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1) {
+    enemy_layout_t e;
+    if (!hud || !enemy_layout(*hud, &e)) return 0;
+    *x0 = e.x0;
+    *y0 = e.y0;
+    *x1 = e.x1;
+    *y1 = e.y1;
     return 1;
 }
 

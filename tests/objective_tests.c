@@ -43,13 +43,15 @@ static uint64_t bit(const char* id) { return (uint64_t)1 << ix(id); }
 
 #define LOW_VA 0x4EC000u
 #define LOW_SIZE 0x1000u
+#define CREATURES_VA 0x677000u
+#define CREATURES_SIZE 0x7000u
 #define HIGH_VA 0x67E000u
 #define HIGH_SIZE 0x1F000u
 #define GRID_VA 0x652AB0u
 #define GRID_SIZE (NAV_CELLS_MAX * NAV_CELL_BYTES)
 
 typedef struct {
-    uint8_t low[LOW_SIZE], high[HIGH_SIZE], grid[GRID_SIZE];
+    uint8_t low[LOW_SIZE], creatures[CREATURES_SIZE], high[HIGH_SIZE], grid[GRID_SIZE];
     int refuse; /* every read fails */
 } guest_t;
 
@@ -57,6 +59,7 @@ static const uint8_t* guest_map(void* user, uint32_t va, uint32_t size) {
     guest_t* g = (guest_t*)user;
     if (g->refuse) return NULL;
     if (va >= LOW_VA && va + size <= LOW_VA + LOW_SIZE) return &g->low[va - LOW_VA];
+    if (va >= CREATURES_VA && va + size <= CREATURES_VA + CREATURES_SIZE) return &g->creatures[va - CREATURES_VA];
     if (va >= HIGH_VA && va + size <= HIGH_VA + HIGH_SIZE) return &g->high[va - HIGH_VA];
     if (va >= GRID_VA && va + size <= GRID_VA + GRID_SIZE) return &g->grid[va - GRID_VA];
     return NULL;
@@ -92,6 +95,7 @@ static void empty(guest_t* g) {
 static uint64_t checksum(const guest_t* g) {
     uint64_t h = 1469598103934665603ull;
     for (uint32_t i = 0; i < LOW_SIZE; i++) h = (h ^ g->low[i]) * 1099511628211ull;
+    for (uint32_t i = 0; i < CREATURES_SIZE; i++) h = (h ^ g->creatures[i]) * 1099511628211ull;
     for (uint32_t i = 0; i < HIGH_SIZE; i++) h = (h ^ g->high[i]) * 1099511628211ull;
     for (uint32_t i = 0; i < GRID_SIZE; i++) h = (h ^ g->grid[i]) * 1099511628211ull;
     return h;
@@ -277,6 +281,8 @@ static void test_floors(void) {
           "arriving where a stairway leads, a step or two out");
     CHECK(ob_floor_change_proven(1, 15, 20, 20), "a stairway whose arrival is not proven accepts any cell");
     CHECK(!ob_floor_change_proven(15, 4, 32, 19), "no stairway between the floors");
+    CHECK(ob_floor_change_proven(18, 19, 10, 7) && ob_floor_change_proven(19, 20, 6, 6) && !ob_floor_change_proven(18, 19, 1, 1),
+          "where a proven warp to another floor leaves the party is play too");
 
     const uint32_t b15 = 1u << 15, b1 = 1u << 1;
     CHECK(ob_change_is_play(15, 1, 3, 3, 0, b15), "down the entrance's stairway: the entrance saved");
@@ -316,6 +322,9 @@ static void test_table(void) {
     CHECK(ob_at(-1) == NULL && ob_at(ob_count()) == NULL && ob_index_of("nope") < 0 && ob_index_of(NULL) < 0, "out of the table");
     CHECK(!ob_type_needed(41) && ob_type_needed(186) && !ob_type_needed(0) && !ob_type_needed(175),
           "the types party_has is asked: not the diary, which the game never holds");
+    CHECK(ob_type_needed(232) && ob_type_needed(71), "and the ankh and the hammer the warps and the struck wall ask for");
+    CHECK(ob_entry(ix("tower3.circle")) == 18 && ob_entry(ix("tower2.cross")) < 0 && ob_entry(-1) < 0,
+          "the circle is entered from level13b only");
     for (int i = 0; i < ob_stairway_count(); i++) {
         const ob_stairway_t* w = ob_stairway_at(i);
         CHECK(w->from != w->to && w->from >= 0 && w->to >= 0 && w->from < NAV_LEVELS && w->to < NAV_LEVELS && w->facing >= 0 &&
@@ -349,6 +358,9 @@ static void test_select(void) {
     CHECK(ob_select(all, 20) == -1, "everything done: no objective");
     CHECK(ob_select(all & ~bit("tower4.khull"), 20) == ix("tower4.khull"), "the last floor's first objective");
     CHECK(ob_select(all & ~bit("tower4.khull"), 19) == ix("tower4.khull"), "on another floor too, when its stage is the open one");
+    const uint64_t towers = bit("tower1.ankh") - 1;
+    CHECK(ob_select(towers, 17) == ix("tower1.ankh"), "the first tower: the ankh before the climb");
+    CHECK(ob_select(towers | bit("tower1.ankh"), 17) == ix("tower1.climb"), "the ankh held: the climb");
 }
 
 static void facts(ob_facts_t* f, int level, uint32_t visited) {
@@ -506,7 +518,7 @@ static void test_goals(void) {
     CHECK(g.goals.count == 3, "not through a wall");
 
     /* Where the item table says the items are, read for this objective on this map. */
-    ob_live_t live = { OB_LIVE_ON_FLOOR, ix("ruins.journal"), 1, 77, 1, { 20 }, { 12 } };
+    ob_live_t live = { OB_LIVE_ON_FLOOR, ix("ruins.journal"), 1, 77, 1, { 20 }, { 12 }, 0 };
     ob_goal(ix("ruins.journal"), &s, &live, &g);
     CHECK(g.kind == OB_GOAL_HERE && g.live && g.marker_x == 20 && g.marker_y == 12 && g.goals.count == 4 && g.how == OB_HOW_FLOOR,
           "the journal moved: found where it lies now");
@@ -575,6 +587,7 @@ static void test_locate(void) {
     const nav_memory_t m = { guest_map, &g };
     ob_facts_t f;
     ob_live_t live;
+    ob_goal_t goal;
     const int journal = ix("ruins.journal");
     memset(&f, 0, sizeof f);
     empty(&g);
@@ -607,7 +620,43 @@ static void test_locate(void) {
     lay(&g, 29, 49, 41, 10, 5);
     off_cells(&g, 51, 183);
     ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
-    CHECK(live.state == OB_LIVE_OFF_CELLS, "Afri's Orb carried: on the floor, on no cell");
+    CHECK(live.state == OB_LIVE_OFF_CELLS && !live.carried, "Afri's Orb carried: on the floor, on no cell");
+    {
+        // The creature that holds it: its carried list (creature +0x36) leads to the item, and its cell is where the item is.
+        const uint32_t creature = OB_CREATURES_VA + 19u * OB_CREATURE_BYTES;
+        put16(&g, creature, 8);
+        put16(&g, creature + 0x46, 65);
+        put16(&g, creature + 0x12, 14);
+        put16(&g, creature + 0x10, 13);
+        put16(&g, creature + OB_CREATURE_ITEMS, 50);
+        item(&g, 50, 59, 51);
+        const uint64_t placed = checksum(&g);
+        ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
+        CHECK(live.state == OB_LIVE_ON_FLOOR && live.carried && live.count == 1 && live.x[0] == 14 && live.y[0] == 13,
+              "the carrier's cell, second in its list");
+        CHECK(checksum(&g) == placed, "looking for the carrier writes nothing");
+        put16(&g, creature + 0x12, 20);
+        put16(&g, creature + 0x10, 7);
+        ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
+        CHECK(live.state == OB_LIVE_ON_FLOOR && live.x[0] == 20 && live.y[0] == 7, "the carrier walked: the goal follows it");
+        ob_goal(ix("ruins.afri_orb"), &s, &live, &goal);
+        CHECK(goal.kind == OB_GOAL_HERE && goal.live && goal.how == OB_HOW_CARRIED && goal.marker_x == 20 && goal.marker_y == 7,
+              "the waypoint is marked at the carrier's cell and says it is carried");
+        put16(&g, creature + 0x46, 0);
+        ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
+        CHECK(live.state == OB_LIVE_OFF_CELLS && !live.carried, "a dead creature is not followed: the table's place stands");
+        put16(&g, creature + 0x46, 65);
+        put16(&g, creature + OB_CREATURE_ITEMS, 60);
+        item(&g, 60, 97, -1);
+        ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
+        CHECK(live.state == OB_LIVE_OFF_CELLS, "a creature that carries something else is not the carrier");
+        put16(&g, creature + OB_CREATURE_ITEMS, 50);
+        put16(&g, creature + 0x12, 99);
+        ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
+        CHECK(live.state == OB_LIVE_OFF_CELLS, "a cell outside the floor is never trusted");
+        put16(&g, creature + OB_CREATURE_ITEMS, -1);
+        put16(&g, creature + 0x12, 14);
+    }
     lay(&g, 29, 52, 183, 15, 13);
     ob_locate(&m, &s, &f, ix("ruins.afri_orb"), &live);
     CHECK(live.state == OB_LIVE_ON_FLOOR && live.x[0] == 15 && live.y[0] == 13, "dropped: where it lies");

@@ -49,6 +49,7 @@ struct DisplayPageView {
 void DisplayRows(trg::Ui& ui, const DisplayPageView& view);
 void GraphicsRows(trg::Ui& ui);
 void GameplayRows(trg::Ui& ui);
+void CheatsRows(trg::Ui& ui);
 
 struct ControlsPageView {
     std::vector<std::string> controllers;
@@ -56,22 +57,25 @@ struct ControlsPageView {
 
 void ControlsRows(trg::Ui& ui, const ControlsPageView& view);
 
+// The About page's shortcuts open the folders the game and the launcher use, resolved once (core/paths.h).
 struct AboutPageView {
     std::string description;
-    std::filesystem::path game_folder;   // empty: not installed
-    std::filesystem::path user_folder;
-    std::filesystem::path saves_folder;  // empty: nothing saved yet
+    std::filesystem::path game_folder;    // the selected edition's prepared files; empty: not installed
+    std::filesystem::path user_folder;    // saves, the game's CONFIG and the settings file
+    std::filesystem::path logs_folder;
+    std::filesystem::path settings_file;
     std::vector<std::pair<std::string, std::string>> facts;
     std::string libraries;
 };
 
 struct AboutPageActions {
     std::function<void(const std::filesystem::path&)> open_folder;
-    std::function<void()> show_settings_file, reset_settings, open_logs;
+    std::function<void(const std::filesystem::path&)> show_file;
+    std::function<void()> reset_settings;
 };
 
 void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& actions);
-// The About page of this installation: the imported game, the user folder and the game's savegame folder.
+// The About page of this installation: the prepared game, the user folder, the logs folder and the settings file.
 AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& game_dir, const std::string& edition,
                                  const std::string& game_version, const std::string& text_language,
                                  const std::string& voice_language, const std::string& libraries);

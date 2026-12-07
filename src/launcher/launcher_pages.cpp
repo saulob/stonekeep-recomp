@@ -16,10 +16,11 @@ namespace {
 namespace keys = settings;
 
 constexpr char kGameFilesHelp[] =
-    "Select the folder of your own Stonekeep installation (the GOG.com release). The version is recognised from "
-    "SK.EXE's contents, never from a file or folder name. The folder is only read: nothing in it is changed and no "
-    "setup program or executable runs. The files are copied into the user folder and checked before they can be "
-    "played. Reinstalling keeps your saves. No game files are included.";
+    "Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.";
+constexpr const char* kSupportedVersions[] = {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese",
+                                              "Original CD-ROM - English"};
+constexpr char kGameplayF10Help[] =
+    "Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.";
 constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.";
 constexpr char kWindowSizeHelp[] =
     "The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. "
@@ -63,6 +64,11 @@ constexpr char kResolutionTitleHelp[] =
 constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
 constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
+constexpr char kShowEnemyHealthHelp[] = "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
+constexpr char kUnarmedDamageHelp[] =
+    "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
+constexpr char kDamageMultiplierHelp[] =
+    "Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.";
 constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
 constexpr char kUnlockAllDoorsHelp[] = "Allows locked doors to be opened without keys while preserving essential story events.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
@@ -212,7 +218,7 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
         ImGui::TextUnformatted(view.failure_title.c_str());
         ImGui::PopStyleColor();
-        ui.Help((view.failure_text + ". The installed game was not changed.").c_str());
+        ui.Help((view.failure_text + "\nThe installed game was not changed.").c_str());
         ui.Spacer(4);
     }
     if (!view.crash_lines.empty()) {
@@ -242,12 +248,16 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
     }
     ui.Row("Game files");
     if (!view.install || !ui.TaskProgress(*view.install)) {
-        const char* label = view.ready ? "Reinstall from Existing Installation..." : "Import Existing Installation...";
+        const char* label = "Import or Reinstall Game...";
         const bool clicked = view.ready ? ImGui::Button(label, ImVec2(-FLT_MIN, 0)) : ui.AccentButton(label);
         if (clicked && actions.import) actions.import(view.ready);
     }
     ui.EndRows();
     ui.Help(kGameFilesHelp);
+    std::string supported;
+    for (const char* name : kSupportedVersions) supported += std::string(supported.empty() ? "" : ", ") + name;
+    ui.Info("Supported versions", supported.c_str());
+    ui.EndRows();
     if (!view.source.empty()) {
         ui.Info("Last imported from", view.source.c_str());
         ui.EndRows();
@@ -287,6 +297,7 @@ void GraphicsRows(trg::Ui& ui) {
 }
 
 void GameplayRows(trg::Ui& ui) {
+    ui.Help(kGameplayF10Help);
     ui.Toggle("Frame rate in title", kFpsTitleHelp, keys::kFpsInTitle, false, "Off", "On");
     ui.Toggle("Render resolution in title", kResolutionTitleHelp, keys::kResolutionInTitle, false, "Off", "On");
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
@@ -297,8 +308,16 @@ void GameplayRows(trg::Ui& ui) {
     ui.Toggle("Enable Waypoints", kWaypointsHelp, keys::kWaypoints, false, "Off", "On");
     ui.Toggle("Show Waypoint Route", kWaypointRouteHelp, keys::kWaypointRoute, false, "Off", "On");
     ui.Toggle("Show Objective Text", kObjectiveTextHelp, keys::kObjectiveText, false, "Off", "On");
+    ui.Toggle("Show Enemy Health", kShowEnemyHealthHelp, keys::kShowEnemyHealth, false, "Off", "On");
+    ui.EndRows();
+}
+
+void CheatsRows(trg::Ui& ui) {
     ui.Toggle("Infinite Health", kInfiniteHealthHelp, keys::kInfiniteHealth, false, "Off", "On");
     ui.Toggle("Unlock All Doors", kUnlockAllDoorsHelp, keys::kUnlockAllDoors, false, "Off", "On");
+    ui.Toggle("Unarmed Damage", kUnarmedDamageHelp, keys::kUnarmedDamage, false, "Off", "On");
+    ui.Combo("Damage Multiplier", kDamageMultiplierHelp, keys::kDamageMultiplier, keys::kDefaultDamageMultiplier,
+             Options(sk_damage_multipliers, SK_COUNT_OF(sk_damage_multipliers)));
     ui.EndRows();
 }
 
@@ -365,10 +384,10 @@ AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& ga
         "Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on "
         "modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own "
         "installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.";
-    std::error_code ec;
     if (installed) view.game_folder = game_dir;
     view.user_folder = UserDataDir();
-    if (installed && std::filesystem::is_directory(game_dir / "savegame", ec)) view.saves_folder = game_dir / "savegame";
+    view.logs_folder = LogsDir();
+    view.settings_file = SettingsPath();
     const std::string missing = "Not installed";
     view.facts = {{"Port version", STONEKEEP_VERSION},
                   {"Game version", installed && !game_version.empty() ? game_version : missing},
@@ -392,23 +411,22 @@ void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& a
         if (ui.ButtonRow(label, help, button) && actions.open_folder) actions.open_folder(path);
     };
     if (!view.game_folder.empty())
-        folder_row("Game files", "Where the imported game is read from.", "Open game folder", view.game_folder);
-    folder_row("User data", "Settings, logs and the imported game.", "Open user folder", view.user_folder);
-    if (!view.saves_folder.empty())
-        folder_row("Save data", "The game's saved games.", "Open save folder", view.saves_folder);
-    if (ui.ButtonRow("Settings file", "Launcher choices stored as plain text.", "Show settings file") &&
-        actions.show_settings_file)
-        actions.show_settings_file();
+        folder_row("Game files", "The original files the installer prepared. The game never writes here.", "Open game folder",
+                   view.game_folder);
+    folder_row("Saves and settings", "Saved games, the game's own configuration and the settings file.",
+               "Open saves and settings folder", view.user_folder);
+    if (ui.ButtonRow("Settings file", "Launcher choices stored as plain text.", "Show settings file") && actions.show_file)
+        actions.show_file(view.settings_file);
     if (ui.ConfirmRow("Reset settings", "Put the launcher and display settings back to their defaults. Saves and the "
                       "imported game are kept.",
                       "Reset all settings", "Put every setting back to its default?", "Reset") &&
         actions.reset_settings)
         actions.reset_settings();
     ui.Heading("Diagnostics");
-    ui.Toggle("Detailed logging", "Keeps logs for normal sessions. A session that ends with an error keeps its log.",
-              keys::kDetailedLogging, true);
-    if (ui.ButtonRow("Logs folder", "Open the folder containing session logs", "Open logs folder") && actions.open_logs)
-        actions.open_logs();
+    ui.Toggle("Detailed logging", "Keeps logs for normal sessions. A session that ends with an error, or has a crash report "
+              "or a capture, keeps its log.", keys::kDetailedLogging, true);
+    folder_row("Logs folder", "Session logs, crash reports, minidumps and Alt+F8 captures.", "Open logs folder",
+               view.logs_folder);
     ui.InfoGrid(view.facts);
     ui.Info("Libraries", view.libraries.c_str());
     ui.Link(kPortRepository, std::string("https://") + kPortRepository);

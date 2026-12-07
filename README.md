@@ -49,9 +49,9 @@ Implemented:
   With Skip Dialogue on, A or Space also advances a dialogue page or skips a movie.
   Windows' own key messages for the controller are dropped, so touching it never
   ends a movie.
-- Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay,
+- Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay, Cheats,
   Controls and About, Sponsor on GitHub, one settings.ini for the launcher, the
-  game and its F10 menu, with earlier settings migrated.
+  game and its F10 menu.
 - The lifted code reaches the intro movie and renders it at 640x480.
 - The transition out of the intro, the first playable area (Thera's tutorial
   in the dungeon), movement, mouse interaction with the scenery and the
@@ -70,14 +70,17 @@ to SK_V12.EXE of Interplay's official 1.2 patch. The English release ships it as
 patch's script fixes inside its data; the other three ship it as PATCH/SK_V12.EXE with the scripts
 beside it and play it over their own data, as their GOG menus' 1.2 option does (French and
 Brazilian Portuguese text with English voices; German text and voices). The localized releases'
-own executables and the retail CD-ROM 1.0 executable are recognised and refused with the reason.
+own executables are recognised and refused with the reason. A retail CD-ROM install (1995, version 1.0) is imported as
+the same 1.2 state: the CD is read from its ISO or BIN/CUE image and the official patch (SK_P12.ZIP) supplies the 1.2
+files; see docs/install-discovery.md.
 
 ## Requirements
 
 - Windows 10/11 x64.
-- The GOG.com English installation of Stonekeep (build id
-  `58502334408914892`, `SK.EXE` SHA-256
-  `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2`).
+- A GOG.com installation of Stonekeep: English (build id `58502334408914892`), French, German
+  or Brazilian Portuguese. The executable that is run, SK.EXE or PATCH\SK_V12.EXE, has SHA-256
+  `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2`. Alternatively a retail CD-ROM install with its
+  ISO or BIN/CUE image and Interplay's official patch `SK_P12.ZIP` in the same folder tree.
 - MSYS2 CLANG64 with clang, CMake, Ninja and SDL3.
 - Python 3.13 with `capstone` and `pefile`.
 
@@ -95,17 +98,26 @@ py -3 -m pip install -r tools\requirements.txt
 ```
 
 The outputs are staged in `build\stage`. `-GamePath` (or `STONEKEEP_GAME`)
-points at the folder that contains `SK.EXE`; without it the script looks at the
-launcher settings, the GOG registry entry and the usual GOG folders.
-`-Target game|launcher`, `-SkipLift`, `-ForceLift`, `-Clean` and `-NoStage` are
+points at an installation or at a folder that contains one: `SK.EXE` or
+`PATCH\SK_V12.EXE` is searched up to five subfolder levels down, with the rules the
+launcher uses ([docs/install-discovery.md](docs/install-discovery.md)). Without it the
+script looks at the launcher settings, the editions already prepared, the GOG registry entry
+and the usual GOG folders.
+`-SkipLift`, `-ForceLift`, `-Clean` and `-NoStage` are
 available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
 boots a private copy of the game headlessly and requires a lit frame.
 
 ## Run
 
-Use the launcher and import the folder that contains `SK.EXE`. The imported
-copy is placed in `%LOCALAPPDATA%\Stonekeep Recompiled\install`; the original
-installation is never modified.
+Use the launcher and select your original installation, a folder that contains it, or
+a folder with several editions (subfolders are searched up to five levels, never outside the
+folder you pick). One valid installation is imported at once; with several you choose which. The
+imported copy is placed in `game\prepared\<edition>` beside the program (in the repository
+when built with `build.ps1`); the original installation is never modified, and importing another
+edition keeps the ones already imported. Saves,
+settings and the game's CONFIG are in `user\`, numbered logs, crash reports,
+dumps and captures in `logs\` (`build\logs` in development). Nothing is stored in
+`%LOCALAPPDATA%`. See [docs/storage-and-diagnostics.md](docs/storage-and-diagnostics.md).
 
 For a headless check (no window, no audio):
 
@@ -128,7 +140,7 @@ map-export tools are described in
 ## Layout
 
 ```
-src/core/        identity, import, settings contract, paths, logging, SHA-256, process
+src/core/        identity, import, settings contract, paths, saves redirect, logging, crash report, SHA-256, process
 src/common/      display arithmetic, monitors and graphics cards (launcher and game)
 src/runtime/     native host: dos32, presenter, ImGui overlay, controller, HMI boundary
 src/launcher/    SDL3 + Dear ImGui + TRG launcher

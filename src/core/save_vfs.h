@@ -1,0 +1,45 @@
+// Which of the game's files are the game's and which are the player's, and where the player's are kept.
+//
+// SK.EXE opens everything by a DOS path under its root, the prepared edition folder (game\prepared\<edition>). It writes
+// only these, and they are redirected out of that folder (dos32_map_path, runtime/main.cpp):
+//   CONFIG                      the game's own configuration: user\config\<edition>\CONFIG
+//   savegame\gameNN\*           the twenty save slots (gameinfo.sav, gameinfo.dat, bmap.dat, imptext.txt, inven.txt,
+//                               notes.dat, runes.dat, levelNN.SAV): user\saves\<edition>\savegame\gameNN\*
+//   savegame\* (the rest)       the session's work files, written again when a game starts or a floor is entered
+//                               (bmap.dat, imptext.txt, inven.txt, notes.dat, runes.dat, *.SAV, voiceshd):
+//                               user\cache\<edition>\savegame\*
+// Everything else is original and stays where the installer prepared it. Editions never share a folder.
+#pragma once
+
+#include <filesystem>
+#include <string>
+
+namespace sk {
+
+enum class FileClass { kOriginal, kConfig, kPersistent, kSession };
+
+struct SaveRoots {
+    std::filesystem::path game;        // the prepared edition folder: what dos32 calls drive C:
+    std::filesystem::path config_dir;  // holds CONFIG
+    std::filesystem::path saves_dir;   // holds savegame\gameNN
+    std::filesystem::path session_dir; // holds savegame\*
+};
+
+// The same order as dos32_path_op.
+enum class PathOp { kRead, kWrite, kCreate, kMkdir, kDelete, kFind, kRenameFrom };
+
+// `relative` is a path under the game folder, either separator, any case, a leading separator allowed.
+FileClass ClassifyGameFile(const std::string& relative);
+
+// The path under the game folder when `host_path` is inside `game`; empty otherwise.
+std::string RelativeToGame(const std::filesystem::path& game, const std::string& host_path);
+
+// Where a file of that class is kept: empty for the original ones.
+std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& relative);
+
+// What dos32 uses for a path it built. Returns false for the path as it is (an original file, or one the player has not
+// written yet and the game folder holds); otherwise `out` is the path to use. Makes the folders a write needs, and
+// copies a file the game opens for writing from the game folder when it has no copy of its own yet.
+bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op, std::string* out, std::string* error);
+
+}

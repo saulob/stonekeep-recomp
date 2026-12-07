@@ -42,7 +42,8 @@ typedef struct {
     const char* driver;
     int rate;
     int live;
-    uint64_t mixed_frames, clipped_samples;
+    uint64_t mixed_frames, clipped_samples, limited_frames;
+    float lowest_gain;
     float peak;
     uint64_t underruns, backlog_drops, producer_stalls;
     uint32_t queue_target_periods;

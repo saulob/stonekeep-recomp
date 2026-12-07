@@ -1,0 +1,93 @@
+# Storage, logs and crash reports
+
+Where everything lives and what a crash leaves behind. The layout is resolved in one
+place, `src/core/paths.cpp` (`sk::ResolveLayout`), and the launcher, the game, the build scripts and the tools
+all use the same answer. Nothing depends on the working directory.
+
+## Layout
+
+The program finds its folders from where its executable is, in this order:
+
+| Mode | When | `root` |
+| --- | --- | --- |
+| Development | the executable is in `<repo>\build\stage` or `<repo>\build\cmake\<toolchain>[\bin]` | the repository |
+| Portable | anywhere else (a downloaded folder, an installer's target) | the executable's folder |
+| User data | Linux only: an AppImage whose own folder is read-only | `$XDG_DATA_HOME/stonekeep-recompiled` (`~/.local/share/stonekeep-recompiled`) |
+
+An AppImage uses the folder that holds the `.AppImage` file when it is writable; this is path resolution only: the Linux
+renderer is not implemented and none of it has been run on Linux.
+
+```
+<root>\
+  game\prepared\<edition>\   the original files, prepared by the launcher's import (never written by the game)
+  user\
+    stonekeep.ini            the port's settings (launcher, game and F10 menu share it); controller.ini
+    config\<edition>\CONFIG  the game's own configuration, kept apart so the prepared folder stays original
+    saves\<edition>\savegame\gameNN\...   the save slots
+    cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
+    cache\staging\           an import in progress
+  logs\                      stonekeep_NNN.log, launcher_NNN.log, crash reports, dumps, captures
+```
+
+In development `logs` is `<repo>\build\logs` and the build scripts write `<repo>\build\logs\build\build_NNN.log`. `game`
+and `user` are in the repository (and in `.gitignore`), so `build.ps1 -Clean`, which removes only `build\cmake\clang64`,
+`build\stage` and the lift stamp, never touches a save or a setting.
+
+Absolute development paths on this machine: executables `S:\VisualStudio\repos\stonekeep-recomp\build\stage`, prepared
+editions `...\game\prepared\<edition>`, settings `...\user\stonekeep.ini`, saves `...\user\saves\<edition>`, runtime logs
+`...\build\logs`, build logs `...\build\logs\build`.
+
+Overrides (all optional): `STONEKEEP_PORTABLE_DIR` (a folder holding `game`, `user` and `logs`), `STONEKEEP_USER_DIR`,
+`STONEKEEP_LOGS_DIR`, `STONEKEEP_GAME_DIR` (the folder holding the editions), and `STONEKEEP_GAME` for the build and the
+tools (a folder with `SK.EXE`).
+
+## What the game may write
+
+`dos32` builds every host path under the prepared edition's folder; `src/core/save_vfs.cpp` classifies each one and the
+`dos32_map_path` hook (third_party/pcrecomp/PATCHES.md) redirects the writable ones:
+
+| File | Class | Redirected to |
+| --- | --- | --- |
+| everything else (`SK.EXE`, `DATA`, `CD`, `PATCH`, movies, `install.ini`) | original | not redirected; never written |
+| `CONFIG` | config | `user\config\<edition>\CONFIG` (the first write copies the release's file) |
+| `savegame\gameNN\*` | persistent | `user\saves\<edition>\savegame\gameNN\*` |
+| any other `savegame\*` (`bmap.dat`, `levelNNa.SAV`, `runes.dat`, ...) | session | `user\cache\<edition>\savegame\*` |
+
+A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
+Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so
+incompatible saves are never mixed.
+
+## Logs, retention and captures
+
+- One log per session, numbered per program (`stonekeep_NNN.log`, `launcher_NNN.log`), created exclusively: a number is
+  never reused while the log, a crash report, a dump or a capture folder of that session exists, and a file already there is
+  never opened for writing.
+- The first lines of a game log carry the port version and build, the effective paths and layout mode, the original game's
+  edition and build, and the relevant settings.
+- Detailed logging off discards a session's log at a clean exit unless the session left a crash report, a dump or a capture.
+- The newest 50 sessions of each program are kept; a session that has a crash report, a dump or a capture folder is never
+  pruned, and neither are captures.
+- Alt+F8 writes `logs\stonekeep_NNN\scene_capture_K` (K counts per session), so a capture is tied to its session and never
+  overwrites one from another run. Captures from before this change (`logs\scene_capture_N`) are still read by the tools
+  (`tools\sk_maps.py capture_folders`, `tests/navigation_tests.c`, `tests/waypoint_tests.c`, `tests/test_scene_captures.py`).
+
+## Crash reports
+
+`src/runtime/crash_guard.c` (adapted from Alienation's guard) and `src/core/crash_report.c` (Odin Sphere's format) install
+one reporter. `dos32` has its own vectored handler; it calls `dos32_on_fault` first, which is the guard, so there is one
+handler and one report. The crashing thread writes a one-line emergency note from static memory, then a watchdog thread
+writes, with the log already flushed:
+
+- `stonekeep_NNN.crash.txt` and the same block in the log: exception code and name, address, faulting module and offset,
+  access type and address, the thread, the native call stack, the guest registers and the last known guest routine, the
+  effective paths, the relevant settings, and the combat context (the last Drake attack and hit);
+- `stonekeep_NNN.dmp` (a second dump of one session is `stonekeep_NNN_2.dmp`), a minidump.
+
+The report holds no account name, machine name or environment dump; the paths in it are the layout's, so a portable install under a
+user profile shows that profile's folder name. The native call stack is the code addresses found among the first stack
+words (best effort, no unwinding, nothing run in the handler that could take a lock).
+
+## Distribution
+
+See `packaging/README.md`: game files, saves, settings, logs, dumps, captures, caches, temporary folders and developer paths
+are never packaged.

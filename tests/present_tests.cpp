@@ -375,6 +375,37 @@ void TestHotkeys() {
     CHECK(sk_hotkey_label(SK_KEY_FULLSCREEN, tiny, sizeof tiny) < (int)sizeof tiny);
 }
 
+// Every row of the menu stays reachable at 100%, 150% and 225%: the panel never leaves the view, and when the rows do not all
+// fit its body scrolls (the selected row is scrolled into view) while the header and the footer stay.
+void TestMenuFitsOrScrolls() {
+    sm_state_t s{};
+    sm_values_t v{};
+    sm_row_t rows[SM_ROWS_MAX];
+    sm_open(&s);
+    const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+    CHECK(count == SM_ITEM_COUNT + 4 && count <= SM_ROWS_MAX && count <= DML_HITS_MAX);
+    for (const float view_w : {640.0f, 800.0f, 1280.0f, 1920.0f, 3840.0f}) {
+        const float view_h = view_w * 0.75f;
+        for (const float dpi : {1.0f, 1.5f, 2.25f}) {
+            const float em = 13.0f * dpi;
+            dml_params_t p{};
+            p.view_w = view_w;
+            p.view_h = view_h;
+            p.em = em;
+            p.pad = em * 0.8f;
+            p.panel_w = em * 30.0f;
+            p.body_h = em * 1.9f * static_cast<float>(count);
+            p.footer_h = em * 3.0f;
+            dml_layout_t l;
+            dml_layout(&p, &l);
+            const float margin = dml_margin(view_w, view_h, em);
+            CHECK(l.panel.y >= margin - 0.01f && l.panel.y + l.panel.h <= view_h - margin + 0.01f);
+            CHECK(l.body.h <= p.body_h + 0.01f && (l.scrolls != 0) == (l.body.h < p.body_h - 0.01f));
+            CHECK(dml_inside(&l.close, &l.panel) && dml_inside(&l.footer, &l.panel));
+        }
+    }
+}
+
 void TestSettingsMenu() {
     sm_state_t s{};
     sm_values_t v{};
@@ -437,30 +468,61 @@ void TestSettingsMenu() {
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
     }
     {
-        // Infinite Health and Unlock All Doors end the Gameplay section; the Controls section and its Controller row are gone.
+        // Show Enemy Health ends Gameplay; Cheats follows with Infinite Health, Unlock All Doors, Unarmed Damage and Damage Multiplier; the
+        // Controls section and its Controller row are gone.
         CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
         CHECK(sm_click(&s, &v, SM_UNLOCK_DOORS) == SM_CHANGED && v.unlock_doors == 1 && v.infinite_health == 1);
+        CHECK(sm_click(&s, &v, SM_SHOW_ENEMY_HEALTH) == SM_CHANGED && v.show_enemy_health == 1 && v.unlock_doors == 1);
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
-        int health = -1, doors = -1, objective = -1, close = -1, sections = 0;
+        int health = -1, doors = -1, unarmed = -1, multiplier = -1, objective = -1, enemy = -1, close = -1, cheats = -1, sections = 0;
         for (int i = 0; i < count; ++i) {
             if (rows[i].kind == SM_ROW_SECTION) {
                 ++sections;
                 CHECK(std::strcmp(rows[i].text, "Controls") != 0);
+                if (std::strcmp(rows[i].text, "Cheats") == 0) cheats = i;
             }
             CHECK(std::strcmp(rows[i].text, "Controller") != 0);
             if (rows[i].item == SM_INFINITE_HEALTH) health = i;
             if (rows[i].item == SM_UNLOCK_DOORS) doors = i;
+            if (rows[i].item == SM_UNARMED_DAMAGE) unarmed = i;
+            if (rows[i].item == SM_DAMAGE_MULTIPLIER) multiplier = i;
             if (rows[i].item == SM_OBJECTIVE_TEXT) objective = i;
+            if (rows[i].item == SM_SHOW_ENEMY_HEALTH) enemy = i;
             if (rows[i].item == SM_CLOSE) close = i;
         }
-        CHECK(sections == 3 && health == objective + 1 && doors == health + 1 && close == doors + 1);
+        CHECK(sections == 4 && enemy == objective + 1 && cheats == enemy + 1 && health == cheats + 1 && doors == health + 1 &&
+              unarmed == doors + 1 && multiplier == unarmed + 1 && close == multiplier + 1);
+        CHECK(count <= SM_ROWS_MAX && count == SM_ITEM_COUNT + sections);
+        CHECK(std::strcmp(rows[enemy].text, "Show Enemy Health") == 0 && std::strcmp(rows[enemy].value, "On") == 0 && rows[enemy].lit);
         CHECK(std::strcmp(rows[health].text, "Infinite Health") == 0 && std::strcmp(rows[health].value, "On") == 0 && rows[health].lit);
         CHECK(std::strcmp(rows[doors].text, "Unlock All Doors") == 0 && std::strcmp(rows[doors].value, "On") == 0 && rows[doors].lit);
+        CHECK(std::strcmp(rows[unarmed].text, "Unarmed Damage") == 0 && std::strcmp(rows[unarmed].value, "Off") == 0 && !rows[unarmed].lit);
+        CHECK(std::strcmp(rows[multiplier].text, "Damage Multiplier") == 0 && std::strcmp(rows[multiplier].value, "1x") == 0 && !rows[multiplier].lit);
+        // Unarmed Damage toggles with a click, Enter and Left or Right, and nothing else changes with it.
+        CHECK(sm_click(&s, &v, SM_UNARMED_DAMAGE) == SM_CHANGED && v.unarmed_damage == 1 && v.damage_multiplier == 0);
+        sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        CHECK(std::strcmp(rows[unarmed].value, "On") == 0 && rows[unarmed].lit);
+        s.cursor = SM_UNARMED_DAMAGE;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.unarmed_damage == 0);
+        CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.unarmed_damage == 1);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.unarmed_damage == 0 && v.infinite_health == 1);
         CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 0);
         s.cursor = SM_UNLOCK_DOORS;
         CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.unlock_doors == 0);
         CHECK(std::strcmp(sm_rows(&s, &v, rows, SM_ROWS_MAX) > doors ? rows[doors].value : "", "Off") == 0 && !rows[doors].lit);
-        CHECK(sm_rows(&s, &v, rows, SM_ROWS_MAX) <= SM_ROWS_MAX);
+        // The multiplier steps through 1x, 2x, 4x, 6x, 10x, 100x with Right, Enter and clicks, and wraps back with Left.
+        static const char* const kLabels[] = {"1x", "2x", "4x", "6x", "10x", "100x"};
+        s.cursor = SM_DAMAGE_MULTIPLIER;
+        for (int i = 1; i < 6; ++i) {
+            CHECK(sm_key(&s, &v, i % 2 ? 0x27 : 0x0D, 1, 0) == SM_CHANGED && v.damage_multiplier == i);
+            sm_rows(&s, &v, rows, SM_ROWS_MAX);
+            CHECK(std::strcmp(rows[multiplier].value, kLabels[i]) == 0 && rows[multiplier].lit);
+        }
+        CHECK(sm_click(&s, &v, SM_DAMAGE_MULTIPLIER) == SM_CHANGED && v.damage_multiplier == 0);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.damage_multiplier == 5);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.damage_multiplier == 4);
+        v.damage_multiplier = 0;
+        CHECK(sm_click(&s, &v, SM_SHOW_ENEMY_HEALTH) == SM_CHANGED && v.show_enemy_health == 0);
     }
     {
         // A row's name carries the hotkey that does the same, and only a hotkey that exists.
@@ -473,7 +535,9 @@ void TestSettingsMenu() {
                          {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
                          {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
                          {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_INFINITE_HEALTH, "Infinite Health"},
-                         {SM_UNLOCK_DOORS, "Unlock All Doors"}};
+                         {SM_UNLOCK_DOORS, "Unlock All Doors"},              {SM_UNARMED_DAMAGE, "Unarmed Damage"},
+                         {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},
+                         {SM_SHOW_ENEMY_HEALTH, "Show Enemy Health"}};
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         for (const auto& expected : kExpected)
             for (int i = 0; i < count; ++i)
@@ -730,6 +794,7 @@ int main() {
     TestFrameCounterCountsPresentedFrames();
     TestCounterBoxFollowsTheWindowNotTheGame();
     TestHotkeys();
+    TestMenuFitsOrScrolls();
     TestSettingsMenu();
     TestPadDefaultsAreTheRequestedLayout();
     TestSyntheticKeysNeverReachTheGame();

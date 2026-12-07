@@ -50,8 +50,13 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_WAYPOINTS: v->waypoints ^= 1; return 1;
     case SM_WAYPOINT_ROUTE: v->waypoint_route ^= 1; return 1;
     case SM_OBJECTIVE_TEXT: v->objective_text ^= 1; return 1;
+    case SM_SHOW_ENEMY_HEALTH: v->show_enemy_health ^= 1; return 1;
     case SM_INFINITE_HEALTH: v->infinite_health ^= 1; return 1;
     case SM_UNLOCK_DOORS: v->unlock_doors ^= 1; return 1;
+    case SM_UNARMED_DAMAGE: v->unarmed_damage ^= 1; return 1;
+    case SM_DAMAGE_MULTIPLIER:
+        v->damage_multiplier = wrap(v->damage_multiplier, direction, SK_COUNT_OF(sk_damage_multipliers));
+        return 1;
     default: return 0;
     }
 }
@@ -123,9 +128,15 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_WAYPOINTS, "Enable Waypoints", k_off_on[v->waypoints != 0], v->waypoints != 0);
     item(s, rows, &n, max, SM_WAYPOINT_ROUTE, "Show Waypoint Route", k_off_on[v->waypoint_route != 0], v->waypoint_route != 0);
     item(s, rows, &n, max, SM_OBJECTIVE_TEXT, "Show Objective Text", k_off_on[v->objective_text != 0], v->objective_text != 0);
+    item(s, rows, &n, max, SM_SHOW_ENEMY_HEALTH, "Show Enemy Health", k_off_on[v->show_enemy_health != 0],
+         v->show_enemy_health != 0);
+    section(rows, &n, max, "Cheats");
     item(s, rows, &n, max, SM_INFINITE_HEALTH, "Infinite Health", k_off_on[v->infinite_health != 0],
          v->infinite_health != 0);
     item(s, rows, &n, max, SM_UNLOCK_DOORS, "Unlock All Doors", k_off_on[v->unlock_doors != 0], v->unlock_doors != 0);
+    item(s, rows, &n, max, SM_UNARMED_DAMAGE, "Unarmed Damage", k_off_on[v->unarmed_damage != 0], v->unarmed_damage != 0);
+    item(s, rows, &n, max, SM_DAMAGE_MULTIPLIER, "Damage Multiplier",
+         label(sk_damage_multipliers, SK_COUNT_OF(sk_damage_multipliers), v->damage_multiplier), v->damage_multiplier > 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);
     return n;
 }

@@ -7,10 +7,10 @@
 
 namespace sk {
 
-enum class PageId { kPlay, kDisplay, kGraphics, kGameplay, kControls, kAbout };
+enum class PageId { kPlay, kDisplay, kGraphics, kGameplay, kCheats, kControls, kAbout };
 
 inline constexpr PageId kPageOrder[] = {PageId::kPlay,     PageId::kDisplay,  PageId::kGraphics,
-                                        PageId::kGameplay, PageId::kControls, PageId::kAbout};
+                                        PageId::kGameplay, PageId::kCheats,   PageId::kControls, PageId::kAbout};
 
 struct PageIconAsset {
     PageId page;

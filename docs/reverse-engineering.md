@@ -58,7 +58,7 @@ exceed the instruction limit.
 
 ## Load a snapshot
 
-`--snapshot` takes an Alt+F8 `scene_capture_N` folder or its `memory.bin`. The dump holds guest memory below
+`--snapshot` takes an Alt+F8 capture folder (`stonekeep_NNN\scene_capture_K`, or `scene_capture_N` from an older version) or its `memory.bin`. The dump holds guest memory below
 `0x06000000` without all-zero pages. Image pages are overlaid, other pages are mapped only when the code touches
 them. `patched_code_pages` lists code pages that differ from the file.
 
@@ -348,10 +348,65 @@ with +9 = -1, the facing side a closed door and the callback the cell's own; it 
 word, keys and saves stay as the game keeps them. `DoorUnlockTests` checks this on level01's key door at (14, 10);
 with `STONEKEEP_DOOR_AUDIT=1` it also audits every floor against the list.
 
+### Gates: the runecaster on level02
+
+Log 001 (2026-12-06) showed "no route: blocked from 2,7" for `ruins2.runecaster` at (11, 14). The MAZ grid explains it: the
+walkable cells of level02 fall in regions (walls and doors), and the party's region (the arrival at (2, 7)), the runecaster's
+26 cells and the creature that carries key type 158 (KY07, at (21, 5)) are three different ones. The initial grid has no
+passage between them, so the breadth-first search was right. Facts, each with how it was obtained:
+
+| Fact | How |
+| --- | --- |
+| The forward step (`0x4726E3`, called by the forward key at `0x421815`) reads only the wall bit of the cell it leaves; the backward step (`0x472A0F`) likewise. With one side of an edge walled the party leaves through the open side and cannot come back | original routine executed: each of the three pushed-wall edges with both, either and no bit set (`tests/test_gates.py`) |
+| Cell codes 53-59 and 161 wrap `0x42C7E5` with a side mask (N, S, E, W, N+S, E+W, all; 161 as 53). Phase 3 clears the party's side and returns 1, the same key press steps through, phase 2 of the cell reached sets the bit behind the party again. On level02 (10, 4)/(10, 5), (10, 11)/(10, 12) and (22, 13)/(22, 14) are crossed both ways and the walls are as before | original routine executed (only the animation `0x4734D0`, the view call `0x40338B` and a redraw flag setter are stubbed) |
+| On other floors 56 crossings pass and 23 are refused by the floor's level handler or change the walls (levels 3, 13, 16, 17, 20); they stay out of the route until each handler is read (levels 3 and 17 since read, below) | original routine executed with one capture's flags |
+| Cell code 121 at (6, 19): item type 0x9E in hand with phase 0x13 sets the lock word to 1 (`0x45A433`) and `0x45B392` clears the east wall of (4, 19) and the west wall of (5, 19). Type 0x9F (159) leaves both shut | original routine executed |
+| With that wall open the party's region and the runecaster's are one | static data on the MAZ grid |
+| Type 158 is carried by the creature of type 1 that starts at (21, 5); no other copy on level02 | MAZ (`tests/test_gates.py`) |
+| The level handler of level02 (`0x45005E`) is a no-op; no other cell callback writes a wall of these regions for phases 0 to 79 | original routines executed (phases 0-79 on every cell code with the party on its cell facing each way; only the codes above wrote a wall; the key lock needs the item in hand, so it was run with one) |
+| The door between (10, 20) and (10, 21) (codes 128/129) is a lock word door; the MAZ lock word is 0, which the routine answers as open | original routine executed (`sk_doors.py`) |
+| The scripted room (4-9, 19-22) with codes 132-139 writes cell fields and spawns; whether it stops the party is not proven | not yet validated |
+
+The route is therefore: walk into the wall at (10, 4) facing south (or one of the other two), defeat the creature at (21, 5)
+for its key, come back through the wall, use the key on the lock at (6, 19) facing south, walk to (11, 14). `src/runtime/route.c`
+steps by the side of the cell left and walks the proven pushed walls (`gt_passage`); `src/runtime/gates.c` plans the first
+action for an objective whose cells have no route: it opens each gate's wall in a copy of the snapshot and asks the same route
+search whether the target is then reachable. It reads the snapshot and `party_has` only. The objective panel and the HUD show the
+immediate action; the compass and the route point to its cell. With no proven action the log line carries the regions found.
+
+`python -B -m unittest tests.test_gates` runs the proofs (research environment, a scene capture and the installed game).
+
+### Regions of the objectives (initial grid)
+
+`python -B tools/objective_regions.py` steps from each proven arrival by the side of the cell left and through the proven pushed
+walls, and asks whether it reaches the cells beside an objective's place (static data, not play). Without actions 10 of the 16
+objectives with places are reachable; `ruins2.runecaster`, `ice.helion_orb`, `tower2.cross` and `tower3.circle` are not.
+With `--actions` the gates of `k_gates` count as opened and the warps of `k_warps` as taken, and all 14 objectives whose floor
+has a proven arrival are reachable; `faerie.yoth_orb` and `pits.saffrini_orb` have none. Each fact below was obtained by
+running the original routines under Unicorn on the floor built by the original loader and init (`tests/test_gates.py`).
+
+| Fact | Where |
+| --- | --- |
+| level03 code 162 at (24, 20) speaks once (key field at phase 2 and 4), then is code 55's callback: (24, 20) east / (25, 20) west and (27, 29) / (27, 30) are pushed walls; the level handler only starts an ambient sound. The statue is reached from (28, 22) | `k_passages` |
+| Phase 0x12C is the melee routine's strike at the wall ahead (`0x437AB7`): damage in `0x69C516`, attacker in `0x69C42A`, weapons at `0x6624B4 + member * 0x38` | `GT_ACTION_STRIKE` |
+| level09 (floor 12) code 339 at (21, 27) facing west: field 5 (+0x0B) holds 5 hit points after the floor's first init; strikes subtract the damage, at 0 both sides open, with any weapon | `k_gates` |
+| level09 code 340 at (24, 16) facing north: opens (24, 16) north / (24, 15) south only with type 71 (HAM3) in the attacking hand; HAM3 lies in the chest at (20, 27), behind the ice wall | `k_gates`, `k_sources` |
+| level09 code 341 at (31, 1) opens (31, 11)/(31, 12) towards the stairs down on phase 0x43 with `[0x69C442] == 0x2B` (a spell); not modelled | pending |
+| level13a's handler (`0x447D9D`) is `ret`; its init's first visit creates the ANKH (232) with `0x46D8A0` and places it at (6, 4) with `0x46D060`; 17 pushed-wall sides cross both ways | `tower1.ankh`, `k_passages` |
+| level13b's init sets codes 490 at (4, 4) and 501 at (10, 10) through `mov eax, edx` (`sk_doors.init_codes` follows it). Phase 3 with the items held (`0x45B0D8`) calls `0x42C643`/`0x42C766` (same floor) or `0x492BA6` (destination floor in the first stack word) and the step is not taken: ankh warps (14, 8) N → (3, 11) W and (3, 11) E → (14, 8) S; crescent (8, 5) S → level13c (10, 7); cross (10, 10) N → level13a (11, 17); and back the same way | `k_warps` |
+| level13b's closets: a push arms the closet ahead (field 4) and the step into it moves the party: (5, 4) W → (7, 2), (8, 2) W → (4, 4), (14, 6) S → (13, 9), (13, 8) S → (14, 7) | `k_warps` |
+| level13c: the circle's region is reached only from the crescent portal's arrival at (10, 7); (6, 1) facing east with ANKH, CIRC, CRES and CROS goes to level13d (6, 6) | `k_warps`, `ob_entry` |
+
+`gt_plan` asks for the action on the shortest chain (at most three gates or warps) that the party can get to now, the nearest of
+those: the ice wall, then the hammer from its chest, then the hammer's wall. `gt_plan_floor` leads to a warp up or down whose
+items are carried. An objective entered only by a warp (`tower3.circle`, from level13b) is led to that floor first.
+`ob_floor_change_proven` takes a warp's arrival as play. Still open: the spell door (31, 1) on level09, the two-cell nook at
+level13a's arrival from level13e (17, 6), and `sk_emu.transition()`, which reads ecx (the current floor) as the destination.
+
 ## Tests
 
 ```powershell
-$env:STONEKEEP_SCENE_CAPTURES = "$env:LOCALAPPDATA\Stonekeep Recompiled\logs"
+$env:STONEKEEP_SCENE_CAPTURES = "<repo>\build\logs"   # or the logs folder of a portable install
 & $py -B -m unittest tests.test_unicorn
 ```
 

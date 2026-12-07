@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <map>
 #include <sstream>
@@ -12,6 +13,7 @@
 #include "core/ini.h"
 #include "core/paths.h"
 #include "core/sha256.h"
+#include "core/source_files.h"
 
 namespace sk {
 namespace {
@@ -32,12 +34,6 @@ std::vector<std::string> Split(const std::string& text, char separator) {
     return out;
 }
 
-std::filesystem::path RelativePath(const std::string& text) {
-    std::string normalized = text;
-    std::replace(normalized.begin(), normalized.end(), '/', '\\');
-    return PathFromUtf8(normalized);
-}
-
 std::vector<GameVersion> ParseVersions(const std::string& text) {
     std::vector<GameVersion> versions;
     IniFile ini;
@@ -50,6 +46,8 @@ std::vector<GameVersion> ParseVersions(const std::string& text) {
         version.source = ini.Get(id, "source");
         version.edition = ini.Get(id, "edition", version.source);
         version.version = ini.Get(id, "version");
+        version.prepared_version = ini.Get(id, "prepared_version", version.version);
+        version.official_patch = ini.GetBool(id, "official_patch", false);
         version.supported = ini.GetBool(id, "supported", true);
         version.note = ini.Get(id, "note");
         version.text_language = ini.Get(id, "text_language");
@@ -143,99 +141,209 @@ void Describe(const GameVersion& version, InstallCheck* check) {
     check->version_id = version.id;
     check->version_name = VersionLabel(version);
     check->version_number = version.version;
+    check->prepared_version = version.prepared_version;
     check->edition = version.edition;
     check->text_language = version.text_language;
     check->voice_language = version.voice_language;
     check->exe = version.exe;
 }
 
-// The version's required and key files, against `source`.
-void CheckFiles(const GameVersion& version, const std::filesystem::path& source, InstallCheck* check) {
+bool HasPrefixNoCase(const std::string& text, const char* prefix) {
+    const std::string head = Lower(text.substr(0, std::strlen(prefix)));
+    return head == prefix;
+}
+
+struct FileReport {
+    std::vector<std::string> missing, differs;
+    int matched = 0;
+    int matched_on_disk = 0;  // of `matched`, the files that are in the installation itself
     std::string error;
+};
+
+FileReport CheckFiles(const GameVersion& version, SourceSet* sources) {
+    FileReport report;
+    const auto add = [](std::vector<std::string>* list, const std::string& name) {
+        if (std::find(list->begin(), list->end(), name) == list->end()) list->push_back(name);
+    };
     for (const std::string& required : version.required) {
-        std::error_code ec;
-        if (!std::filesystem::exists(source / RelativePath(required), ec)) check->missing.push_back(required);
+        if (!sources->Exists(required)) add(&report.missing, required);
     }
     for (const auto& file : version.key_files) {
-        std::filesystem::path path = source / RelativePath(file.relative_path);
-        long long size = 0;
-        if (!FileSize(path, &size)) {
-            if (std::find(check->missing.begin(), check->missing.end(), file.relative_path) == check->missing.end())
-                check->missing.push_back(file.relative_path);
+        const SourceFile found = sources->Find(file.relative_path);
+        if (!found.found) {
+            add(&report.missing, file.relative_path);
             continue;
         }
-        if (file.size > 0 && size != file.size) {
-            check->missing.push_back(file.relative_path);
-            check->error = "a required file has an unexpected size: " + file.relative_path;
+        if ((file.size > 0 && found.size != file.size) ||
+            (!file.sha256.empty() && sources->Hash(file.relative_path) != file.sha256)) {
+            add(&report.differs, file.relative_path);
             continue;
         }
-        if (!file.sha256.empty()) {
-            std::string actual;
-            if (!Sha256File(path, &actual, &error) || Lower(actual) != file.sha256) {
-                check->missing.push_back(file.relative_path);
-                check->error = "a required file failed its fingerprint: " + file.relative_path;
-            }
-        }
+        ++report.matched;
+        if (found.OnDisk()) ++report.matched_on_disk;
     }
-    if (!check->missing.empty() && check->error.empty()) check->error = "the installation is incomplete";
-    check->ok = check->missing.empty();
+    return report;
+}
+
+std::vector<std::string> Common(const std::vector<std::string>& a, const std::vector<std::string>& b) {
+    std::vector<std::string> out;
+    for (const std::string& item : a)
+        if (std::find(b.begin(), b.end(), item) != b.end()) out.push_back(item);
+    return out;
+}
+
+std::string Join(const std::vector<std::string>& items, size_t limit) {
+    std::string out;
+    for (size_t i = 0; i < items.size() && i < limit; ++i) out += (i ? ", " : "") + items[i];
+    if (items.size() > limit) out += " and " + std::to_string(items.size() - limit) + " more";
+    return out;
 }
 
 } // namespace
 
-// Every catalog entry names where its executable sits (SK.EXE, or PATCH/SK_V12.EXE in the GOG releases that play the
-// English 1.2 executable over their own data). Entries sharing an executable are told apart by their data: the first
-// supported one whose files all match is the installation.
-InstallCheck ValidateSource(const std::filesystem::path& source) {
+std::filesystem::path ResolveNoCase(const std::filesystem::path& base, const std::string& relative) {
+    std::filesystem::path current = base;
+    size_t begin = 0;
+    while (begin <= relative.size()) {
+        size_t end = relative.find_first_of("/\\", begin);
+        if (end == std::string::npos) end = relative.size();
+        if (end > begin) {
+            const std::string part = relative.substr(begin, end - begin);
+            std::error_code ec;
+            std::filesystem::path exact = current / PathFromUtf8(part);
+            if (std::filesystem::exists(exact, ec)) {
+                current = std::move(exact);
+            } else {
+                std::filesystem::path found = std::move(exact);
+                for (std::filesystem::directory_iterator it(current, ec), last; !ec && it != last; it.increment(ec)) {
+                    if (Lower(PathToUtf8(it->path().filename())) == Lower(part)) {
+                        found = it->path();
+                        break;
+                    }
+                }
+                current = std::move(found);
+            }
+        }
+        begin = end + 1;
+    }
+    return current;
+}
+
+InstallRoots RootsOf(const std::filesystem::path& game_dir) { return {game_dir, ResolveNoCase(game_dir, "CD")}; }
+
+// Every catalog entry names where its executable sits (SK.EXE, or PATCH/SK_V12.EXE in the releases that play the English
+// 1.2 executable over their own data). Entries sharing an executable are told apart by their data: the first supported
+// one whose files all match is the installation; when none does, the files every candidate lacks or differs in are the
+// problem, and the edition is named only when one candidate matches more of its key files than the others. A retail
+// installation has no 1.2 executable until the official patch is added, so it is also recognised by its own data.
+InstallCheck ValidateRoots(const InstallRoots& roots) {
     InstallCheck check;
     std::error_code ec;
-    if (!std::filesystem::is_directory(source, ec)) {
+    if (!std::filesystem::is_directory(roots.game, ec)) {
         check.error = "the selected folder does not exist";
         return check;
     }
-    std::map<std::string, std::string> hashes;
+    SourceSet sources(roots);
     const auto matches = [&](const GameVersion& version) {
-        const std::filesystem::path exe = source / RelativePath(version.exe);
-        long long size = 0;
-        if (!FileSize(exe, &size) || size != version.exe_size) return false;
-        auto [it, fresh] = hashes.try_emplace(version.exe);
-        if (fresh && !Sha256File(exe, &it->second, nullptr)) it->second.clear();
-        return Lower(it->second) == version.exe_sha256;
+        const SourceFile exe = sources.Find(version.exe);
+        if (!exe.found || exe.size != version.exe_size || sources.Hash(version.exe) != version.exe_sha256) return false;
+        // An executable that only the official patch supplies says nothing about the installation: its own data must agree.
+        if (!sources.FromPatch(version.exe)) return true;
+        const FileReport report = CheckFiles(version, &sources);
+        return report.differs.empty() && report.matched_on_disk >= 2;
+    };
+    const auto note_exe = [&](const GameVersion& version) {
+        const SourceFile exe = sources.Find(version.exe);
+        if (exe.OnDisk()) check.exe_path = exe.path;
+        check.exe_sha256 = sources.Hash(version.exe);
+    };
+    const auto note_sources = [&](const GameVersion& version) {
+        for (const std::string& required : version.required) {
+            check.patch_needed = check.patch_needed || sources.FromPatch(required);
+            check.cd_from_image = check.cd_from_image || sources.FromImage(required);
+        }
     };
     std::vector<const GameVersion*> supported, identified;
     for (const auto& version : KnownVersions()) {
         if (!matches(version)) continue;
         (version.supported ? supported : identified).push_back(&version);
     }
-    InstallCheck first_failure;
-    for (const GameVersion* version : supported) {
-        InstallCheck candidate;
-        Describe(*version, &candidate);
-        candidate.exe_sha256 = hashes[version->exe];
-        CheckFiles(*version, source, &candidate);
-        if (candidate.ok) return candidate;
-        if (first_failure.version_id.empty()) first_failure = candidate;
-    }
-    if (supported.size() == 1) return first_failure;
-    if (supported.size() > 1) {
-        first_failure.error = "the " + supported.front()->exe + " executable is supported, but the data matches none of "
-                              "the releases that use it (" + first_failure.error + ")";
-        return first_failure;
+    if (!supported.empty()) {
+        check.exe_state = ExeState::kSupported;
+        struct Scored {
+            const GameVersion* version;
+            FileReport report;
+        };
+        std::vector<Scored> failures;
+        for (const GameVersion* version : supported) {
+            FileReport report = CheckFiles(*version, &sources);
+            if (report.missing.empty() && report.differs.empty()) {
+                Describe(*version, &check);
+                note_exe(*version);
+                note_sources(*version);
+                check.ok = true;
+                return check;
+            }
+            failures.push_back({version, std::move(report)});
+        }
+        int best = 0;
+        for (const Scored& f : failures) best = std::max(best, f.report.matched);
+        std::vector<const Scored*> top;
+        for (const Scored& f : failures)
+            if (f.report.matched == best) top.push_back(&f);
+        check.missing = top.front()->report.missing;
+        check.differs = top.front()->report.differs;
+        for (const Scored* f : top) {
+            check.missing = Common(check.missing, f->report.missing);
+            check.differs = Common(check.differs, f->report.differs);
+        }
+        note_exe(*top.front()->version);
+        if (top.size() == 1) Describe(*top.front()->version, &check);
+        const std::string detail = Join(check.missing, 4) + (check.missing.empty() || check.differs.empty() ? "" : "; ") +
+                                   (check.differs.empty() ? "" : "different from the release: " + Join(check.differs, 4));
+        if (supported.size() == 1 || top.size() == 1) {
+            check.error = check.missing.empty() ? "a required file does not match the release: " + Join(check.differs, 4)
+                                                : "the installation is incomplete: " + detail;
+        } else {
+            check.error = "the " + supported.front()->exe + " executable is supported, but the data matches none of the "
+                          "releases that use it (" + detail + ")";
+        }
+        return check;
     }
     if (!identified.empty()) {
+        check.exe_state = ExeState::kUnsupported;
         Describe(*identified.front(), &check);
-        check.exe_sha256 = hashes[identified.front()->exe];
+        note_exe(*identified.front());
         check.error = VersionLabel(*identified.front()) + " identified: " + identified.front()->note;
         return check;
     }
-    std::string error;
-    std::string hash;
-    if (!IdentifyExecutable(source / L"SK.EXE", &hash, &error)) {
-        check.exe_sha256 = hash;
-        check.error = error;
+    for (const auto& version : KnownVersions()) {
+        if (!version.supported || !version.official_patch) continue;
+        const FileReport report = CheckFiles(version, &sources);
+        if (!report.differs.empty() || report.matched_on_disk < 2) continue;
+        check.exe_state = ExeState::kSupported;
+        Describe(version, &check);
+        check.missing = report.missing;
+        check.error = "the installation is incomplete: " + Join(report.missing, 4);
+        return check;
     }
+    std::vector<std::string> seen;
+    for (const auto& version : KnownVersions()) {
+        if (std::find(seen.begin(), seen.end(), version.exe) != seen.end() || HasPrefixNoCase(version.exe, "cd/")) continue;
+        seen.push_back(version.exe);
+        const SourceFile exe = sources.Find(version.exe);
+        if (!exe.found || !exe.OnDisk()) continue;
+        check.exe_state = ExeState::kUnknown;
+        check.exe_path = exe.path;
+        check.exe_sha256 = sources.Hash(version.exe);
+        check.error = "unsupported Stonekeep executable (SHA-256 " + check.exe_sha256 + ", " + std::to_string(exe.size) + " bytes)";
+        return check;
+    }
+    check.error = "no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in " + PathToUtf8(roots.game);
     return check;
 }
+
+InstallCheck ValidateSource(const std::filesystem::path& source) { return ValidateRoots(RootsOf(source)); }
 
 InstallCheck ValidateInstalled(const std::filesystem::path& install_dir) {
     InstallCheck check = ValidateSource(install_dir);

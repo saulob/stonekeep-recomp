@@ -111,7 +111,7 @@ void TestVariants(const std::filesystem::path& root) {
     assert(sk::ValidateInstalled(options.destination).ok);
 
     assert(sk::InstallDirFor("gog-en") == sk::InstallDir());
-    assert(sk::InstallDirFor("gog-fr") == sk::UserDataDir() / "install-gog-fr");
+    assert(sk::InstallDirFor("gog-fr") == sk::PreparedDir() / "gog-fr");
     assert(sk::InstallDirFor("gog-fr") != sk::InstallDirFor("gog-ptbr"));
 }
 
@@ -194,9 +194,11 @@ void TestVersions() {
     assert(version->exe_size == 1203449);
     assert(version->version == "1.2" && version->edition == "GOG.com" && version->supported);
     assert(sk::VersionLabel(*version) == "GOG.com English v1.2");
-    const sk::GameVersion* retail = sk::FindVersion("retail-cd-en-1.0");
-    assert(retail != nullptr && !retail->supported && retail->version == "1.0" && retail->exe_size == 1203009);
-    assert(retail->exe_sha256 == "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a");
+    const sk::GameVersion* retail = sk::FindVersion("retail-en");
+    assert(retail != nullptr && retail->supported && retail->official_patch && retail->exe == "PATCH/SK_V12.EXE");
+    assert(retail->version == "1.0" && retail->prepared_version == "1.2" && retail->exe_sha256 == version->exe_sha256);
+    assert(sk::FindVersion("retail-cd-en-1.0") == nullptr);
+    assert(version->prepared_version == "1.2" && !version->official_patch);
     for (const char* id : {"gog-fr", "gog-de", "gog-ptbr"}) {
         const sk::GameVersion* localized = sk::FindVersion(id);
         assert(localized && localized->supported && localized->exe == "PATCH/SK_V12.EXE");
@@ -249,6 +251,22 @@ void TestSettingsMigration() {
     assert(std::string(keys::kInfiniteHealth) == "gameplay.infinite_health");
     assert(!ini.Has("gameplay", "unlock_all_doors"));
     assert(std::string(keys::kUnlockAllDoors) == "gameplay.unlock_all_doors");
+    assert(!ini.Has("gameplay", "damage_multiplier") && !ini.Has("gameplay", "show_enemy_health") && !ini.Has("gameplay", "unarmed_damage"));
+    assert(std::string(keys::kDamageMultiplier) == "gameplay.damage_multiplier");
+    assert(std::string(keys::kUnarmedDamage) == "gameplay.unarmed_damage");
+    assert(std::string(keys::kShowEnemyHealth) == "gameplay.show_enemy_health");
+    assert(std::string(keys::kDefaultDamageMultiplier) == "1");
+
+    // The Cheats page keeps the keys earlier builds wrote under [gameplay]: a user's values are never moved or reset.
+    sk::IniFile cheats;
+    assert(cheats.LoadText("[gameplay]\ninfinite_health = 1\nunlock_all_doors = 1\nskip_dialogue = 1\n"));
+    keys::Migrate(cheats);
+    assert(cheats.Get("gameplay", "infinite_health") == "1" && cheats.Get("gameplay", "unlock_all_doors") == "1");
+    assert(cheats.Get("gameplay", "skip_dialogue") == "1" && !cheats.Has("cheats", "infinite_health"));
+    assert(!cheats.Has("gameplay", "damage_multiplier") && !cheats.Has("gameplay", "show_enemy_health") && !cheats.Has("gameplay", "unarmed_damage"));
+    for (int i = 0; i < SK_COUNT_OF(sk_damage_multipliers); ++i)
+        assert(keys::ChoiceIndex(keys::kDamageMultipliers, sk_damage_multipliers[i].key, keys::kDefaultDamageMultiplier) == i);
+    assert(keys::ChoiceIndex(keys::kDamageMultipliers, "7", keys::kDefaultDamageMultiplier) == 0);
 
     sk::IniFile pad;
     assert(pad.LoadText("[input]\npad_left_click = lt\npad_right_click = rt\npad_skip = x\npad_escape = back\n"

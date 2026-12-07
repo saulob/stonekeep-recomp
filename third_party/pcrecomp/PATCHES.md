@@ -22,8 +22,8 @@ generic so they can be proposed upstream:
 ## `runtime/present/present.c`
 
 - `present_title.ini` may be an absolute path, so the game and the launcher can
-  share `%LOCALAPPDATA%\Stonekeep Recompiled\settings.ini` instead of writing
-  beside the executable.
+  share `user\stonekeep.ini` (src/core/paths.h) instead of writing beside the
+  executable.
 
 ## `runtime/dos32/dos32.c`, `dos32.h` (timer interrupt and run-time code)
 
@@ -34,6 +34,16 @@ generic so they can be proposed upstream:
 - `dos32_resolve_hook`: a call into guest memory that is neither lifted nor a
   module may be answered by the host. Stonekeep uses it for the sprite
   blitter's run-time generated drawing routines.
+
+## `runtime/dos32/dos32.c`, `dos32.h` (where the program's files live, and the fault report)
+
+- `dos32_map_path`: every host path int 21h builds under the root (open, create, mkdir, delete, rename, directory search,
+  attributes) goes through this hook, which may answer with the path to use instead. Stonekeep redirects CONFIG and the
+  savegame folder to the player's `user` tree (src/core/save_vfs.h) and leaves every original file alone. A rename whose
+  source is on one volume and whose destination is on another is a copy and a delete.
+- `dos32_on_fault` (Windows): called with the EXCEPTION_POINTERS of a fatal fault before dos32 reports it, so the host's
+  crash reporter (src/runtime/crash_guard.c) writes the one report and the minidump; dos32's own report follows only when
+  the host returns. `dos32_describe_context` gives the guest registers and the lifted function for that report.
 
 ## `runtime/dos32/audio.c`, `audio.h`, `compat.h`
 

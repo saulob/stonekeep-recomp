@@ -33,9 +33,44 @@ BMAP_LEVELS, BMAP_NOTES, BMAP_PAGES, BMAP_PAGE = 25, 0x19, 0x7E9, 0x2230
 BMAP_SIZE = 0x55299
 
 
+def prepared_roots():
+    """The folders that hold one prepared edition each, in the order src/core/paths.cpp resolves them: STONEKEEP_GAME_DIR,
+    then game/prepared under STONEKEEP_PORTABLE_DIR or the repository."""
+    given = os.environ.get("STONEKEEP_GAME_DIR")
+    if given:
+        return [given]
+    root = os.environ.get("STONEKEEP_PORTABLE_DIR") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return [os.path.join(root, "game", "prepared")]
+
+
 def default_game_dir():
-    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
-    return os.path.join(base, "Stonekeep Recompiled", "install")
+    """The prepared English GOG edition, then any other prepared edition; the first name when nothing is there yet."""
+    candidates = []
+    for root in prepared_roots():
+        candidates.append(os.path.join(root, "gog-en"))
+        if os.path.isdir(root):
+            candidates.extend(os.path.join(root, name) for name in sorted(os.listdir(root)) if name != "gog-en")
+    for candidate in candidates:
+        if any(os.path.isfile(os.path.join(candidate, *exe)) for exe in (("SK.EXE",), ("PATCH", "SK_V12.EXE"))):
+            return candidate
+    return candidates[0]
+
+
+def capture_folders(root):
+    """Alt+F8 captures under a logs folder: <root>/stonekeep_NNN/scene_capture_N, and <root>/scene_capture_N from before the
+    logs were numbered per session. `root` may also be one capture folder."""
+    if not root or not os.path.isdir(root):
+        return []
+    if os.path.isfile(os.path.join(root, "memory.bin")):
+        return [root]
+    found = []
+    for name in sorted(os.listdir(root)):
+        path = os.path.join(root, name)
+        if name.startswith("scene_capture_"):
+            found.append(path)
+        elif name.startswith("stonekeep_") and os.path.isdir(path):
+            found.extend(os.path.join(path, n) for n in sorted(os.listdir(path)) if n.startswith("scene_capture_"))
+    return [path for path in found if os.path.isdir(path)]
 
 
 def _find(directory, *parts):

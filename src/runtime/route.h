@@ -1,6 +1,7 @@
 /* Routes over the navigation snapshot's cell grid: breadth-first, one step per cell, turns not counted, to the nearest of a
- * set of goal cells. A step needs both cells inside the maze and open, and neither side of the shared edge walled. What the
- * route may use widens in tiers, the first that reaches a goal wins: explored cells through open passages; then also closed
+ * set of goal cells. A step needs both cells inside the maze and open, and no wall on the side of the cell it leaves (the
+ * original step, 0x4726E3, reads only that side) unless it is a proven pushed-wall passage. What the route may use widens in
+ * tiers, the first that reaches a goal wins: explored cells through open passages; then also closed
  * doors likely to open (one seen open, or a plain door) and cells with a behaviour script; then (with `reveal`) the same over
  * unexplored cells; last, closed doors on scripted cells that may be locked. No Windows, no guest. */
 #ifndef SK_ROUTE_H
@@ -24,8 +25,10 @@ extern "C" {
 #define ROUTE_STEP_UNPROVEN 0x10u
 /* Through a closed door whose only lock is its cell's lock word (door_policy.h): Unlock All Doors opens it. */
 #define ROUTE_STEP_UNLOCKED 0x20u
+/* Through a pushed wall the forward key crosses (gt_passage): the wall stays where it was. */
+#define ROUTE_STEP_PASSAGE 0x40u
 
-typedef enum { ROUTE_EDGE_BLOCKED, ROUTE_EDGE_OPEN, ROUTE_EDGE_DOOR, ROUTE_EDGE_LOCKED } route_edge_t;
+typedef enum { ROUTE_EDGE_BLOCKED, ROUTE_EDGE_OPEN, ROUTE_EDGE_DOOR, ROUTE_EDGE_LOCKED, ROUTE_EDGE_PASSAGE } route_edge_t;
 
 /* Doors seen open since the level was loaded: four bits a cell, NAV_NORTH first. */
 typedef struct {
@@ -73,6 +76,7 @@ typedef struct {
     int doors, unexplored, scripted, locked;
     int unproven;       /* doors never seen open, locked ones included: the route is confirmed only without them */
     int unlocked;       /* doors Unlock All Doors opens */
+    int passages;       /* pushed walls walked through */
     int examined;       /* cells taken from the queue over every tier tried */
     int16_t x[NAV_CELLS_MAX], y[NAV_CELLS_MAX];
     uint8_t step[NAV_CELLS_MAX]; /* ROUTE_STEP_* of the step into cell i; 0 for the start */

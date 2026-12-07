@@ -5,6 +5,7 @@
 #ifndef SK_OVERLAY_PANEL_H
 #define SK_OVERLAY_PANEL_H
 
+#include "enemy_health.h"
 #include "menu_layout.h"
 #include "navigation.h"
 #include "route.h"
@@ -34,6 +35,8 @@ typedef struct {
     char objective[160];    /* Show Objective Text: the current objective, and its distance when the line above is not shown */
     char notice[64];        /* "Objective updated" while it shows */
     float waypoint_alpha, notice_alpha;
+    int enemy_count;        /* Show Enemy Health: the hostile creatures in reach, nearest first */
+    eh_enemy_t enemy[EH_MAX];
 } op_hud_t;
 
 /* The Map & Objectives panel: the floor, the party, the objective's marker and route, and its texts. */
@@ -92,6 +95,7 @@ op_hud_stats_t op_hud_stats(void);
 int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
 int op_hud_minimap_circle(const op_hud_t* hud, float* cx, float* cy, float* radius);
 /* The lines under the strip that hold the waypoint's distance and the objective. */
+int op_hud_enemy_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
 int op_hud_waypoint_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
 /* The HUD's waypoint fields: left alone unless the waypoint is on the snapshot's floor. `route` is Show Waypoint Route;
  * `no_route` and `here` are the texts for no route and for standing on the goal. */

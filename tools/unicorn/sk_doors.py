@@ -41,7 +41,9 @@ def init_codes(target, level, limit=8000):
         address += ins.size
         operands = ins.op_str.split(", ")
         if ins.mnemonic == "mov" and operands[0] in ("eax", "ebx", "ecx", "edx"):
-            registers[operands[0]] = int(operands[1], 16) if operands[1].startswith("0x") or operands[1].isdigit() else None
+            source = operands[1]
+            registers[operands[0]] = (int(source, 16) if source.startswith("0x") or source.isdigit()
+                                      else registers.get(source))
         elif ins.mnemonic == "mov" and operands[0] == "dword ptr [0x%x]" % LEVEL_HANDLER:
             handler = int(operands[1], 16)
         elif ins.mnemonic == "xor" and len(operands) == 2 and operands[0] == operands[1]:

@@ -12,8 +12,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-option(STONEKEEP_BUILD_GAME "Build stonekeep.exe" ON)
-option(STONEKEEP_BUILD_LAUNCHER "Build stonekeep_launcher.exe" ON)
+option(STONEKEEP_BUILD_GAME "Build stonekeep.exe, the game with its launcher" ON)
 option(STONEKEEP_BUILD_TESTS "Build the headless tests" ON)
 
 set(PCRECOMP "${CMAKE_SOURCE_DIR}/third_party/pcrecomp" CACHE PATH "Vendored pcrecomp checkout")
@@ -39,15 +38,23 @@ else()
 endif()
 
 add_library(stonekeep_core STATIC
+    src/core/crash_report.c
+    src/core/disc_image.cpp
+    src/core/discovery.cpp
     src/core/game_config.cpp
     src/core/game_version.cpp
+    src/core/inflate.cpp
     src/core/ini.cpp
     src/core/install.cpp
     src/core/log.cpp
+    src/core/official_patch.cpp
     src/core/paths.cpp
     src/core/process.cpp
+    src/core/save_vfs.cpp
     src/core/settings.cpp
-    src/core/sha256.cpp)
+    src/core/sha256.cpp
+    src/core/source_files.cpp
+    src/core/zip_reader.cpp)
 target_include_directories(stonekeep_core PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_BINARY_DIR}/generated")
@@ -100,9 +107,11 @@ add_library(stonekeep_present STATIC
     src/runtime/compass_policy.c
     src/runtime/minimap.c
     src/runtime/navigation.c
+    src/runtime/enemy_health.c
     src/runtime/route.c
     src/runtime/door_policy.c
     src/runtime/waypoint.c
+    src/runtime/gates.c
     src/runtime/objective_policy.c
     src/runtime/objectives.c
     src/runtime/overlay_panel.cpp
@@ -118,7 +127,8 @@ set_source_files_properties(
     src/runtime/overlay_panel.cpp src/runtime/settings_menu.c src/runtime/present/present_video.c
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
-    src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c
+    src/runtime/enemy_health.c src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c
+    src/runtime/gates.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -165,6 +175,7 @@ FetchContent_MakeAvailable(sdl_mixer)
 
 # The sound: Trespasser's SDL3 output, pacer and float mixer, and the game's voice API on top of them (src/runtime/audio).
 add_library(stonekeep_audio STATIC
+    src/runtime/audio/audio_limiter.c
     src/runtime/audio/audio_mixer.c
     src/runtime/audio/audio_pacer.c
     src/runtime/audio/audio_policy.c
@@ -190,12 +201,14 @@ if(STONEKEEP_BUILD_GAME)
             "  py -3 tools/run_lift.py --exe \"<path to SK.EXE>\"")
     endif()
 
-    add_executable(stonekeep
+    add_executable(stonekeep WIN32
         ${STONEKEEP_GENERATED}
         src/runtime/gfx_trace.c
         src/runtime/sk_audio_diag.c
         src/runtime/hmi_host.c
+        src/runtime/crash_guard.c
         src/runtime/infinite_health.c
+        src/runtime/damage_multiplier.c
         src/runtime/door_unlock.c
         src/runtime/sprite_code.c
         src/runtime/sprite_host.c
@@ -207,6 +220,7 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/sk_music.c
         src/runtime/sos_host.c
         src/runtime/main.cpp
+        src/launcher/main.cpp
         src/stonekeep.rc
         "${PCRECOMP}/runtime/dos32/dos32.c")
     target_include_directories(stonekeep PRIVATE
@@ -215,17 +229,18 @@ if(STONEKEEP_BUILD_GAME)
         "${PCRECOMP}/runtime/recomp32"
         "${PCRECOMP}/runtime/dos32")
     target_compile_definitions(stonekeep PRIVATE _CRT_SECURE_NO_WARNINGS)
-    target_link_libraries(stonekeep PRIVATE stonekeep_core stonekeep_present stonekeep_audio winmm shell32)
+    target_link_libraries(stonekeep PRIVATE stonekeep_core stonekeep_present stonekeep_audio stonekeep_launcher_pages SDL3::SDL3 winmm shell32)
+    target_include_directories(stonekeep PRIVATE "${CMAKE_SOURCE_DIR}/src/launcher" "${CMAKE_SOURCE_DIR}/third_party")
 
     set_source_files_properties(${STONEKEEP_GENERATED} PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     if(MSVC)
         set_source_files_properties(${STONEKEEP_GENERATED} PROPERTIES COMPILE_OPTIONS "/w")
     endif()
-    set_source_files_properties(src/runtime/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+    set_source_files_properties(src/runtime/main.cpp src/launcher/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 
-if(STONEKEEP_BUILD_LAUNCHER OR STONEKEEP_BUILD_TESTS)
+if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
     file(GLOB STONEKEEP_PAGE_ICONS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/launcher/icons/*.svg")
     list(SORT STONEKEEP_PAGE_ICONS)
     list(APPEND STONEKEEP_PAGE_ICONS "${CMAKE_SOURCE_DIR}/assets/launcher/sponsor-heart.svg")
@@ -266,6 +281,7 @@ if(STONEKEEP_BUILD_LAUNCHER OR STONEKEEP_BUILD_TESTS)
 
     # The launcher's pages without its window, for the launcher and the headless tests.
     add_library(stonekeep_launcher_pages STATIC
+        src/launcher/install_chooser.cpp
         src/launcher/launcher_pages.cpp
         src/launcher/page_icons.cpp
         src/launcher/settings_store.cpp
@@ -274,22 +290,11 @@ if(STONEKEEP_BUILD_LAUNCHER OR STONEKEEP_BUILD_TESTS)
                                "${CMAKE_SOURCE_DIR}/third_party")
     target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg)
     target_compile_definitions(stonekeep_launcher_pages PRIVATE _CRT_SECURE_NO_WARNINGS)
-    set_source_files_properties(src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp PROPERTIES
+    set_source_files_properties(src/launcher/install_chooser.cpp src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp PROPERTIES
                                 COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 
-if(STONEKEEP_BUILD_LAUNCHER)
-    add_executable(stonekeep_launcher WIN32
-        src/launcher/main.cpp
-        src/stonekeep.rc)
-    target_include_directories(stonekeep_launcher PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
-                               "${CMAKE_SOURCE_DIR}/third_party")
-    target_link_libraries(stonekeep_launcher PRIVATE stonekeep_launcher_pages SDL3::SDL3)
-    target_compile_definitions(stonekeep_launcher PRIVATE _CRT_SECURE_NO_WARNINGS)
-    set_source_files_properties(src/launcher/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
-endif()
-
-add_executable(stonekeep_validate tools/validate.cpp)
+add_executable(stonekeep_validate EXCLUDE_FROM_ALL tools/validate.cpp)
 target_link_libraries(stonekeep_validate PRIVATE stonekeep_core)
 
 if(STONEKEEP_BUILD_TESTS)
@@ -297,6 +302,26 @@ if(STONEKEEP_BUILD_TESTS)
     add_executable(stonekeep_core_tests tests/core_tests.cpp)
     target_link_libraries(stonekeep_core_tests PRIVATE stonekeep_core)
     add_test(NAME core COMMAND stonekeep_core_tests)
+
+    add_executable(stonekeep_storage_tests tests/storage_tests.cpp)
+    target_link_libraries(stonekeep_storage_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_storage_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME storage COMMAND stonekeep_storage_tests)
+
+    add_executable(stonekeep_discovery_tests tests/discovery_tests.cpp)
+    target_link_libraries(stonekeep_discovery_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_discovery_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME discovery COMMAND stonekeep_discovery_tests)
+
+    add_executable(stonekeep_media_tests tests/media_tests.cpp)
+    target_link_libraries(stonekeep_media_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_media_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME media COMMAND stonekeep_media_tests)
+
+    add_executable(stonekeep_retail_tests tests/retail_tests.cpp)
+    target_link_libraries(stonekeep_retail_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_retail_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME retail COMMAND stonekeep_retail_tests)
 
     # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (the Direct3D 11 and Win32
     # code included) and tested headless; nothing opens a window, a device or a controller.
@@ -323,6 +348,12 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_objective_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_objective_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME objectives COMMAND stonekeep_objective_tests)
+
+    # The gate planner behind the objectives' proven actions (a secret wall, a key on a lock), on a floor shaped like level02.
+    add_executable(stonekeep_gates_tests tests/gates_tests.c)
+    target_link_libraries(stonekeep_gates_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_gates_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME gates COMMAND stonekeep_gates_tests)
     find_package(Python3 COMPONENTS Interpreter QUIET)
     if(Python3_Interpreter_FOUND)
         # The objective table against the installed game's files (skipped without it).
@@ -421,6 +452,32 @@ if(STONEKEEP_BUILD_TESTS)
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_compile_options(stonekeep_infinite_health_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME infinite_health COMMAND stonekeep_infinite_health_tests)
+
+    add_executable(stonekeep_damage_multiplier_tests tests/damage_multiplier_tests.cpp src/runtime/damage_multiplier.c)
+    target_include_directories(stonekeep_damage_multiplier_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_damage_multiplier_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_damage_multiplier_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME damage_multiplier COMMAND stonekeep_damage_multiplier_tests)
+
+    # The swing's own generated routines, copied unchanged, run against the real overrides (tests/melee_flow_tests.cpp).
+    file(GLOB STONEKEEP_LIFTED_SOURCES CONFIGURE_DEPENDS "${STONEKEEP_RECOMP_DIR}/recomp_*.c")
+    if(STONEKEEP_LIFTED_SOURCES AND Python3_EXECUTABLE)
+    set(STONEKEEP_MELEE_LIFTED "${CMAKE_BINARY_DIR}/melee_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_MELEE_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_MELEE_LIFTED}" 415607 41554E 4155C9 4154C6 415509 41550F 415545 41554A 4156C2 4359B0
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_melee_flow_tests tests/melee_flow_tests.cpp src/runtime/damage_multiplier.c "${STONEKEEP_MELEE_LIFTED}")
+    target_include_directories(stonekeep_melee_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_melee_flow_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_melee_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties("${STONEKEEP_MELEE_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME melee_flow COMMAND stonekeep_melee_flow_tests)
+    endif()
 
     add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
                    src/runtime/door_policy.c)

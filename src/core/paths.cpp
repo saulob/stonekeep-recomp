@@ -1,15 +1,14 @@
 #include "core/paths.h"
 
 #include <cctype>
-
+#include <cstdlib>
+#include <mutex>
 #include <system_error>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include <shlobj.h>
 #else
-#include <cstdlib>
 #include <unistd.h>
 #endif
 
@@ -65,34 +64,135 @@ std::filesystem::path ExecutableDir() {
     return path.empty() ? std::filesystem::current_path() : path.parent_path();
 }
 
-std::filesystem::path UserDataDir() {
-#ifdef _WIN32
-    PWSTR known = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &known))) {
-        std::filesystem::path path(known);
-        CoTaskMemFree(known);
-        return path / L"Stonekeep Recompiled";
-    }
-    return ExecutableDir() / L"user";
-#else
-    const char* xdg = std::getenv("XDG_DATA_HOME");
-    if (xdg && *xdg) return std::filesystem::path(xdg) / "stonekeep-recompiled";
-    const char* home = std::getenv("HOME");
-    return std::filesystem::path(home && *home ? home : ".") / ".local/share/stonekeep-recompiled";
-#endif
+namespace {
+
+bool EndsWith(const std::filesystem::path& path, const char* name) {
+    std::string leaf = PathToUtf8(path.filename());
+    return leaf == name;
 }
 
-std::filesystem::path LogsDir() { return UserDataDir() / "logs"; }
-std::filesystem::path SettingsPath() { return UserDataDir() / "settings.ini"; }
-std::filesystem::path InstallDir() { return UserDataDir() / "install"; }
+// <repo>/build/stage, <repo>/build/cmake/<toolchain> and <repo>/build/cmake/<toolchain>/bin.
+std::filesystem::path RepositoryOf(const std::filesystem::path& exe_dir) {
+    const std::filesystem::path parent = exe_dir.parent_path();
+    if (EndsWith(exe_dir, "stage") && EndsWith(parent, "build")) return parent.parent_path();
+    for (const std::filesystem::path& toolchain : {exe_dir, parent}) {
+        const std::filesystem::path cmake = toolchain.parent_path();
+        if (!toolchain.empty() && EndsWith(cmake, "cmake") && EndsWith(cmake.parent_path(), "build") &&
+            (toolchain == exe_dir || EndsWith(exe_dir, "bin")))
+            return cmake.parent_path().parent_path();
+    }
+    return {};
+}
+
+std::filesystem::path PortableRootOf(const LayoutInput& input, LayoutMode* mode) {
+    *mode = LayoutMode::kPortable;
+    if (!input.portable_dir.empty()) return PathFromUtf8(input.portable_dir);
+    if (!input.linux || input.appimage.empty()) return input.exe_dir;
+    const auto writable = [&](const std::filesystem::path& dir) { return !input.writable || input.writable(dir); };
+    const std::filesystem::path beside = PathFromUtf8(input.appimage).parent_path();
+    if (writable(beside)) return beside;
+    *mode = LayoutMode::kUserData;
+    const std::filesystem::path base = !input.xdg_data_home.empty()
+        ? PathFromUtf8(input.xdg_data_home)
+        : std::filesystem::path(input.home.empty() ? "." : PathFromUtf8(input.home)) / ".local" / "share";
+    return base / "stonekeep-recompiled";
+}
+
+std::filesystem::path Chosen(const std::string& given, const std::filesystem::path& fallback) {
+    return given.empty() ? fallback : Absolute(PathFromUtf8(given));
+}
+
+std::mutex g_layout_mutex;
+const Layout* g_layout_override = nullptr;
+
+}
+
+Layout ResolveLayout(const LayoutInput& input) {
+    Layout layout;
+    const std::filesystem::path exe_dir = Absolute(input.exe_dir);
+    const std::filesystem::path repository = input.portable_dir.empty() ? RepositoryOf(exe_dir) : std::filesystem::path();
+    std::filesystem::path logs;
+    if (!repository.empty()) {
+        layout.mode = LayoutMode::kDevelopment;
+        layout.root = repository;
+        logs = repository / "build" / "logs";
+        layout.build_logs_dir = logs / "build";
+    } else {
+        LayoutInput absolute = input;
+        absolute.exe_dir = exe_dir;
+        layout.root = Absolute(PortableRootOf(absolute, &layout.mode));
+        logs = layout.root / "logs";
+    }
+    layout.game_dir = layout.root / "game";
+    layout.prepared_dir = Chosen(input.game_dir, layout.game_dir / "prepared");
+    layout.user_dir = Chosen(input.user_dir, layout.root / "user");
+    layout.logs_dir = Chosen(input.logs_dir, logs);
+    layout.settings_file = layout.user_dir / "stonekeep.ini";
+    layout.config_dir = layout.user_dir / "config";
+    layout.saves_dir = layout.user_dir / "saves";
+    layout.cache_dir = layout.user_dir / "cache";
+    return layout;
+}
+
+LayoutInput LayoutInputFromEnvironment() {
+    const auto get = [](const char* name) {
+        const char* value = std::getenv(name);
+        return std::string(value ? value : "");
+    };
+    LayoutInput input;
+    input.exe_dir = ExecutableDir();
+    input.portable_dir = get("STONEKEEP_PORTABLE_DIR");
+    input.user_dir = get("STONEKEEP_USER_DIR");
+    input.logs_dir = get("STONEKEEP_LOGS_DIR");
+    input.game_dir = get("STONEKEEP_GAME_DIR");
+#ifndef _WIN32
+    input.linux = true;
+    input.appimage = get("APPIMAGE");
+    input.xdg_data_home = get("XDG_DATA_HOME");
+    input.home = get("HOME");
+    input.writable = [](const std::filesystem::path& dir) { return access(dir.c_str(), W_OK | X_OK) == 0; };
+#endif
+    return input;
+}
+
+const Layout& CurrentLayout() {
+    std::lock_guard<std::mutex> lock(g_layout_mutex);
+    if (g_layout_override) return *g_layout_override;
+    static const Layout resolved = ResolveLayout(LayoutInputFromEnvironment());
+    return resolved;
+}
+
+void SetLayoutForTesting(const Layout* layout) {
+    std::lock_guard<std::mutex> lock(g_layout_mutex);
+    g_layout_override = layout;
+}
+
+std::filesystem::path UserDataDir() { return CurrentLayout().user_dir; }
+std::filesystem::path LogsDir() { return CurrentLayout().logs_dir; }
+std::filesystem::path SettingsPath() { return CurrentLayout().settings_file; }
+std::filesystem::path PreparedDir() { return CurrentLayout().prepared_dir; }
+std::filesystem::path InstallDir() { return InstallDirFor("gog-en"); }
+std::filesystem::path StagingRoot() { return CurrentLayout().cache_dir / "staging"; }
+
+std::string EditionFolder(const std::string& version_id) {
+    if (version_id.empty()) return "gog-en";
+    std::string name;
+    for (char c : version_id) name += std::isalnum(static_cast<unsigned char>(c)) || c == '-' ? c : '_';
+    return name;
+}
 
 std::filesystem::path InstallDirFor(const std::string& version_id) {
-    if (version_id.empty() || version_id == "gog-en") return InstallDir();
-    std::string name = "install-";
-    for (char c : version_id) name += std::isalnum(static_cast<unsigned char>(c)) || c == '-' ? c : '_';
-    return UserDataDir() / name;
+    return CurrentLayout().prepared_dir / EditionFolder(version_id);
 }
-std::filesystem::path StagingRoot() { return UserDataDir() / "staging"; }
+std::filesystem::path GameConfigDirFor(const std::string& version_id) {
+    return CurrentLayout().config_dir / EditionFolder(version_id);
+}
+std::filesystem::path SavesDirFor(const std::string& version_id) {
+    return CurrentLayout().saves_dir / EditionFolder(version_id);
+}
+std::filesystem::path SessionDirFor(const std::string& version_id) {
+    return CurrentLayout().cache_dir / EditionFolder(version_id);
+}
 
 std::string PathToUtf8(const std::filesystem::path& path) {
     return WideToUtf8(path.wstring());

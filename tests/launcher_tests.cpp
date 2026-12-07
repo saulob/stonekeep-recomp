@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <string>
@@ -20,6 +21,7 @@
 #include "core/game_version.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "launcher/install_chooser.h"
 #include "launcher/launcher_pages.h"
 #include "launcher/page_icons.h"
 #include "launcher/settings_store.h"
@@ -84,8 +86,11 @@ void TestWindowScaleAt100150And225() {
 
 void TestPagesAndIcons() {
     const sk::PageId expected[] = {sk::PageId::kPlay, sk::PageId::kDisplay, sk::PageId::kGraphics,
-                                   sk::PageId::kGameplay, sk::PageId::kControls, sk::PageId::kAbout};
-    Check(std::size(sk::kPageOrder) == std::size(expected), "Play, Display, Graphics, Gameplay, Controls and About");
+                                   sk::PageId::kGameplay, sk::PageId::kCheats, sk::PageId::kControls,
+                                   sk::PageId::kAbout};
+    Check(std::size(sk::kPageOrder) == std::size(expected), "Play, Display, Graphics, Gameplay, Cheats, Controls and About");
+    const sk::PageIconAsset* cheats_icon = sk::FindPageIcon(sk::PageId::kCheats);
+    Check(cheats_icon && std::string(cheats_icon->file) == "cheats.svg", "the Cheats page uses cheats.svg, the other ports' icon");
     for (size_t i = 0; i < std::size(expected); ++i) Check(sk::kPageOrder[i] == expected[i], "the pages keep their order");
     for (sk::PageId page : sk::kPageOrder) {
         Check(sk::FindPageIcon(page) != nullptr, "every page names an icon asset");
@@ -177,7 +182,7 @@ private:
     }
     sk::AboutPageActions AboutCalls() {
         return {[this](const std::filesystem::path& folder) { ++calls["folder:" + folder.filename().string()]; },
-                [this] { ++calls["settings_file"]; }, [this] { ++calls["reset"]; }, [this] { ++calls["logs"]; }};
+                [this](const std::filesystem::path& file) { ++calls["file:" + file.filename().string()]; }, [this] { ++calls["reset"]; }};
     }
 
     float scale_;
@@ -217,12 +222,10 @@ void TestAboutButtonsUseStonekeepsFolders() {
     const sk::AboutPageView view = sk::StonekeepAboutView(true, sk::InstallDirFor("gog-ptbr"), "GOG.com Brazilian Portuguese", "1.2",
                                                           "Brazilian Portuguese", "English", "libraries");
     Check(view.game_folder == sk::InstallDirFor("gog-ptbr"), "Open game folder opens the selected release");
-    Check(view.user_folder == sk::UserDataDir(), "Open user folder opens the user data folder");
-    std::error_code ec;
-    if (std::filesystem::is_directory(sk::InstallDirFor("gog-ptbr") / "savegame", ec))
-        Check(view.saves_folder == sk::InstallDirFor("gog-ptbr") / "savegame", "Open save folder opens that release's saves");
-    else
-        Check(view.saves_folder.empty(), "no save folder row before the game has saved");
+    Check(view.user_folder == sk::UserDataDir(), "Open saves and settings folder opens the user folder");
+    Check(view.logs_folder == sk::LogsDir() && view.settings_file == sk::SettingsPath(),
+          "Open logs folder and Show settings file point at what the game and the launcher use");
+    Check(view.settings_file.parent_path() == view.user_folder, "the settings file is in the user folder the shortcut opens");
     Check(sk::StonekeepAboutView(false, sk::InstallDir(), "", "", "", "", "").game_folder.empty(), "no game folder row before an import");
     bool port = false, game = false, edition = false, platform = false;
     int languages = 0;
@@ -272,13 +275,13 @@ void TestResetKeepsTheGameAndSaves() {
     Check(store.Get(sk::settings::kFilter).empty(), "Reset all settings puts the filter back to its default");
 }
 
-void TestPagesOfferNoAudioCheatsOrExtraPages() {
+void TestPagesOfferNoAudioTrophiesOrExtraPages() {
     const std::string pages = ReadSource("src/launcher/launcher_pages.cpp") + ReadSource("src/launcher/main.cpp");
-    for (const char* gone : {"\"audio.", "\"Mute\"", "volume\"", "Volume\"", "\"Audio\"", "Cheats", "Trophies",
-                             "Bug Report", "Online"})
-        Check(pages.find(gone) == std::string::npos, "no Audio, Cheats, Trophies, Bug Report or Online");
+    for (const char* gone : {"\"audio.", "\"Mute\"", "volume\"", "Volume\"", "\"Audio\"", "Trophies", "Bug Report",
+                             "Online"})
+        Check(pages.find(gone) == std::string::npos, "no Audio, Trophies, Bug Report or Online");
     for (const char* kept : {"SponsorCard", "kSponsorUrl", "Show settings file", "Reset all settings", "Detailed logging",
-                             "Open logs folder", "Open save folder", "Open user folder", "Open game folder"})
+                             "Open logs folder", "Open saves and settings folder", "Open game folder"})
         Check(pages.find(kept) != std::string::npos, "About and the footer keep the reference ports' rows");
     Check(std::string(sk::kSponsorUrl) == "https://github.com/sponsors/saulob", "the Sponsor link");
     Check(std::string(sk::kFooterNote) == "Play applies the changes. Save keeps them without starting.", "the footer note");
@@ -308,15 +311,14 @@ void TestGameplayPageFollowsTheAlienationOne() {
     const size_t graphics = pages.find("void GraphicsRows");
     Check(gameplay != std::string::npos && graphics != std::string::npos, "both pages exist");
     const std::string graphics_rows = pages.substr(graphics, gameplay - graphics);
-    const std::string gameplay_rows = pages.substr(gameplay, pages.find("void ControlsRows") - gameplay);
+    const std::string gameplay_rows = pages.substr(gameplay, pages.find("void CheatsRows") - gameplay);
     Check(graphics_rows.find("Frame rate") == std::string::npos, "Graphics no longer holds the frame rate");
     size_t at = 0;
     Check(gameplay_rows.find("\"Frame rate\"") == std::string::npos && gameplay_rows.find("kFpsLimit") == std::string::npos,
           "there is no frame rate choice: the window follows the monitor");
     for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"",
                             "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\"", "\"Enable Waypoints\"",
-                            "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Infinite Health\"",
-                            "\"Unlock All Doors\""}) {
+                            "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Show Enemy Health\""}) {
         const size_t found = gameplay_rows.find(row, at);
         Check(found != std::string::npos, "Gameplay holds the row, in the Alienation order");
         if (found != std::string::npos) at = found;
@@ -325,21 +327,41 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(gameplay_rows.find("keys::kSkipDialogue, false, \"Off\", \"On\"") != std::string::npos, "Skip Dialogue is Off or On, Off by default");
     Check(pages.find("\"Press A or Space to advance dialogue pages or skip videos.\"") != std::string::npos,
           "Skip Dialogue says it also skips videos");
-    Check(gameplay_rows.find("keys::kInfiniteHealth, false, \"Off\", \"On\"") != std::string::npos,
-          "Infinite Health is Off or On, Off by default");
+    Check(gameplay_rows.find("Infinite Health") == std::string::npos && gameplay_rows.find("Unlock All Doors") == std::string::npos &&
+              gameplay_rows.find("Damage Multiplier") == std::string::npos && gameplay_rows.find("Unarmed Damage") == std::string::npos,
+          "the cheats are not repeated in Gameplay");
+    Check(gameplay_rows.find("keys::kShowEnemyHealth, false, \"Off\", \"On\"") != std::string::npos,
+          "Show Enemy Health is in Gameplay, Off by default");
+    Check(std::string(sk::settings::kShowEnemyHealth) == "gameplay.show_enemy_health", "Show Enemy Health's settings.ini key");
+    const std::string cheats_rows = pages.substr(pages.find("void CheatsRows"), pages.find("void ControlsRows") - pages.find("void CheatsRows"));
+    const size_t health_row = cheats_rows.find("ui.Toggle(\"Infinite Health\"");
+    const size_t doors_row = cheats_rows.find("ui.Toggle(\"Unlock All Doors\"");
+    const size_t unarmed_row = cheats_rows.find("ui.Toggle(\"Unarmed Damage\"");
+    const size_t multiplier_row = cheats_rows.find("ui.Combo(\"Damage Multiplier\"");
+    Check(health_row != std::string::npos && doors_row > health_row && unarmed_row > doors_row && multiplier_row > unarmed_row,
+          "Cheats holds Infinite Health, Unlock All Doors, Unarmed Damage and Damage Multiplier, in that order");
+    Check(cheats_rows.find("keys::kUnarmedDamage, false, \"Off\", \"On\"") != std::string::npos, "Unarmed Damage is Off or On, Off by default");
+    Check(pages.find("\"Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.\"") != std::string::npos,
+          "Unarmed Damage says what it does");
+    Check(std::string(sk::settings::kUnarmedDamage) == "gameplay.unarmed_damage", "Unarmed Damage's settings.ini key");
+    Check(cheats_rows.find("keys::kInfiniteHealth, false, \"Off\", \"On\"") != std::string::npos &&
+              cheats_rows.find("keys::kUnlockAllDoors, false, \"Off\", \"On\"") != std::string::npos &&
+              cheats_rows.find("keys::kDamageMultiplier, keys::kDefaultDamageMultiplier") != std::string::npos,
+          "the cheats default to Off, Off and 1x");
+    Check(std::string(sk::settings::kDefaultDamageMultiplier) == "1", "the default multiplier is 1x");
+    const char* multipliers[] = {"1", "2", "4", "6", "10", "100"};
+    const char* multiplier_labels[] = {"1x", "2x", "4x", "6x", "10x", "100x"};
+    Check(SK_COUNT_OF(sk_damage_multipliers) == 6, "six multipliers");
+    for (int i = 0; i < 6; ++i)
+        Check(std::string(sk_damage_multipliers[i].key) == multipliers[i] && std::string(sk_damage_multipliers[i].label) == multiplier_labels[i],
+              "the multiplier choices are 1x, 2x, 4x, 6x, 10x and 100x");
     Check(pages.find("\"Prevents the player from losing health or dying from damage.\"") != std::string::npos,
           "Infinite Health says what it does");
-    Check(std::string(sk::settings::kInfiniteHealth) == "gameplay.infinite_health", "Infinite Health's settings.ini key");
-    Check(gameplay_rows.find("keys::kUnlockAllDoors, false, \"Off\", \"On\"") != std::string::npos,
-          "Unlock All Doors is Off or On, Off by default");
-    const size_t health_row = gameplay_rows.find("ui.Toggle(\"Infinite Health\"");
-    Check(health_row != std::string::npos &&
-              gameplay_rows.find("ui.Toggle(", health_row + 1) == gameplay_rows.find("ui.Toggle(\"Unlock All Doors\""),
-          "Unlock All Doors is the row right below Infinite Health");
+    Check(std::string(sk::settings::kInfiniteHealth) == "gameplay.infinite_health", "Infinite Health keeps its settings.ini key");
+    Check(std::string(sk::settings::kUnlockAllDoors) == "gameplay.unlock_all_doors", "Unlock All Doors keeps its settings.ini key");
     Check(pages.find("\"Allows locked doors to be opened without keys while preserving essential story events.\"") !=
               std::string::npos,
           "Unlock All Doors says what it does");
-    Check(std::string(sk::settings::kUnlockAllDoors) == "gameplay.unlock_all_doors", "Unlock All Doors' settings.ini key");
     Check(pages.find("kMouseSensitivity") == std::string::npos && pages.find("\"Mouse sensitivity\"") == std::string::npos,
           "the launcher has no second Mouse Sensitivity: the game's Options menu owns it");
     Check(pages.find("ui.Toggle(\"Controller\"") != std::string::npos, "the Controller toggle stays in the launcher");
@@ -367,6 +389,105 @@ void TestGameplayPageFollowsTheAlienationOne() {
           "the settings.ini keys");
 }
 
+// The window that lists several valid installations, on real Dear ImGui without a window.
+class HeadlessChooser {
+public:
+    HeadlessChooser() {
+        context_ = ImGui::CreateContext();
+        ImGuiIO& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.LogFilename = nullptr;
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        io.DisplaySize = ImVec2(1280.0f, 720.0f);
+        font_ = io.Fonts->AddFontDefault();
+    }
+    ~HeadlessChooser() { ImGui::DestroyContext(context_); }
+    HeadlessChooser(const HeadlessChooser&) = delete;
+    HeadlessChooser& operator=(const HeadlessChooser&) = delete;
+
+    std::optional<size_t> Frame() {
+        ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
+        ImGui::NewFrame();
+        const std::optional<size_t> picked = chooser.Draw(font_, 13.0f, trg::Theme::Ember());
+        ImGui::Render();
+        return picked;
+    }
+    // The choice made while the key goes down and up, if any.
+    std::optional<size_t> Press(ImGuiKey key) {
+        std::optional<size_t> picked;
+        ImGui::GetIO().AddKeyEvent(key, true);
+        for (int i = 0; i < 2; ++i) picked = picked ? picked : Frame();
+        ImGui::GetIO().AddKeyEvent(key, false);
+        for (int i = 0; i < 3; ++i) picked = picked ? picked : Frame();
+        return picked;
+    }
+
+    sk::InstallChooser chooser;
+
+private:
+    ImGuiContext* context_ = nullptr;
+    ImFont* font_ = nullptr;
+};
+
+std::vector<sk::ChooserEntry> ChooserEntries() {
+    std::vector<sk::ChooserEntry> entries(3);
+    entries[0] = {"Unidentified Stonekeep installation", "", "", "E:/Stonekeep/Preinstalled", "The CD data was not found.", false};
+    entries[1] = {"GOG.com French v1.2", "Text French, voices English", "Original v1.2, runs as v1.2", "E:/Stonekeep/French", "Ready to import", true};
+    entries[2] = {"GOG.com German v1.2", "Text German, voices German", "Original v1.2, runs as v1.2", "E:/Stonekeep/German", "Ready to import", true};
+    return entries;
+}
+
+void TestChooserNeverPicksByItself() {
+    HeadlessChooser window;
+    Check(!window.chooser.active(), "the chooser is closed until opened");
+    window.chooser.Open(ChooserEntries(), "E:/Stonekeep");
+    bool picked = false;
+    for (int i = 0; i < 10; ++i) picked = picked || window.Frame().has_value();
+    Check(window.chooser.active() && !picked, "the chooser waits for the player and imports nothing");
+}
+
+void TestChooserKeyboardChoosesAReadyInstallation() {
+    HeadlessChooser window;
+    window.chooser.Open(ChooserEntries(), "E:/Stonekeep");
+    for (int i = 0; i < 5; ++i) window.Frame();
+    const std::optional<size_t> picked = window.Press(ImGuiKey_Enter);
+    Check(picked && *picked == 1, "Enter imports the first ready installation, never the incomplete one above it");
+    Check(!window.chooser.active(), "the chooser closes once an installation is chosen");
+}
+
+void TestChooserEscapeCancelsWithoutAChoice() {
+    HeadlessChooser window;
+    window.chooser.Open(ChooserEntries(), "E:/Stonekeep");
+    for (int i = 0; i < 5; ++i) window.Frame();
+    const std::optional<size_t> picked = window.Press(ImGuiKey_Escape);
+    Check(!picked && !window.chooser.active(), "Escape closes the chooser and imports nothing");
+}
+
+void TestChooserWithNothingReadyCannotImport() {
+    HeadlessChooser window;
+    std::vector<sk::ChooserEntry> entries = ChooserEntries();
+    entries.erase(entries.begin() + 1, entries.end());
+    window.chooser.Open(entries, "E:/Stonekeep");
+    for (int i = 0; i < 5; ++i) window.Frame();
+    const std::optional<size_t> picked = window.Press(ImGuiKey_Enter);
+    Check(!picked && window.chooser.active(), "an incomplete installation cannot be chosen");
+}
+
+void TestPlayPageIsShortAndListsTheSupportedVersions() {
+    const std::string pages = ReadSource("src/launcher/launcher_pages.cpp");
+    Check(pages.find("Import your original Stonekeep installation and start playing.") != std::string::npos &&
+              pages.find("Reinstalling keeps your saves and settings.") != std::string::npos,
+          "the Play page says what to do in one short text");
+    Check(pages.find("Import or Reinstall Game...") != std::string::npos, "the import button has its final label");
+    for (const char* name : {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese", "Original CD-ROM - English"})
+        Check(pages.find(name) != std::string::npos, (std::string("the supported versions list names ") + name).c_str());
+    for (const char* gone : {"five levels", "fingerprint", "SK_P12.ZIP", "BIN/CUE", "game/prepared/<edition>", "AppData", "migrat"})
+        Check(pages.find(gone) == std::string::npos, (std::string("the Play page no longer carries ") + gone).c_str());
+    Check(pages.find("Press F10 in-game to open the settings menu.") != std::string::npos, "the Gameplay page tells where the in-game menu is");
+    Check(pages.find("ui.Info(\"Settings menu\", \"F10\")") != std::string::npos, "the Controls page lists F10");
+}
+
 void TestLauncherSourcesAreNotDoubleEncoded() {
     const std::string marks[] = {"\xC3\x82\xC2", "\xC3\x83\xC2", "\xC3\xA2\xE2\x82"};
     for (const char* file : {"src/launcher/main.cpp", "src/launcher/launcher_pages.cpp", "src/launcher/launcher_pages.h",
@@ -389,9 +510,14 @@ int main() {
     TestAboutButtonsUseStonekeepsFolders();
     TestLabelsAndChoices();
     TestResetKeepsTheGameAndSaves();
-    TestPagesOfferNoAudioCheatsOrExtraPages();
+    TestPagesOfferNoAudioTrophiesOrExtraPages();
     TestGraphicsOffersTheRendererAndItsResolutions();
     TestGameplayPageFollowsTheAlienationOne();
+    TestChooserNeverPicksByItself();
+    TestChooserKeyboardChoosesAReadyInstallation();
+    TestChooserEscapeCancelsWithoutAChoice();
+    TestChooserWithNothingReadyCannotImport();
+    TestPlayPageIsShortAndListsTheSupportedVersions();
     TestLauncherSourcesAreNotDoubleEncoded();
     if (g_failures == 0) std::printf("launcher tests passed\n");
     return g_failures == 0 ? 0 : 1;

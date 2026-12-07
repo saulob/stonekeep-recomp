@@ -1,0 +1,149 @@
+#include "core/save_vfs.h"
+
+#include <cctype>
+#include <system_error>
+
+#include "core/paths.h"
+
+namespace sk {
+namespace {
+
+std::string Normalize(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (char c : text) {
+        if (c == '/') c = '\\';
+        out += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+std::string TrimSeparators(const std::string& text) {
+    size_t begin = 0;
+    while (begin < text.size() && text[begin] == '\\') ++begin;
+    size_t end = text.size();
+    while (end > begin && text[end - 1] == '\\') --end;
+    return text.substr(begin, end - begin);
+}
+
+bool IsSlotFolder(const std::string& name) {
+    return name.size() == 6 && name.compare(0, 4, "game") == 0 && std::isdigit(static_cast<unsigned char>(name[4])) &&
+           std::isdigit(static_cast<unsigned char>(name[5]));
+}
+
+// SK.EXE opens testfp0.dat, testfp1.dat... at start (0x421228) to learn how many files it may hold open, then removes them.
+bool IsHandleProbe(const std::string& path) {
+    if (path.size() < 11 || path.compare(0, 6, "testfp") != 0 || path.compare(path.size() - 4, 4, ".dat") != 0) return false;
+    for (size_t i = 6; i + 4 < path.size(); ++i)
+        if (!std::isdigit(static_cast<unsigned char>(path[i]))) return false;
+    return true;
+}
+
+bool Exists(const std::filesystem::path& path) {
+    std::error_code ec;
+    return std::filesystem::exists(path, ec);
+}
+
+bool MakeParents(const std::filesystem::path& file, std::string* error) {
+    std::error_code ec;
+    std::filesystem::create_directories(file.parent_path(), ec);
+    if (ec && !std::filesystem::is_directory(file.parent_path())) {
+        if (error) *error = "cannot create " + PathToUtf8(file.parent_path()) + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+// The folder a directory search looks in: the path without its pattern.
+std::filesystem::path SearchFolder(const std::filesystem::path& path) {
+    const std::string leaf = PathToUtf8(path.filename());
+    return leaf.find_first_of("*?") == std::string::npos ? path : path.parent_path();
+}
+
+}
+
+FileClass ClassifyGameFile(const std::string& relative) {
+    const std::string path = TrimSeparators(Normalize(relative));
+    if (path == "config") return FileClass::kConfig;
+    if (path == "savegame" || IsHandleProbe(path)) return FileClass::kSession;
+    if (path.compare(0, 9, "savegame\\") != 0) return FileClass::kOriginal;
+    const std::string rest = path.substr(9);
+    const size_t slash = rest.find('\\');
+    return IsSlotFolder(rest.substr(0, slash)) ? FileClass::kPersistent : FileClass::kSession;
+}
+
+std::string RelativeToGame(const std::filesystem::path& game, const std::string& host_path) {
+    const std::string root = TrimSeparators(Normalize(PathToUtf8(game)));
+    const std::string path = Normalize(host_path);
+    const size_t start = path.find_first_not_of('\\');
+    if (root.empty() || start == std::string::npos || path.compare(start, root.size(), root) != 0) return {};
+    const size_t end = start + root.size();
+    if (end < path.size() && path[end] != '\\') return {};
+    std::string tail = host_path.substr(end);
+    for (char& c : tail)
+        if (c == '/') c = '\\';
+    return TrimSeparators(tail);
+}
+
+// A relative DOS path as a native one.
+std::filesystem::path ToPath(const std::string& relative) {
+    std::filesystem::path out;
+    size_t begin = 0;
+    const std::string path = TrimSeparators(relative);
+    while (begin <= path.size()) {
+        size_t end = path.find_first_of("\\/", begin);
+        if (end == std::string::npos) end = path.size();
+        if (end > begin) out /= PathFromUtf8(path.substr(begin, end - begin));
+        begin = end + 1;
+    }
+    return out;
+}
+
+std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& relative) {
+    switch (ClassifyGameFile(relative)) {
+    case FileClass::kConfig:
+        return roots.config_dir / "CONFIG";
+    case FileClass::kPersistent:
+        return roots.saves_dir / ToPath(relative);
+    case FileClass::kSession:
+        return roots.session_dir / ToPath(relative);
+    case FileClass::kOriginal:
+        break;
+    }
+    return {};
+}
+
+bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op, std::string* out, std::string* error) {
+    const std::string relative = RelativeToGame(roots.game, host_path);
+    if (relative.empty()) return false;
+    const std::filesystem::path target = StorageFor(roots, relative);
+    if (target.empty()) return false;
+    const std::filesystem::path original = roots.game / ToPath(relative);
+    switch (op) {
+    case PathOp::kRead:
+    case PathOp::kRenameFrom:
+        if (!Exists(target)) return false;
+        break;
+    case PathOp::kFind:
+        if (!Exists(SearchFolder(target))) return false;
+        break;
+    case PathOp::kWrite:
+        if (!Exists(target) && Exists(original)) {
+            if (!MakeParents(target, error)) return false;
+            std::error_code ec;
+            std::filesystem::copy_file(original, target, std::filesystem::copy_options::none, ec);
+            if (ec && error) *error = "cannot copy " + PathToUtf8(original) + ": " + ec.message();
+        }
+        break;
+    case PathOp::kCreate:
+    case PathOp::kMkdir:
+        if (!MakeParents(target, error)) return false;
+        break;
+    case PathOp::kDelete:
+        break;
+    }
+    *out = PathToUtf8(target);
+    return true;
+}
+
+}

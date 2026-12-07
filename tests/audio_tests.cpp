@@ -12,6 +12,7 @@
 extern "C" {
 #include "runtime/midi_out.h"
 #include "runtime/sk_audio.h"
+#include "audio/audio_limiter.h"
 #include "audio/sk_mixer.h"
 }
 
@@ -286,7 +287,30 @@ void TestSampleFormatsAndChannels() {
     audio_stop_all();
 }
 
-void TestClippingIsCountedNotHidden() {
+void TestLimiterScalesPeaksAndLeavesQuietAudioAlone() {
+    audio_limiter_t limiter;
+    audio_limiter_init(&limiter);
+    std::vector<float> scratch(4096);
+    std::vector<float> quiet(2 * 1024, 0.5f);
+    const std::vector<float> original = quiet;
+    audio_limiter_process(&limiter, quiet.data(), 1024, 48000, scratch.data());
+    Check(quiet == original && limiter.limited_frames == 0, "audio under the ceiling is untouched");
+
+    std::vector<float> loud(2 * 2048, 0.3f);
+    for (int i = 1000; i < 1100; i++) loud[2 * i] = loud[2 * i + 1] = 2.2f;
+    const float peak = audio_limiter_process(&limiter, loud.data(), 2048, 48000, scratch.data());
+    float worst = 0.0f;
+    for (float v : loud) worst = std::max(worst, std::fabs(v));
+    Check(peak > 2.19f && worst <= 1.0f, "a 2.2 peak is brought under full scale without a flat cut");
+    Check(loud[200] == 0.3f, "frames well before the peak keep their level");
+    Check(loud[2 * 1050] > 0.99f && loud[2 * 1050] <= 1.0f && loud[2 * 999] < 0.3f, "the peak lands on full scale by gain, with the lead-in ramping down");
+    Check(limiter.lowest_gain < 0.5f && limiter.lowest_gain > 0.4f, "the gain reaches ceiling over peak");
+    std::vector<float> after(2 * 8192, 0.3f);
+    audio_limiter_process(&limiter, after.data(), 8192, 48000, scratch.data());
+    Check(after[2 * 8000] == 0.3f && limiter.gain >= 1.0f, "the gain returns to unity within the release");
+}
+
+void TestSumPastFullScaleIsLimitedAndCounted() {
     audio_init(1);
     audio_master(127);
     audio_stop_all();
@@ -298,13 +322,14 @@ void TestClippingIsCountedNotHidden() {
     audio_render(pcm.data(), 1024);
     audio_diagnostics_t quiet;
     audio_get_diagnostics(&quiet);
-    Check(quiet.clipped_samples == before.clipped_samples, "one full-scale voice does not clip");
+    Check(quiet.clipped_samples == before.clipped_samples && quiet.limited_frames == before.limited_frames,
+          "one full-scale voice is left alone");
     audio_play_ch(loud.data(), static_cast<uint32_t>(loud.size()), 8, 0, 1, audio_rate(), 127, 64, 0);
     audio_play_ch(loud.data(), static_cast<uint32_t>(loud.size()), 8, 0, 1, audio_rate(), 127, 64, 0);
     audio_render(pcm.data(), 1024);
     audio_diagnostics_t after;
     audio_get_diagnostics(&after);
-    Check(after.clipped_samples > quiet.clipped_samples && after.peak > 1.0f, "voices that add past full scale are counted");
+    Check(after.limited_frames > quiet.limited_frames && after.peak > 1.0f, "voices that add past full scale are limited and counted");
     Check(after.mixed_frames >= quiet.mixed_frames + 1024 && after.voices_started >= before.voices_started + 3, "frames and voices are counted");
     audio_stop_all();
 }
@@ -439,7 +464,8 @@ int main() {
     TestChainedSpeechBlocksEqualOneBufferWhateverTheDevicePulls();
     TestSourceRatesKeepPitchAndDuration();
     TestSampleFormatsAndChannels();
-    TestClippingIsCountedNotHidden();
+    TestSumPastFullScaleIsLimitedAndCounted();
+    TestLimiterScalesPeaksAndLeavesQuietAudioAlone();
     TestAFinishedVoiceIsReleasedAndAStopIsNot();
     TestRealSpeechKeepsItsBandwidthAndItsSeams();
     if (g_failures == 0) std::printf("audio tests passed\n");

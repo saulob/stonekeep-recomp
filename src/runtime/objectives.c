@@ -93,6 +93,29 @@ static void add_live(ob_live_t* out, int x, int y) {
     out->count++;
 }
 
+/* The living creatures that carry one of the wanted items, where they stand now. */
+static void add_carriers(const nav_memory_t* m, const nav_snapshot_t* nav, const int* wanted, int count, ob_live_t* out) {
+    for (int a = 0; a < OB_CREATURES; a++) {
+        const uint32_t base = OB_CREATURES_VA + (uint32_t)a * OB_CREATURE_BYTES;
+        int health, x, y, item;
+        if (!word_at(m, base + 0x46, &health) || !word_at(m, base + 0x12, &x) || !word_at(m, base + 0x10, &y) ||
+            !word_at(m, base + OB_CREATURE_ITEMS, &item))
+            return;
+        if (health <= 0 || x < 0 || y < 0 || x >= nav->width || y >= nav->height) continue;
+        for (int steps = 0; item >= 0 && item < OB_ITEMS_MAX && steps < OB_ITEMS_MAX; steps++) {
+            int type;
+            if (!item_word(m, item, 0, &type)) return;
+            int match = 0;
+            for (int k = 0; k < count; k++) match |= type == wanted[k];
+            if (match) {
+                add_live(out, x, y);
+                break;
+            }
+            if (!item_word(m, item, OB_ITEM_NEXT, &item)) return;
+        }
+    }
+}
+
 void ob_locate(const nav_memory_t* m, const nav_snapshot_t* nav, const ob_facts_t* f, int index, ob_live_t* out) {
     const ob_objective_t* o = ob_at(index);
     int wanted[OB_TYPES_PER_TEST], count = 0, present = 0;
@@ -123,6 +146,10 @@ void ob_locate(const nav_memory_t* m, const nav_snapshot_t* nav, const ob_facts_
         if (!item_word(m, i, OB_ITEM_X, &x) || !item_word(m, i, OB_ITEM_Y, &y)) return;
         if (x < 0 || y < 0 || x >= nav->width || y >= nav->height) continue;
         if (on_cell(m, grid_va + (uint32_t)((y * nav->width + x) * NAV_CELL_BYTES), i)) add_live(out, x, y);
+    }
+    if (!out->count && present) {
+        add_carriers(m, nav, wanted, count, out);
+        out->carried = out->count > 0;
     }
     out->state = out->count ? OB_LIVE_ON_FLOOR : present ? OB_LIVE_OFF_CELLS : OB_LIVE_ABSENT;
 }
@@ -249,6 +276,7 @@ int ob_source_update(ob_source_t* s, const nav_snapshot_t* nav, const nav_memory
     const int items = memcmp(f.has, s->has, sizeof f.has) != 0 || memcmp(f.flag, s->flag, sizeof f.flag) != 0;
     memcpy(s->has, f.has, sizeof s->has);
     memcpy(s->flag, f.flag, sizeof s->flag);
+    if (items) s->live_serial++;
     if (changed || floor || items || ++s->since_locate >= OB_LOCATE_READS) locate(s, nav, m, &f);
     if (!changed) return 0;
     s->stats.changes++;
@@ -272,6 +300,7 @@ void ob_view_from(const ob_source_t* s, ob_view_t* out) {
     out->pending_count = ob_pending(t, out->pending, OB_PENDING);
     out->live = s->live;
     out->live_serial = s->live_serial;
+    memcpy(out->has, s->has, sizeof out->has);
 }
 
 static ob_view_t g_published;
@@ -297,20 +326,60 @@ void ob_aim_reset(ob_aim_t* a) {
 
 static int same_goal(const ob_goal_t* a, const ob_goal_t* b) {
     return a->kind == b->kind && a->reason == b->reason && a->via == b->via && a->live == b->live && a->how == b->how &&
+           a->action == b->action && a->item == b->item &&
            a->marker_x == b->marker_x && a->marker_y == b->marker_y && a->goals.count == b->goals.count;
+}
+
+static void act(ob_goal_t* g, const gt_plan_t* p) {
+    g->kind = OB_GOAL_ACTION;
+    g->action = p->action;
+    g->item = p->item;
+    if (p->action == GT_ACTION_TAKE_ITEM) g->how = p->source == GT_SOURCE_CHEST ? OB_HOW_CONTAINER : OB_HOW_CARRIED;
+    g->goals = p->goals;
+    g->marker_x = p->marker_x;
+    g->marker_y = p->marker_y;
+}
+
+static int unreachable(ob_aim_t* a, const nav_snapshot_t* s, const route_goals_t* goals) {
+    return goals->count && !route_find_goals(s, s->x, s->y, goals, NULL, &a->work.scratch, &a->work.route);
+}
+
+/* The places, or the stairways, have no route: the first proven action towards them. An objective entered only by a warp
+ * from another floor is reached through that floor: its stairways first, then the warp. */
+static void plan(ob_aim_t* a, const ob_view_t* v, const nav_snapshot_t* s) {
+    gt_plan_t p;
+    const int entry = ob_entry(v->current);
+    if (a->goal.kind == OB_GOAL_STAIRS && entry == s->level) {
+        if (gt_plan_floor(&a->work, s, ob_at(v->current)->level, v->has, &p)) act(&a->goal, &p);
+        return;
+    }
+    if (a->goal.kind == OB_GOAL_HERE) {
+        if (gt_plan(&a->work, s, &a->goal.goals, v->has, &p)) {
+            act(&a->goal, &p);
+            return;
+        }
+        if (entry < 0 || !unreachable(a, s, &a->goal.goals)) return;
+        ob_goal_floor(entry, s, &a->goal);
+    }
+    if (a->goal.kind == OB_GOAL_STAIRS && unreachable(a, s, &a->goal.goals) &&
+        (gt_plan(&a->work, s, &a->goal.goals, v->has, &p) || gt_plan_floor(&a->work, s, a->goal.via, v->has, &p)))
+        act(&a->goal, &p);
 }
 
 int ob_aim(ob_aim_t* a, const ob_view_t* v, const nav_snapshot_t* s, wp_state_t* w) {
     if (!s || !s->valid) return 0;
     const int first = v->serial != a->serial || s->map_serial != a->map_serial || v->current != a->current;
-    if (!first && s->cells_serial == a->cells_serial && v->live_serial == a->live_serial) return 0;
+    if (!first && s->cells_serial == a->cells_serial && v->live_serial == a->live_serial && !memcmp(v->has, a->has, sizeof a->has))
+        return 0;
     const ob_goal_t before = a->goal;
     a->serial = v->serial;
     a->map_serial = s->map_serial;
     a->cells_serial = s->cells_serial;
     a->live_serial = v->live_serial;
     a->current = v->current;
+    memcpy(a->has, v->has, sizeof a->has);
     ob_goal(v->current, s, &v->live, &a->goal);
+    plan(a, v, s);
     if (a->goal.goals.count) wp_aim(w, s, &a->goal.goals, a->goal.marker_x, a->goal.marker_y);
     else wp_clear(w);
     return first || !same_goal(&before, &a->goal);

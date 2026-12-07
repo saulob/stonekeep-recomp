@@ -18,7 +18,7 @@ LEVEL_NAME_TABLE, LEVEL_NAME_STRIDE = 0x4E5D44, 9
 DIRECTIONS = {"N": 0, "W": 1, "S": 2, "E": 3}
 OPPOSITE = (2, 3, 0, 1)
 # The journal is not in the MAZ: level01's init creates it at (10, 5) (docs/reverse-engineering.md).
-CREATED_BY_SCRIPT = {"ruins.journal"}
+CREATED_BY_SCRIPT = {"ruins.journal", "tower1.ankh"}
 
 failures = checks = 0
 
@@ -32,7 +32,8 @@ def check(ok, what):
 
 
 def table():
-    text = open(SOURCE, encoding="utf-8").read()
+    with open(SOURCE, encoding="utf-8") as stream:
+        text = stream.read()
     types = {name: int(value) for name, value in re.findall(r"\bT_([A-Z0-9]+) = (\d+)", text)}
     body = text[text.index("k_objectives[] = {"):]
     body = body[:body.index("\n};")]

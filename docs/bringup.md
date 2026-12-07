@@ -205,7 +205,7 @@ General MIDI synth.
   foreign layers take the screen's pixel, or the filters blend an older one into the edges.
 - A sprite the game covered with an unfollowed fill is still drawn under the foreign layer, so Bilinear and Sharp can show a
   faint trace of it along the fill's edge (above the blue vase in inventory captures).
-- Alt+F8 makes a one-off capture in `scene_capture_N` next to the log: scene.bin (the last published frame, the screen and the
+- Alt+F8 makes a one-off capture in `stonekeep_NNN\scene_capture_K` (the session's own folder, next to its log): scene.bin (the last published frame, the screen and the
   cursor of one instant), enhanced.bmp, palette.bin, original.bmp, and three retraces of blits and guest memory. Requests within
   1.5 s are ignored. `stonekeep_scene_evidence --capture <folder> <out-dir>` redraws it on WARP as A original, D divergence map
   and F the three filters (`--coherent`, `--move dx dy` and `--shift dx dy` set up the screen and pointer); set

@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "navigation.h"
+#include "gates.h"
 #include "objective_policy.h"
 #include "waypoint.h"
 
@@ -22,6 +23,10 @@ extern "C" {
 #define OB_ITEM_NEXT 0x18          /* the next item of a list */
 #define OB_ITEM_Y 0x06             /* the cell of an item on the floor; -1 elsewhere */
 #define OB_ITEM_X 0x08
+#define OB_CREATURES_VA 0x6771F8u   /* the creature table: 0x60 records of 0x111, the cell at +0x10 (y) and +0x12 (x), health at +0x46 */
+#define OB_CREATURE_BYTES 0x111
+#define OB_CREATURES 0x60
+#define OB_CREATURE_ITEMS 0x36      /* the first item of the list a creature carries (linked by OB_ITEM_NEXT), -1 for none */
 #define OB_CELL_ITEMS 0x0D         /* a cell's first floor item, -1 for none */
 #define OB_HAND_VA 0x69C6A8u       /* the item in the pointer's hand; -5 for none */
 #define OB_BACKPACK_VA 0x69C69Cu   /* the backpack list's first item; -4 for none */
@@ -103,6 +108,7 @@ typedef struct {
     int pending[OB_PENDING], pending_count;
     ob_live_t live;
     uint32_t live_serial;
+    uint8_t has[OB_TYPES]; /* party_has for the types the table and the gates ask about */
 } ob_view_t;
 
 void ob_view_from(const ob_source_t* s, ob_view_t* out);
@@ -114,7 +120,9 @@ void ob_acquire(ob_view_t* out);
 typedef struct {
     uint32_t serial, map_serial, cells_serial, live_serial;
     int current;
+    uint8_t has[OB_TYPES];
     ob_goal_t goal;
+    gt_work_t work;
 } ob_aim_t;
 
 void ob_aim_reset(ob_aim_t* a);

@@ -20,4 +20,10 @@ std::string RewriteConfig(const std::string& text, const GameOptions& options);
 // folder without a CONFIG is left alone. Returns false and fills `error` when nothing was written.
 bool UpdateGameConfig(const std::filesystem::path& game_dir, const GameOptions& options, std::string* error);
 
+// The same for the player's own CONFIG, kept outside the game folder (user\config\<edition>\CONFIG): `config` is
+// written, starting from itself when it exists and from `seed` (the release's CONFIG in the game folder) when it does not.
+// The game reads `config` once it exists and `seed` until then (save_vfs.h).
+bool UpdateGameConfigFile(const std::filesystem::path& config, const std::filesystem::path& seed, const GameOptions& options,
+                          std::string* error);
+
 } // namespace sk

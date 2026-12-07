@@ -115,6 +115,15 @@ struct Sha256 {
 
 }
 
+struct Sha256Stream::Impl {
+    Sha256 hash;
+};
+
+Sha256Stream::Sha256Stream() : impl_(std::make_unique<Impl>()) {}
+Sha256Stream::~Sha256Stream() = default;
+void Sha256Stream::Update(const uint8_t* data, size_t size) { impl_->hash.Update(data, size); }
+std::string Sha256Stream::Finish() { return impl_->hash.Finish(); }
+
 std::string Sha256Hex(const uint8_t* data, size_t size) {
     Sha256 hash;
     hash.Update(data, size);

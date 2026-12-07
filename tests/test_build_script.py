@@ -25,10 +25,11 @@ class BuildScriptTests(unittest.TestCase):
         clash = self.parameter_names() & assigned
         self.assertFalse(clash, "case-insensitive clash with parameters: %s" % sorted(clash))
 
-    def test_target_validate_set_and_run_starts_the_launcher(self):
+    def test_one_product_and_run_starts_it(self):
         text = script()
-        self.assertIn("[ValidateSet('all', 'game', 'launcher')][string]$Target", text)
-        self.assertIn("'stonekeep_launcher.exe'", text[text.index("$process = Start-Process") - 200:text.index("$process = Start-Process")])
+        self.assertNotIn("$Target", text)
+        self.assertNotIn("stonekeep_launcher", text)
+        self.assertIn("'stonekeep.exe'", text[text.index("$process = Start-Process") - 200:text.index("$process = Start-Process")])
 
     def test_tools_entry_point_forwards_to_the_root_script(self):
         with open(os.path.join(ROOT, "tools", "build.ps1"), encoding="utf-8") as handle:

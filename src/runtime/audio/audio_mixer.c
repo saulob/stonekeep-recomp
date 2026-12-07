@@ -1,4 +1,5 @@
 #include "audio_mixer.h"
+#include "audio_limiter.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -80,6 +81,9 @@ struct audio_mixer {
     audio_generator_t* generators;
     unsigned count, stream_count;
     audio_mixer_stats_t stats;
+    audio_limiter_t limiter;
+    float* limit_scratch;
+    uint32_t limit_capacity;
 };
 
 static void lock(audio_mixer_t* m) {
@@ -103,6 +107,7 @@ audio_mixer_t* audio_mixer_create(uint32_t output_rate, const audio_lock_ops_t* 
     if (!m) return NULL;
     m->rate = output_rate;
     m->master = 1.0f;
+    audio_limiter_init(&m->limiter);
     if (ops) m->ops = *ops;
     return m;
 }
@@ -682,9 +687,18 @@ void audio_mixer_mix(audio_mixer_t* m, float* out, uint32_t frames) {
     for (s = m->streams; s; s = s->next)
         if (!s->paused) mix_stream(s, m->master, m->rate, out, frames);
     for (g = m->generators; g; g = g->next) mix_generator(g, m->master, out, frames);
+    if (frames > m->limit_capacity) {
+        float* grown = (float*)realloc(m->limit_scratch, (size_t)frames * sizeof *grown);
+        if (grown) {
+            m->limit_scratch = grown;
+            m->limit_capacity = frames;
+        }
+    }
+    if (frames <= m->limit_capacity) {
+        const float peak = audio_limiter_process(&m->limiter, out, frames, m->rate, m->limit_scratch);
+        if (peak > m->stats.peak) m->stats.peak = peak;
+    }
     for (uint32_t i = 0; i < frames * 2; i++) {
-        float magnitude = out[i] < 0.0f ? -out[i] : out[i];
-        if (magnitude > m->stats.peak) m->stats.peak = magnitude;
         if (out[i] > 1.0f) {
             out[i] = 1.0f;
             m->stats.clipped_samples++;
@@ -693,6 +707,8 @@ void audio_mixer_mix(audio_mixer_t* m, float* out, uint32_t frames) {
             m->stats.clipped_samples++;
         }
     }
+    m->stats.limited_frames = m->limiter.limited_frames;
+    m->stats.lowest_gain = m->limiter.lowest_gain;
     m->stats.mixed_frames += frames;
     unlock(m);
 }

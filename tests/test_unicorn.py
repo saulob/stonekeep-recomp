@@ -33,11 +33,8 @@ HAS_GAME = os.path.isfile(EXE)
 
 
 def capture_folders():
-    root = os.environ.get("STONEKEEP_SCENE_CAPTURES")
-    if not root or not os.path.isdir(root):
-        return []
-    return sorted(os.path.join(root, d) for d in os.listdir(root)
-                  if d.startswith("scene_capture_") and os.path.isfile(os.path.join(root, d, "memory.bin")))
+    return [d for d in sk_maps.capture_folders(os.environ.get("STONEKEEP_SCENE_CAPTURES"))
+            if os.path.isfile(os.path.join(d, "memory.bin"))]
 
 
 def run(code, limits=None, **options):
@@ -414,6 +411,273 @@ class DamageRoutineTests(unittest.TestCase):
         self.assertEqual(25, after)
         _, after, _, _, _ = self.run_hit(1, 100, False, record=8, health=40)
         self.assertEqual(0, after)
+
+
+ACTORS, ACTOR_SIZE, PENDING, ACTOR_HEALTH = 0x6771F8, 0x111, 0x62, 0x46
+MONSTER_DAMAGE, QUEUE_DAMAGE, HIT_SOUND, REACTION, SHARGA = 0x4156C2, 0x4359B0, 0x484B41, 0x468510, 8
+
+
+def scaled(factor, damage, pending):
+    """sk_damage_scaled (damage_multiplier.c)."""
+    if damage <= 0 or factor <= 1:
+        return damage
+    return min(damage * factor, 32767 - max(pending, 0))
+
+
+@unittest.skipUnless(HAS_GAME and capture_folders(), "no installed game or captures")
+class MonsterDamageTests(unittest.TestCase):
+    """0x4156C2 (armor, then 0x4359B0 queues the damage on the creature) against the host's Damage Multiplier
+    (damage_multiplier.c scales the argument of 0x4359B0 and nothing else)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.capture = capture_folders()[-1]
+        machine = sk_emu.Stonekeep(EXE, cls.capture).machine
+        cls.sharga = next((i for i in range(0x60)
+                           if machine.u16(ACTORS + i * ACTOR_SIZE) == SHARGA and machine.u16(ACTORS + i * ACTOR_SIZE + ACTOR_HEALTH) > 0), None)
+        if cls.sharga is None:
+            raise unittest.SkipTest("the capture holds no Sharga")
+
+    def target(self):
+        target = sk_emu.Stonekeep(EXE, self.capture)
+        target.machine.stub(HIT_SOUND, "hit_sound", lambda m: 0, "a sound, not the damage", 0)
+        return target
+
+    def strike(self, components, *, queue=False):
+        target = self.target()
+        machine, queued = target.machine, []
+        if queue:
+            def handler(m):
+                queued.append((m.reg("eax") & 0xFFFF, m.reg("edx") & 0xFFFF))
+                return 0
+            machine.stub(QUEUE_DAMAGE, "queue", handler, "records what 0x4359B0 is asked, to run it with another amount", 0)
+        else:
+            machine.stub(REACTION, "reaction", lambda m: 0, "the creature's visual reaction", 0)
+        base = ACTORS + self.sharga * ACTOR_SIZE
+        result = target.call(MONSTER_DAMAGE, self.sharga, 0, 0, 0, *components, 1, 1)
+        self.assertEqual("returned", result.status, result.detail)
+        return result.registers["eax"] & 0xFFFF, machine.u16(base + PENDING), machine.u16(base + ACTOR_HEALTH), queued
+
+    def test_a_weak_hit_is_absorbed_by_the_armor(self):
+        for components in ((2, 0, 0), (4, 0, 0)):
+            returned, pending, health, _ = self.strike(components)
+            self.assertEqual((0, 0), (returned, pending), "bare hands do nothing to a Sharga's armor")
+            self.assertGreater(health, 0)
+
+    def test_a_strong_hit_queues_the_damage_after_armor(self):
+        returned, pending, health, _ = self.strike((20, 0, 0))
+        self.assertGreater(returned, 0)
+        self.assertLess(returned, 20, "the armor took its share")
+        self.assertEqual(returned, pending)
+        self.assertEqual(returned, self.strike((20, 0, 0))[1], "the same hit, the same result")
+
+    def test_the_health_is_not_touched_by_the_hit_only_queued(self):
+        _, pending, health, _ = self.strike((40, 0, 0))
+        machine = self.target().machine
+        self.assertEqual(machine.u16(ACTORS + self.sharga * ACTOR_SIZE + ACTOR_HEALTH), health)
+        self.assertGreater(pending, 0)
+
+    def test_the_routine_returns_the_unscaled_sum_whatever_the_queue_is_given(self):
+        returned, _, _, queued = self.strike((20, 0, 0), queue=True)
+        self.assertEqual([(self.sharga, returned)], queued, "0x4359B0 is asked once, with the final damage")
+        self.assertGreater(returned, 0)
+        plain = self.strike((20, 0, 0))[0]
+        self.assertEqual(plain, returned, "the same sum whether or not the queue is stubbed")
+
+    def test_scaling_the_queued_amount_matches_the_hosts_arithmetic(self):
+        for factor in (1, 2, 4, 6, 10, 100):
+            for components in ((20, 0, 0), (40, 0, 0)):
+                damage = self.strike(components)[0]
+                target = self.target()
+                machine = target.machine
+                machine.stub(REACTION, "reaction", lambda m: 0, "the creature's visual reaction", 0)
+                result = target.call(QUEUE_DAMAGE, self.sharga, scaled(factor, damage, 0))
+                self.assertEqual("returned", result.status, result.detail)
+                pending = machine.u16(ACTORS + self.sharga * ACTOR_SIZE + PENDING)
+                self.assertEqual(damage * factor, pending, "x%d of %d" % (factor, damage))
+                self.assertLess(pending, 0x8000, "never negative as the tick reads it")
+
+    def test_a_hundred_times_a_huge_hit_saturates_and_stays_positive(self):
+        target = self.target()
+        machine = target.machine
+        machine.stub(REACTION, "reaction", lambda m: 0, "the creature's visual reaction", 0)
+        result = target.call(QUEUE_DAMAGE, self.sharga, scaled(100, 5000, 0))
+        self.assertEqual("returned", result.status, result.detail)
+        self.assertEqual(32767, machine.u16(ACTORS + self.sharga * ACTOR_SIZE + PENDING))
+
+    def test_zero_is_never_made_positive(self):
+        target = self.target()
+        machine = target.machine
+        machine.stub(REACTION, "reaction", lambda m: 0, "the creature's visual reaction", 0)
+        target.call(QUEUE_DAMAGE, self.sharga, scaled(100, 0, 0))
+        self.assertEqual(0, machine.u16(ACTORS + self.sharga * ACTOR_SIZE + PENDING))
+
+    def test_the_effect_record_stores_its_owner_where_the_host_reads_it(self):
+        machine = self.target().machine
+        owner_slot, owner_kind = machine.instruction_at(0x4656E2), machine.instruction_at(0x4656EA)
+        self.assertEqual("mov", owner_slot.mnemonic)
+        self.assertIn("+ 0x51]", owner_slot.op_str)
+        self.assertEqual("mov", owner_kind.mnemonic)
+        self.assertIn("+ 0x4f]", owner_kind.op_str)
+
+    def test_the_melee_routine_calls_the_damage_routine(self):
+        machine = self.target().machine
+        call = machine.instruction_at(0x415691)
+        self.assertEqual(("call", "0x4156c2"), (call.mnemonic, call.op_str))
+
+
+PARTY_HANDS, ITEM_TYPES, ITEM_STRIDE, RANDOM_SEED = 0x69A2E5, 0x4ED785, 0x1C, 0x4F8EBC
+MELEE_SWING, MELEE_COMPONENTS, STARTER_WEAPON, FIST_ID = 0x415607, 0x41554E, 62, -1000 & 0xFFFF
+
+
+@unittest.skipUnless(HAS_GAME and capture_folders(), "no installed game or captures")
+class UnarmedDamageTests(unittest.TestCase):
+    """Unarmed Damage against the original: the swing's components (0x41554E) for the empty hand and for Drake's starting
+    weapon, what a Sharga's armor leaves of each (0x4156C2), and the punches that kill a 40 HP Sharga when the host
+    swaps the hand's record for the weapon's in that one call and raises a punch armor absorbs to 1 (damage_multiplier.c)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.shargas = []
+        for folder in capture_folders():
+            snapshot = sk_maps.Snapshot(folder)
+            for index in range(0x60):
+                base = ACTORS + index * ACTOR_SIZE
+                if snapshot.s16(base) == SHARGA and 0 < snapshot.s16(base + ACTOR_HEALTH) and snapshot.s16(base + 0xD3) in (29, 38, 39):
+                    cls.shargas.append((folder, index, snapshot.s16(base + ACTOR_HEALTH), snapshot.s16(base + 0xD3)))
+        if not cls.shargas:
+            raise unittest.SkipTest("the captures hold no Sharga")
+        machine = sk_emu.Stonekeep(EXE, cls.shargas[0][0]).machine
+        cls.starter = next(ITEM_TYPES + i * ITEM_STRIDE for i in range(256)
+                           if machine.u16(ITEM_TYPES + i * ITEM_STRIDE) == STARTER_WEAPON)
+
+    def target(self, folder):
+        target = sk_emu.Stonekeep(EXE, folder)
+        target.machine.stub(HIT_SOUND, "hit_sound", lambda m: 0, "a sound, not the damage", 0)
+        return target
+
+    def components(self, target, hand, record, seed):
+        machine, buffer = target.machine, target.allocate(16)
+        pointer = PARTY_HANDS + 4 * hand
+        held = machine.u32(pointer)
+        machine.write32(pointer, record)
+        machine.write32(RANDOM_SEED, seed)
+        result = target.call(MELEE_COMPONENTS, 0, hand, buffer, buffer + 2, buffer + 4)
+        machine.write32(pointer, held)
+        self.assertEqual("returned", result.status, result.detail)
+        return tuple(machine.u16(buffer + 2 * i) for i in range(3))
+
+    def test_the_fist_and_the_starting_weapon_have_the_same_power_in_different_components(self):
+        machine = self.target(self.shargas[0][0]).machine
+        fist, starter = ITEM_TYPES, self.starter
+        self.assertEqual(FIST_ID, machine.u16(fist))
+        self.assertEqual((4, 1, 1), (machine.u16(fist + 4), machine.u16(fist + 6), machine.u16(fist + 8)), "max, min, class of the fist")
+        self.assertEqual((4, 1, 1), (machine.u16(starter + 4), machine.u16(starter + 6), machine.u16(starter + 8)),
+                         "max, min, class of the starting weapon")
+        self.assertEqual((100, 0, 0), tuple(machine.u16(fist + 0xA + 2 * i) for i in range(3)))
+        self.assertEqual((0, 0, 100), tuple(machine.u16(starter + 0xA + 2 * i) for i in range(3)))
+
+    def test_the_same_roll_gives_the_fists_power_to_the_weapons_third_component(self):
+        target = self.target(self.shargas[0][0])
+        for seed in range(0, 3000, 331):
+            for hand in (0, 1):
+                a, b, c = self.components(target, hand, ITEM_TYPES, seed)
+                x, y, z = self.components(target, hand, self.starter, seed)
+                self.assertEqual((a, 0, 0), (a, b, c), "the fist is all component 1")
+                self.assertEqual((0, 0, a), (x, y, z), "the weapon's power sits in component 3, the roll being the same")
+                self.assertTrue(1 <= a <= 5, a)
+
+    def test_the_swings_stack_arguments_are_the_components_in_order(self):
+        target = self.target(self.shargas[0][0])
+        machine, seen = target.machine, []
+
+        def record(m):
+            esp = m.reg("esp")
+            seen.append((m.reg("eax") & 0xFFFF, m.reg("edx") & 0xFFFF, [m.u32(esp + 4 + 4 * i) & 0xFFFF for i in range(5)]))
+            return 0
+
+        machine.stub(MONSTER_DAMAGE, "damage", record, "records the arguments only", 0x14)
+        for seed in (0, 5, 77, 1234):
+            machine.write32(RANDOM_SEED, seed)
+            result = target.call(MELEE_SWING, 0, 1, self.shargas[0][1], 0, 0, 0)
+            self.assertEqual("returned", result.status, result.detail)
+            fist = self.components(target, 1, ITEM_TYPES, seed)
+            self.assertEqual(list(fist) + [1, 1], seen[-1][2], "components, damage type 1, sound class 1")
+            self.assertEqual((self.shargas[0][1], 0), seen[-1][:2])
+
+    def test_the_swing_calls_the_damage_routine_once_and_returns_the_callers_registers(self):
+        """The contract the overrides keep: one 0x4156C2 and one 0x4359B0 per swing, the stack and esi, edi and ebp as the
+        caller left them (the dummy return address the lifted ret pops is the lifted ABI's, not the original's)."""
+        target = self.target(self.shargas[0][0])
+        machine, calls = target.machine, []
+        machine.stub(MONSTER_DAMAGE, "damage", lambda m: calls.append(m.reg("edx") & 0xFFFF) or 0, "records the call", 0x14)
+        registers = {"esi": 0x11111111, "edi": 0x22222222, "ebp": 0x33333333}
+        for seed in (0, 5, 77, 1234):
+            machine.write32(RANDOM_SEED, seed)
+            calls.clear()
+            result = target.call(MELEE_SWING, 0, 1, self.shargas[0][1], 0, 0, 0, registers=registers)
+            self.assertEqual("returned", result.status, result.detail)
+            self.assertEqual(1, len(calls), "the swing asks the creature's damage routine once")
+            for name, value in registers.items():
+                self.assertEqual(value, result.registers[name], name)
+
+    def armored(self, folder, index, components):
+        target = self.target(folder)
+        machine = target.machine
+        machine.stub(REACTION, "reaction", lambda m: 0, "the creature's visual reaction", 0)
+        result = target.call(MONSTER_DAMAGE, index, 0, 0, 0, *components, 1, 1)
+        self.assertEqual("returned", result.status, result.detail)
+        return result.registers["eax"] & 0xFFFF, machine.u16(ACTORS + index * ACTOR_SIZE + PENDING)
+
+    def test_a_sharga_absorbs_every_punch_and_lets_the_weapons_component_through(self):
+        expected = {29: [0, 0, 1, 2], 39: [0, 1, 2, 3], 38: [0, 0, 0, 0]}
+        checked = set()
+        for folder, index, health, armor_class in self.shargas:
+            for power in range(1, 5):
+                self.assertEqual((0, 0), self.armored(folder, index, (power, 0, 0)), "a punch, class %d" % armor_class)
+            got = [self.armored(folder, index, (0, 0, power))[0] for power in range(1, 5)]
+            self.assertEqual(expected[armor_class], got, "the weapon's component against class %d" % armor_class)
+            checked.add(armor_class)
+        self.assertTrue(checked, "no Sharga of a measured class in the captures")
+
+    def punches_to_kill(self, folder, index, factor, cheat, limit=400):
+        """The host's order of work over the original routines: the weapon's components from one roll of 0x41554E, the
+        game's armor, a punch that armor leaves at 0 raised to 1, the multiplier once, then the pending word."""
+        target = self.target(folder)
+        machine = target.machine
+        base = ACTORS + index * ACTOR_SIZE
+        queued = []
+        machine.stub(QUEUE_DAMAGE, "queue", lambda m: queued.append(m.reg("edx") & 0xFFFF) or 0, "the host applies the amount", 0)
+        health, pending = machine.u16(base + ACTOR_HEALTH), 0
+        for punch in range(1, limit + 1):
+            hand, seed = punch & 1, machine.u32(RANDOM_SEED)
+            comps = self.components(target, hand, self.starter if cheat else ITEM_TYPES, seed)
+            queued.clear()
+            result = target.call(MONSTER_DAMAGE, index, 0, 0, 0, *comps, 1, 1)
+            self.assertEqual("returned", result.status, result.detail)
+            damage = queued[-1] if queued else 0
+            if cheat and sum(comps) > 0 and damage < 1:
+                damage = 1
+            pending += scaled(factor, damage, pending)
+            if health - pending <= 0:
+                return punch
+        return None
+
+    def test_a_forty_hp_sharga_falls_to_punches_only_with_unarmed_damage(self):
+        sharga = next((s for s in self.shargas if s[2] == 40), None)
+        if sharga is None:
+            self.skipTest("no 40 HP Sharga in the captures")
+        folder, index = sharga[:2]
+        self.assertIsNone(self.punches_to_kill(folder, index, 1, False, 45), "Off: 45 punches do not scratch it")
+        counts = {factor: self.punches_to_kill(folder, index, factor, True) for factor in (1, 2, 4, 6, 10, 100)}
+        for factor, punches in counts.items():
+            self.assertIsNotNone(punches, "x%d kills it" % factor)
+        self.assertLessEqual(counts[1], 40, "at 1x every punch deals at least 1, so 40 punches at most")
+        self.assertGreater(counts[1], 10)
+        self.assertEqual(sorted(counts.values(), reverse=True), [counts[f] for f in (1, 2, 4, 6, 10, 100)],
+                         "a higher multiplier never needs more punches")
+        self.assertEqual(1, counts[100], "100x of the minimum of 1 is 100, more than its 40 HP")
+        self.assertIsNone(self.punches_to_kill(folder, index, 100, False, 45), "Off at x100: the multiplier alone changes nothing")
 
 
 EFFECT_VOLUME, MOUSE_TABLE, MOUSE_SETTING, SFX_SETTING = 0x470715, 0x4E541B, 0x69C6A6, 0x69C6C2

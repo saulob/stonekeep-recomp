@@ -82,6 +82,8 @@ typedef struct {
 int ob_count(void);
 const ob_objective_t* ob_at(int index);
 int ob_index_of(const char* id);
+/* The floor whose proven warp (gates.h) is the only way to the objective's places; -1 when its floor's stairways lead there. */
+int ob_entry(int index);
 
 typedef struct {
     int level;              /* the floor the party stands on */
@@ -157,13 +159,15 @@ typedef struct {
     uint32_t map_serial;
     int count;           /* cells, for OB_LIVE_ON_FLOOR */
     int8_t x[OB_PLACES_MAX], y[OB_PLACES_MAX];
+    int carried;         /* the cells are where living creatures stand that carry the item */
 } ob_live_t;
 
 typedef enum {
     OB_GOAL_NONE,    /* no objective */
     OB_GOAL_HERE,    /* the objective's own places on this floor */
     OB_GOAL_STAIRS,  /* the stairways towards the objective's floor */
-    OB_GOAL_UNKNOWN  /* no known place or way: explore */
+    OB_GOAL_UNKNOWN, /* no known place or way: explore */
+    OB_GOAL_ACTION   /* the objective's place has no route: the first proven action towards it (gates.h) */
 } ob_goal_kind_t;
 
 /* Why a goal has no cells. */
@@ -183,6 +187,8 @@ typedef struct {
     ob_reason_t reason;
     int live;           /* the places come from the item table */
     int how;            /* ob_how_t of the marker's place */
+    int action;         /* gt_action_t for OB_GOAL_ACTION */
+    int item;           /* the item type the action names; 0 for none */
     int via;            /* the next floor for OB_GOAL_STAIRS */
     route_goals_t goals;
     int marker_x, marker_y;
@@ -192,6 +198,8 @@ typedef struct {
  * objective on this map: then an item lying on the floor is found where it lies, and one that is not is looked for only
  * where it can be off the cells. */
 void ob_goal(int index, const nav_snapshot_t* s, const ob_live_t* live, ob_goal_t* out);
+/* The stairways of the snapshot's floor towards `level`, as ob_goal gives them for an objective on that floor. */
+void ob_goal_floor(int level, const nav_snapshot_t* s, ob_goal_t* out);
 /* "not on this floor", ... for the log. */
 const char* ob_reason_text(ob_reason_t reason);
 
@@ -218,6 +226,15 @@ typedef enum {
     OB_TEXT_WHY_ABSENT,
     OB_TEXT_WHY_HELD,
     OB_TEXT_WHY_STAND,
+    OB_TEXT_ACTION_PUSH,
+    OB_TEXT_ACTION_KEY,
+    OB_TEXT_ACTION_TAKE,
+    OB_TEXT_ACTION_THEN,
+    OB_TEXT_ACTION_TAKE_CHEST,
+    OB_TEXT_ACTION_STRIKE,
+    OB_TEXT_ACTION_STRIKE_ITEM,
+    OB_TEXT_ACTION_WARP,
+    OB_TEXT_ACTION_WARP_ITEM,
     OB_TEXT_COUNT
 } ob_text_t;
 

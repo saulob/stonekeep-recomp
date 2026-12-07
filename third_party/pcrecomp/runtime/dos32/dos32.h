@@ -157,6 +157,27 @@ extern dos32_resolve_fn (*dos32_resolve_hook)(uint32_t va);
  * code, or -1 for "not found". NULL: every exec fails. */
 extern int (*dos32_on_exec)(const char* path, const char* tail);
 
+/* Where the host keeps what a program writes. Every host path int 21h builds under root goes through this before it is
+ * used: the host may return the path to use instead (in buf), or NULL for the path as it is. The hook makes any folders
+ * and copies it needs; dos32 only calls it. NULL: paths are used as built. */
+typedef enum {
+    DOS32_PATH_READ,     /* open for reading, stat, attributes */
+    DOS32_PATH_WRITE,    /* open an existing file for writing */
+    DOS32_PATH_CREATE,   /* create or truncate a file */
+    DOS32_PATH_MKDIR,
+    DOS32_PATH_DELETE,
+    DOS32_PATH_FIND,     /* a directory search: the path ends in a name or a pattern */
+    DOS32_PATH_RENAME_FROM
+} dos32_path_op;
+extern const char* (*dos32_map_path)(const char* path, dos32_path_op op, char* buf, size_t size);
+
+/* Windows: called with the EXCEPTION_POINTERS of a fault dos32 treats as fatal, before it reports the fault itself. A
+ * host crash reporter writes its report and ends the process here; if it returns, dos32 reports and ends it. */
+extern void (*dos32_on_fault)(void* exception_pointers);
+
+/* The guest registers and lifted function at a fault, as dos32's own report prints them: for a host's report. */
+size_t dos32_describe_context(char* out, size_t size);
+
 void dos32_vga_dump(void);   /* debug: the VGA state on stdout */
 
 /* Called on the guest thread at every retrace the program waits for:

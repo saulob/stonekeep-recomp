@@ -954,6 +954,30 @@ static void host_path(const char* dos, char* out, size_t n) {
 
 void dos32_host_path(const char* dos, char* out, size_t n) { host_path(dos, out, n); }
 
+const char* (*dos32_map_path)(const char* path, dos32_path_op op, char* buf, size_t size);
+
+/* The path int 21h uses for a host path: the host's own choice for it, or the path itself. */
+static const char* mapped(const char* path, dos32_path_op op, char* buf, size_t size) {
+    const char* m = dos32_map_path ? dos32_map_path(path, op, buf, size) : NULL;
+    return m ? m : path;
+}
+
+static int copy_file(const char* from, const char* to) {
+    int in = _open(from, _O_RDONLY | _O_BINARY);
+    if (in < 0) return -1;
+    int out = _open(to, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
+    if (out < 0) { _close(in); return -1; }
+    char block[8192];
+    int got, rc = 0;
+    while ((got = _read(in, block, sizeof block)) > 0)
+        if (_write(out, block, (unsigned)got) != got) { rc = -1; break; }
+    if (got < 0) rc = -1;
+    _close(in);
+    _close(out);
+    if (rc) _unlink(to);
+    return rc;
+}
+
 static void guest_str(uint32_t va, char* out, size_t n) {
     size_t i = 0;
     for (; i + 1 < n && R8(va + i); i++) out[i] = (char)R8(va + i);
@@ -1060,7 +1084,8 @@ static void int21(regs_t* r) {
     case 0x39: guest_str(dsdx(r), name, sizeof name);
         if (path_on_cd(name)) { FAIL(r, 5); break; }
         host_path(name, path, sizeof path);
-        if (_mkdir(path)) FAIL(r, 3); else OK(r); break;
+        { char mb[600]; if (_mkdir(mapped(path, DOS32_PATH_MKDIR, mb, sizeof mb))) FAIL(r, 3); else OK(r); }
+        break;
     case 0x3B: guest_str(dsdx(r), name, sizeof name);
         if (name[0] && name[1] == ':') memmove(name, name + 2, strlen(name + 2) + 1);
         if (name[0] == '\\' || name[0] == '/') snprintf(cwd, sizeof cwd, "%s", name);
@@ -1075,7 +1100,10 @@ static void int21(regs_t* r) {
         int fl = AH(r) == 0x3D ? ((AL(r) & 3) == 0 ? _O_RDONLY : (AL(r) & 3) == 1 ? _O_WRONLY : _O_RDWR)
                               : (_O_RDWR | _O_CREAT | (AH(r) == 0x5B ? _O_EXCL : _O_TRUNC));
         int fd = -1;
-        if (C->overlay && fl == _O_RDONLY) {   /* a mod's copy of the file wins, for reading */
+        char mb[600];
+        const char* use = mapped(path, fl == _O_RDONLY ? DOS32_PATH_READ : AH(r) == 0x3D ? DOS32_PATH_WRITE : DOS32_PATH_CREATE,
+                                 mb, sizeof mb);
+        if (C->overlay && fl == _O_RDONLY && use == path) {   /* a mod's copy of the file wins, for reading */
             char opath[600];
             snprintf(opath, sizeof opath, "%s%s", C->overlay, path + strlen(C->root));
 #ifndef _WIN32
@@ -1084,8 +1112,8 @@ static void int21(regs_t* r) {
             fd = _open(opath, fl | _O_BINARY);
             if (fd >= 0) LOG("dos32: open %s (overlay) -> %d\n", opath, fd);
         }
-        if (fd < 0) fd = _open(path, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
-        LOG("dos32: open %s -> %d\n", path, fd);
+        if (fd < 0) fd = _open(use, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
+        LOG("dos32: open %s -> %d\n", use, fd);
         if (fd < 0) { FAIL(r, errno == ENOENT ? 2 : 5); break; }
         int h = alloc_handle(fd);
         if (h < 0) { FAIL(r, 4); break; }
@@ -1112,7 +1140,8 @@ static void int21(regs_t* r) {
     case 0x41: guest_str(dsdx(r), name, sizeof name);
         if (path_on_cd(name)) { FAIL(r, 5); break; }
         host_path(name, path, sizeof path);
-        if (_unlink(path)) FAIL(r, 2); else OK(r); break;
+        { char mb[600]; if (_unlink(mapped(path, DOS32_PATH_DELETE, mb, sizeof mb))) FAIL(r, 2); else OK(r); }
+        break;
     case 0x42: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
         /* The DOS devices (con, aux, prn) seek nowhere. Host fds 3 and 4 are
@@ -1124,8 +1153,8 @@ static void int21(regs_t* r) {
         if (pos < 0) { FAIL(r, 25); break; }
         SET16(r->eax, pos & 0xFFFF); SET16(r->edx, (uint32_t)pos >> 16); OK(r); break; }
     case 0x43: guest_str(dsdx(r), name, sizeof name); host_path(name, path, sizeof path);
-        if (AL(r) == 0) { struct stat st;
-            if (stat(path, &st) != 0) { FAIL(r, 2); break; }
+        if (AL(r) == 0) { struct stat st; char mb[600];
+            if (stat(mapped(path, DOS32_PATH_READ, mb, sizeof mb), &st) != 0) { FAIL(r, 2); break; }
             SET16(r->ecx, (st.st_mode & S_IFDIR) ? 0x10 : 0x20); }
         else if (path_on_cd(name)) { FAIL(r, 5); break; }
         OK(r); break;
@@ -1167,10 +1196,11 @@ static void int21(regs_t* r) {
         struct _finddata_t fd;
         int rc;
         if (AH(r) == 0x4E) {
+            char mb[600];
             guest_str(dsdx(r), name, sizeof name); host_path(name, path, sizeof path);
             if (fhandle != -1) _findclose(fhandle);
             fattr = CX(r);
-            fhandle = _findfirst(path, &fd);
+            fhandle = _findfirst(mapped(path, DOS32_PATH_FIND, mb, sizeof mb), &fd);
             rc = fhandle == -1 ? -1 : 0;
         } else rc = fhandle == -1 ? -1 : _findnext(fhandle, &fd);
         while (rc == 0 && (((fd.attrib & _A_SUBDIR) && !(fattr & 0x10)) || !strcmp(fd.name, ".")))
@@ -1189,7 +1219,12 @@ static void int21(regs_t* r) {
         guest_str(es_ptr(r, r->rm ? (uint16_t)r->edi : r->edi), n2, sizeof n2);
         if (path_on_cd(name) || path_on_cd(n2)) { FAIL(r, 5); break; }
         host_path(name, path, sizeof path); host_path(n2, p2, sizeof p2);
-        if (rename(path, p2)) FAIL(r, 5); else OK(r); break; }
+        { char mb[600], mb2[600];
+          const char* from = mapped(path, DOS32_PATH_RENAME_FROM, mb, sizeof mb);
+          const char* to = mapped(p2, DOS32_PATH_CREATE, mb2, sizeof mb2);
+          /* a host may keep the two on different volumes, where rename fails: copy, then remove */
+          if (rename(from, to) && (copy_file(from, to) || _unlink(from))) FAIL(r, 5); else OK(r); }
+        break; }
     case 0x57: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
         if (AL(r) == 0) { SET16(r->ecx, 0); SET16(r->edx, (14 << 9) | (1 << 5) | 1); }
@@ -1748,6 +1783,19 @@ static void fault_report(const char* what, uintptr_t a, int access) {
     fflush(stderr);
 }
 
+void (*dos32_on_fault)(void* exception_pointers);
+
+size_t dos32_describe_context(char* out, size_t size) {
+    if (!out || !size) return 0;
+    int n = snprintf(out, size, "guest sub_%08X: eax=%08X ebx=%08X ecx=%08X edx=%08X esi=%08X edi=%08X ebp=%08X esp=%08X; indirect calls:",
+                     g_cur_func, g_eax, g_ebx, g_ecx, g_edx, g_esi, g_edi, g_ebp, g_esp);
+    for (int i = 1; n > 0 && (size_t)n + 24 < size && i <= 6 && i <= (int)g_icall_trace_idx; i++) {
+        uint32_t k = (g_icall_trace_idx - i) & (ICALL_TRACE_SIZE - 1);
+        n += snprintf(out + n, size - (size_t)n, " %08X<%08X", g_icall_trace[k], g_icall_from[k]);
+    }
+    return n > 0 ? ((size_t)n < size ? (size_t)n : size - 1) : 0;
+}
+
 #ifdef _WIN32
 static uint32_t brk_va;
 static HANDLE brk_thread;
@@ -1777,6 +1825,7 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
         return EXCEPTION_CONTINUE_SEARCH;
     char what[16];
     int av = code == EXCEPTION_ACCESS_VIOLATION;
+    if (dos32_on_fault) dos32_on_fault(ep);
     snprintf(what, sizeof what, "%08lX", code);
     fault_report(what, av ? (uintptr_t)ep->ExceptionRecord->ExceptionInformation[1] : 0,
                  av ? (ep->ExceptionRecord->ExceptionInformation[0] ? 2 : 1) : 0);

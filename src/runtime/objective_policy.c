@@ -1,5 +1,7 @@
 #include "objective_policy.h"
 
+#include "gates.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -9,7 +11,7 @@
 enum {
     T_DIARY = 41, T_RC01 = 105, T_CYLN = 127, T_FETH = 133, T_KY18 = 169,
     T_MERC = 178, T_VENU = 179, T_EART = 180, T_MARS = 181, T_JUPI = 182, T_SATU = 183, T_URAN = 184, T_NEPT = 185, T_PLUT = 186,
-    T_CIRC = 233, T_CRES = 234, T_CROS = 235, T_STAT = 236
+    T_ANKH = 232, T_CIRC = 233, T_CRES = 234, T_CROS = 235, T_STAT = 236
 };
 enum { N = NAV_NORTH, W = NAV_WEST, S = NAV_SOUTH, E = NAV_EAST };
 
@@ -24,8 +26,8 @@ enum { N = NAV_NORTH, W = NAV_WEST, S = NAV_SOUTH, E = NAV_EAST };
 #define CARRIER(x, y) { OB_PLACE_BESIDE, OB_HOW_CARRIED, x, y, -1 }
 
 /* Floors are the game's own level indexes (0x69C6A0). Items and carriers are the MAZ files' (or the level init's, for the
- * journal); a floor's exit has no places: the stairways below lead there. The journal is never held: taking it sets
- * its flag and frees its record. docs/reverse-engineering.md has the evidence. */
+ * journal and the ankh); a floor's exit has no places: the stairways below lead there. The journal is never held: taking it
+ * sets its flag and frees its record. docs/reverse-engineering.md has the evidence. */
 static const ob_objective_t k_objectives[] = {
     { "entrance.descend", 0, 1, OB_EXIT, OB_PROVEN, { VISITED(1) }, { { 0 } } },
     { "ruins.journal", 1, 1, 0, OB_PROVEN, { FLAG(OB_FLAG_JOURNAL), LIES(T_DIARY) }, { CREATED(10, 5) } },
@@ -50,6 +52,7 @@ static const ob_objective_t k_objectives[] = {
     { "pits.saffrini_orb", 10, 14, OB_KEEP, OB_PARTIAL, { HAS(T_URAN) }, { FLOOR(19, 4) } },
     { "gate.palace", 10, 16, OB_EXIT, OB_UNKNOWN, { VISITED(16) }, { { 0 } } },
     { "palace.towers", 11, 17, OB_EXIT, OB_UNKNOWN, { VISITED(17) }, { { 0 } } },
+    { "tower1.ankh", 12, 17, OB_KEEP, OB_PROVEN, { HAS(T_ANKH) }, { CREATED(6, 4) } },
     { "tower1.climb", 12, 18, OB_EXIT, OB_PROVEN, { VISITED(18) }, { { 0 } } },
     { "tower2.crescent", 13, 18, OB_KEEP, OB_PROVEN, { HAS(T_CRES) }, { FLOOR(14, 5) } },
     { "tower2.cross", 13, 18, OB_KEEP, OB_PROVEN, { HAS(T_CROS) }, { FLOOR(4, 12) } },
@@ -73,7 +76,20 @@ int ob_index_of(const char* id) {
     return -1;
 }
 
+/* The circle's region on level13c is entered only where level13b's crescent warp arrives (tools/objective_regions.py). */
+static const struct { const char* id; int8_t floor; } k_entries[] = {
+    { "tower3.circle", 18 },
+};
+
+int ob_entry(int index) {
+    const ob_objective_t* o = ob_at(index);
+    for (int i = 0; o && i < COUNT(k_entries); i++)
+        if (!strcmp(k_entries[i].id, o->id)) return k_entries[i].floor;
+    return -1;
+}
+
 int ob_type_needed(int type) {
+    if (gt_item_needed(type)) return 1;
     for (int i = 0; i < COUNT(k_objectives); i++)
         for (int t = 0; t < 2; t++) {
             const ob_test_t* test = &k_objectives[i].done[t];
@@ -171,7 +187,7 @@ int ob_floor_change_proven(int from, int to, int x, int y) {
         const int dx = x - s->arrive_x, dy = y - s->arrive_y;
         if ((dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy) <= OB_ARRIVAL_SLACK) return 1;
     }
-    return 0;
+    return gt_warp_arrives(from, to, x, y);
 }
 
 static const char* const k_floor_files[NAV_LEVELS] = {
@@ -292,7 +308,7 @@ static void goal_here(const ob_objective_t* o, const nav_snapshot_t* s, const ob
     int places = 0;
     if (live && live->state == OB_LIVE_ON_FLOOR) {
         out->live = 1;
-        out->how = OB_HOW_FLOOR;
+        out->how = live->carried ? OB_HOW_CARRIED : OB_HOW_FLOOR;
         for (int i = 0; i < live->count && i < OB_PLACES_MAX; i++) {
             const int before = out->goals.count;
             places++;
@@ -320,22 +336,16 @@ static void goal_here(const ob_objective_t* o, const nav_snapshot_t* s, const ob
     else out->reason = live && live->state == OB_LIVE_OFF_CELLS ? OB_REASON_HIDDEN : OB_REASON_NO_PLACE;
 }
 
-void ob_goal(int index, const nav_snapshot_t* s, const ob_live_t* live, ob_goal_t* out) {
+static void clear_goal(ob_goal_t* out) {
     memset(out, 0, sizeof *out);
     out->via = -1;
     out->marker_x = out->marker_y = -1;
     out->reason = OB_REASON_NO_OBJECTIVE;
-    const ob_objective_t* o = ob_at(index);
-    if (!o || !s || !s->valid) return;
+}
+
+static void goal_stairs(int level, const nav_snapshot_t* s, ob_goal_t* out) {
     out->kind = OB_GOAL_UNKNOWN;
-    out->reason = OB_REASON_NONE;
-    if (o->level == s->level) {
-        const int fits = live && live->state != OB_LIVE_UNKNOWN && live->objective == index && live->level == s->level &&
-                         live->map_serial == s->map_serial;
-        goal_here(o, s, fits ? live : NULL, out);
-        return;
-    }
-    const int via = ob_next_floor(s->level, o->level);
+    const int via = ob_next_floor(s->level, level);
     out->reason = OB_REASON_NO_STAIRWAY;
     if (via < 0) return;
     out->reason = OB_REASON_NONE;
@@ -354,6 +364,27 @@ void ob_goal(int index, const nav_snapshot_t* s, const ob_live_t* live, ob_goal_
     } else {
         out->reason = OB_REASON_NO_STAND;
     }
+}
+
+void ob_goal(int index, const nav_snapshot_t* s, const ob_live_t* live, ob_goal_t* out) {
+    clear_goal(out);
+    const ob_objective_t* o = ob_at(index);
+    if (!o || !s || !s->valid) return;
+    out->kind = OB_GOAL_UNKNOWN;
+    out->reason = OB_REASON_NONE;
+    if (o->level != s->level) {
+        goal_stairs(o->level, s, out);
+        return;
+    }
+    const int fits = live && live->state != OB_LIVE_UNKNOWN && live->objective == index && live->level == s->level &&
+                     live->map_serial == s->map_serial;
+    goal_here(o, s, fits ? live : NULL, out);
+}
+
+void ob_goal_floor(int level, const nav_snapshot_t* s, ob_goal_t* out) {
+    clear_goal(out);
+    if (!s || !s->valid || level == s->level) return;
+    goal_stairs(level, s, out);
 }
 
 const char* ob_reason_text(ob_reason_t reason) {
@@ -404,6 +435,25 @@ static const char* const k_texts[OB_TEXT_COUNT][OB_LANG_COUNT] = {
       "In einem Behälter oder bei einem Wesen" },
     { "No open cell known beside it yet", "Nenhuma célula livre conhecida ao lado ainda", "Aucune case libre connue à côté",
       "Noch kein freies Feld daneben bekannt" },
+    { "Push the wall ahead to open a secret passage", "Empurre a parede à frente para abrir uma passagem secreta",
+      "Poussez le mur devant vous pour ouvrir un passage secret", "Schiebe die Wand vor dir auf, um einen Geheimgang zu öffnen" },
+    { "Use the key on the lock ahead", "Use a chave na fechadura à frente", "Utilisez la clé sur la serrure devant vous",
+      "Benutze den Schlüssel am Schloss vor dir" },
+    { "Defeat the creature that carries the key", "Derrote a criatura que carrega a chave",
+      "Vainquez la créature qui porte la clé", "Besiege das Wesen, das den Schlüssel trägt" },
+    { "Next step", "Próximo passo", "Prochaine étape", "Nächster Schritt" },
+    { "Take what the chest ahead holds", "Pegue o que está no baú à frente", "Prenez ce que contient le coffre devant vous",
+      "Nimm, was in der Truhe vor dir liegt" },
+    { "Attack the wall ahead until it breaks", "Ataque a parede à frente até ela quebrar",
+      "Frappez le mur devant vous jusqu'à ce qu'il cède", "Greif die Wand vor dir an, bis sie bricht" },
+    { "Attack the wall ahead wielding the hammer", "Ataque a parede à frente empunhando o martelo",
+      "Frappez le mur devant vous avec le marteau en main", "Greif die Wand vor dir mit dem Hammer in der Hand an" },
+    { "Walk forward here: the way leads elsewhere", "Avance aqui: o caminho leva a outro lugar",
+      "Avancez ici : le passage mène ailleurs", "Geh hier vorwärts: Der Weg führt woandershin" },
+    { "Carry the symbols it asks for and walk forward against the wall ahead",
+      "Leve os símbolos pedidos e avance contra a parede à frente",
+      "Portez les symboles demandés et avancez contre le mur devant vous",
+      "Trage die verlangten Symbole und geh gegen die Wand vor dir" },
 };
 
 typedef struct {
@@ -506,6 +556,11 @@ static const ob_words_t k_words[] = {
         "Finde den Weg zu den Türmen" },
       { "The way on is not known yet: explore the palace.", "O caminho ainda não é conhecido: explore o palácio.",
         "Le chemin n'est pas encore connu : explorez le palais.", "Der Weg ist noch nicht bekannt: Erkunde den Palast." } },
+    { { "Take the ankh", "Pegue o ankh", "Prenez l'ankh", "Nimm das Ankh" },
+      { "An ankh appears on this floor. A symbol on the next floor of the tower asks for it.",
+        "Um ankh aparece neste andar. Um símbolo no próximo andar da torre pede por ele.",
+        "Un ankh apparaît à cet étage. Un symbole à l'étage suivant de la tour le réclame.",
+        "Auf diesem Stockwerk erscheint ein Ankh. Ein Symbol im nächsten Stockwerk des Turms verlangt nach ihm." } },
     { { "Continue through the tower", "Avance pela torre", "Progressez dans la tour", "Gehe weiter durch den Turm" },
       { "Take a stairway to the next floor of the tower.", "Use uma escada para o próximo andar da torre.",
         "Prenez un escalier vers l'étage suivant de la tour.", "Nimm eine Treppe zum nächsten Stockwerk des Turms." } },

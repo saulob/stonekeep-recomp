@@ -64,10 +64,23 @@ bool UpdateGameConfig(const std::filesystem::path& game_dir, const GameOptions& 
     if (!std::filesystem::is_directory(game_dir, ec)) return fail("the game folder does not exist");
     const std::filesystem::path config = game_dir / "CONFIG";
     if (!std::filesystem::is_regular_file(config, ec)) return fail("the game folder has no CONFIG");
+    return UpdateGameConfigFile(config, config, options, error);
+}
+
+bool UpdateGameConfigFile(const std::filesystem::path& config, const std::filesystem::path& seed, const GameOptions& options,
+                          std::string* error) {
+    auto fail = [&](const std::string& why) {
+        if (error) *error = why;
+        return false;
+    };
+    std::error_code ec;
+    const bool has_config = std::filesystem::is_regular_file(config, ec);
+    const std::filesystem::path& source = has_config ? config : seed;
+    if (!std::filesystem::is_regular_file(source, ec)) return fail("there is no CONFIG to start from");
 
     std::string text;
     {
-        std::ifstream in(config, std::ios::binary);
+        std::ifstream in(source, std::ios::binary);
         if (!in) return fail("CONFIG cannot be read");
         std::ostringstream all;
         all << in.rdbuf();
@@ -76,6 +89,7 @@ bool UpdateGameConfig(const std::filesystem::path& game_dir, const GameOptions& 
     const std::string updated = RewriteConfig(text, options);
     if (updated == text) return true;
 
+    std::filesystem::create_directories(config.parent_path(), ec);
     std::filesystem::path temporary = config;
     temporary += ".tmp";
     {

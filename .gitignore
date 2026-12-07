@@ -8,3 +8,12 @@ __pycache__/
 .DS_Store
 Thumbs.db
 *.sf2
+
+# The player's data and the original game's files: never part of the repository or of a package.
+/game/
+/user/
+/logs/
+*.dmp
+*.crash.txt
+scene_capture_*/
+stonekeep_[0-9][0-9][0-9]/

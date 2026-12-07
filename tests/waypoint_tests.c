@@ -152,12 +152,13 @@ static void test_routes(void) {
     CHECK(g_route.x[3] == 4 && g_route.y[3] == 1 && g_route.x[4] == 4 && g_route.y[4] == 2,
           "the route turns in the corner cell, never across it");
 
-    /* One side walled, the other not: blocked either way. */
+    /* One side walled, the other not: the step reads only the cell it leaves (0x4726E3). */
     blank(&s, 5, 3, 1);
     room(&s, 1, 1, 3, 1, 1);
     place(&s, 1, 1, NAV_EAST);
     side(&s, 2, 1, NAV_WEST, k_bit[NAV_WEST]);
-    CHECK(!find(&s, 3, 1, 0, NULL), "a wall on the far side of the edge blocks the step");
+    CHECK(find(&s, 3, 1, 0, NULL) && g_route.steps == 2, "a wall only on the far side does not stop the step");
+    CHECK(route_edge(&s, 2, 1, NAV_WEST, NULL) == ROUTE_EDGE_BLOCKED, "but there is no step back");
     side(&s, 2, 1, NAV_WEST, 0);
     side(&s, 1, 1, NAV_EAST, k_bit[NAV_EAST]);
     CHECK(!find(&s, 3, 1, 0, NULL), "and on the near side");
@@ -227,7 +228,8 @@ static void test_doors(void) {
     at(&s, 6, 1)->code = 0;
     side(&s, 5, 1, NAV_EAST, (uint8_t)(k_bit[NAV_EAST] << 4 | k_bit[NAV_EAST]));
     side(&s, 6, 1, NAV_WEST, k_bit[NAV_WEST]);
-    CHECK(!find(&s, 9, 1, 0, &g_doors), "a door marked on one side and walled on the other is a wall");
+    CHECK(find(&s, 9, 1, 0, &g_doors) && route_edge(&s, 6, 1, NAV_WEST, &g_doors) == ROUTE_EDGE_BLOCKED,
+          "a door marked on the side left is a door, walled on the other side: one way only");
 }
 
 static route_goals_t one_goal(const nav_snapshot_t* s, int x, int y, int facing);
@@ -777,12 +779,14 @@ static void test_real_captures(void) {
         printf("waypoints: STONEKEEP_SCENE_CAPTURES not set, level01a skipped\n");
         return;
     }
-    for (int n = 1; n <= 64; n++) {
+    /* <root>/scene_capture_N (before the logs were numbered per session) and <root>/stonekeep_NNN/scene_capture_N. */
+    for (int n = 1; n <= 64 + 200 * 16; n++) {
         static dump_t d;
         static nav_source_t src;
         char path[1024];
         nav_memory_t mem = { dump_map, &d };
-        snprintf(path, sizeof path, "%s/scene_capture_%d/memory.bin", root, n);
+        if (n <= 64) snprintf(path, sizeof path, "%s/scene_capture_%d/memory.bin", root, n);
+        else snprintf(path, sizeof path, "%s/stonekeep_%03d/scene_capture_%d/memory.bin", root, (n - 65) / 16 + 1, (n - 65) % 16 + 1);
         if (!dump_load(&d, path)) continue;
         found++;
         const uint64_t before = dump_checksum(&d);

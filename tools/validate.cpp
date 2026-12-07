@@ -1,4 +1,5 @@
 #include <cstdio>
+#include <algorithm>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -9,6 +10,7 @@
 #include <shellapi.h>
 #endif
 
+#include "core/discovery.h"
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/paths.h"
@@ -38,6 +40,49 @@ std::vector<std::string> Arguments(int argc, char** argv) {
 #endif
 }
 
+
+const char* Cell(const std::string& text) { return text.empty() ? "-" : text.c_str(); }
+
+void PrintCandidates(const sk::DiscoveryResult& found) {
+    std::printf("searched: %s (%d folders%s%s%s)\n", sk::PathToUtf8(found.selected).c_str(), found.folders,
+                found.depth_limit ? ", depth limit reached" : "", found.truncated ? ", folder limit reached" : "",
+                found.unreadable ? ", some folders unreadable" : "");
+    for (const sk::Candidate& candidate : found.candidates) {
+        std::printf("candidate: %s | %s | %s | exe %s | text %s | voices %s | depth %d | original %s | prepared %s | "
+                    "patch %s | cd %s | patch source %s\n",
+                    sk::StateLabel(candidate.state), sk::PathToUtf8(candidate.root).c_str(),
+                    Cell(sk::CandidateTitle(candidate)),
+                    candidate.check.exe_path.empty() ? "-" : sk::PathToUtf8(candidate.check.exe_path).c_str(),
+                    Cell(candidate.check.text_language), Cell(candidate.check.voice_language), candidate.depth,
+                    Cell(candidate.check.version_number), Cell(candidate.check.prepared_version),
+                    candidate.check.patch_needed ? "added by import" : "in the files",
+                    candidate.disc.empty() ? "folder" : sk::PathToUtf8(candidate.disc).c_str(),
+                    candidate.patch.empty() ? "-" : sk::PathToUtf8(candidate.patch).c_str());
+        if (!candidate.reason.empty()) std::printf("  reason: %s\n", candidate.reason.c_str());
+    }
+}
+
+// The one installation to use: --edition and --root (a folder name, or the end of its path) pick among several.
+bool PathEndsWith(const std::filesystem::path& path, const std::string& tail) {
+    const std::string text = sk::PathToUtf8(path);
+    return text.size() >= tail.size() && text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+}
+
+const sk::Candidate* PickCandidate(const sk::DiscoveryResult& found, const std::string& edition, const std::string& root) {
+    const std::vector<const sk::Candidate*> ready = sk::ReadyCandidates(found);
+    std::vector<const sk::Candidate*> chosen;
+    for (const sk::Candidate* candidate : ready) {
+        if (!edition.empty() && candidate->check.version_id != edition) continue;
+        if (!root.empty() && !PathEndsWith(candidate->root, root)) continue;
+        chosen.push_back(candidate);
+    }
+    if (chosen.size() == 1) return chosen.front();
+    PrintCandidates(found);
+    if (chosen.empty()) std::printf("error: %s\n", sk::DescribeNoInstallation(found).c_str());
+    else std::printf("error: %zu installations are ready; pass --edition <id> or --root <folder>\n", chosen.size());
+    return nullptr;
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -46,16 +91,42 @@ int main(int argc, char** argv) {
     std::filesystem::path install;
     std::filesystem::path import_to;
     std::filesystem::path staging;
+    std::filesystem::path discover;
+    std::string edition;
+    std::string root_filter;
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         if (arg == "--source" && i + 1 < args.size()) source = sk::PathFromUtf8(args[++i]);
         else if (arg == "--install" && i + 1 < args.size()) install = sk::PathFromUtf8(args[++i]);
         else if (arg == "--import-to" && i + 1 < args.size()) import_to = sk::PathFromUtf8(args[++i]);
         else if (arg == "--staging" && i + 1 < args.size()) staging = sk::PathFromUtf8(args[++i]);
+        else if (arg == "--discover" && i + 1 < args.size()) discover = sk::PathFromUtf8(args[++i]);
+        else if (arg == "--edition" && i + 1 < args.size()) edition = args[++i];
+        else if (arg == "--root" && i + 1 < args.size()) root_filter = args[++i];
     }
-    if (source.empty() && install.empty()) {
-        std::fprintf(stderr, "usage: stonekeep_validate --source <original folder> | --install <imported folder>\n");
+    if (source.empty() && install.empty() && discover.empty()) {
+        std::fprintf(stderr,
+                     "usage: stonekeep_validate --discover <folder> | --source <folder> [--edition <id>] [--root <folder>] [--import-to <dir>] | "
+                     "--install <imported folder>\n"
+                     "  --discover only reads the folder and lists every installation found in it (up to %d levels)\n",
+                     sk::kDiscoveryDepth);
         return 2;
+    }
+    if (!discover.empty()) {
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(discover);
+        PrintCandidates(found);
+        const size_t ready = sk::ReadyCandidates(found).size();
+        std::printf("ready: %zu\n", ready);
+        if (ready == 0) std::printf("error: %s\n", sk::DescribeNoInstallation(found).c_str());
+        return ready > 0 ? 0 : 1;
+    }
+    const sk::Candidate* picked = nullptr;
+    sk::DiscoveryResult found;
+    if (!source.empty()) {
+        found = sk::DiscoverInstallations(source);
+        picked = PickCandidate(found, edition, root_filter);
+        if (!picked) return 1;
+        source = picked->root;
     }
     if (!import_to.empty()) {
         if (source.empty()) {
@@ -64,6 +135,9 @@ int main(int argc, char** argv) {
         }
         sk::ImportOptions options;
         options.source = source;
+        options.cd_root = picked->cd_root;
+        options.disc = picked->disc;
+        options.patch = picked->patch;
         options.destination = import_to;
         options.staging_root = staging;
         int last_percent = -1;
@@ -80,12 +154,16 @@ int main(int argc, char** argv) {
             nullptr);
         std::printf("import ok: %s\n", result.ok ? "yes" : "no");
         std::printf("version: %s\n", result.version_name.c_str());
+        std::printf("original: %s prepared: %s\n", Cell(result.original_version), Cell(result.prepared_version));
+        std::printf("official patch added: %s\n", result.patch_applied ? "yes" : "no");
+        std::printf("cd extracted from image: %s\n", result.cd_extracted ? "yes" : "no");
         std::printf("files: %lld\n", result.files);
         std::printf("bytes: %lld\n", result.bytes);
         if (!result.error.empty()) std::printf("error: %s\n", result.error.c_str());
         return result.ok ? 0 : 1;
     }
-    sk::InstallCheck check = source.empty() ? sk::ValidateInstalled(install) : sk::ValidateSource(source);
+    sk::InstallCheck check = picked ? picked->check : sk::ValidateInstalled(install);
+    if (picked) std::printf("source: %s\n", sk::PathToUtf8(picked->root).c_str());
     std::printf("ok: %s\n", check.ok ? "yes" : "no");
     std::printf("version: %s\n", check.version_name.c_str());
     std::printf("id: %s\n", check.version_id.c_str());

@@ -58,7 +58,7 @@ class LiftEntryTests(unittest.TestCase):
         for name in re.findall(r'0x[0-9A-F]{6}: "(\w+)"', hooks):
             self.assertIn("void %s(void) {" % name, read("src", "runtime", "door_unlock.c"), name)
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

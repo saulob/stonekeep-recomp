@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "door_policy.h"
+#include "gates.h"
 #include "minimap.h"
 
 static int opposite(int direction) { return (direction + 2) & 3; }
@@ -46,13 +47,13 @@ route_edge_t route_edge(const nav_snapshot_t* s, int x, int y, int direction, co
     int nx, ny;
     if (!route_cell_walkable(s, x, y) || !nav_neighbour(x, y, direction, &nx, &ny) || !route_cell_walkable(s, nx, ny))
         return ROUTE_EDGE_BLOCKED;
-    const nav_cell_t *a = nav_cell(s, x, y), *b = nav_cell(s, nx, ny);
-    const nav_edge_t here = nav_edge(a->walls, direction), there = nav_edge(b->walls, opposite(direction));
-    if (here == NAV_EDGE_WALL || there == NAV_EDGE_WALL) return ROUTE_EDGE_BLOCKED;
-    if (here != NAV_EDGE_DOOR_CLOSED && there != NAV_EDGE_DOOR_CLOSED) return ROUTE_EDGE_OPEN;
+    const nav_cell_t* a = nav_cell(s, x, y);
+    const nav_edge_t here = nav_edge(a->walls, direction);
+    if (here == NAV_EDGE_WALL) return gt_passage(s->level, x, y, direction, a->code) ? ROUTE_EDGE_PASSAGE : ROUTE_EDGE_BLOCKED;
+    if (here != NAV_EDGE_DOOR_CLOSED) return ROUTE_EDGE_OPEN;
     if (door_seen(doors, s, x, y, direction) || door_seen(doors, s, nx, ny, opposite(direction))) return ROUTE_EDGE_DOOR;
     if (cheat_opens(s, x, y, doors)) return ROUTE_EDGE_DOOR;
-    return a->code || b->code ? ROUTE_EDGE_LOCKED : ROUTE_EDGE_DOOR;
+    return a->code || nav_cell(s, nx, ny)->code ? ROUTE_EDGE_LOCKED : ROUTE_EDGE_DOOR;
 }
 
 static int unproven(const nav_snapshot_t* s, int x, int y, int direction, const route_doors_t* doors) {
@@ -97,7 +98,10 @@ typedef struct {
 } tier_t;
 
 static unsigned step_flags(const nav_snapshot_t* s, int x, int y, route_edge_t edge) {
-    unsigned f = edge == ROUTE_EDGE_DOOR ? ROUTE_STEP_DOOR : edge == ROUTE_EDGE_LOCKED ? ROUTE_STEP_LOCKED : 0u;
+    unsigned f = edge == ROUTE_EDGE_DOOR      ? ROUTE_STEP_DOOR
+               : edge == ROUTE_EDGE_LOCKED  ? ROUTE_STEP_LOCKED
+               : edge == ROUTE_EDGE_PASSAGE ? ROUTE_STEP_PASSAGE
+                                            : 0u;
     if (!explored(s, x, y)) f |= ROUTE_STEP_UNEXPLORED;
     if (nav_cell(s, x, y)->code) f |= ROUTE_STEP_SCRIPTED;
     return f;
@@ -169,13 +173,14 @@ static void trace(const nav_snapshot_t* s, int start, int goal, const route_door
         out->locked += (f & ROUTE_STEP_LOCKED) != 0;
         out->unproven += (f & ROUTE_STEP_UNPROVEN) != 0;
         out->unlocked += (f & ROUTE_STEP_UNLOCKED) != 0;
+        out->passages += (f & ROUTE_STEP_PASSAGE) != 0;
     }
 }
 
 static void clear(route_t* out) {
     out->found = out->steps = out->count = out->tier = out->goal = 0;
     out->flags = 0;
-    out->doors = out->unexplored = out->scripted = out->locked = out->unproven = out->unlocked = out->examined = 0;
+    out->doors = out->unexplored = out->scripted = out->locked = out->unproven = out->unlocked = out->passages = out->examined = 0;
 }
 
 static int run(const nav_snapshot_t* s, int start, const tier_t* tiers, int tier_count, const route_doors_t* doors,

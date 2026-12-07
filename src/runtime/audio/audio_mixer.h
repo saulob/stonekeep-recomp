@@ -36,12 +36,14 @@ void audio_mixer_set_rate(audio_mixer_t* mixer, uint32_t rate);
 void audio_mixer_set_master_gain(audio_mixer_t* mixer, float gain);
 unsigned audio_mixer_voice_count(const audio_mixer_t* mixer);
 unsigned audio_mixer_stream_count(const audio_mixer_t* mixer);
-/* Interleaved stereo float frames, overwritten with the mix of every playing voice, clipped to [-1, 1]. */
+/* Interleaved stereo float frames, overwritten with the mix of every playing voice, peak-limited, then clipped to [-1, 1] as a last guard. */
 void audio_mixer_mix(audio_mixer_t* mixer, float* out, uint32_t frames);
 
 typedef struct {
     uint64_t mixed_frames;
-    uint64_t clipped_samples; /* samples of the mix that went past full scale and were limited */
+    uint64_t clipped_samples; /* samples still past full scale after the limiter, cut flat */
+    uint64_t limited_frames;  /* frames the peak limiter scaled down */
+    float lowest_gain;        /* the deepest gain it applied */
     float peak;               /* the largest sample of the mix before limiting */
 } audio_mixer_stats_t;
 audio_mixer_stats_t audio_mixer_stats(audio_mixer_t* mixer);

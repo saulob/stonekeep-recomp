@@ -189,10 +189,11 @@ void audio_shutdown(void) {
     } else {
         audio_mixer_destroy(A.mixer);
     }
-    host_log("audio", "summary: %s, %d Hz, %llu frames mixed, peak %.2f, %llu clipped samples, %llu underruns, %llu backlog drops, "
+    host_log("audio", "summary: %s, %d Hz, %llu frames mixed, peak %.2f, limiter scaled %llu frames (lowest gain %.2f), %llu clipped samples, %llu underruns, %llu backlog drops, "
              "%llu producer stalls, mixer %.3f ms average and %.3f ms longest per chunk, %u voices started, %u voices stolen, "
              "%u blocks queued, %u streamed voices ended",
-             d.driver, d.rate, (unsigned long long)d.mixed_frames, d.peak, (unsigned long long)d.clipped_samples,
+             d.driver, d.rate, (unsigned long long)d.mixed_frames, d.peak, (unsigned long long)d.limited_frames, d.lowest_gain,
+             (unsigned long long)d.clipped_samples,
              (unsigned long long)d.underruns, (unsigned long long)d.backlog_drops, (unsigned long long)d.producer_stalls,
              d.mix_calls ? (double)d.mix_total_ns / (double)d.mix_calls / 1e6 : 0.0, (double)d.mix_max_ns / 1e6, d.voices_started,
              d.voices_stolen, d.blocks_queued, d.streams_ended);
@@ -207,7 +208,7 @@ void audio_shutdown(void) {
 void audio_get_diagnostics(audio_diagnostics_t* out) {
     audio_pacer_stats_t pacer;
     sdl_audio_mix_stats_t mix;
-    audio_mixer_stats_t mixed = { 0, 0, 0.0f };
+    audio_mixer_stats_t mixed = { 0, 0, 0, 1.0f, 0.0f };
     memset(out, 0, sizeof *out);
     out->rate = (int)MIXER_RATE;
     out->driver = A.backend ? A.backend->name() : "none";
@@ -215,6 +216,8 @@ void audio_get_diagnostics(audio_diagnostics_t* out) {
     if (A.mixer) mixed = audio_mixer_stats(A.mixer);
     out->mixed_frames = mixed.mixed_frames;
     out->clipped_samples = mixed.clipped_samples;
+    out->limited_frames = mixed.limited_frames;
+    out->lowest_gain = mixed.lowest_gain;
     out->peak = mixed.peak;
     if (A.backend) {
         sdl_audio_stats(&pacer);

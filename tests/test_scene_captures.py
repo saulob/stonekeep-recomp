@@ -1,8 +1,12 @@
-"""Facts about the mouse cursor, checked on real Alt+F8 captures (scene_capture_N folders) when STONEKEEP_SCENE_CAPTURES names
+"""Facts about the mouse cursor, checked on real Alt+F8 captures (stonekeep_NNN/scene_capture_N folders, or scene_capture_N from before the logs were numbered) when STONEKEEP_SCENE_CAPTURES names
 the folder that holds them; skipped otherwise. The captures are read, never written."""
 import os
 import struct
+import sys
 import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
+import sk_maps  # noqa: E402
 
 CANVAS, CANVAS_SIZE, HOTSPOT = 0x5040D0, 50, 10
 DRAWN, SURFACE, LAST_X, LAST_Y = 0x4E3874, 0x4E3878, 0x504A98, 0x504A94
@@ -11,10 +15,7 @@ FLIP_X, FLIP_Y, UNDER, BACKBUFFER = 0x503700, 0x503704, 0x503708, 0x663070
 
 
 def capture_folders():
-    root = os.environ.get("STONEKEEP_SCENE_CAPTURES")
-    if not root or not os.path.isdir(root):
-        return []
-    return sorted(os.path.join(root, d) for d in os.listdir(root) if d.startswith("scene_capture_"))
+    return sk_maps.capture_folders(os.environ.get("STONEKEEP_SCENE_CAPTURES"))
 
 
 class Memory:

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds Stonekeep Recompiled from the user's own SK.EXE (MSYS2 CLANG64, CMake + Ninja). -Run starts the launcher.
+  Builds Stonekeep Recompiled from the user's own SK.EXE (MSYS2 CLANG64, CMake + Ninja). -Run starts stonekeep.exe.
 .DESCRIPTION
   Finds and verifies the original SK.EXE, regenerates src\recomp\gen only when SK.EXE or the lifter changed
   (build\stamps\lift.stamp), configures CMake only when needed, builds, and stages the executables with the MSYS2
@@ -8,14 +8,13 @@
   Each run writes one log, build\logs\build\build_NNN.log (next number, never reused).
 .PARAMETER GamePath
   Folder with the original SK.EXE. Defaults to STONEKEEP_GAME; when neither is set it is discovered from the launcher
-  settings (game.source, then the imported install), the GOG registry entry and the usual GOG library folders.
+  settings (game.source, user\stonekeep.ini in the repository, then the previous version's settings), the editions already prepared
+  under game\prepared, the GOG registry entry, the usual GOG library folders and the previous version's install folders.
 .PARAMETER Run
-  After a successful build, starts build\stage\stonekeep_launcher.exe detached and returns. The game is started by
-  the launcher, never by this script.
+  After a successful build, starts build\stage\stonekeep.exe detached and returns; the launcher
+  is part of that program.
 .PARAMETER Clean
   Removes build\cmake\clang64, build\stage and the generation stamp first (so the C is regenerated too).
-.PARAMETER Target
-  all, game (stonekeep.exe) or launcher (stonekeep_launcher.exe).
 .PARAMETER SkipLift
   Reuses src\recomp\gen as it is; SK.EXE is not needed.
 .PARAMETER ForceLift
@@ -39,8 +38,7 @@ param(
     [string]$GamePath = $env:STONEKEEP_GAME,
     [switch]$Run,
     [Alias('Rebuild')][switch]$Clean,
-    [ValidateSet('all', 'game', 'launcher')][string]$Target = 'all',
-    [Alias('NoLift')][switch]$SkipLift,
+        [Alias('NoLift')][switch]$SkipLift,
     [switch]$ForceLift,
     [ValidateSet('RelWithDebInfo', 'Release', 'Debug')][string]$Configuration = 'RelWithDebInfo',
     [int]$Jobs = 0,
@@ -63,6 +61,8 @@ $script:MsysBin = Join-Path $script:Msys 'clang64\bin'
 $script:Steps = [System.Collections.Generic.List[object]]::new()
 $script:StepNote = ''
 $script:LogPath = $null
+$script:DiscoveryDepth = 5
+$script:DiscoveryFolders = 20000
 
 $PacmanPackages = 'mingw-w64-clang-x86_64-toolchain mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja mingw-w64-clang-x86_64-sdl3'
 $PipArguments = @('-m', 'pip', 'install', '-r', 'tools\requirements.txt')
@@ -297,22 +297,41 @@ function Get-KnownExeHashes {
     $path = Join-Path $script:Root 'config\game_versions.ini'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
     $ini = Read-Ini $path
-    $hashes = @($ini.Values | ForEach-Object { if ($_.ContainsKey('exe_sha256')) { $_['exe_sha256'].ToLowerInvariant() } })
+    # Only a release this port runs can be lifted; the others are named so a rejected executable is explained.
+    $hashes = @($ini.Values | Where-Object { $_.ContainsKey('exe_sha256') -and $_['supported'] -ne '0' } | ForEach-Object { $_['exe_sha256'].ToLowerInvariant() })
+    $unsupported = @{}
+    foreach ($section in $ini.Values) {
+        if ($section.ContainsKey('exe_sha256') -and $section['supported'] -eq '0' -and $hashes -notcontains $section['exe_sha256'].ToLowerInvariant()) {
+            $unsupported[$section['exe_sha256'].ToLowerInvariant()] = "$($section['name']): not supported by this port"
+        }
+    }
     if ($hashes.Count -eq 0) { throw "$path lists no exe_sha256." }
-    return @{ Hashes = $hashes; Ini = $ini }
+    return @{ Hashes = $hashes; Ini = $ini; Unsupported = $unsupported }
+}
+
+# Where the port keeps its data in development (src\core\paths.cpp): game\prepared and user\ in the repository, unless
+# STONEKEEP_PORTABLE_DIR, STONEKEEP_GAME_DIR or STONEKEEP_USER_DIR say otherwise. A clean never touches them.
+function Get-DataLayout {
+    $portable = $env:STONEKEEP_PORTABLE_DIR
+    $root = if ($portable) { $portable } else { $script:Root }
+    $user = if ($env:STONEKEEP_USER_DIR) { $env:STONEKEEP_USER_DIR } else { Join-Path $root 'user' }
+    $game = if ($env:STONEKEEP_GAME_DIR) { $env:STONEKEEP_GAME_DIR } else { Join-Path $root 'game\prepared' }
+    return @{ Root = $root; User = $user; Prepared = $game; Settings = (Join-Path $user 'stonekeep.ini') }
 }
 
 function Get-DiscoveredSources {
     $sources = [System.Collections.Generic.List[string]]::new()
-    $userData = Join-Path $env:LOCALAPPDATA 'Stonekeep Recompiled'
-    $settings = Join-Path $userData 'settings.ini'
-    if (Test-Path -LiteralPath $settings -PathType Leaf) {
-        $ini = Read-Ini $settings
-        foreach ($key in 'source', 'path') {
-            $value = Get-IniValue $ini 'game' $key
-            if ($value) { $sources.Add($value.Trim('"')) }
+    $layout = Get-DataLayout
+    foreach ($settings in @($layout.Settings)) {
+        if ($settings -and (Test-Path -LiteralPath $settings -PathType Leaf)) {
+            $ini = Read-Ini $settings
+            foreach ($key in 'source', 'path') {
+                $value = Get-IniValue $ini 'game' $key
+                if ($value) { $sources.Add($value.Trim('"')) }
+            }
         }
     }
+    foreach ($edition in @(Get-ChildItem -LiteralPath $layout.Prepared -Directory -ErrorAction SilentlyContinue)) { $sources.Add($edition.FullName) }
     $known = Get-KnownExeHashes
     foreach ($section in $known.Ini.Values) {
         if ($section.ContainsKey('game_id')) {
@@ -326,7 +345,6 @@ function Get-DiscoveredSources {
     foreach ($drive in [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady }) {
         foreach ($library in $libraries) { $sources.Add((Join-Path $drive.RootDirectory.FullName "$library\Stonekeep")) }
     }
-    $sources.Add((Join-Path $userData 'install'))
     return $sources
 }
 
@@ -335,47 +353,134 @@ function Resolve-Original {
     $explicit = -not [string]::IsNullOrWhiteSpace($GamePath)
     $sources = if ($explicit) { @($GamePath) } else { @(Get-DiscoveredSources) }
     $rejected = @()
+    $seen = @{}
+    $fallback = $null
     foreach ($source in $sources) {
+        if (-not $source) { continue }
+        $limit = $source.Trim()
+        if (Test-Path -LiteralPath $limit -PathType Leaf) { $limit = Split-Path -Parent $limit }
         foreach ($exe in @(Get-ExeCandidates $source)) {
             $hash = Get-Sha256 $exe
-            if ($known.Hashes -contains $hash) {
-                return @{ Dir = (Get-InstallRoot $exe); Exe = $exe; Sha256 = $hash; Known = $known; Source = $(if ($explicit) { 'GamePath/STONEKEEP_GAME' } else { 'discovered' }) }
+            if ($known.Hashes -notcontains $hash) {
+                $rejected += "$exe (SHA-256 $hash$(if ($known.Unsupported.ContainsKey($hash)) { ', ' + $known.Unsupported[$hash] }))"
+                continue
             }
-            $rejected += "$exe (SHA-256 $hash)"
+            $dir = Get-InstallRoot $exe
+            if ($seen.ContainsKey((Get-PathKey $dir))) { continue }
+            $seen[(Get-PathKey $dir)] = $true
+            $original = @{ Dir = $dir; Exe = $exe; Sha256 = $hash; Known = $known; Cd = (Get-CdRoot $dir $limit)
+                           Source = $(if ($explicit) { 'GamePath/STONEKEEP_GAME' } else { 'discovered' }) }
+            if ((Test-OriginalInstall $original).Problems.Count -eq 0) { return $original }
+            if (-not $fallback) { $fallback = $original }
         }
     }
-    if ($explicit -and -not $rejected) { throw "SK.EXE not found in '$GamePath'." }
+    if ($fallback) { return $fallback }
+    if ($explicit -and -not $rejected) { throw "No SK.EXE or PATCH\SK_V12.EXE in '$GamePath' or its subfolders (up to $script:DiscoveryDepth levels)." }
     $message = "No supported SK.EXE found. Expected SHA-256 $($known.Hashes -join ', ') (config\game_versions.ini)."
     if ($rejected) { $message += "`nUnsupported: $($rejected -join '; ')" }
     else { $message += "`nPass -GamePath <folder with SK.EXE> or set STONEKEEP_GAME." }
     throw $message
 }
 
+function Get-PathKey([string]$Path) { return [IO.Path]::GetFullPath($Path).TrimEnd('\', '/').ToLowerInvariant() }
+
+function Test-InsideFolder([string]$Path, [string]$Folder) {
+    $key = Get-PathKey $Path
+    $base = Get-PathKey $Folder
+    return $key -eq $base -or $key.StartsWith($base + '\')
+}
+
+# The folders of a selection as sk::DiscoverInstallations walks them: five levels, never outside the folder (a link is
+# followed only when it leads inside it), nothing visited twice, bounded.
+function Get-SearchFolders([string]$Folder) {
+    $root = [IO.Path]::GetFullPath($Folder).TrimEnd('\', '/')
+    $visited = [System.Collections.Generic.HashSet[string]]::new()
+    [void]$visited.Add((Get-PathKey $root))
+    $pending = [System.Collections.Generic.Queue[object]]::new()
+    $pending.Enqueue(@($root, 0))
+    $result = [System.Collections.Generic.List[string]]::new()
+    while ($pending.Count -gt 0 -and $result.Count -lt $script:DiscoveryFolders) {
+        $item = $pending.Dequeue()
+        $result.Add($item[0])
+        if ($item[1] -ge $script:DiscoveryDepth) { continue }
+        $children = try { @([IO.DirectoryInfo]::new($item[0]).GetDirectories() | Sort-Object Name) } catch { @() }
+        foreach ($child in $children) {
+            $path = $child.FullName
+            if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+                $linked = try { $child.ResolveLinkTarget($true) } catch { $null }
+                if (-not $linked -or -not (Test-InsideFolder $linked.FullName $root)) { continue }
+                $path = $linked.FullName
+            }
+            if ($visited.Add((Get-PathKey $path))) { $pending.Enqueue(@($path, ($item[1] + 1))) }
+        }
+    }
+    return $result.ToArray()
+}
+
+# SK.EXE anywhere in the selection, and SK_V12.EXE where Interplay's patch puts it (a PATCH folder), shallowest first.
 function Get-ExeCandidates([string]$Folder) {
     if (-not $Folder) { return @() }
     $path = $Folder.Trim()
     if (Test-Path -LiteralPath $path -PathType Leaf) { $path = Split-Path -Parent $path }
-    return @('SK.EXE', 'PATCH\SK_V12.EXE' | ForEach-Object { Join-Path $path $_ } |
-        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | ForEach-Object { (Get-Item -LiteralPath $_).FullName })
+    if (-not (Test-Path -LiteralPath $path -PathType Container)) { return @() }
+    $found = [System.Collections.Generic.List[string]]::new()
+    foreach ($dir in (Get-SearchFolders $path)) {
+        $files = try { @([IO.DirectoryInfo]::new($dir).GetFiles()) } catch { @() }
+        foreach ($file in $files) {
+            $name = $file.Name.ToLowerInvariant()
+            if ($name -eq 'sk.exe') { $found.Add($file.FullName) }
+            elseif ($name -eq 'sk_v12.exe' -and (Split-Path -Leaf $dir) -ieq 'PATCH' -and (Test-InsideFolder (Split-Path -Parent $dir) $path)) { $found.Add($file.FullName) }
+        }
+    }
+    return $found.ToArray()
 }
 
 function Get-InstallRoot([string]$Exe) {
     $dir = Split-Path -Parent $Exe
-    if ((Split-Path -Leaf $dir) -ieq 'PATCH') { return Split-Path -Parent $dir }
+    $leaf = Split-Path -Leaf $dir
+    if ((Split-Path -Leaf $Exe) -ieq 'SK_V12.EXE' -and $leaf -ieq 'PATCH') { return Split-Path -Parent $dir }
+    # A localized executable of the CD (CD\DATA\SK.EXE): the install is the folder that holds the CD.
+    if ($leaf -ieq 'DATA' -and (Split-Path -Leaf (Split-Path -Parent $dir)) -ieq 'CD') { return Split-Path -Parent (Split-Path -Parent $dir) }
     return $dir
 }
 
-function Test-KeyFile([string]$Root, [string]$Entry) {
+# The CD's folder: CD beside the executable, or in a folder above it inside the selection, the first one that has DATA.
+function Get-CdRoot([string]$Root, [string]$Limit) {
+    $folders = @()
+    $folder = $Root
+    while ($folder -and (Test-InsideFolder $folder $Limit)) {
+        $cd = Get-ChildItem -LiteralPath $folder -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'CD' } | Select-Object -First 1
+        if ($cd) { $folders += $cd.FullName }
+        $parent = Split-Path -Parent $folder
+        if (-not $parent -or $parent -eq $folder) { break }
+        $folder = $parent
+    }
+    foreach ($cd in $folders) {
+        if (Get-ChildItem -LiteralPath $cd -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -ieq 'DATA' }) { return $cd }
+    }
+    if ($folders.Count -gt 0) { return $folders[0] }
+    return (Join-Path $Root 'CD')
+}
+
+# Catalog entries that start with CD/ live in the CD's folder, which is not always inside the install's.
+function Resolve-EntryPath([string]$Root, [string]$Cd, [string]$Entry) {
+    $relative = $Entry.Replace('/', '\')
+    if ($Cd -and $relative -imatch '^CD(\\|$)') { return Join-Path $Cd $relative.Substring([Math]::Min(3, $relative.Length)) }
+    return Join-Path $Root $relative
+}
+
+function Test-KeyFile([string]$Root, [string]$Entry, [string]$Cd = '') {
     $part = $Entry.Split('|')
-    $path = Join-Path $Root $part[0].Replace('/', '\')
+    $path = Resolve-EntryPath $Root $Cd $part[0]
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $false }
     if ((Get-Item -LiteralPath $path).Length -ne [int64]$part[1]) { return $false }
     return (-not $part[2]) -or ((Get-Sha256 $path) -ieq $part[2])
 }
 
-# Shared executables are told apart by their data, as sk::ValidateSource does; only the identified edition is judged.
+# Shared executables are told apart by their data, as sk::ValidateRoots does; only the identified edition is judged.
 function Test-OriginalInstall($Original) {
     $root = $Original.Dir
+    $cd = if ($Original.ContainsKey('Cd')) { $Original.Cd } else { '' }
     $editions = @($Original.Known.Ini.GetEnumerator() | Where-Object {
         $_.Value['exe_sha256'] -ieq $Original.Sha256 -and $_.Value['supported'] -ne '0' -and $_.Value.ContainsKey('required') })
     $prepared = Join-Path $root 'install.ini'
@@ -385,7 +490,7 @@ function Test-OriginalInstall($Original) {
     foreach ($edition in $editions) {
         $keys = @($edition.Value['key_files'].Split(';') | Where-Object { $_ })
         $score = 0
-        foreach ($key in $keys) { if (Test-KeyFile $root $key) { $score += $(if ($key -eq $keys[0]) { 1 } else { 2 }) } }
+        foreach ($key in $keys) { if (Test-KeyFile $root $key $cd) { $score += $(if ($key -eq $keys[0]) { 1 } else { 2 }) } }
         if ($installed -and "$($edition.Value['name']) v$($edition.Value['version'])" -ieq $installed) { $score += 0.5 }
         if ($score -gt $bestScore) { $best = $edition; $bestScore = $score }
     }
@@ -396,16 +501,20 @@ function Test-OriginalInstall($Original) {
     }
     $result.Edition = $best.Key
     $name = $best.Value['name']
-    $missing = @($best.Value['required'].Split('|') | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_.Replace('/', '\'))) })
+    $missing = @($best.Value['required'].Split('|') | Where-Object { -not (Test-Path -LiteralPath (Resolve-EntryPath $root $cd $_)) })
     $differs = @($best.Value['key_files'].Split(';') | Where-Object { $_ } | Where-Object { $_.Split('|')[0] -notin $missing } |
-        Where-Object { -not (Test-KeyFile $root $_) } | ForEach-Object { $_.Split('|')[0] })
-    if ($missing) { $result.Problems += "$name is incomplete: $($missing -join ', ') missing from $root. Copy them from the original game folder, or import it again with the launcher." }
+        Where-Object { -not (Test-KeyFile $root $_ $cd) } | ForEach-Object { $_.Split('|')[0] })
+    if ($missing) {
+        $note = if ($missing -imatch '^CD/') { " A CD kept only as an ISO or BIN/CUE image is read by the launcher's import; this script checks folders only." } else { '' }
+        $result.Problems += "$name is incomplete: $($missing -join ', ') missing from $root. Copy them from the original game folder, or import it again with the launcher.$note"
+    }
     if ($differs) { $result.Problems += "$name has files that differ from the supported release: $($differs -join ', ') in $root." }
     return $result
 }
 
 function Show-Original($Original) {
     Write-Note "SK.EXE:  $($Original.Exe) ($($Original.Source))"
+    Write-Note "Install: $($Original.Dir)"
     Write-Note "SHA-256: $($Original.Sha256) (supported)"
     foreach ($problem in (Test-OriginalInstall $Original).Problems) { Write-Warn $problem }
 }
@@ -453,9 +562,7 @@ function Invoke-Lift($Original) {
 function Test-Configured {
     $cache = Join-Path $script:BuildDir 'CMakeCache.txt'
     if (-not ((Test-Path -LiteralPath (Join-Path $script:BuildDir 'build.ninja')) -and (Test-Path -LiteralPath $cache))) { return $false }
-    $game = if ($Target -eq 'launcher') { 'OFF' } else { 'ON' }
-    $launcher = if ($Target -eq 'game') { 'OFF' } else { 'ON' }
-    foreach ($entry in "CMAKE_BUILD_TYPE:STRING=$Configuration", "STONEKEEP_BUILD_GAME:BOOL=$game", "STONEKEEP_BUILD_LAUNCHER:BOOL=$launcher") {
+    foreach ($entry in "CMAKE_BUILD_TYPE:STRING=$Configuration", 'STONEKEEP_BUILD_GAME:BOOL=ON') {
         if (-not (Select-String -LiteralPath $cache -SimpleMatch $entry -Quiet)) { return $false }
     }
     return $true
@@ -463,20 +570,12 @@ function Test-Configured {
 
 function Invoke-Configure {
     if (Test-Configured) { Set-StepNote 'skipped: build directory already configured'; Write-Note $script:StepNote; return }
-    $game = if ($Target -eq 'launcher') { 'OFF' } else { 'ON' }
-    $launcher = if ($Target -eq 'game') { 'OFF' } else { 'ON' }
     $code = Invoke-Logged 'cmake' @('-S', $script:Root, '--preset', 'windows-clang64', "-DCMAKE_BUILD_TYPE=$Configuration",
-        "-DSTONEKEEP_BUILD_GAME=$game", "-DSTONEKEEP_BUILD_LAUNCHER=$launcher")
+        '-DSTONEKEEP_BUILD_GAME=ON')
     if ($code -ne 0) { throw 'CMake configure failed' }
 }
 
-function Get-Targets {
-    switch ($Target) {
-        'game' { return @('stonekeep') }
-        'launcher' { return @('stonekeep_launcher') }
-        default { return @('stonekeep', 'stonekeep_launcher') }
-    }
-}
+function Get-Targets { return @('stonekeep') }
 
 function Invoke-Compile {
     $arguments = @('--build', $script:BuildDir, '--target') + (Get-Targets)
@@ -536,7 +635,7 @@ function Copy-IfChanged([string]$Source, [string]$Destination) {
 
 function Assert-NotRunning {
     $prefixes = @($script:StageDir, $script:BuildDir) | ForEach-Object { $_ + '\' }
-    $running = @(Get-Process -Name 'stonekeep', 'stonekeep_launcher' -ErrorAction SilentlyContinue | Where-Object {
+    $running = @(Get-Process -Name 'stonekeep' -ErrorAction SilentlyContinue | Where-Object {
             $path = $null
             try { $path = $_.Path } catch { }
             $path -and ($prefixes | Where-Object { $path.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) })
@@ -594,16 +693,14 @@ try {
     Set-Location -LiteralPath $script:Root
     Start-BuildLog
     Write-Host "Build log:     $script:LogPath"
-    Write-Host "Configuration: $Configuration, target $Target"
+    Write-Host "Configuration: $Configuration"
     Write-Host "Started:       $((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))"
 
-    if ($Run -and $NoStage) { throw '-Run starts the staged launcher; it cannot be combined with -NoStage.' }
-    if ($Run -and $Target -eq 'game') { throw '-Run starts the launcher; use -Target all or launcher.' }
+    if ($Run -and $NoStage) { throw '-Run starts the staged stonekeep.exe; it cannot be combined with -NoStage.' }
     if ($SkipLift -and $ForceLift) { throw '-SkipLift and -ForceLift contradict each other.' }
 
     $env:PATH = "$script:MsysBin;$env:PATH"
     $env:MSYSTEM = 'CLANG64'
-    $needsLift = $Target -ne 'launcher'
 
     Invoke-Step 'Toolchain' { Assert-Toolchain; Write-Note "MSYS2 CLANG64 at $script:Msys" }
 
@@ -615,7 +712,7 @@ try {
         }
     }
 
-    if ($needsLift) {
+    if ($true) {
         if ($SkipLift) {
             Invoke-Step 'Original files' {
                 if (-not (Test-Path -LiteralPath (Join-Path $script:GenDir 'recomp_dispatch.c'))) {
@@ -643,9 +740,9 @@ try {
     Write-Host "Log:     $script:LogPath"
 
     if ($Run) {
-        $launcher = Join-Path $script:StageDir 'stonekeep_launcher.exe'
-        $process = Start-Process -FilePath $launcher -WorkingDirectory $script:StageDir -PassThru
-        Write-Host "Started: $launcher (PID $($process.Id))" -ForegroundColor Green
+        $game = Join-Path $script:StageDir 'stonekeep.exe'
+        $process = Start-Process -FilePath $game -WorkingDirectory $script:StageDir -PassThru
+        Write-Host "Started: $game (PID $($process.Id))" -ForegroundColor Green
     }
 }
 catch {

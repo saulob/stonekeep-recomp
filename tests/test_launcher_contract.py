@@ -17,6 +17,27 @@ SETTINGS = read("src", "core", "settings.h")
 PRESENT = read("src", "runtime", "present", "present_win.c")
 
 
+class SingleExecutableTests(unittest.TestCase):
+    def test_the_launcher_is_a_library_call_inside_stonekeep_exe(self):
+        cmake = read("CMakeLists.txt")
+        self.assertNotIn("add_executable(stonekeep_launcher ", cmake)
+        self.assertNotIn("STONEKEEP_BUILD_LAUNCHER", cmake)
+        self.assertIn("add_executable(stonekeep WIN32", cmake)
+        self.assertIn("src/launcher/main.cpp", cmake[cmake.index("add_executable(stonekeep WIN32"):cmake.index("target_include_directories(stonekeep PRIVATE")])
+        self.assertIn("RunLauncher()", RUNTIME)
+        self.assertNotIn("int main(", LAUNCHER)
+        self.assertNotIn("RunProcess", LAUNCHER)
+        self.assertNotIn("Log().Open(", LAUNCHER)
+
+    def test_dev_tools_are_not_part_of_the_default_build(self):
+        self.assertIn("add_executable(stonekeep_validate EXCLUDE_FROM_ALL", read("CMakeLists.txt"))
+        self.assertEqual("function Get-Targets { return @('stonekeep') }" in read("build.ps1"), True)
+
+    def test_the_launcher_is_skipped_for_headless_and_explicit_game_runs(self):
+        for flag in ('"--skip-launcher"', "game_arg.empty()", "!headless"):
+            self.assertIn(flag, RUNTIME)
+
+
 class LauncherDpiTests(unittest.TestCase):
     def test_fonts_are_logical_and_the_display_scale_is_applied_once(self):
         self.assertIn("LoadSystemFonts(trg::layout::kTextBody)", LAUNCHER)
@@ -66,6 +87,7 @@ class OptionsAndInputContractTests(unittest.TestCase):
         self.assertNotIn('"Controller"', menu)
         self.assertIn("SM_INFINITE_HEALTH", menu)
         self.assertIn("SM_UNLOCK_DOORS", menu)
+        self.assertIn("SM_UNARMED_DAMAGE", menu)
         self.assertNotIn("v.controller", RUNTIME)
         self.assertIn("SetSetting(keys::kController, g_pad_config.enabled", RUNTIME)  # the launcher's setting still applies
         self.assertIn('ui.Toggle("Controller"', PAGES)
@@ -86,7 +108,10 @@ class OptionsAndInputContractTests(unittest.TestCase):
         lift = read("tools", "run_lift.py")
         for address, host in {"0x4367A0": "sk_apply_damage", "0x4B6FF1": "sos_midi_set_song_volume",
                               "0x422D69": "sk_option_adjusted", "0x422D9F": "sk_option_adjusted",
-                              "0x422E2F": "sk_option_adjusted"}.items():
+                              "0x422E2F": "sk_option_adjusted", "0x415607": "sk_party_melee",
+                              "0x464FB0": "sk_projectile_hit", "0x495DC0": "sk_effect_impact",
+                              "0x4359B0": "sk_monster_damage", "0x41554E": "sk_melee_components",
+                              "0x4156C2": "sk_monster_strike"}.items():
             self.assertRegex(lift, r'%s: "%s"' % (address, host))
 
     def test_the_mouse_setting_scales_moves_in_the_presenter_not_positions(self):
@@ -119,3 +144,49 @@ class HotkeyDocumentationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StorageContractTests(unittest.TestCase):
+    def test_the_data_stays_out_of_the_repository_and_of_packages(self):
+        ignored = read(".gitignore").split()
+        for pattern in ("/game/", "/user/", "/logs/", "*.dmp", "*.crash.txt", "scene_capture_*/", "build/"):
+            self.assertIn(pattern, ignored)
+        packaging = read("packaging", "README.md")
+        for folder in ("game/", "user/", "logs/", "scene_capture", ".dmp"):
+            self.assertIn(folder, packaging)
+
+    def test_no_code_reads_the_old_default_data_folder(self):
+        for parts in (("src", "core", "paths.cpp"), ("src", "runtime", "main.cpp"), ("src", "launcher", "main.cpp"),
+                      ("src", "launcher", "launcher_pages.cpp"), ("src", "core", "install.cpp"), ("src", "core", "settings.cpp")):
+            self.assertNotIn("LOCALAPPDATA", read(*parts), parts)
+            self.assertNotIn("Stonekeep Recompiled\\\\", read(*parts), parts)
+
+    def test_there_is_no_migration_tool_or_warning(self):
+        for parts in (("src", "core", "migrate.cpp"), ("src", "core", "migrate.h"), ("tools", "migrate.cpp")):
+            self.assertFalse(os.path.exists(os.path.join(ROOT, *parts)), parts)
+        for parts in (("CMakeLists.txt",), ("CMakePresets.json",), ("build.ps1",), ("src", "launcher", "main.cpp"),
+                      ("src", "launcher", "launcher_pages.cpp"), ("README.md",)):
+            text = read(*parts)
+            for needle in ("stonekeep_migrate", "HasLegacyData", "Data from a previous version", "RunMigration"):
+                self.assertNotIn(needle, text, (parts, needle))
+
+    def test_the_game_and_the_launcher_resolve_paths_in_one_place(self):
+        for text in (RUNTIME, LAUNCHER, PAGES):
+            self.assertNotIn("current_path()", text)
+            self.assertNotIn("GetCurrentDirectory", text)
+
+    def test_one_fault_handler_reports_the_crash(self):
+        guard = read("src", "runtime", "crash_guard.c")
+        dos32 = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        self.assertIn("dos32_on_fault", dos32)
+        self.assertIn("dos32_on_fault", RUNTIME)
+        self.assertEqual(guard.count("AddVectoredExceptionHandler"), 0)
+        self.assertEqual(dos32.count("AddVectoredExceptionHandler"), 1)
+        self.assertIn("SetUnhandledExceptionFilter", guard)
+        self.assertNotIn("SetUnhandledExceptionFilter", RUNTIME)
+
+    def test_the_game_files_are_redirected_through_the_virtual_filesystem(self):
+        self.assertIn("dos32_map_path", RUNTIME)
+        self.assertIn("MapGamePath", RUNTIME)
+        self.assertNotIn("UpdateGameConfig(", RUNTIME)
+        self.assertIn("UpdateGameConfigFile", RUNTIME)

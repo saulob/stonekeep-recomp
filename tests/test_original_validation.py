@@ -10,11 +10,16 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
 FUNCTIONS = ("Write-Note", "Write-Warn", "Read-Ini", "Get-IniValue", "Get-Sha256", "Get-KnownExeHashes", "Get-ExeCandidates",
-             "Get-InstallRoot", "Resolve-Original", "Test-KeyFile", "Test-OriginalInstall", "Show-Original")
+             "Get-InstallRoot", "Get-PathKey", "Test-InsideFolder", "Get-SearchFolders", "Get-CdRoot", "Resolve-EntryPath",
+             "Resolve-Original", "Test-KeyFile", "Test-OriginalInstall", "Show-Original")
 EXE = b"stonekeep 1.2 executable"
 PATCH = ("PATCH/SK_V12.EXE", "PATCH/WAHOOKA.S02", "PATCH/DOMBUR.S10")
 COMMON = ("CONFIG", "DATA/GROUP01", "DATA/GROUP24", "CD/DATA/MASTER", "CD/DATA/VOICES")
 EDITIONS = {"gog-en": None, "gog-fr": b"fr", "gog-de": b"de", "gog-ptbr": b"pt"}
+
+
+def win(path):
+    return path.replace("/", "\\")
 
 
 def sha(data):
@@ -29,7 +34,8 @@ def function_source():
         start = text.index("function %s" % name)
         end = text.find("\nfunction ", start + 1)
         parts.append(text[start:end if end > 0 else len(text)])
-    return "\n".join(parts)
+    return ("[Console]::OutputEncoding = [Text.Encoding]::UTF8\n$script:DiscoveryDepth = 5\n$script:DiscoveryFolders = 20000\n" +
+            "\n".join(parts))
 
 
 def master(key):
@@ -91,7 +97,7 @@ class OriginalValidationTests(unittest.TestCase):
         with open(script, "w", encoding="utf-8") as handle:
             handle.write("param([string]$GamePath)\n$script:Root = '%s'\n%s\n%s\n" % (os.path.join(self.base, "root"), function_source(), body))
         done = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", script, game_path],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done.stdout
 
@@ -170,7 +176,7 @@ class OriginalValidationTests(unittest.TestCase):
     def test_wrong_executable_hash_is_rejected(self):
         path = self.folder("gog-en", extra={"SK.EXE": b"another build"})
         done = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", self.write_runner(path)],
-                              capture_output=True, text=True, timeout=120)
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("No supported SK.EXE found", done.stdout + done.stderr)
 
@@ -186,6 +192,104 @@ class OriginalValidationTests(unittest.TestCase):
         self.assertEqual(self.run_ps(os.path.join(path, "install.ini"), "(Resolve-Original).Dir").strip().replace("\\", "/"), path.replace("\\", "/"))
 
 
+
+    # --- recursive discovery -------------------------------------------------------------------------------------
+    def selection(self, name="sel"):
+        path = os.path.join(self.base, name)
+        os.makedirs(path, exist_ok=True)
+        return path
+
+    def nested(self, selection, levels, edition="gog-en", skip=()):
+        path = os.path.join(selection, *["level%d" % i for i in range(levels)])
+        populate(path, edition, skip)
+        return path
+
+    def resolved_dir(self, selection):
+        return self.run_ps(selection, "(Resolve-Original).Dir").strip()
+
+    def fails(self, selection):
+        done = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-File", self.write_runner(selection)],
+                              capture_output=True, text=True, encoding="utf-8", timeout=120)
+        self.assertNotEqual(done.returncode, 0)
+        return done.stdout + done.stderr
+
+    def test_the_install_is_found_from_the_selected_folder_down_to_five_levels(self):
+        for levels in range(0, 6):
+            selection = self.selection("depth%d" % levels)
+            root = self.nested(selection, levels)
+            self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(root), levels)
+
+    def test_the_sixth_level_is_outside_the_search(self):
+        selection = self.selection("deep")
+        self.nested(selection, 6)
+        self.assertIn("No SK.EXE", self.fails(selection))
+
+    def test_the_patch_executable_of_a_nested_install_gives_the_install_root(self):
+        selection = self.selection("patched")
+        root = self.nested(selection, 2, "gog-de")
+        self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(root))
+
+    def test_a_cd_folder_beside_the_install_folder_is_used(self):
+        selection = self.selection("sibling")
+        install = os.path.join(selection, "C")
+        populate(install, "gog-en", skip=("CD/DATA/MASTER", "CD/DATA/VOICES"))
+        for rel in ("DATA/MASTER", "DATA/VOICES"):
+            target = os.path.join(selection, "CD", *rel.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as handle:
+                handle.write(master(None) if rel == "DATA/MASTER" else ("CD/" + rel).encode())
+        out = self.run_ps(selection, "Show-Original (Resolve-Original)")
+        self.assertNotIn("[warn]", out)
+        self.assertIn(win(os.path.join(selection, "C")), out)
+
+    def test_the_valid_install_is_chosen_over_an_incomplete_one_found_first(self):
+        selection = self.selection("several")
+        self.nested(selection, 0, skip=("DATA/GROUP24",))
+        good = os.path.join(selection, "z_good")
+        populate(good, "gog-fr")
+        self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(good))
+
+    def test_an_incomplete_install_is_still_reported_when_it_is_the_only_one(self):
+        selection = self.selection("only")
+        self.nested(selection, 1, skip=("DATA/GROUP24",))
+        lines = [line for line in self.run_ps(selection, "Show-Original (Resolve-Original)").splitlines() if "[warn]" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("DATA/GROUP24", lines[0])
+
+    def test_paths_with_spaces_and_accents_are_searched(self):
+        selection = os.path.join(self.base, "Instalação do Stonekeep")
+        os.makedirs(selection)
+        root = self.nested(selection, 1, "gog-ptbr")
+        self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(root))
+
+    @unittest.skipUnless(os.name == "nt", "junctions are a Windows feature")
+    def test_a_junction_to_a_folder_outside_the_selection_is_not_followed(self):
+        outside = self.selection("outside")
+        self.nested(outside, 0)
+        selection = self.selection("inside")
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", win(os.path.join(selection, "link")), win(outside)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("No SK.EXE", self.fails(selection))
+
+    @unittest.skipUnless(os.name == "nt", "junctions are a Windows feature")
+    def test_a_junction_cycle_ends_the_search(self):
+        selection = self.selection("cycle")
+        root = self.nested(selection, 1)
+        done = subprocess.run(["cmd", "/c", "mklink", "/J", win(os.path.join(root, "again")), win(selection)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(root))
+
+    def test_a_localized_cd_executable_is_not_a_supported_executable(self):
+        selection = self.selection("native")
+        target = os.path.join(selection, "CD", "DATA", "SK.EXE")
+        os.makedirs(os.path.dirname(target))
+        with open(target, "wb") as handle:
+            handle.write(b"localized executable")
+        out = self.fails(selection)
+        self.assertIn("No supported SK.EXE found", out)
+        self.assertIn("SHA-256", out)
+
+
 class RealCatalogTests(unittest.TestCase):
     def test_every_edition_sharing_an_executable_is_told_apart_by_key_files(self):
         with open(os.path.join(ROOT, "config", "game_versions.ini"), encoding="utf-8") as handle:
@@ -196,7 +300,7 @@ class RealCatalogTests(unittest.TestCase):
             fields = dict(re.findall(r"^(\w+)\s*=\s*(.*)$", body, re.M))
             if fields.get("supported") != "0" and "exe_sha256" in fields:
                 shared.setdefault(fields["exe_sha256"], []).append((name, fields))
-        self.assertTrue(any(len(group) == 4 for group in shared.values()))
+        self.assertTrue(any(len(group) == 5 for group in shared.values()))  # the four GOG.com editions and the patched retail
         for group in shared.values():
             masters = [f["key_files"].split(";")[-1] for _, f in group]
             self.assertEqual(len(set(masters)), len(group))

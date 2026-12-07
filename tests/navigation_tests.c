@@ -873,12 +873,14 @@ static void test_real_captures(void) {
         printf("navigation: STONEKEEP_SCENE_CAPTURES not set, real captures skipped\n");
         return;
     }
-    for (int n = 1; n <= 64; n++) {
+    /* <root>/scene_capture_N (before the logs were numbered per session) and <root>/stonekeep_NNN/scene_capture_N. */
+    for (int n = 1; n <= 64 + 200 * 16; n++) {
         static dump_t d;
         char path[1024];
         nav_source_t s;
         nav_memory_t mem = { dump_map, &d };
-        snprintf(path, sizeof path, "%s/scene_capture_%d/memory.bin", root, n);
+        if (n <= 64) snprintf(path, sizeof path, "%s/scene_capture_%d/memory.bin", root, n);
+        else snprintf(path, sizeof path, "%s/stonekeep_%03d/scene_capture_%d/memory.bin", root, (n - 65) / 16 + 1, (n - 65) % 16 + 1);
         if (!dump_load(&d, path)) continue;
         found++;
         nav_source_reset(&s);

@@ -25,4 +25,8 @@ static const sk_choice_t sk_fps_limits[] = { { "unlimited", "Unlimited" }, { "30
                                              { "90", "90" },               { "120", "120" }, { "144", "144" },
                                              { "165", "165" },             { "240", "240" }, { "monitor", "Match monitor" } };
 
+/* Drake's damage to enemies: the factor, as the key reads it. */
+static const sk_choice_t sk_damage_multipliers[] = { { "1", "1x" },  { "2", "2x" },   { "4", "4x" },
+                                                     { "6", "6x" },  { "10", "10x" }, { "100", "100x" } };
+
 #endif

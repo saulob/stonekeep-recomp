@@ -5,7 +5,7 @@
 //   stonekeep_nav_evidence <memory.bin> <out.bmp> [--background original.bmp] [--size WxH] [--no-compass] [--no-minimap]
 //                          [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hexbytes]...
 //                          [--waypoint x,y[,facing] | --objective ID] [--done ID,...] [--lang tag] [--route] [--text]
-//                          [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]
+//                          [--enemies] [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]
 //   stonekeep_nav_evidence --self-test [dir]   the same overlay over a level of its own, checked pixel by pixel
 // An <out.bmp> of "-" prints the JSON and draws nothing.
 #include <d3d11.h>
@@ -162,7 +162,7 @@ int Usage() {
                          " [--no-minimap] [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hex]..."
                          " [--waypoint x,y[,facing] | --objective ID] [--done ID,...] [--lang tag] [--route] [--text]"
                          " [--notice updated|completed] [--seen-open x,y,side]... [--unlock-doors] [--map] [--centre x,y]"
-                         " [--zoom 0-3]\n"
+                         " [--zoom 0-3] [--enemies]\n"
                          "       stonekeep_nav_evidence --self-test [existing directory for its pictures]\n");
     return 2;
 }
@@ -601,6 +601,101 @@ void SelfTestWaypoint(Dump* dump, const char* dir) {
     }
 }
 
+bool Red(uint32_t c) {
+    const int r = static_cast<int>(c & 0xFF), g = static_cast<int>(c >> 8 & 0xFF), b = static_cast<int>(c >> 16 & 0xFF);
+    return r > 150 && g < 50 && b < 50;
+}
+
+int RedIn(const std::vector<uint32_t>& img, const View& v, float x0, float y0, float x1, float y1) {
+    int n = 0;
+    for (int y = std::max(0, static_cast<int>(y0)); y < std::min(v.height, static_cast<int>(y1) + 1); ++y)
+        for (int x = std::max(0, static_cast<int>(x0)); x < std::min(v.width, static_cast<int>(x1) + 1); ++x)
+            n += Red(img[static_cast<size_t>(y) * v.width + x]);
+    return n;
+}
+
+// The game's creature record as far as the reader looks: a type, a class, a cell, a state and the health.
+void PokeActor(Dump* d, int index, int type, int klass, int x, int y, int health, int state = -1) {
+    const uint32_t a = EH_ACTORS_VA + static_cast<uint32_t>(index) * EH_ACTOR_SIZE;
+    Put16(d, a + EH_ACTOR_TYPE, type);
+    Put16(d, a + EH_ACTOR_X, x);
+    Put16(d, a + EH_ACTOR_Y, y);
+    Put16(d, a + EH_ACTOR_STATE, state);
+    Put16(d, a + EH_ACTOR_HEALTH, health);
+    Put16(d, a + EH_ACTOR_CLASS, klass);
+}
+
+void PokeTables(Dump* d) {
+    const struct { int type; const char* name; } names[] = {{2, "ANT"}, {8, "SHARGA"}, {19, "WAHO_NPC"}, {22, "DRAKE"}};
+    for (const auto& n : names)
+        for (size_t i = 0; i <= std::strlen(n.name); ++i)
+            *Byte(d, EH_TYPES_VA + static_cast<uint32_t>(n.type) * EH_TYPE_SIZE + static_cast<uint32_t>(i)) = static_cast<uint8_t>(n.name[i]);
+    Put16(d, EH_CLASSES_VA + 29 * EH_CLASS_SIZE + 2, 40);
+    Put16(d, EH_CLASSES_VA + 38 * EH_CLASS_SIZE + 2, 65);
+    Put16(d, EH_CLASSES_VA + 12 * EH_CLASS_SIZE + 2, 30);
+}
+
+// Show Enemy Health through the reader and the real overlay: independent bars for two creatures, nothing for the rest.
+void SelfTestEnemies(Dump* dump, const char* dir) {
+    static nav_source_t source;
+    const nav_memory_t memory{MapDump, dump};
+    const nav_snapshot_t& s = source.snap;
+    PokeTables(dump);
+    PokeActor(dump, 3, 8, 29, 4, 6, 28);   // Sharga in the party's cell: 28 of 40
+    PokeActor(dump, 4, 8, 38, 4, 5, 10);   // Sharga in the cell it faces: 10 of 65
+    PokeActor(dump, 5, 19, 12, 4, 6, 30);  // an NPC beside them: never shown
+    PokeActor(dump, 6, 2, 12, 4, 6, 0);    // dead
+    PokeActor(dump, 7, 2, 12, 4, 6, 20, -0x30); // dying
+    PokeActor(dump, 8, 2, 12, 2, 2, 20);   // another cell
+    PokeActor(dump, 9, 22, 12, 4, 6, 60);  // Drake's own actor
+    const uint64_t before = Checksum(*dump);
+    nav_source_reset(&source);
+    nav_source_update(&source, &memory);
+    nav_source_update(&source, &memory);
+    eh_view_t view{};
+    eh_read(&memory, &s, &view);
+    Check(view.count == 2 && view.enemy[0].actor == 3 && view.enemy[1].actor == 4, "two hostile creatures in reach, the cell's own first");
+    Check(view.enemy[0].health == 28 && view.enemy[0].max_health == 40 && !view.enemy[0].ahead && std::strcmp(view.enemy[0].name, "Sharga") == 0,
+          "the first is a Sharga with 28 of 40");
+    Check(view.enemy[1].health == 10 && view.enemy[1].max_health == 65 && view.enemy[1].ahead, "the second is ahead with 10 of 65");
+    Check(Checksum(*dump) == before, "reading the creatures never writes the game's memory");
+
+    View v(1440, 1080);
+    for (uint32_t& p : v.canvas) p = 0xFF283038u;
+    op_hud_t hud = Hud(v, &s, 0, 0, 0);
+    std::vector<uint32_t> none, two;
+    Check(Render(v, &hud, false, &none), "no creature: the HUD draws nothing");
+    hud.enemy_count = view.count;
+    std::copy(view.enemy, view.enemy + view.count, hud.enemy);
+    Check(Render(v, &hud, false, &two) && Differ(two, none) > 500, "two creatures: their bars are drawn");
+    float x0, y0, x1, y1;
+    Check(op_hud_enemy_box(&hud, &x0, &y0, &x1, &y1), "the bars have a box");
+    const float row = (y1 - y0) / 2.0f;
+    const int first = RedIn(two, v, x0, y0, x1, y0 + row), second = RedIn(two, v, x0, y0 + row, x1, y1);
+    char what[120];
+    std::snprintf(what, sizeof what, "each bar fills its own share (%d red pixels at 70%%, %d at 15%%)", first, second);
+    Check(first > 0 && second > 0 && first > second * 3, what);
+    Check(x0 >= v.px && x1 <= v.px + v.pw && y0 >= v.py && y1 <= v.py + v.ph, "the bars stay inside the picture");
+    Keep(dir, "self_enemies_two", two, v);
+
+    // A creature with more health than its class starts with: the current health alone, no bar.
+    PokeActor(dump, 3, 8, 29, 4, 6, 55);
+    eh_read(&memory, &s, &view);
+    Check(view.count == 2 && view.enemy[0].max_health == -1, "health above the class health: the maximum is not claimed");
+    hud.enemy_count = view.count;
+    std::copy(view.enemy, view.enemy + view.count, hud.enemy);
+    std::vector<uint32_t> unknown;
+    Check(Render(v, &hud, false, &unknown), "the unproven maximum is drawn");
+    Check(RedIn(unknown, v, x0, y0, x1, y0 + row) == 0 && RedIn(unknown, v, x0, y0 + row, x1, y1) > 0, "no bar for the first, a bar for the second");
+    Keep(dir, "self_enemies_unknown_max", unknown, v);
+
+    // A wall between the party and the cell ahead hides that creature.
+    Wall(dump, 4, 6, NAV_NORTH, false);
+    for (int i = 0; i < NAV_SCAN_INTERVAL; ++i) nav_source_update(&source, &memory);
+    eh_read(&memory, &s, &view);
+    Check(view.count == 1 && view.enemy[0].actor == 3, "behind a wall: only the creature in the cell remains");
+}
+
 int SelfTest(const char* dir) {
     static Dump dump;
     SyntheticLevel(&dump);
@@ -727,6 +822,11 @@ int SelfTest(const char* dir) {
         SyntheticLevel(&waypoint_level);
         SelfTestWaypoint(&waypoint_level, dir);
     }
+    {
+        static Dump enemy_level;
+        SyntheticLevel(&enemy_level);
+        SelfTestEnemies(&enemy_level, dir);
+    }
     std::printf("nav_evidence self-test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;
 }
@@ -746,7 +846,7 @@ int main(int argc, char** argv) {
     int width = 1440, height = 1080, compass = 1, minimap = 1, reveal = 0;
     int waypoint_x = -1, waypoint_y = -1, waypoint_facing = -1, zoom = 0, route = 0, notice = OB_NOTICE_NONE;
     float centre_x = -1.0f, centre_y = -1.0f;
-    bool menu = false, map_panel = false, objective_text = false, unlock_doors = false;
+    bool menu = false, map_panel = false, objective_text = false, unlock_doors = false, enemies = false;
     std::vector<int> seen_open;
     Shown shown;
     const char* objective = nullptr;
@@ -792,6 +892,7 @@ int main(int argc, char** argv) {
             }
         } else if (a == "--lang" && i + 1 < argc) shown.lang = ob_language(argv[++i]);
         else if (a == "--text") objective_text = true;
+        else if (a == "--enemies") enemies = true;
         else if (a == "--notice" && i + 1 < argc) {
             const std::string kind = argv[++i];
             if (kind != "updated" && kind != "completed") return Usage();
@@ -882,6 +983,19 @@ int main(int argc, char** argv) {
             } else
                 std::fprintf(stderr, "nav_evidence: the map panel has no room\n");
         }
+    }
+    if (enemies && snapshot.valid) {
+        const nav_memory_t memory{MapDump, &dump};
+        eh_view_t view{};
+        eh_read(&memory, &snapshot, &view);
+        hud.enemy_count = view.count;
+        std::copy(view.enemy, view.enemy + view.count, hud.enemy);
+        std::printf("{\"enemies\":[");
+        for (int k = 0; k < view.count; ++k)
+            std::printf("%s{\"actor\":%d,\"name\":\"%s\",\"cell\":[%d,%d],\"health\":%d,\"max\":%d,\"ahead\":%d}", k ? "," : "",
+                        view.enemy[k].actor, view.enemy[k].name, view.enemy[k].x, view.enemy[k].y, view.enemy[k].health,
+                        view.enemy[k].max_health, view.enemy[k].ahead);
+        std::printf("]}\n");
     }
     if (std::strcmp(out, "-") == 0) return snapshot.valid ? 0 : 1; // the JSON alone
     std::vector<uint32_t> result;

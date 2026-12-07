@@ -21,15 +21,19 @@
 #include "core/game_version.h"
 #include "core/ini.h"
 #include "core/log.h"
+#include "core/log_c.h"
 #include "core/paths.h"
+#include "core/save_vfs.h"
 #include "core/settings.h"
 #include "core/version.h"
+#include "launcher/launcher_entry.h"
 extern "C" {
 #include "audio/sk_mixer.h"
 #include "audio/sk_speech.h"
 #include "audio/sk_synth.h"
 }
 #include "compass_policy.h"
+#include "crash_guard.h"
 #include "dos32.h"
 #include "fps_counter.h"
 #include "menu_state.h"
@@ -41,6 +45,8 @@ extern "C" {
 #include "door_policy.h"
 #include "door_unlock.h"
 #include "hmi_host.h"
+#include "damage_multiplier.h"
+#include "enemy_health.h"
 #include "infinite_health.h"
 #include "host_calls.h"
 #include "midi_out.h"
@@ -75,9 +81,12 @@ constexpr int kMaxHeight = 2048;
 constexpr char kGameMutex[] = "Local\\StonekeepRecompiledGame";
 
 std::atomic<int> g_game_exit{-1};
+bool g_headless_session = false;
 sk::IniFile g_settings;
 std::filesystem::path g_settings_path;
 std::string g_game_dir;
+sk::SaveRoots g_save_roots; // where the player's files of the running edition are kept (save_vfs.h)
+std::string g_edition, g_original_build, g_layout_summary;
 dos32_config g_config{};
 uint32_t g_screen[kMaxWidth * kMaxHeight];
 uint32_t g_pixels[kMaxWidth * kMaxHeight];
@@ -269,17 +278,20 @@ bool SaveEnhancedCapture(const std::filesystem::path& path, const uint32_t* pale
 }
 
 // Alt+F8: the next three retraces of the sprite blits, the guest memory they read and the screen as the game shows it, in a
-// folder of their own next to the log; stonekeep_scene_evidence turns it into the Original and Enhanced pictures.
+// folder of their own inside the session's (logs/stonekeep_NNN/scene_capture_N), so a capture keeps its session and a
+// later session never overwrites it; stonekeep_scene_evidence turns it into the Original and Enhanced pictures.
 void ArmSceneCapture() {
-    static int index = 0;
     static uint8_t shown[GS_PIXELS];
     uint32_t palette[256];
     if (!dos32_frame_indexed(shown, GS_W, GS_H, palette)) {
         sk::Log().Info("capture: the screen is not a 320x200 picture, nothing captured");
         return;
     }
-    const std::filesystem::path folder = sk::Log().path().parent_path() / ("scene_capture_" + std::to_string(++index));
-    sk::EnsureDirectory(folder);
+    const std::filesystem::path folder = sk::Log().NewCaptureDir();
+    if (folder.empty()) {
+        sk::Log().Warn("capture: the session's capture folder cannot be created");
+        return;
+    }
     std::vector<uint32_t> rgb(GS_PIXELS);
     std::vector<uint8_t> triples(256 * 3);
     for (int i = 0; i < 256; ++i) {
@@ -300,6 +312,8 @@ void ArmSceneCapture() {
 }
 
 nav_source_t g_nav_source; // the guest thread's
+std::mutex g_enemy_lock;
+eh_view_t g_enemy_view; // read by the guest thread at a retrace, copied by the presenter
 
 // dos32's flat guest memory (DOS32_MEM, 64 MB) below its host vectors; the first page is never the game's.
 constexpr uint32_t kGuestFirst = 0x1000, kGuestEnd = 0x04000000u - 0x10000u;
@@ -324,7 +338,7 @@ ob_source_t g_ob_source; // the guest thread's
 
 int SavedFloorExists(void*, const char* name) {
     std::error_code error;
-    return std::filesystem::is_regular_file(sk::PathFromUtf8(g_game_dir) / "savegame" / name, error) ? 1 : 0;
+    return std::filesystem::is_regular_file(g_save_roots.session_dir / "savegame" / name, error) ? 1 : 0;
 }
 
 std::string DescribeTest(const ob_test_t& t) {
@@ -361,6 +375,7 @@ void LogObjective(ob_why_t why) {
 // panel and the objectives work whatever the HUD settings are, so this always runs.
 void NavigationOnRetrace() {
     static uint32_t logged_map = 0;
+    sk_combat_poll();
     const nav_memory_t memory{GuestBytes, nullptr};
     if (nav_source_update(&g_nav_source, &memory)) {
         nav_publish(&g_nav_source.snap);
@@ -369,6 +384,12 @@ void NavigationOnRetrace() {
             logged_map = g_nav_source.snap.map_serial;
             LogNavigationMap(g_nav_source.snap);
         }
+    }
+    {
+        eh_view_t enemies{};
+        if (sk_enemy_health_enabled()) eh_read(&memory, &g_nav_source.snap, &enemies);
+        std::lock_guard<std::mutex> lock(g_enemy_lock);
+        g_enemy_view = enemies;
     }
     const ob_files_t files{SavedFloorExists, nullptr};
     ob_why_t why = OB_WHY_PLAY;
@@ -382,6 +403,20 @@ void NavigationOnRetrace() {
 }
 
 void LogDoor(const char* line) { sk::Log().Info(line); }
+
+void LogCombat(const char* line) { sk::Log().Info(line); }
+
+void LogCombatSummary() {
+    const sk_combat_stats_t c = sk_combat_stats();
+    if (!c.attacks && !c.hits && !c.protected_hits) return;
+    sk::Log().Info("combat: " + std::to_string(c.attacks) + " attack(s) by Drake resolved, " + std::to_string(c.hits) + " hit, " +
+                   std::to_string(c.no_damage) + " absorbed by armor, " + std::to_string(c.damage) + " damage dealt, " +
+                   std::to_string(c.extra) + " extra from the multiplier (" + std::to_string(c.scaled) + " hit(s) scaled), " +
+                   std::to_string(c.lethal) + " lethal, " + std::to_string(c.punches_benefited) + " punch(es) benefited from Unarmed Damage (" +
+                   std::to_string(c.punch_minimum) + " raised to the minimum of 1), " + std::to_string(c.applied) + " creature(s) lost " +
+                   std::to_string(c.applied_damage) + " HP to the game's tick, " + std::to_string(c.protected_hits) + " on creatures it leaves alone, " +
+                   std::to_string(sk_infinite_health_blocked()) + " hit(s) on Drake absorbed by Infinite Health");
+}
 
 void LogDoorSummary() {
     const door_stats_t d = door_stats();
@@ -533,6 +568,9 @@ void LoadPresentSettings() {
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
     sk_infinite_health_set(SettingBool(keys::kInfiniteHealth, false) ? 1 : 0);
     door_unlock_set(SettingBool(keys::kUnlockAllDoors, false) ? 1 : 0);
+    sk_unarmed_damage_set(SettingBool(keys::kUnarmedDamage, false) ? 1 : 0);
+    sk_damage_multiplier_set(sk_damage_multiplier_parse(Setting(keys::kDamageMultiplier, keys::kDefaultDamageMultiplier).c_str()));
+    sk_enemy_health_set(SettingBool(keys::kShowEnemyHealth, false) ? 1 : 0);
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -575,6 +613,9 @@ void StorePresentSettings() {
     SetSetting(keys::kObjectiveText, cp_objective_text_enabled() ? "1" : "0");
     SetSetting(keys::kInfiniteHealth, sk_infinite_health_enabled() ? "1" : "0");
     SetSetting(keys::kUnlockAllDoors, door_unlock_enabled() ? "1" : "0");
+    SetSetting(keys::kUnarmedDamage, sk_unarmed_damage_enabled() ? "1" : "0");
+    SetSetting(keys::kDamageMultiplier, std::to_string(sk_damage_multiplier()));
+    SetSetting(keys::kShowEnemyHealth, sk_enemy_health_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -608,6 +649,9 @@ sm_values_t MenuValues() {
     v.objective_text = cp_objective_text_enabled();
     v.infinite_health = sk_infinite_health_enabled();
     v.unlock_doors = door_unlock_enabled();
+    v.show_enemy_health = sk_enemy_health_enabled();
+    v.unarmed_damage = sk_unarmed_damage_enabled();
+    v.damage_multiplier = keys::ChoiceIndex(keys::kDamageMultipliers, std::to_string(sk_damage_multiplier()), keys::kDefaultDamageMultiplier);
     return v;
 }
 
@@ -654,6 +698,20 @@ void ApplyMenuValues(const sm_values_t& v) {
         const door_stats_t d = door_stats();
         sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (v.unlock_doors ? "on" : "off") + ", " +
                        std::to_string(d.unlocked) + " door(s) unlocked so far");
+    }
+    if ((v.unarmed_damage != 0) != (sk_unarmed_damage_enabled() != 0)) {
+        sk_unarmed_damage_set(v.unarmed_damage);
+        sk::Log().Info(std::string("gameplay: Unarmed Damage ") + (v.unarmed_damage ? "on" : "off") + ", " +
+                       std::to_string(sk_combat_stats().punches_benefited) + " punch(es) benefited so far");
+    }
+    const int factor = sk_damage_multiplier_parse(keys::kDamageMultipliers[std::clamp(v.damage_multiplier, 0, SK_COUNT_OF(sk_damage_multipliers) - 1)].key);
+    if (factor != sk_damage_multiplier()) {
+        sk_damage_multiplier_set(factor);
+        sk::Log().Info("gameplay: Damage Multiplier " + std::to_string(factor) + "x");
+    }
+    if ((v.show_enemy_health != 0) != (sk_enemy_health_enabled() != 0)) {
+        sk_enemy_health_set(v.show_enemy_health);
+        sk::Log().Info(std::string("gameplay: Show Enemy Health ") + (v.show_enemy_health ? "on" : "off"));
     }
     present_relayout();
     StorePresentSettings();
@@ -1057,7 +1115,7 @@ void WriteGameOptions() {
     options.sfx = sk_option_clamp(GuestWord(SK_SFX_VOLUME_VA));
     options.mouse = sk_option_clamp(GuestWord(SK_MOUSE_SENSITIVITY_VA));
     std::string error;
-    if (sk::UpdateGameConfig(sk::PathFromUtf8(g_game_dir), options, &error))
+    if (sk::UpdateGameConfigFile(g_save_roots.config_dir / "CONFIG", g_save_roots.game / "CONFIG", options, &error))
         sk::Log().Info("config: music_vol=" + std::to_string(options.music) + " sfx_vol=" + std::to_string(options.sfx) +
                        " mouse_sen=" + std::to_string(options.mouse));
     else
@@ -1193,7 +1251,11 @@ const char* ItemHelp(int item) {
     case SM_WAYPOINTS: return "The current objective's marker on the compass and minimap, with its distance in steps.";
     case SM_WAYPOINT_ROUTE: return "The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.";
     case SM_OBJECTIVE_TEXT: return "The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.";
+    case SM_SHOW_ENEMY_HEALTH: return "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
     case SM_INFINITE_HEALTH: return "Prevents the player from losing health or dying from damage.";
+    case SM_UNLOCK_DOORS: return "Allows locked doors to be opened without keys while preserving essential story events.";
+    case SM_UNARMED_DAMAGE: return "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
+    case SM_DAMAGE_MULTIPLIER: return "Multiplies the damage Drake deals to enemies after armor. Zero damage stays zero. 1x is the original game.";
     default: return nullptr;
     }
 }
@@ -1213,14 +1275,27 @@ float CursorFade(const present_effective& e, float x0, float y0, float x1, float
 
 std::string RouteNote(const route_t& r) {
     std::string note;
+    if (r.count > 1 && (r.step[1] & ROUTE_STEP_PASSAGE)) note += std::string(", ") + ob_text(OB_TEXT_ACTION_PUSH, g_ob_lang);
     if (r.doors) note += std::string(", ") + ob_text(OB_TEXT_DOOR, g_ob_lang);
     if (r.unproven) note += std::string(", ") + ob_text(OB_TEXT_LOCKED, g_ob_lang);
     if (r.unexplored) note += std::string(", ") + ob_text(OB_TEXT_UNEXPLORED, g_ob_lang);
     return note;
 }
 
+const char* ActionText(const ob_goal_t& g) {
+    ob_text_t text = OB_TEXT_ACTION_TAKE;
+    switch (g.action) {
+    case GT_ACTION_USE_KEY: text = OB_TEXT_ACTION_KEY; break;
+    case GT_ACTION_TAKE_ITEM: text = g.how == OB_HOW_CONTAINER ? OB_TEXT_ACTION_TAKE_CHEST : OB_TEXT_ACTION_TAKE; break;
+    case GT_ACTION_STRIKE: text = g.item ? OB_TEXT_ACTION_STRIKE_ITEM : OB_TEXT_ACTION_STRIKE; break;
+    case GT_ACTION_WARP: text = g.item ? OB_TEXT_ACTION_WARP_ITEM : OB_TEXT_ACTION_WARP; break;
+    default: break;
+    }
+    return ob_text(text, g_ob_lang);
+}
+
 void LogRoute(double seconds) {
-    static const char* const kKind[] = {"none", "its place", "stairway", "unknown"};
+    static const char* const kKind[] = {"none", "its place", "stairway", "unknown", "a proven action"};
     static const char* const kHow[] = {"", ", where it lies", ", where the level creates it", ", its container",
                                        ", where its carrier starts"};
     const ob_objective_t* o = ob_at(g_ob_view.current);
@@ -1229,6 +1304,7 @@ void LogRoute(double seconds) {
                        kKind[g_ob_goal.kind];
     if (g_ob_goal.kind == OB_GOAL_HERE) line += std::string(g_ob_goal.live ? " (item table" : " (objective table") + kHow[g_ob_goal.how] + ")";
     if (g_ob_goal.kind == OB_GOAL_STAIRS) line += " towards level " + std::to_string(g_ob_goal.via);
+    if (g_ob_goal.kind == OB_GOAL_ACTION) line += std::string(" (") + ActionText(g_ob_goal) + ")";
     if (g_ob_goal.reason != OB_REASON_NONE) line += std::string(": ") + ob_reason_text(g_ob_goal.reason);
     if (g_ob_goal.goals.count)
         line += " at " + Cell(g_ob_goal.marker_x, g_ob_goal.marker_y) + " (" + std::to_string(g_ob_goal.goals.count) +
@@ -1238,10 +1314,14 @@ void LogRoute(double seconds) {
         line += "; " + std::string(r.unproven ? "conditional" : "confirmed") + " route of " + std::to_string(r.steps) + " steps to " +
                 Cell(r.x[r.count - 1], r.y[r.count - 1]) + " (tier " + std::to_string(r.tier) + ", " + std::to_string(r.doors) +
                 " doors, " + std::to_string(r.unproven) + " never seen open, " + std::to_string(r.locked) + " maybe locked, " +
-                std::to_string(r.unlocked) + " opened by Unlock All Doors, " +
+                std::to_string(r.unlocked) + " opened by Unlock All Doors, " + std::to_string(r.passages) + " pushed walls, " +
                 std::to_string(r.unexplored) + " unexplored, " + std::to_string(r.examined) + " cells examined, " +
                 std::to_string(seconds * 1e6) + " us)";
-    else if (g_ob_goal.goals.count) line += "; no route: blocked from " + Cell(g_nav_view.x, g_nav_view.y);
+    else if (g_ob_goal.goals.count) {
+        char why[256];
+        gt_diagnose(&g_ob_aim.work, &g_nav_view, &g_ob_goal.goals, why, sizeof why);
+        line += "; no route: blocked from " + Cell(g_nav_view.x, g_nav_view.y) + " (" + why + ")";
+    }
     sk::Log().Info(line);
 }
 
@@ -1274,7 +1354,8 @@ void MarkerCell(int* x, int* y) {
     const int goal = r.goal;
     if (g_ob_goal.kind == OB_GOAL_STAIRS && goal >= 0 && goal < g_ob_goal.goals.count) {
         nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
-    } else if (g_ob_goal.kind == OB_GOAL_HERE && goal >= 0 && goal < g_ob_goal.goals.count && g_ob_goal.goals.facing[goal] >= 0) {
+    } else if ((g_ob_goal.kind == OB_GOAL_HERE || g_ob_goal.kind == OB_GOAL_ACTION) && goal >= 0 && goal < g_ob_goal.goals.count &&
+               g_ob_goal.goals.facing[goal] >= 0) {
         nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
     }
 }
@@ -1316,6 +1397,7 @@ void WaypointHud(op_hud_t& hud) {
     if (text && g_ob_view.ready) {
         const char* title = g_ob_view.current >= 0 ? ob_title(g_ob_view.current, g_ob_lang) : ob_text(OB_TEXT_NONE, g_ob_lang);
         std::string line = title;
+        if (g_ob_goal.kind == OB_GOAL_ACTION) line += std::string("  \xC2\xB7  ") + ActionText(g_ob_goal);
         if (!hud.waypoint && g_ob_view.current >= 0 && wp_active(&g_waypoint, &g_nav_view)) line += "  \xC2\xB7  " + Distance();
         else if (!hud.waypoint && g_ob_view.current >= 0 && (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE)) {
             char help[96];
@@ -1325,6 +1407,13 @@ void WaypointHud(op_hud_t& hud) {
         std::snprintf(hud.objective, sizeof hud.objective, "%s", line.c_str());
     }
     if (waypoints || text) ObjectiveNotice(hud);
+}
+
+// The hostile creatures in reach, as the game thread read them at the last retrace.
+void EnemiesHud(op_hud_t& hud) {
+    std::lock_guard<std::mutex> lock(g_enemy_lock);
+    hud.enemy_count = g_enemy_view.count;
+    std::copy(g_enemy_view.enemy, g_enemy_view.enemy + g_enemy_view.count, hud.enemy);
 }
 
 bool BuildHud(op_hud_t& hud) {
@@ -1344,7 +1433,9 @@ bool BuildHud(op_hud_t& hud) {
     g_map_allowed = cp_hud_allowed(&scene) && e.area_w > 0 && e.area_h > 0;
     if (!g_map_allowed) CloseMap("not over dungeon gameplay");
     if (g_map_allowed) WaypointHud(hud);
-    if ((!hud.compass && !hud.minimap && !hud.waypoint && !hud.notice[0] && !hud.objective[0]) || e.area_w <= 0 || e.area_h <= 0)
+    if (g_map_allowed && sk_enemy_health_enabled() && !g_map.open && !g_menu.open) EnemiesHud(hud);
+    if ((!hud.compass && !hud.minimap && !hud.waypoint && !hud.notice[0] && !hud.objective[0] && !hud.enemy_count) ||
+        e.area_w <= 0 || e.area_h <= 0)
         return false;
     hud.reveal = cp_reveal_map();
     hud.heading = g_nav_view.heading;
@@ -1390,6 +1481,7 @@ bool BuildMap(op_map_t& m) {
         std::string note;
         const bool route = wp_status(&g_waypoint, &g_nav_view) == WP_STATUS_ROUTE;
         if (g_ob_goal.kind == OB_GOAL_STAIRS) note = std::string(ob_text(OB_TEXT_STAIRS, g_ob_lang)) + ": ";
+        if (g_ob_goal.kind == OB_GOAL_ACTION) note = std::string(ob_text(OB_TEXT_ACTION_THEN, g_ob_lang)) + ": " + ActionText(g_ob_goal) + ". ";
         if (g_ob_goal.kind == OB_GOAL_UNKNOWN || g_ob_goal.kind == OB_GOAL_NONE) {
             char help[192];
             ob_goal_help(g_ob_goal.reason, g_ob_lang, 0, help, sizeof help);
@@ -1527,14 +1619,53 @@ std::string Hex8(uint32_t value) {
     return text;
 }
 
-// Without Detailed logging, a session that ended cleanly leaves no log behind.
-void DropCleanLog(int exit_code) {
-    if (exit_code != 0 || SettingBool(keys::kDetailedLogging, true)) return;
-    const std::filesystem::path log = sk::Log().path();
-    sk::Log().Close();
-    std::error_code ec;
-    if (!log.empty() && sk::IsPathInside(log, sk::LogsDir())) std::filesystem::remove(log, ec);
+// Without Detailed logging, a session that ended cleanly and left nothing else behind (no capture, no crash report) leaves
+// no log.
+void MarkSessionOpen(bool open) {
+    sk::IniFile ini;
+    ini.Load(g_settings_path);
+    if (open) ini.SetInt("session", "last_exit", -1);
+    else ini.Remove("session", "last_exit");
+    std::string error;
+    if (!ini.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
 }
+
+void FinishLog(int exit_code) {
+    if (exit_code == 0 && !g_headless_session) MarkSessionOpen(false);
+    sk::Log().Finish(exit_code == 0);
+}
+
+// What dos32 uses for the game's paths: the player's files are kept outside the game folder (save_vfs.h).
+extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf, size_t size) {
+    std::string mapped, error;
+    static std::atomic<int> unclassified{0};
+    const bool redirected = sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
+    if (!error.empty()) sk::Log().Warn("files: " + error);
+    if (!redirected) {
+        if (op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
+            const std::string relative = sk::RelativeToGame(g_save_roots.game, path);
+            if (!relative.empty() && ++unclassified <= 16) sk::Log().Warn("files: the game writes " + relative + " in its own folder");
+        }
+        return nullptr;
+    }
+    if (mapped.size() >= size) return nullptr;
+    std::memcpy(buf, mapped.c_str(), mapped.size() + 1);
+    return buf;
+}
+
+// For the crash report: the effective paths, the settings that matter, the guest's registers and routine and the last combat.
+size_t CrashContext(char* out, size_t size) {
+    char guest[1024];
+    dos32_describe_context(guest, sizeof guest);
+    char combat[256];
+    sk_combat_describe_last(combat, sizeof combat);
+    const int n = std::snprintf(out, size,
+                                "%s\nSettings: %s\nGuest: %s\nCombat: %s\n", g_layout_summary.c_str(),
+                                sk::PathToUtf8(g_settings_path).c_str(), guest, combat);
+    return n > 0 ? std::min(static_cast<size_t>(n), size - 1) : 0;
+}
+
+const char* CrashOriginal() { return g_original_build.empty() ? nullptr : g_original_build.c_str(); }
 
 } // namespace
 
@@ -1599,6 +1730,7 @@ int main() {
     std::string game_arg;
     std::string settings_arg;
     bool headless = false;
+    bool skip_launcher = false;
     bool log_interrupts = false;
     bool force_gdi = false;
     double seconds = 0.0;
@@ -1623,6 +1755,8 @@ int main() {
             next(&settings_arg);
         } else if (arg == "--headless") {
             headless = true;
+        } else if (arg == "--skip-launcher") {
+            skip_launcher = true;
         } else if (arg == "--log") {
             log_interrupts = true;
         } else if (arg == "--gdi") {
@@ -1661,6 +1795,9 @@ int main() {
         }
     }
 
+    g_headless_session = headless;
+    // The program has no console of its own; a command-line run writes into the one that started it.
+    if (headless || !game_arg.empty()) AttachConsole(ATTACH_PARENT_PROCESS);
     if (!scene_dir.empty()) {
         g_scene_dir = sk::PathFromUtf8(scene_dir);
         sk::EnsureDirectory(g_scene_dir);
@@ -1670,7 +1807,20 @@ int main() {
     if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
 
     sk::Log().Open("stonekeep", sk::LogsDir());
-    sk::Log().Info(std::string("Stonekeep Recompiled ") + STONEKEEP_VERSION);
+    sk::Log().SetDetailed(SettingBool(keys::kDetailedLogging, true));
+    sk::PruneSessions(sk::LogsDir(), "stonekeep", sk::kSessionsKept, sk::Log().session());
+    if (sk::Log().is_open()) {
+        // The game's and the port's own messages (stderr) land in the session log, behind everything else it records.
+        _wfreopen(sk::Log().path().c_str(), L"ab", stderr);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+    }
+    {
+        static const SkCrashHooks hooks = {STONEKEEP_VERSION, "built " __DATE__ " " __TIME__, CrashOriginal, CrashContext};
+        sk_crash_guard_install(&hooks);
+        dos32_on_fault = sk_crash_guard_on_fault;
+    }
+    sk::Log().Info(std::string("Stonekeep Recompiled ") + STONEKEEP_VERSION + ", built " __DATE__ " " __TIME__);
+    sk::Log().Info("session: " + sk::Log().session() + (headless ? ", headless" : ""));
     sk::Log().Info("settings: " + sk::PathToUtf8(g_settings_path));
     if (!settings_error.empty()) sk::Log().Info("settings: " + settings_error + " (defaults)");
     const std::vector<std::string> migrated = keys::Migrate(g_settings);
@@ -1678,7 +1828,25 @@ int main() {
     if (!migrated.empty() && !headless) SaveSettings();
     sk::Log().Info("dos32 image base 0x" + Hex8(recomp_image_base) + ", entry 0x" + Hex8(recomp_entry_va));
 
+    if (!headless && !skip_launcher && game_arg.empty()) {
+        const sk::LauncherResult chosen = sk::RunLauncher();
+        if (chosen.failed || !chosen.play) {
+            sk::Log().Info(chosen.failed ? "launcher failed" : "launcher closed");
+            FinishLog(chosen.failed ? 1 : 0);
+            return chosen.failed ? 1 : 0;
+        }
+        sk::Log().Info("launcher: starting the game");
+        game_arg = sk::PathToUtf8(chosen.game_dir);
+        if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
+        sk::Log().SetDetailed(chosen.detailed_logging);
+    }
     HANDLE running = headless ? nullptr : CreateMutexA(nullptr, FALSE, kGameMutex);
+    if (running && GetLastError() == ERROR_ALREADY_EXISTS) {
+        sk::Log().Error("another Stonekeep session is already running; the saves and session files are not shared between two");
+        CloseHandle(running);
+        FinishLog(1);
+        return 4;
+    }
 
     std::filesystem::path game_dir = FindGameDir(game_arg);
     if (!std::filesystem::is_directory(game_dir)) {
@@ -1698,7 +1866,21 @@ int main() {
     sk::Log().Info("game: " + check.version_name + " (" + check.version_id + "), edition " + check.edition +
                    ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
     sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
+    g_edition = sk::EditionFolder(check.version_id);
+    g_original_build = check.version_name + " (" + check.version_id + "), SK.EXE SHA-256 " + check.exe_sha256;
+    g_save_roots = {game_dir, sk::GameConfigDirFor(check.version_id), sk::SavesDirFor(check.version_id), sk::SessionDirFor(check.version_id)};
+    {
+        const sk::Layout& layout = sk::CurrentLayout();
+        g_layout_summary = std::string("Paths: ") + (layout.mode == sk::LayoutMode::kDevelopment ? "development" : layout.mode == sk::LayoutMode::kUserData ? "user data" : "portable") +
+                           " layout, root " + sk::PathToUtf8(layout.root) + "\n  game " + sk::PathToUtf8(game_dir) + "\n  game config " +
+                           sk::PathToUtf8(g_save_roots.config_dir) + "\n  saves " + sk::PathToUtf8(g_save_roots.saves_dir) +
+                           "\n  session files " + sk::PathToUtf8(g_save_roots.session_dir) + "\n  user " + sk::PathToUtf8(layout.user_dir) +
+                           "\n  logs " + sk::PathToUtf8(layout.logs_dir);
+        sk::Log().Info(g_layout_summary);
+    }
+    dos32_map_path = MapSavePath;
     g_ob_lang = ob_language(check.text_language.c_str());
+    if (!headless) MarkSessionOpen(true);
 
     g_config = {};
     g_config.root = g_game_dir.c_str();
@@ -1755,10 +1937,13 @@ int main() {
     wp_reset(&g_waypoint);
     ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
-    sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off") + ", Unarmed Damage " +
+                   (sk_unarmed_damage_enabled() ? "on" : "off") + ", Damage Multiplier " +
+                   std::to_string(sk_damage_multiplier()) + "x, Show Enemy Health " + (sk_enemy_health_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off") + ", " +
                    std::to_string(door_lock_code_count()) + " lock scripts proven");
     if (g_detailed_log) sk_door_set_log(LogDoor);
+    if (g_detailed_log) sk_combat_set_log(LogCombat);
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
                    (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
@@ -1838,6 +2023,7 @@ int main() {
         sk_midi_close();
         LogSceneSummary();
         LogNavigationSummary();
+        LogCombatSummary();
         sk_audio_shutdown();
         if (g_midi_log) std::fclose(g_midi_log);
         sk::Log().Info("headless: exit " + std::to_string(g_game_exit.load()));
@@ -1854,6 +2040,7 @@ int main() {
     if (sk_infinite_health_blocked())
         sk::Log().Info("gameplay: Infinite Health absorbed " + std::to_string(sk_infinite_health_blocked()) + " hit(s)");
     LogDoorSummary();
+    LogCombatSummary();
     dos32_quit = 1;
     for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     sk_sos_shutdown();
@@ -1862,6 +2049,6 @@ int main() {
     const int exit_code = g_game_exit.load() <= 0 ? 0 : g_game_exit.load();
     sk::Log().Info("runtime: exit " + std::to_string(exit_code));
     if (running) CloseHandle(running);
-    DropCleanLog(exit_code);
+    FinishLog(exit_code);
     return exit_code;
 }

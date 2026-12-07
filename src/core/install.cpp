@@ -1,12 +1,13 @@
 #include "core/install.h"
 
-#include <array>
 #include <cctype>
 #include <chrono>
 #include <ctime>
 #include <fstream>
 #include <iomanip>
+#include <set>
 #include <sstream>
+#include <vector>
 #include <system_error>
 
 #include "core/ini.h"
@@ -15,8 +16,6 @@
 
 namespace sk {
 namespace {
-
-constexpr size_t kCopyBuffer = 1 << 16;
 
 std::string IsoTime() {
     auto now = std::chrono::system_clock::now();
@@ -32,39 +31,9 @@ std::string IsoTime() {
     return out.str();
 }
 
-bool AddTree(const std::filesystem::path& source_root, const std::filesystem::path& relative_root,
-             ImportPlan* plan, std::string* error) {
-    std::error_code ec;
-    std::filesystem::path root = source_root / relative_root;
-    if (!std::filesystem::is_directory(root, ec)) {
-        if (error) *error = "missing folder: " + PathToUtf8(relative_root);
-        return false;
-    }
-    for (std::filesystem::recursive_directory_iterator it(root, ec), end; it != end; it.increment(ec)) {
-        if (ec) {
-            if (error) *error = ec.message();
-            return false;
-        }
-        if (!it->is_regular_file(ec)) continue;
-        std::filesystem::path relative = relative_root / std::filesystem::relative(it->path(), root, ec);
-        if (ec) {
-            if (error) *error = ec.message();
-            return false;
-        }
-        std::string name = PathToUtf8(relative.filename());
-        for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (relative_root == std::filesystem::path(L"CD/DATA") && name == "SK.EXE") continue;
-        ImportFile file;
-        file.source = it->path();
-        file.relative = relative;
-        plan->total_bytes += static_cast<long long>(it->file_size(ec));
-        if (ec) {
-            if (error) *error = ec.message();
-            return false;
-        }
-        plan->files.push_back(std::move(file));
-    }
-    return true;
+std::string Lower(std::string text) {
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
 }
 
 bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
@@ -77,32 +46,37 @@ bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
         if (error) *error = "cannot create " + PathToUtf8(target.parent_path()) + ": " + ec.message();
         return false;
     }
-    std::ifstream input(file.source, std::ios::binary);
     std::ofstream output(target, std::ios::binary | std::ios::trunc);
-    if (!input || !output) {
+    if (!output) {
         if (error) *error = "cannot copy " + PathToUtf8(file.relative);
         return false;
     }
-    std::array<char, kCopyBuffer> buffer{};
-    while (input) {
+    bool cancelled = false;
+    bool write_failed = false;
+    const bool read = file.source.Visit([&](const uint8_t* data, size_t size) {
         if (cancel && cancel()) {
-            if (error) *error = "cancelled";
+            cancelled = true;
             return false;
         }
-        input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-        std::streamsize got = input.gcount();
-        if (got > 0) {
-            output.write(buffer.data(), got);
-            if (!output) {
-                if (error) *error = "cannot write " + PathToUtf8(target);
-                return false;
-            }
-            *done += got;
-            if (progress) progress(*done, total, PathToUtf8(file.relative));
+        output.write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(size));
+        if (!output) {
+            write_failed = true;
+            return false;
         }
+        *done += static_cast<long long>(size);
+        if (progress) progress(*done, total, PathToUtf8(file.relative));
+        return true;
+    });
+    if (cancelled) {
+        if (error) *error = "cancelled";
+        return false;
     }
-    if (!input.eof()) {
-        if (error) *error = "cannot read " + PathToUtf8(file.source);
+    if (write_failed) {
+        if (error) *error = "cannot write " + PathToUtf8(target);
+        return false;
+    }
+    if (!read) {
+        if (error) *error = "cannot read " + PathToUtf8(file.relative);
         return false;
     }
     output.close();
@@ -166,10 +140,10 @@ bool SafeRemove(const std::filesystem::path& path, const std::filesystem::path& 
 
 }
 
-bool BuildImportPlan(const std::filesystem::path& source, ImportPlan* plan, std::string* error) {
+bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* error) {
     if (!plan) return false;
     *plan = {};
-    InstallCheck check = ValidateSource(source);
+    InstallCheck check = ValidateRoots(roots);
     if (!check.ok) {
         if (error) *error = check.error.empty() ? "the installation is incomplete" : check.error;
         return false;
@@ -177,40 +151,50 @@ bool BuildImportPlan(const std::filesystem::path& source, ImportPlan* plan, std:
     plan->version_id = check.version_id;
     plan->version_name = check.version_name;
     plan->exe_sha256 = check.exe_sha256;
+    plan->original_version = check.version_number;
+    plan->prepared_version = check.prepared_version;
+    plan->patch_needed = check.patch_needed;
+    plan->cd_from_image = check.cd_from_image;
 
-    const auto add_file = [&](const std::filesystem::path& relative) {
-        std::filesystem::path path = source / relative;
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(path, ec)) return false;
-        ImportFile file;
-        file.source = path;
-        file.relative = relative;
-        plan->total_bytes += static_cast<long long>(std::filesystem::file_size(path, ec));
-        if (ec) return false;
-        plan->files.push_back(std::move(file));
+    SourceSet sources(roots);
+    std::set<std::string> planned;
+    const auto add = [&](const std::filesystem::path& relative, const SourceFile& file) {
+        if (!file.found || !planned.insert(Lower(relative.generic_string())).second) return false;
+        plan->total_bytes += file.size;
+        plan->files.push_back({file, relative});
+        return true;
+    };
+    const auto add_tree = [&](const std::string& folder, bool required) {
+        std::vector<SourceEntry> entries;
+        std::string listed_error;
+        if (!sources.List(folder, &entries, &listed_error)) {
+            if (required && error) *error = listed_error;
+            return !required;
+        }
+        for (const SourceEntry& entry : entries) {
+            if (folder == "CD/DATA" && Lower(PathToUtf8(entry.relative.filename())) == "sk.exe") continue;
+            add(entry.relative, entry.file);
+        }
         return true;
     };
 
     const std::filesystem::path exe = PathFromUtf8(check.exe);
-    if (!add_file(exe) || !add_file(L"CONFIG")) {
+    if (!add(exe, sources.Find(check.exe)) || !add(L"CONFIG", sources.Find("CONFIG"))) {
         if (error) *error = "the selected installation is missing " + check.exe + " or CONFIG";
         return false;
     }
     // The 1.2 executable reads its script fixes from the PATCH folder (WAHOOKA.S02, DOMBUR.S10).
-    std::error_code ec;
-    if (exe.has_parent_path() && std::filesystem::is_directory(source / L"PATCH", ec)) {
-        ImportPlan patch;
-        if (!AddTree(source, L"PATCH", &patch, error)) return false;
-        for (auto& file : patch.files) {
-            if (file.relative == exe) continue;
-            plan->total_bytes += static_cast<long long>(std::filesystem::file_size(file.source, ec));
-            plan->files.push_back(std::move(file));
+    if (exe.has_parent_path() && !add_tree("PATCH", false)) return false;
+    if (const GameVersion* version = FindVersion(check.version_id)) {
+        for (const std::string& required : version->required) {
+            if (Lower(required).rfind("patch/", 0) == 0) add(PathFromUtf8(required), sources.Find(required));
         }
     }
-    if (!AddTree(source, L"DATA", plan, error)) return false;
-    if (!AddTree(source, std::filesystem::path(L"CD") / L"DATA", plan, error)) return false;
-    if (!AddTree(source, std::filesystem::path(L"CD") / L"MOVIES", plan, error)) return false;
-    return true;
+    return add_tree("DATA", true) && add_tree("CD/DATA", true) && add_tree("CD/MOVIES", true);
+}
+
+bool BuildImportPlan(const std::filesystem::path& source, ImportPlan* plan, std::string* error) {
+    return BuildImportPlan(RootsOf(source), plan, error);
 }
 
 ImportResult ImportGame(const ImportOptions& options, const ImportProgress& progress,
@@ -218,7 +202,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     ImportResult result;
     std::string error;
     ImportPlan plan;
-    if (!BuildImportPlan(options.source, &plan, &error)) {
+    InstallRoots roots{options.source, options.cd_root.empty() ? RootsOf(options.source).cd : options.cd_root};
+    roots.disc = options.disc;
+    roots.patch = options.patch;
+    if (!BuildImportPlan(roots, &plan, &error)) {
         result.error = error;
         return result;
     }
@@ -270,6 +257,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     IniFile manifest;
     manifest.Set("install", "version", plan.version_id);
     manifest.Set("install", "name", plan.version_name);
+    manifest.Set("install", "original_version", plan.original_version);
+    manifest.Set("install", "prepared_version", plan.prepared_version);
+    manifest.Set("install", "official_patch_added", plan.patch_needed ? "1" : "0");
+    manifest.Set("install", "cd_from_image", plan.cd_from_image ? "1" : "0");
     manifest.Set("install", "exe_sha256", plan.exe_sha256);
     manifest.Set("install", "files", std::to_string(plan.files.size()));
     manifest.Set("install", "bytes", std::to_string(plan.total_bytes));
@@ -305,6 +296,7 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
             return result;
         }
     }
+    std::filesystem::create_directories(destination.parent_path(), ec);
     std::filesystem::rename(staging, destination, ec);
     if (ec) {
         if (!backup.empty()) {
@@ -320,6 +312,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     result.ok = true;
     result.version_id = plan.version_id;
     result.version_name = plan.version_name;
+    result.original_version = plan.original_version;
+    result.prepared_version = plan.prepared_version;
+    result.patch_applied = plan.patch_needed;
+    result.cd_extracted = plan.cd_from_image;
     result.files = static_cast<long long>(plan.files.size());
     result.bytes = plan.total_bytes;
     result.installed_path = destination;
