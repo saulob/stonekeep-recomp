@@ -17,3 +17,13 @@ Thumbs.db
 *.crash.txt
 scene_capture_*/
 stonekeep_[0-9][0-9][0-9]/
+
+# Local AI agent instructions
+/AGENTS.md
+/AGENTS.override.md
+/CLAUDE.md
+/CLAUDE.local.md
+/GEMINI.md
+/.github/copilot-instructions.md
+/.agents/rules/general.md
+/.ai-instructions/
