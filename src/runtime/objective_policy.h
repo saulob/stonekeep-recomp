@@ -38,12 +38,20 @@ typedef enum {
 typedef enum {
     OB_FLAG_NONE,
     OB_FLAG_JOURNAL, /* 0x69C6AC: set when the diary is picked up, which also frees its item record */
+    OB_FLAG_VICTORY,
+    OB_FLAG_PALACE_SYMBOLS,
+    OB_FLAG_GATEKEEPER,
+    OB_FLAG_CAGE_ARMED,
+    OB_FLAG_CAGE_RESOLVED,
+    OB_FLAG_SEWERS_DRAINED,
+    OB_FLAG_DOMBUR,
+    OB_FLAG_FARLI,
     OB_FLAG_COUNT
 } ob_flag_t;
 
 typedef struct {
     uint8_t kind;
-    int16_t value[OB_TYPES_PER_TEST]; /* item types, ended by 0; the floor for OB_TEST_VISITED; the ob_flag_t for OB_TEST_FLAG */
+    int16_t value[OB_TYPES_PER_TEST]; /* item types, ended by 0; floors for OB_TEST_VISITED, any of them; the ob_flag_t for OB_TEST_FLAG */
 } ob_test_t;
 
 typedef enum {
@@ -160,6 +168,9 @@ typedef struct {
     int count;           /* cells, for OB_LIVE_ON_FLOOR */
     int8_t x[OB_PLACES_MAX], y[OB_PLACES_MAX];
     int carried;         /* the cells are where living creatures stand that carry the item */
+    int container;
+    int saved_floor;
+    int8_t saved_x, saved_y;
 } ob_live_t;
 
 typedef enum {
@@ -235,12 +246,80 @@ typedef enum {
     OB_TEXT_ACTION_STRIKE_ITEM,
     OB_TEXT_ACTION_WARP,
     OB_TEXT_ACTION_WARP_ITEM,
+    OB_TEXT_ACTION_TAKE_PRIMROSE,
+    OB_TEXT_ACTION_DROP_PRIMROSE,
+    OB_TEXT_ACTION_DEFEAT_ICE_QUEEN,
+    OB_TEXT_ACTION_JUMP_PIT,
+    OB_TEXT_ACTION_FALL_PLATE,
+    OB_TEXT_ACTION_CLIMB_LADDER,
+    OB_TEXT_ACTION_RISE_WITH_ORB,
+    OB_TEXT_ACTION_TAKE_PALACE_KEY,
+    OB_TEXT_ACTION_TAKE_DAISY_CHAIN,
+    OB_TEXT_ACTION_TRADE_FOR_CLOVER,
+    OB_TEXT_ACTION_FIND_FIREBOLT,
+    OB_TEXT_ACTION_READ_FIREBOLT,
+    OB_TEXT_ACTION_INSCRIBE_FIREBOLT,
+    OB_TEXT_ACTION_CHARGE_RUNECASTER,
+    OB_TEXT_ACTION_TAKE_CLOVER,
+    OB_TEXT_ACTION_WOLF_BUTTON,
+    OB_TEXT_ACTION_EXTINGUISH_EAGLE_FIRE,
+    OB_TEXT_ACTION_TAKE_WOLF_KEY,
+    OB_TEXT_ACTION_TAKE_EAGLE_KEY,
+    OB_TEXT_ACTION_PALACE_BUTTON,
+    OB_TEXT_ACTION_PLACE_ORB,
+    OB_TEXT_ACTION_TAKE_BACK_ORB,
+    OB_TEXT_ACTION_FIND_ORB,
+    OB_TEXT_ACTION_WAIT_PORTCULLIS,
+    OB_TEXT_ACTION_CROSS_PORTCULLIS,
+    OB_TEXT_ACTION_TAKE_PALACE_SYMBOL,
+    OB_TEXT_ACTION_PLACE_PALACE_SYMBOL,
+    OB_TEXT_ACTION_SHRINK_MARIF,
+    OB_TEXT_ACTION_GET_MIRROR_SHARD,
+    OB_TEXT_ACTION_OPEN_TOWER,
+    OB_TEXT_ACTION_TOWER_STAIRS,
+    OB_TEXT_ACTION_GATEKEEPER_NO,
+    OB_TEXT_ACTION_GATEKEEPER_YES,
+    OB_TEXT_ACTION_GATEKEEPER_TALK,
+    OB_TEXT_ACTION_USE_MIRROR_SHARD,
+    OB_TEXT_ACTION_LEARN_SHRINK,
+    OB_TEXT_ACTION_ARM_CAGE,
+    OB_TEXT_ACTION_CAPTURE_SHADOWKING,
+    OB_TEXT_ACTION_TAKE_RED_EYE,
+    OB_TEXT_ACTION_INSTALL_CYLINDER,
+    OB_TEXT_ACTION_DRAIN_SEWERS,
+    OB_TEXT_ACTION_PLACE_SEWER_STATUE,
+    OB_TEXT_ACTION_TAKE_THROGGI_KEY,
+    OB_TEXT_ACTION_USE_THROGGI_KEY,
+    OB_TEXT_ACTION_OPEN_DOMBUR_GATE,
+    OB_TEXT_ACTION_RESCUE_DOMBUR,
+    OB_TEXT_ACTION_FACE_SHADOWKING,
+    OB_TEXT_ACTION_WAIT_CAGE_RESET,
+    OB_TEXT_ACTION_ASK_FARLI_BARRIER,
+    OB_TEXT_ACTION_TALK_TO_SMITH,
+    OB_TEXT_ACTION_RECOVER_STORED_ITEM,
+    OB_TEXT_ACTION_INSCRIBE_SHRINK,
+    OB_TEXT_ACTION_RECRUIT_FARLI,
+    OB_TEXT_ACTION_FARLI_DOOR,
+    OB_TEXT_ACTION_ASK_CHISEL,
+    OB_TEXT_ACTION_CHISEL_FLINT,
+    OB_TEXT_ACTION_TAKE_CHISEL,
+    OB_TEXT_ACTION_TAKE_FLINT,
+    OB_TEXT_ACTION_TRADE_FLINT,
+    OB_TEXT_ACTION_GET_KEY_HALF,
+    OB_TEXT_ACTION_OFFER_KEY_HALF,
+    OB_TEXT_ACTION_GET_REPAIRED_KEY,
+    OB_TEXT_ACTION_RELEASE_KITCHEN_ANTS,
+    OB_TEXT_ACTION_TAKE_BRONZE_KEY,
+    OB_TEXT_ACTION_TAKE_KHULL_ORBS,
+    OB_TEXT_ACTION_RECOVER_CAGE_SYMBOLS,
+    OB_TEXT_CAMPAIGN_COMPLETE,
     OB_TEXT_COUNT
 } ob_text_t;
 
 const char* ob_text(ob_text_t text, ob_lang_t lang);
 const char* ob_title(int index, ob_lang_t lang);
 const char* ob_instruction(int index, ob_lang_t lang);
+const char* ob_orb_name(int type, ob_lang_t lang);
 /* "1 step", "12 steps" in the language. */
 void ob_format_steps(int steps, ob_lang_t lang, char* out, int cap);
 /* What to tell the player when the goal has no cells: what is missing for `reason`, then to explore; `brief` leaves the

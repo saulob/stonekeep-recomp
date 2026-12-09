@@ -36,7 +36,7 @@ nav_edge_t nav_edge(uint8_t walls, int direction) {
 
 int nav_cell_open(nav_cell_t cell) {
     if (cell.flags & NAV_CELL_VOID) return 0;
-    return (cell.walls & 0x0F) != 0x0F || (cell.walls & 0xF0) != 0;
+    return (cell.walls & 0x0F) != 0x0F || (cell.walls & 0xF0) != 0 || cell.code == 389;
 }
 
 int nav_neighbour(int x, int y, int direction, int* nx, int* ny) {
@@ -70,6 +70,117 @@ static int read_dword(const nav_memory_t* m, uint32_t va, uint32_t* out) {
     return 1;
 }
 
+static uint32_t object_at(const nav_memory_t* m, const nav_snapshot_t* n, const uint8_t* grid, int x, int y, int want) {
+    if (!nav_cell(n, x, y)) return 0;
+    const uint8_t* head = grid + (size_t)(y * n->width + x) * NAV_CELL_BYTES + 17;
+    int object = (int16_t)(head[0] | head[1] << 8);
+    for (int count = 0; object >= 0 && object < 250 && count < 250; count++) {
+        const uint32_t record = 0x695210u + 0x30u * (uint32_t)object;
+        int type;
+        if (!read_word(m, record, &type)) break;
+        if (type == want) return record;
+        if (!read_word(m, record + 0x10, &object)) break;
+    }
+    return 0;
+}
+
+static uint8_t portcullis_at(const nav_memory_t* m, const nav_snapshot_t* n, const uint8_t* grid, int x, int y) {
+    const uint32_t record = object_at(m, n, grid, x, y, 47);
+    int phase, frame;
+    if (record && read_word(m, record + 0x2A, &phase) && read_word(m, record + 0x2E, &frame)) {
+        if (phase == 1) return NAV_PORTCULLIS_STEADY;
+        if (phase == 2 && frame >= 15) return NAV_PORTCULLIS_OPENING;
+    }
+    return NAV_PORTCULLIS_WAIT;
+}
+
+static int palace_timers(nav_snapshot_t* n, const nav_memory_t* m, const uint8_t* grid) {
+    uint8_t gates[NAV_PORTCULLIS_COUNT] = { 0 };
+    if (n->level == 13) {
+        gates[NAV_PORTCULLIS_WEST] = portcullis_at(m, n, grid, 12, 37);
+        gates[NAV_PORTCULLIS_EAST] = portcullis_at(m, n, grid, 14, 37);
+        gates[NAV_PORTCULLIS_EAGLE] = portcullis_at(m, n, grid, 24, 9);
+    }
+    if (!memcmp(n->portcullis, gates, sizeof gates)) return 0;
+    memcpy(n->portcullis, gates, sizeof gates);
+    n->cells_serial = ++g_serial;
+    return 1;
+}
+
+static uint8_t silver_placements(const nav_snapshot_t* n, const nav_memory_t* m, const uint8_t* grid) {
+    static const int positions[4][2] = { { 6, 10 }, { 5, 11 }, { 4, 10 }, { 5, 9 } };
+    uint8_t mask = 0;
+    if (n->level != 20) return mask;
+    for (int i = 0; i < 4; i++) {
+        const int x = positions[i][0], y = positions[i][1];
+        if (!nav_cell(n, x, y)) continue;
+        const uint8_t* head = grid + (size_t)(y * n->width + x) * NAV_CELL_BYTES + 17;
+        int object = (int16_t)(head[0] | head[1] << 8);
+        for (int count = 0; object >= 0 && object < 250 && count < 250; count++) {
+            const uint32_t record = 0x695210u + 0x30u * (uint32_t)object;
+            int type, active;
+            if (!read_word(m, record, &type) || !read_word(m, record + 2, &active)) break;
+            if (type >= 160 && type <= 163 && active == 1) {
+                mask |= (uint8_t)(1u << i);
+                break;
+            }
+            if (!read_word(m, record + 0x10, &object)) break;
+        }
+    }
+    return mask;
+}
+
+static int cage_timer(const nav_memory_t* m, unsigned timer) {
+    const uint32_t offset = timer * 2u;
+    int active, x, y;
+    return read_word(m, 0x69B51Cu + offset, &active) && active == 1 &&
+           read_word(m, 0x69A1CCu + offset, &x) && x == 5 &&
+           read_word(m, 0x69A1B8u + offset, &y) && y == 10;
+}
+
+static int cage_actor_ready(const nav_memory_t* m, const nav_snapshot_t* n, const uint8_t* grid) {
+    const uint8_t* head = grid + (10 * n->width + 5) * NAV_CELL_BYTES + 15;
+    int actor = (int16_t)(head[0] | head[1] << 8);
+    for (int step = 0; actor >= 0 && actor < 96 && step < 96; step++) {
+        const uint32_t record = 0x6771F8u + (uint32_t)actor * 0x111u;
+        int eligible;
+        if (!read_word(m, record + 0x2C, &eligible)) return 0;
+        if (eligible == 1) return 1;
+        if (!read_word(m, record + 0x3A, &actor)) return 0;
+    }
+    return 0;
+}
+
+static int campaign_state(nav_snapshot_t* n, const nav_memory_t* m, const uint8_t* grid) {
+    const uint8_t silver = silver_placements(n, m, grid);
+    uint8_t sewers = 0;
+    if (n->level == 2 && n->width > 19 && n->height > 22) {
+        const uint8_t north = grid[(19 * n->width + 19) * NAV_CELL_BYTES + 4];
+        const uint8_t south = grid[(22 * n->width + 19) * NAV_CELL_BYTES + 4];
+        if (north == 11 || north == 12) sewers |= 1u;
+        if (south == 11 || south == 12) sewers |= 2u;
+    }
+    int armed;
+    const uint8_t returning = n->level == 14 && read_word(m, 0x69C70Cu, &armed) && armed == 1;
+    const uint32_t dombur_gate = n->level == 7 ? object_at(m, n, grid, 12, 7, 47) : 0;
+    int phase;
+    const uint8_t opening = dombur_gate && read_word(m, dombur_gate + 0x2A, &phase) && (phase == 1 || phase == 2);
+    const nav_cell_t* center = n->level == 20 ? nav_cell(n, 5, 10) : NULL;
+    const uint8_t reset = center && center->code == 516 && center->lock != 1 &&
+                          ((silver == 15 && center->auxiliary == 3) || cage_timer(m, 7) || cage_timer(m, 6));
+    const uint8_t ready = center && center->code == 516 && center->auxiliary == 3 && cage_actor_ready(m, n, grid);
+    if (n->silver_pedestals == silver && n->palace_return == returning && n->sewer_switches == sewers &&
+        n->dombur_gate == opening && n->cage_reset == reset && n->khull_ready == ready) return 0;
+    n->silver_pedestals = silver;
+    n->palace_return = returning;
+    n->sewer_switches = sewers;
+    n->dombur_gate = opening;
+    n->cage_reset = reset;
+    n->khull_ready = ready;
+    n->cells_serial = ++g_serial;
+    return 1;
+}
+
 static int invalidate(nav_source_t* s, nav_invalid_t reason) {
     nav_snapshot_t* n = &s->snap;
     s->stats.invalid[reason]++;
@@ -95,7 +206,7 @@ static void new_map(nav_source_t* s, int rewritten) {
     s->stats.rewrites += (uint32_t)rewritten;
 }
 
-/* Flags, walls and script of every cell against the copy: 1 when any changed. */
+/* Read the fields used by routing and goal selection. */
 static int scan(nav_source_t* s, const uint8_t* grid, int full) {
     nav_snapshot_t* n = &s->snap;
     const int count = n->width * n->height;
@@ -104,11 +215,18 @@ static int scan(nav_source_t* s, const uint8_t* grid, int full) {
     for (int i = 0; i < count; i++) {
         const uint8_t* c = grid + (size_t)i * NAV_CELL_BYTES;
         const int16_t code = (int16_t)(uint16_t)(c[7] | c[8] << 8);
-        if (!full && n->cells[i].flags == c[0] && n->cells[i].walls == c[2] && n->cells[i].code == code) continue;
+        const int16_t lock = (int16_t)(uint16_t)(c[9] | c[10] << 8);
+        const int16_t auxiliary = (int16_t)(uint16_t)(c[11] | c[12] << 8);
+        if (!full && n->cells[i].flags == c[0] && n->cells[i].walls == c[2] && n->cells[i].code == code && n->cells[i].lock == lock &&
+            n->cells[i].auxiliary == auxiliary && n->cells[i].north_side == c[3])
+            continue;
         layout += (n->cells[i].walls & 0x0F) != (c[2] & 0x0F) || ((n->cells[i].flags ^ c[0]) & NAV_CELL_VOID);
         n->cells[i].flags = c[0];
         n->cells[i].walls = c[2];
         n->cells[i].code = code;
+        n->cells[i].lock = lock;
+        n->cells[i].auxiliary = auxiliary;
+        n->cells[i].north_side = c[3];
         changed = 1;
     }
     if (!full && layout * NAV_REWRITE_SHARE > count) new_map(s, 1);
@@ -196,6 +314,8 @@ int nav_source_update(nav_source_t* s, const nav_memory_t* m) {
         s->since_scan = 0;
         changed |= scan(s, cells, 0);
     }
+    changed |= palace_timers(n, m, cells);
+    changed |= campaign_state(n, m, cells);
     const nav_cell_t here = n->cells[y * width + x];
     if (here.flags & NAV_CELL_VOID) return hold(s, NAV_INVALID_VOID) | changed;
     s->held = 0;

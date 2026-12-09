@@ -83,8 +83,8 @@ static int stands_on(const gt_plan_t* p, int x, int y, int facing) {
 }
 
 static void test_tables(void) {
-    CHECK(gt_gate_count() == 3 && gt_gate_at(0)->kind == GT_ACTION_USE_KEY && gt_gate_at(1)->kind == GT_ACTION_STRIKE &&
-              gt_gate_at(2)->kind == GT_ACTION_STRIKE && gt_gate_at(2)->item == 71 && !gt_gate_at(3),
+    CHECK(gt_gate_at(0)->kind == GT_ACTION_USE_KEY && gt_gate_at(1)->kind == GT_ACTION_STRIKE &&
+              gt_gate_at(2)->kind == GT_ACTION_STRIKE && gt_gate_at(2)->item == 71 && gt_gate_at(3)->kind == GT_ACTION_DEFEAT_ICE_QUEEN,
           "the key lock on level02, the ice wall and the hammer's wall on level09");
     CHECK(gt_item_needed(158) && gt_item_needed(71) && !gt_item_needed(159) && !gt_item_needed(105) && !gt_item_needed(0),
           "only the lock's key and the hammer are asked for by gates");
@@ -94,7 +94,7 @@ static void test_tables(void) {
     CHECK(gt_item_source(12, 71, &x, &y, &how) && x == 20 && y == 27 && how == GT_SOURCE_CHEST, "the hammer's chest is at (20, 27)");
     CHECK(!gt_item_source(3, 158, &x, &y, NULL) && !gt_item_source(2, 159, &x, &y, NULL) && !gt_item_source(18, 232, &x, &y, NULL),
           "no source is invented for other floors or items");
-    CHECK(gt_warp_count() == 11 && !gt_warp_at(11), "eleven proven warps");
+    CHECK(gt_warp_count() == 38 && !gt_warp_at(gt_warp_count()), "tower, faerie, pits, palace and altar transitions");
     CHECK(gt_warp_arrives(18, 19, 10, 7) && gt_warp_arrives(19, 20, 6, 6) && gt_warp_arrives(17, 18, 10, 10) &&
               !gt_warp_arrives(18, 19, 1, 1) && !gt_warp_arrives(19, 18, 10, 7),
           "a floor change is explained only where a warp puts the party");
@@ -264,6 +264,68 @@ static void test_tower_warps(void) {
           "the closet at (5, 4) facing west puts the party at (7, 2) (action %d warp %d)", plan.action, plan.warp);
 }
 
+static void test_palace_tower_progression(void) {
+    uint8_t has[256] = { 0 };
+    gt_plan_t plan;
+    blank(16, 35, 42);
+    run(14, 5, NAV_EAST, 6);
+    g_floor.x = 14;
+    g_floor.y = 5;
+    at(14, 5)->code = 432;
+    at(14, 5)->north_side = 31;
+    at(20, 5)->code = 433;
+    at(20, 5)->north_side = 32;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_SYMBOLS, 1, &plan) &&
+              plan.action == GT_ACTION_TAKE_PALACE_SYMBOL && plan.item == 239 && stands_on(&plan, 14, 5, NAV_NORTH),
+          "the west frame supplies Yin");
+    has[239] = 1;
+    at(14, 5)->north_side = 30;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_SYMBOLS, 1, &plan) &&
+              plan.action == GT_ACTION_PLACE_PALACE_SYMBOL && plan.item == 239 && stands_on(&plan, 20, 5, NAV_NORTH),
+          "the held symbol belongs in the east frame");
+    at(20, 5)->north_side = 33;
+    CHECK(gt_palace_symbol_done(&g_floor) && !gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_SYMBOLS, 1, &plan),
+          "the joined frame completes this action even after its item leaves the hand");
+
+    run(17, 17, NAV_SOUTH, 1);
+    g_floor.x = 17;
+    g_floor.y = 17;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_MARIF, 1, &plan) &&
+              plan.action == GT_ACTION_SHRINK_MARIF && stands_on(&plan, 17, 17, NAV_SOUTH), "aim the rune at the Marif pedestal");
+
+    run(19, 29, NAV_EAST, 2);
+    g_floor.x = 19;
+    g_floor.y = 29;
+    at(20, 29)->code = 424;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_TOWER, 1, &plan) && plan.action == GT_ACTION_OPEN_TOWER &&
+              stands_on(&plan, 19, 29, NAV_EAST), "cast into the cold passage while the door is hidden");
+    CHECK(gt_plan_floor(&g_work, &g_floor, 17, has, &plan) && plan.action == GT_ACTION_OPEN_TOWER &&
+              stands_on(&plan, 19, 29, NAV_EAST), "stairway routing asks to reveal the door before crossing it");
+    at(20, 29)->lock = 2;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_TOWER, 1, &plan) && plan.action == GT_ACTION_TOWER_STAIRS &&
+              stands_on(&plan, 20, 29, NAV_EAST) && gt_warp_arrives(16, 17, 13, 19), "the exposed door leads to the real stairs");
+
+    blank(17, 25, 21);
+    run(13, 18, NAV_SOUTH, 1);
+    g_floor.x = 13;
+    g_floor.y = 19;
+    at(13, 18)->code = 472;
+    at(13, 18)->lock = 2;
+    at(13, 18)->auxiliary = -1;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_GATEKEEPER, 0, &plan) &&
+              plan.action == GT_ACTION_FIND_ORB && plan.item == 178, "the gatekeeper first asks for a missing orb");
+    has[178] = has[179] = has[181] = has[182] = has[183] = has[184] = has[185] = 1;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_GATEKEEPER, 0, &plan) && plan.action == GT_ACTION_GATEKEEPER_NO,
+          "answer the first question once all seven orbs are held");
+    at(13, 18)->lock = 3;
+    CHECK(gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_GATEKEEPER, 0, &plan) && plan.action == GT_ACTION_GATEKEEPER_YES,
+          "answer the second question after the first");
+    at(13, 18)->lock = 1;
+    at(13, 18)->auxiliary = 1;
+    CHECK(gt_palace_gatekeeper_done(&g_floor) && !gt_plan_palace(&g_work, &g_floor, has, GT_PALACE_GATEKEEPER, 0, &plan),
+          "the unlocked door persists across a prompt reset");
+}
+
 static void test_no_proven_action(void) {
     route_goals_t target;
     gt_plan_t plan;
@@ -282,6 +344,134 @@ static void test_no_proven_action(void) {
     CHECK(!gt_plan(&g_work, &g_floor, &target, NULL, &plan), "gates belong to their own floor");
 }
 
+static void test_timed_palace_route(void) {
+    gt_plan_t plan;
+    uint8_t has[256] = { 0 };
+    blank(13, 27, 40);
+    run(24, 9, NAV_SOUTH, 4);
+    open_wall(24, 13, NAV_EAST);
+    run(13, 16, NAV_SOUTH, 1);
+    at(13, 17)->code = 392;
+    at(13, 17)->lock = -1;
+    at(13, 17)->walls |= 0x88;
+    g_floor.x = 24;
+    g_floor.y = 9;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_WAIT_PORTCULLIS &&
+              stands_on(&plan, 24, 9, NAV_SOUTH), "the route waits on the near side of a moving gate");
+    g_floor.portcullis[NAV_PORTCULLIS_EAGLE] = NAV_PORTCULLIS_OPENING;
+    g_floor.direction = NAV_NORTH;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_WAIT_PORTCULLIS,
+          "face the gate before the crossing instruction appears");
+    g_floor.direction = NAV_SOUTH;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_CROSS_PORTCULLIS,
+          "the same route prompts the step during the safe opening");
+    g_floor.y = 10;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_TAKE_PALACE_KEY,
+          "once across, guide directly to the sturdy key");
+}
+
+static void test_campaign_actions(void) {
+    static route_doors_t doors;
+    gt_plan_t plan;
+    route_goals_t target;
+    uint8_t has[256] = { 0 };
+    blank(12, 37, 36);
+    run(31, 1, NAV_SOUTH, 10);
+    run(31, 12, NAV_SOUTH, 1);
+    g_floor.x = 31;
+    g_floor.y = 3;
+    goal_at(&target, 31, 12);
+    CHECK(gt_plan(&g_work, &g_floor, &target, has, &plan) && plan.action == GT_ACTION_DEFEAT_ICE_QUEEN &&
+              stands_on(&plan, 31, 4, NAV_NORTH), "the closed exit points at the Ice Queen, whose death opens it");
+    open_wall(31, 11, NAV_SOUTH);
+    CHECK(!gt_plan(&g_work, &g_floor, &target, has, &plan), "the stairway takes over when both sides open");
+
+    blank(9, 31, 34);
+    run(26, 10, NAV_EAST, 2);
+    run(26, 10, NAV_SOUTH, 10);
+    g_floor.x = 26;
+    g_floor.y = 10;
+    CHECK(gt_plan_floor(&g_work, &g_floor, 11, has, &plan) && plan.action == GT_ACTION_TAKE_ITEM && plan.item == 137 &&
+              plan.marker_x == 26 && plan.marker_y == 20, "collect a primrose first");
+    has[137] = 1;
+    CHECK(gt_plan_floor(&g_work, &g_floor, 11, has, &plan) && plan.action == GT_ACTION_DROP_PRIMROSE &&
+              stands_on(&plan, 27, 10, NAV_EAST), "place the held primrose at the hidden entrance");
+    open_wall(28, 10, NAV_EAST);
+    has[137] = 0;
+    CHECK(gt_plan_floor(&g_work, &g_floor, 11, has, &plan) && plan.action == GT_ACTION_WARP &&
+              stands_on(&plan, 28, 10, NAV_EAST), "enter after the real wall opens");
+
+    blank(11, 41, 35);
+    run(32, 3, NAV_SOUTH, 8);
+    run(10, 11, NAV_EAST, 22);
+    open_wall(32, 3, NAV_WEST);
+    g_floor.x = 32;
+    g_floor.y = 3;
+    CHECK(gt_plan_faerie(&g_work, &g_floor, has, &plan) && plan.action == GT_ACTION_TAKE_DAISY_CHAIN,
+          "take the daisy chain before asking for the clover");
+    has[129] = 1;
+    CHECK(gt_plan_faerie(&g_work, &g_floor, has, &plan) && plan.action == GT_ACTION_TRADE_FOR_CLOVER &&
+              stands_on(&plan, 32, 3, NAV_WEST), "take the chain to Sweetie");
+    has[140] = 1;
+    CHECK(!gt_plan_faerie(&g_work, &g_floor, has, &plan), "the clover in inventory releases the route to Yoth's Orb");
+
+    blank(14, 24, 39);
+    run(9, 11, NAV_EAST, 8);
+    g_floor.x = 9;
+    g_floor.y = 11;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 14, has, &plan) && plan.action == GT_ACTION_CLIMB_LADDER &&
+              stands_on(&plan, 16, 11, NAV_EAST), "the lower west region leads to the ladder");
+    blank(13, 27, 40);
+    run(17, 11, NAV_EAST, 2);
+    run(19, 11, NAV_NORTH, 3);
+    g_floor.x = 17;
+    g_floor.y = 11;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 14, has, &plan) && plan.action == GT_ACTION_FALL_PLATE &&
+              stands_on(&plan, 19, 8, NAV_WEST), "the upper region leads to the pressure plate");
+
+    blank(13, 27, 40);
+    run(13, 17, NAV_SOUTH, 2);
+    run(13, 16, NAV_NORTH, 1);
+    at(13, 17)->walls |= 0x80;
+    at(13, 17)->code = 392;
+    at(13, 17)->lock = -1;
+    g_floor.x = 13;
+    g_floor.y = 19;
+    has[173] = 1;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_USE_KEY,
+          "the palace lock requires its key in ordinary play");
+    route_doors_reset(&doors);
+    doors.unlock = 1;
+    g_work.doors = &doors;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_WARP,
+          "Unlock All Doors can authorize this door but the portal is still a separate step");
+    g_work.doors = NULL;
+    at(13, 17)->lock = 1;
+    CHECK(gt_plan_pits(&g_work, &g_floor, 16, has, &plan) && plan.action == GT_ACTION_WARP,
+          "the normal portal route is recalculated once the lock is open");
+
+    static const int doors_at[2][4] = { { 19, 20, 375, 376 }, { 16, 5, 373, 374 } };
+    for (int i = 0; i < 2; i++) {
+        const int x = doors_at[i][0], y = doors_at[i][1];
+        blank(13, 27, 40);
+        run(x, y, NAV_EAST, 1);
+        at(x, y)->walls |= 0x11;
+        at(x + 1, y)->walls |= 0x22;
+        at(x, y)->code = doors_at[i][2];
+        at(x + 1, y)->code = doors_at[i][3];
+        at(x, y)->lock = at(x + 1, y)->lock = -1;
+        CHECK(route_edge(&g_floor, x, y, NAV_EAST, NULL) == ROUTE_EDGE_BLOCKED &&
+                  route_edge(&g_floor, x + 1, y, NAV_WEST, NULL) == ROUTE_EDGE_BLOCKED,
+              "a locked Wolf or Eagle door blocks its two sides in ordinary play");
+        CHECK(route_edge(&g_floor, x, y, NAV_EAST, &doors) == ROUTE_EDGE_DOOR,
+              "the recognized cheat side permits the door independently of ordinary routing");
+        at(x, y)->lock = at(x + 1, y)->lock = 1;
+        CHECK(route_edge(&g_floor, x, y, NAV_EAST, NULL) == ROUTE_EDGE_DOOR &&
+                  route_edge(&g_floor, x + 1, y, NAV_WEST, NULL) == ROUTE_EDGE_DOOR,
+              "after turning the matching key the ordinary route uses both sides");
+    }
+}
+
 int main(void) {
     test_tables();
     test_one_sided_walls();
@@ -289,6 +479,9 @@ int main(void) {
     test_runecaster_chain();
     test_ice_chain();
     test_tower_warps();
+    test_campaign_actions();
+    test_timed_palace_route();
+    test_palace_tower_progression();
     test_no_proven_action();
     printf("gates: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

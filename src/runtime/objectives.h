@@ -28,6 +28,12 @@ extern "C" {
 #define OB_CREATURES 0x60
 #define OB_CREATURE_ITEMS 0x36      /* the first item of the list a creature carries (linked by OB_ITEM_NEXT), -1 for none */
 #define OB_CELL_ITEMS 0x0D         /* a cell's first floor item, -1 for none */
+#define OB_CELL_OBJECTS 0x11
+#define OB_OBJECTS_VA 0x695210u
+#define OB_OBJECTS_MAX 250
+#define OB_OBJECT_BYTES 0x30
+#define OB_OBJECT_NEXT 0x10
+#define OB_OBJECT_ITEMS 0x22
 #define OB_HAND_VA 0x69C6A8u       /* the item in the pointer's hand; -5 for none */
 #define OB_BACKPACK_VA 0x69C69Cu   /* the backpack list's first item; -4 for none */
 #define OB_JOURNAL_VA 0x69C6ACu    /* the diary's flag: nonzero once it was picked up (0x4239F1, 0x46DC29); saved and loaded, zero in a new game */
@@ -45,10 +51,39 @@ extern "C" {
  * 0 when not, -1 when guest memory could not be read. */
 int ob_party_has(const nav_memory_t* m, int type);
 
+typedef struct {
+    uint8_t known, learned, has_scroll, has_caster, charged, ready;
+} ob_spell_t;
+
+typedef struct {
+    ob_spell_t spell;
+    ob_live_t scroll;
+} ob_spell_goal_t;
+
+typedef struct {
+    ob_live_t chain, clover;
+    int reveal_troll;
+} ob_faerie_t;
+
+typedef struct {
+    ob_live_t part;
+    uint8_t flint, halves;
+} ob_smith_t;
+
+typedef struct {
+    uint8_t known, placed, correct, next, victory;
+} ob_altar_t;
+
+ob_spell_t ob_read_firebolt(const nav_memory_t* m, const uint8_t* has);
+
 typedef int (*ob_exists_fn)(void* user, const char* file_name);
+typedef uint32_t (*ob_read_floor_fn)(void* user, const char* file_name, uint8_t* out, uint32_t capacity);
+typedef int (*ob_read_mms_fn)(void* user, int level, const char* resource, uint8_t header[7]);
 typedef struct {
     ob_exists_fn exists; /* savegame\<file_name> is there */
     void* user;
+    ob_read_floor_fn read;
+    ob_read_mms_fn read_mms;
 } ob_files_t;
 
 /* The floors with a savegame\<name>.SAV, one bit each. */
@@ -86,8 +121,17 @@ typedef struct {
     uint32_t since_read, since_files, since_locate;
     uint8_t has[OB_TYPES];
     uint8_t flag[OB_FLAG_COUNT];
-    ob_live_t live;
+    ob_spell_t firebolt;
+    ob_spell_goal_t shrink;
+    ob_faerie_t faerie;
+    ob_smith_t smith;
+    ob_altar_t altar;
+    ob_live_t live, afri_key, cage_symbols, caster; /* `caster`: a Runecaster a learned spell still needs */
+    int saved_item_floor;
+    int8_t saved_item_x, saved_item_y;
+    uint8_t saved_item_carried;
     uint32_t live_serial; /* changes with `live` */
+    int pinned;           /* an objective + 1 the evidence tool holds current; 0 follows the tracker */
     ob_stats_t stats;
 } ob_source_t;
 
@@ -106,9 +150,15 @@ typedef struct {
     int completed;
     int recent[OB_RECENT], recent_count;
     int pending[OB_PENDING], pending_count;
-    ob_live_t live;
+    ob_live_t live, afri_key, cage_symbols, caster;
     uint32_t live_serial;
     uint8_t has[OB_TYPES]; /* party_has for the types the table and the gates ask about */
+    uint8_t dombur, farli;
+    ob_spell_t firebolt;
+    ob_spell_goal_t shrink;
+    ob_faerie_t faerie;
+    ob_smith_t smith;
+    ob_altar_t altar;
 } ob_view_t;
 
 void ob_view_from(const ob_source_t* s, ob_view_t* out);
@@ -119,8 +169,9 @@ void ob_acquire(ob_view_t* out);
  * (cheap: a few cells), never cached as unknown past one of them. The waypoint is aimed at it, or cleared. */
 typedef struct {
     uint32_t serial, map_serial, cells_serial, live_serial;
-    int current;
+    int current, x, y, facing, unlock;
     uint8_t has[OB_TYPES];
+    ob_spell_t firebolt;
     ob_goal_t goal;
     gt_work_t work;
 } ob_aim_t;

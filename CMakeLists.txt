@@ -359,6 +359,32 @@ if(STONEKEEP_BUILD_TESTS)
         # The objective table against the installed game's files (skipped without it).
         add_test(NAME objectives_retail COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_retail.py")
     endif()
+    if(WIN32)
+        set(stonekeep_research_python "${CMAKE_SOURCE_DIR}/build/research-venv/Scripts/python.exe")
+    else()
+        set(stonekeep_research_python "${CMAKE_SOURCE_DIR}/build/research-venv/bin/python")
+    endif()
+    if(EXISTS "${stonekeep_research_python}")
+        add_test(NAME campaign_transitions_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.CampaignTransitionTests)
+        add_test(NAME campaign_early_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.EarlyCampaignTests)
+        add_test(NAME campaign_prerequisites_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.CampaignPrerequisiteTests)
+        add_test(NAME campaign_portcullis_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
+                 tests.test_gates.PalaceTransitionTests.test_wolf_button_and_portcullis_safe_window)
+        add_test(NAME campaign_palace_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
+                 tests.test_gates.PalaceTransitionTests.test_earlier_palace_locks_and_eagle_key_fire
+                 tests.test_gates.PalaceTransitionTests.test_orb_levitation_and_palace_portal
+                 tests.test_gates.PalaceTransitionTests.test_palace_portal_commits_the_destination_floor_and_position
+                 tests.test_gates.PalaceTransitionTests.test_palace_symbols_marif_and_tower_stairs)
+        add_test(NAME campaign_palace_returns_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
+                 tests.test_gates.PalaceTransitionTests.test_tower_gatekeeper_requires_seven_orbs_and_two_correct_answers
+                 tests.test_gates.PalaceTransitionTests.test_palace_return_portals
+                 tests.test_gates.PalaceTransitionTests.test_azrael_comes_from_the_red_eye
+                 tests.test_gates.PalaceTransitionTests.test_palace_key_turns_only_the_matching_lock)
+        add_test(NAME campaign_finale_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.FinaleTransitionTests)
+        set_tests_properties(campaign_transitions_unicorn campaign_early_unicorn campaign_palace_unicorn campaign_finale_unicorn
+                             campaign_prerequisites_unicorn campaign_portcullis_unicorn campaign_palace_returns_unicorn
+                             PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 30)
+    endif()
 
     # The compass and the minimap drawn by the real overlay on a WARP device with no window: over a capture, or checked
     # pixel by pixel over a level of its own (--self-test).
@@ -373,7 +399,11 @@ if(STONEKEEP_BUILD_TESTS)
         add_test(NAME waypoint_floors COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/waypoint_floors.py"
                                               $<TARGET_FILE:stonekeep_nav_evidence>)
         # The campaign replayed on the real level01a and level01, and every objective's goal and route (skipped without it).
-        add_test(NAME objectives_progression COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_progression.py"
+        set(stonekeep_progression_python "${Python3_EXECUTABLE}")
+        if(EXISTS "${stonekeep_research_python}")
+            set(stonekeep_progression_python "${stonekeep_research_python}")
+        endif()
+        add_test(NAME objectives_progression COMMAND "${stonekeep_progression_python}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_progression.py"
                                                      $<TARGET_FILE:stonekeep_objective_tests> $<TARGET_FILE:stonekeep_nav_evidence>)
     endif()
 

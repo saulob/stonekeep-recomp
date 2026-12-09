@@ -3,11 +3,13 @@
   Runs the headless checks. It never opens a window or builds the game/launcher
   targets. With -BootGamePath it also runs the headless boot check on a private
   copy of the game files, using an already built stonekeep.exe.
+  With -NavigationOnly it runs the campaign GPS checks through CTest.
 #>
 [CmdletBinding()]
 param(
     [string]$BootGamePath,
-    [string]$BootExecutable
+    [string]$BootExecutable,
+    [switch]$NavigationOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -23,12 +25,26 @@ $log = Join-Path $logDir ('test_{0:D3}.log' -f $index)
 Start-Transcript -Path $log | Out-Null
 
 try {
+    if ($NavigationOnly) {
+        Write-Host '== Campaign GPS =='
+        & cmake --preset windows-clang64-tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_objective_tests stonekeep_gates_tests stonekeep_nav_evidence
+        if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 -R '^(navigation|waypoints|waypoint_floors|objectives|objectives_retail|objectives_progression|gates|campaign_.*_unicorn)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Campaign GPS tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Campaign GPS tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
     $python = Get-Command py -ErrorAction SilentlyContinue
     if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
     else { $pythonExe = 'python'; $pythonArgs = @() }
 
     Write-Host '== Python identity tests =='
-    & $pythonExe @pythonArgs -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v
+    & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v
     if ($LASTEXITCODE -ne 0) { throw 'Python tests failed' }
 
     Write-Host '== Application icon =='

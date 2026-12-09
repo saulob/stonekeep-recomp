@@ -44,17 +44,15 @@ def door_sides(cells):
 
 
 def passable(cells, x, y, d, doors=()):
-    """A step through open sides, or through a closed door listed in `doors` from either of its cells."""
+    """The original forward step (0x4726E3) reads the side of the cell it leaves: open, or a closed door listed in `doors`
+    from either of its cells."""
     nx, ny = x + sk_maps.DX[d], y + sk_maps.DY[d]
     if not walkable(cells, x, y) or not walkable(cells, nx, ny):
         return False
-    here, there = cells[y][x]["walls"], cells[ny][nx]["walls"]
-    if here & sk_maps.WALL_BIT[d] and not here & sk_maps.MARK_BIT[d]:
-        return False
-    if there & sk_maps.WALL_BIT[OPPOSITE[d]] and not there & sk_maps.MARK_BIT[OPPOSITE[d]]:
-        return False
-    closed = here & sk_maps.WALL_BIT[d] or there & sk_maps.WALL_BIT[OPPOSITE[d]]
-    return not closed or (x, y, d) in doors or (nx, ny, OPPOSITE[d]) in doors
+    here = cells[y][x]["walls"]
+    if not here & sk_maps.WALL_BIT[d]:
+        return True
+    return bool(here & sk_maps.MARK_BIT[d]) and ((x, y, d) in doors or (nx, ny, OPPOSITE[d]) in doors)
 
 
 def distances(cells, start, allowed=None, doors=()):
@@ -119,9 +117,7 @@ def legal(cells, result, doors=()):
         moves = [d for d in range(4) if (ax + sk_maps.DX[d], ay + sk_maps.DY[d]) == (bx, by)]
         if len(moves) != 1:
             return False
-        d = moves[0]
-        both = sk_maps.can_step(cells, ax, ay, d, doors) and sk_maps.can_step(cells, bx, by, OPPOSITE[d], doors)
-        if not both and not ((ax, ay, d) in doors or (bx, by, OPPOSITE[d]) in doors):
+        if not passable(cells, ax, ay, moves[0], doors):
             return False
     return True
 
@@ -150,7 +146,7 @@ def floor(tool, game, name, folder):
         r = route(tool, dump, target)
         check(r is not None and r["status"] == "route" and r["steps"] == steps and r["tier"] == 1 and not r["doors"],
               "%s %s: %d steps, as the reference (%s)" % (name, target, steps, r))
-        check(r is not None and legal(cells, r), "%s %s: every step passes the wall test from both of its cells" % (name, target))
+        check(r is not None and legal(cells, r), "%s %s: every step passes the wall test of the cell it leaves" % (name, target))
         routes += 1
 
     # Beyond a closed door with no cell script the game opens it for the party: the second tier goes through.

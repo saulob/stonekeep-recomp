@@ -391,7 +391,7 @@ static void test_edges(void) {
     }
     CHECK(nav_edge(0xFF, 4) == NAV_EDGE_OPEN && nav_edge(0xFF, -1) == NAV_EDGE_OPEN, "no other sides");
     {
-        nav_cell_t pillar = { 0, 0x0F, 0 }, closet = { 0, 0x8F, 0 }, room = { 0, 0x03, 0 }, rock = { NAV_CELL_VOID, 0, 0 };
+        nav_cell_t pillar = { .walls = 0x0F }, closet = { .walls = 0x8F }, room = { .walls = 0x03 }, rock = { .flags = NAV_CELL_VOID };
         CHECK(!nav_cell_open(pillar) && nav_cell_open(closet) && nav_cell_open(room) && !nav_cell_open(rock),
               "a cell shut on four sides is a pillar unless a door leads in; void is never open");
     }
@@ -521,6 +521,13 @@ static void test_source(void) {
     for (int i = 0; i < NAV_SCAN_INTERVAL && !seen; i++) seen = nav_source_update(&s, &mem);
     CHECK(seen && nav_edge(nav_cell(&s.snap, 2, 2)->walls, NAV_EAST) == NAV_EDGE_DOOR_OPEN,
           "a door opened by a click shows within %d retraces", NAV_SCAN_INTERVAL);
+
+    const uint32_t before_switch = s.snap.cells_serial;
+    cell_at(&m, GRID_VA, 6, 2, 2)[3] = 25;
+    seen = 0;
+    for (int i = 0; i < NAV_SCAN_INTERVAL && !seen; i++) seen = nav_source_update(&s, &mem);
+    CHECK(seen && nav_cell(&s.snap, 2, 2)->north_side == 25 && s.snap.cells_serial != before_switch && s.snap.map_serial == map,
+          "a wall button update republishes the cells even with no new wall or lock");
 
     /* A turn to the left from east: frames in between, never past the turn. */
     put16(&m, NAV_TURN_DELTA_VA, 2);
@@ -755,7 +762,7 @@ static void test_fog(void) {
         CHECK(!minimap_cell_shown(&s, 3, 2, 0), "Reveal off: the fog is back at once");
     }
     {
-        nav_cell_t c = { NAV_CELL_VISITED | NAV_CELL_VOID, 0, 0 };
+        nav_cell_t c = { .flags = NAV_CELL_VISITED | NAV_CELL_VOID };
         s.cells[0] = c;
         CHECK(!minimap_cell_shown(&s, 0, 0, 0), "a void cell is never drawn even if marked");
         s.valid = 1;

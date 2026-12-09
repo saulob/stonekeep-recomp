@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bitset>
 #include <chrono>
@@ -9,6 +10,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 #define WIN32_LEAN_AND_MEAN
@@ -341,10 +343,69 @@ int SavedFloorExists(void*, const char* name) {
     return std::filesystem::is_regular_file(g_save_roots.session_dir / "savegame" / name, error) ? 1 : 0;
 }
 
+uint32_t ReadSavedFloor(void*, const char* name, uint8_t* out, uint32_t capacity) {
+    std::ifstream file(g_save_roots.session_dir / "savegame" / name, std::ios::binary);
+    file.read(reinterpret_cast<char*>(out), capacity);
+    const auto count = static_cast<uint32_t>(file.gcount());
+    return count == capacity && file.peek() != std::char_traits<char>::eof() ? 0 : count;
+}
+
+bool ReadMmsFromGroup(int group, const std::string& name, std::array<uint8_t, 7>& header) {
+    char path[24];
+    std::snprintf(path, sizeof path, "CD/DATA/GROUP%02d", group);
+    std::ifstream file(sk::ResolveNoCase(g_save_roots.game, path), std::ios::binary | std::ios::ate);
+    const std::streamoff end = file.tellg();
+    if (end < 2) return false;
+    file.seekg(0);
+    uint8_t count_bytes[2];
+    if (!file.read(reinterpret_cast<char*>(count_bytes), sizeof count_bytes)) return false;
+    const uint32_t count = count_bytes[0] | (uint32_t{count_bytes[1]} << 8);
+    const uint32_t data_start = 2 + count * 22;
+    if (end < data_start) return false;
+    uint8_t entry[22];
+    uint32_t offset = 0, next = 0;
+    std::vector<uint32_t> offsets;
+    offsets.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!file.read(reinterpret_cast<char*>(entry), sizeof entry)) return false;
+        const uint32_t at = entry[14] | (uint32_t{entry[15]} << 8) | (uint32_t{entry[16]} << 16) | (uint32_t{entry[17]} << 24);
+        if (at < data_start || at > end) return false;
+        offsets.push_back(at);
+        if (name.size() < 13 && entry[name.size()] == 0 && !std::memcmp(entry, name.data(), name.size())) offset = at;
+    }
+    if (!offset) return false;
+    for (uint32_t at : offsets)
+        if (at > offset && (!next || at < next)) next = at;
+    if (static_cast<std::streamoff>(offset) + static_cast<std::streamoff>(header.size()) >
+        (next ? static_cast<std::streamoff>(next) : end)) return false;
+    file.seekg(offset);
+    return static_cast<bool>(file.read(reinterpret_cast<char*>(header.data()), header.size()));
+}
+
+int ReadCreatureMms(void*, int level, const char* resource, uint8_t header[7]) {
+    static std::unordered_map<std::string, std::array<uint8_t, 7>> headers;
+    std::string name(resource);
+    for (char& c : name)
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    const auto key = std::to_string(level) + '/' + name;
+    auto found = headers.find(key);
+    if (found == headers.end()) {
+        std::array<uint8_t, 7> data{};
+        bool read = ReadMmsFromGroup(level, name, data) || ReadMmsFromGroup(24, name, data);
+        for (int group = 1; group < 24 && !read; ++group)
+            if (group != level) read = ReadMmsFromGroup(group, name, data);
+        if (!read) return 0;
+        found = headers.emplace(key, data).first;
+    }
+    std::copy(found->second.begin(), found->second.end(), header);
+    return 1;
+}
+
 std::string DescribeTest(const ob_test_t& t) {
     std::string text;
     switch (t.kind) {
-    case OB_TEST_VISITED: return "floor " + std::to_string(t.value[0]) + " reached";
+    case OB_TEST_VISITED:
+        return "floor " + std::to_string(t.value[0]) + (t.value[1] ? " or " + std::to_string(t.value[1]) : std::string()) + " reached";
     case OB_TEST_HAS_ANY:
     case OB_TEST_HAS_ALL: text = t.kind == OB_TEST_HAS_ANY ? "party holds any of type" : "party holds every type"; break;
     default: return "never";
@@ -391,7 +452,7 @@ void NavigationOnRetrace() {
         std::lock_guard<std::mutex> lock(g_enemy_lock);
         g_enemy_view = enemies;
     }
-    const ob_files_t files{SavedFloorExists, nullptr};
+    const ob_files_t files{SavedFloorExists, nullptr, ReadSavedFloor, ReadCreatureMms};
     ob_why_t why = OB_WHY_PLAY;
     const uint32_t live = g_ob_source.live_serial;
     const bool changed = ob_source_update(&g_ob_source, &g_nav_source.snap, &memory, &files, &why) != 0;
@@ -1282,16 +1343,86 @@ std::string RouteNote(const route_t& r) {
     return note;
 }
 
-const char* ActionText(const ob_goal_t& g) {
+std::string ActionText(const ob_goal_t& g) {
     ob_text_t text = OB_TEXT_ACTION_TAKE;
     switch (g.action) {
     case GT_ACTION_USE_KEY: text = OB_TEXT_ACTION_KEY; break;
-    case GT_ACTION_TAKE_ITEM: text = g.how == OB_HOW_CONTAINER ? OB_TEXT_ACTION_TAKE_CHEST : OB_TEXT_ACTION_TAKE; break;
+    case GT_ACTION_TAKE_ITEM:
+        text = g.how == OB_HOW_CONTAINER ? OB_TEXT_ACTION_TAKE_CHEST :
+               g.how == OB_HOW_FLOOR ? OB_TEXT_ACTION_TAKE_PRIMROSE : OB_TEXT_ACTION_TAKE;
+        break;
     case GT_ACTION_STRIKE: text = g.item ? OB_TEXT_ACTION_STRIKE_ITEM : OB_TEXT_ACTION_STRIKE; break;
     case GT_ACTION_WARP: text = g.item ? OB_TEXT_ACTION_WARP_ITEM : OB_TEXT_ACTION_WARP; break;
+    case GT_ACTION_DROP_PRIMROSE: text = OB_TEXT_ACTION_DROP_PRIMROSE; break;
+    case GT_ACTION_DEFEAT_ICE_QUEEN: text = OB_TEXT_ACTION_DEFEAT_ICE_QUEEN; break;
+    case GT_ACTION_JUMP_PIT: text = OB_TEXT_ACTION_JUMP_PIT; break;
+    case GT_ACTION_FALL_PLATE: text = OB_TEXT_ACTION_FALL_PLATE; break;
+    case GT_ACTION_CLIMB_LADDER: text = OB_TEXT_ACTION_CLIMB_LADDER; break;
+    case GT_ACTION_RISE_WITH_ORB: text = OB_TEXT_ACTION_RISE_WITH_ORB; break;
+    case GT_ACTION_TAKE_PALACE_KEY: text = OB_TEXT_ACTION_TAKE_PALACE_KEY; break;
+    case GT_ACTION_TAKE_DAISY_CHAIN: text = OB_TEXT_ACTION_TAKE_DAISY_CHAIN; break;
+    case GT_ACTION_TRADE_FOR_CLOVER: text = OB_TEXT_ACTION_TRADE_FOR_CLOVER; break;
+    case GT_ACTION_FIND_FIREBOLT: text = OB_TEXT_ACTION_FIND_FIREBOLT; break;
+    case GT_ACTION_READ_FIREBOLT: text = OB_TEXT_ACTION_READ_FIREBOLT; break;
+    case GT_ACTION_INSCRIBE_FIREBOLT: text = OB_TEXT_ACTION_INSCRIBE_FIREBOLT; break;
+    case GT_ACTION_CHARGE_RUNECASTER: text = OB_TEXT_ACTION_CHARGE_RUNECASTER; break;
+    case GT_ACTION_TAKE_CLOVER: text = OB_TEXT_ACTION_TAKE_CLOVER; break;
+    case GT_ACTION_WOLF_BUTTON: text = OB_TEXT_ACTION_WOLF_BUTTON; break;
+    case GT_ACTION_EXTINGUISH_EAGLE_FIRE: text = OB_TEXT_ACTION_EXTINGUISH_EAGLE_FIRE; break;
+    case GT_ACTION_TAKE_WOLF_KEY: text = OB_TEXT_ACTION_TAKE_WOLF_KEY; break;
+    case GT_ACTION_TAKE_EAGLE_KEY: text = OB_TEXT_ACTION_TAKE_EAGLE_KEY; break;
+    case GT_ACTION_PALACE_BUTTON: text = OB_TEXT_ACTION_PALACE_BUTTON; break;
+    case GT_ACTION_PLACE_ORB: text = OB_TEXT_ACTION_PLACE_ORB; break;
+    case GT_ACTION_TAKE_BACK_ORB: text = OB_TEXT_ACTION_TAKE_BACK_ORB; break;
+    case GT_ACTION_FIND_ORB: text = OB_TEXT_ACTION_FIND_ORB; break;
+    case GT_ACTION_WAIT_PORTCULLIS: text = OB_TEXT_ACTION_WAIT_PORTCULLIS; break;
+    case GT_ACTION_CROSS_PORTCULLIS: text = OB_TEXT_ACTION_CROSS_PORTCULLIS; break;
+    case GT_ACTION_TAKE_PALACE_SYMBOL: text = OB_TEXT_ACTION_TAKE_PALACE_SYMBOL; break;
+    case GT_ACTION_PLACE_PALACE_SYMBOL: text = OB_TEXT_ACTION_PLACE_PALACE_SYMBOL; break;
+    case GT_ACTION_SHRINK_MARIF: text = OB_TEXT_ACTION_SHRINK_MARIF; break;
+    case GT_ACTION_GET_MIRROR_SHARD: text = OB_TEXT_ACTION_GET_MIRROR_SHARD; break;
+    case GT_ACTION_OPEN_TOWER: text = g.item ? OB_TEXT_ACTION_USE_MIRROR_SHARD : OB_TEXT_ACTION_OPEN_TOWER; break;
+    case GT_ACTION_TOWER_STAIRS: text = OB_TEXT_ACTION_TOWER_STAIRS; break;
+    case GT_ACTION_GATEKEEPER_NO: text = OB_TEXT_ACTION_GATEKEEPER_NO; break;
+    case GT_ACTION_GATEKEEPER_YES: text = OB_TEXT_ACTION_GATEKEEPER_YES; break;
+    case GT_ACTION_GATEKEEPER_TALK: text = OB_TEXT_ACTION_GATEKEEPER_TALK; break;
+    case GT_ACTION_LEARN_SHRINK: text = OB_TEXT_ACTION_LEARN_SHRINK; break;
+    case GT_ACTION_ARM_CAGE: text = OB_TEXT_ACTION_ARM_CAGE; break;
+    case GT_ACTION_CAPTURE_SHADOWKING: text = OB_TEXT_ACTION_CAPTURE_SHADOWKING; break;
+    case GT_ACTION_TAKE_RED_EYE: text = OB_TEXT_ACTION_TAKE_RED_EYE; break;
+    case GT_ACTION_INSTALL_CYLINDER: text = OB_TEXT_ACTION_INSTALL_CYLINDER; break;
+    case GT_ACTION_DRAIN_SEWERS: text = OB_TEXT_ACTION_DRAIN_SEWERS; break;
+    case GT_ACTION_PLACE_SEWER_STATUE: text = OB_TEXT_ACTION_PLACE_SEWER_STATUE; break;
+    case GT_ACTION_TAKE_THROGGI_KEY: text = OB_TEXT_ACTION_TAKE_THROGGI_KEY; break;
+    case GT_ACTION_USE_THROGGI_KEY: text = OB_TEXT_ACTION_USE_THROGGI_KEY; break;
+    case GT_ACTION_OPEN_DOMBUR_GATE: text = OB_TEXT_ACTION_OPEN_DOMBUR_GATE; break;
+    case GT_ACTION_RESCUE_DOMBUR: text = OB_TEXT_ACTION_RESCUE_DOMBUR; break;
+    case GT_ACTION_FACE_SHADOWKING: text = OB_TEXT_ACTION_FACE_SHADOWKING; break;
+    case GT_ACTION_WAIT_CAGE_RESET: text = OB_TEXT_ACTION_WAIT_CAGE_RESET; break;
+    case GT_ACTION_ASK_FARLI_BARRIER: text = OB_TEXT_ACTION_ASK_FARLI_BARRIER; break;
+    case GT_ACTION_TALK_TO_SMITH: text = OB_TEXT_ACTION_TALK_TO_SMITH; break;
+    case GT_ACTION_RECOVER_STORED_ITEM: text = OB_TEXT_ACTION_RECOVER_STORED_ITEM; break;
+    case GT_ACTION_INSCRIBE_SHRINK: text = OB_TEXT_ACTION_INSCRIBE_SHRINK; break;
+    case GT_ACTION_RECRUIT_FARLI: text = OB_TEXT_ACTION_RECRUIT_FARLI; break;
+    case GT_ACTION_FARLI_DOOR: text = OB_TEXT_ACTION_FARLI_DOOR; break;
+    case GT_ACTION_ASK_CHISEL: text = OB_TEXT_ACTION_ASK_CHISEL; break;
+    case GT_ACTION_CHISEL_FLINT: text = OB_TEXT_ACTION_CHISEL_FLINT; break;
+    case GT_ACTION_TAKE_CHISEL: text = OB_TEXT_ACTION_TAKE_CHISEL; break;
+    case GT_ACTION_TAKE_FLINT: text = OB_TEXT_ACTION_TAKE_FLINT; break;
+    case GT_ACTION_TRADE_FLINT: text = OB_TEXT_ACTION_TRADE_FLINT; break;
+    case GT_ACTION_GET_KEY_HALF: text = OB_TEXT_ACTION_GET_KEY_HALF; break;
+    case GT_ACTION_OFFER_KEY_HALF: text = OB_TEXT_ACTION_OFFER_KEY_HALF; break;
+    case GT_ACTION_GET_REPAIRED_KEY: text = OB_TEXT_ACTION_GET_REPAIRED_KEY; break;
+    case GT_ACTION_RELEASE_KITCHEN_ANTS: text = OB_TEXT_ACTION_RELEASE_KITCHEN_ANTS; break;
+    case GT_ACTION_TAKE_BRONZE_KEY: text = OB_TEXT_ACTION_TAKE_BRONZE_KEY; break;
+    case GT_ACTION_TAKE_KHULL_ORBS: text = OB_TEXT_ACTION_TAKE_KHULL_ORBS; break;
+    case GT_ACTION_RECOVER_CAGE_SYMBOLS: text = OB_TEXT_ACTION_RECOVER_CAGE_SYMBOLS; break;
     default: break;
     }
-    return ob_text(text, g_ob_lang);
+    std::string message = ob_text(text, g_ob_lang);
+    const auto orb = message.find("%s");
+    if (orb != std::string::npos) message.replace(orb, 2, ob_orb_name(g.item, g_ob_lang));
+    return message;
 }
 
 void LogRoute(double seconds) {
@@ -1329,8 +1460,8 @@ void LogRoute(double seconds) {
 void UpdateObjective(bool wanted) {
     ob_acquire(&g_ob_view);
     if (!g_nav_view.valid) return;
-    const bool changed = ob_aim(&g_ob_aim, &g_ob_view, &g_nav_view, &g_waypoint) != 0;
     wp_set_unlock_doors(&g_waypoint, door_unlock_enabled());
+    const bool changed = ob_aim(&g_ob_aim, &g_ob_view, &g_nav_view, &g_waypoint) != 0;
     if (!wanted && !changed) return;
     const int64_t start = QpcNow();
     wp_why_t why = WP_WHY_TARGET;
@@ -1354,7 +1485,13 @@ void MarkerCell(int* x, int* y) {
     const int goal = r.goal;
     if (g_ob_goal.kind == OB_GOAL_STAIRS && goal >= 0 && goal < g_ob_goal.goals.count) {
         nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
-    } else if ((g_ob_goal.kind == OB_GOAL_HERE || g_ob_goal.kind == OB_GOAL_ACTION) && goal >= 0 && goal < g_ob_goal.goals.count &&
+    } else if ((g_ob_goal.kind == OB_GOAL_HERE || g_ob_goal.kind == OB_GOAL_ACTION) &&
+               g_ob_goal.action != GT_ACTION_RISE_WITH_ORB && g_ob_goal.action != GT_ACTION_ARM_CAGE &&
+               g_ob_goal.action != GT_ACTION_CAPTURE_SHADOWKING && g_ob_goal.action != GT_ACTION_TAKE_RED_EYE &&
+               g_ob_goal.action != GT_ACTION_INSTALL_CYLINDER && g_ob_goal.action != GT_ACTION_DRAIN_SEWERS &&
+               g_ob_goal.action != GT_ACTION_OPEN_DOMBUR_GATE &&
+               g_ob_goal.action != GT_ACTION_USE_THROGGI_KEY &&
+               goal >= 0 && goal < g_ob_goal.goals.count &&
                g_ob_goal.goals.facing[goal] >= 0) {
         nav_neighbour(g_ob_goal.goals.x[goal], g_ob_goal.goals.y[goal], g_ob_goal.goals.facing[goal], x, y);
     }
@@ -1395,7 +1532,8 @@ void WaypointHud(op_hud_t& hud) {
                                                             g_nav_view.heading);
     }
     if (text && g_ob_view.ready) {
-        const char* title = g_ob_view.current >= 0 ? ob_title(g_ob_view.current, g_ob_lang) : ob_text(OB_TEXT_NONE, g_ob_lang);
+        const char* title = g_ob_view.current >= 0 ? ob_title(g_ob_view.current, g_ob_lang) :
+                            ob_text(g_ob_view.altar.victory ? OB_TEXT_CAMPAIGN_COMPLETE : OB_TEXT_NONE, g_ob_lang);
         std::string line = title;
         if (g_ob_goal.kind == OB_GOAL_ACTION) line += std::string("  \xC2\xB7  ") + ActionText(g_ob_goal);
         if (!hud.waypoint && g_ob_view.current >= 0 && wp_active(&g_waypoint, &g_nav_view)) line += "  \xC2\xB7  " + Distance();
@@ -1474,7 +1612,8 @@ bool BuildMap(op_map_t& m) {
     m.help = ob_text(OB_TEXT_HELP, g_ob_lang);
     const int current = g_ob_view.ready ? g_ob_view.current : -1;
     if (current < 0) {
-        std::snprintf(m.objective, sizeof m.objective, "%s", ob_text(OB_TEXT_NONE, g_ob_lang));
+        std::snprintf(m.objective, sizeof m.objective, "%s",
+                      ob_text(g_ob_view.altar.victory ? OB_TEXT_CAMPAIGN_COMPLETE : OB_TEXT_NONE, g_ob_lang));
     } else {
         std::snprintf(m.objective, sizeof m.objective, "%s: %s", ob_text(OB_TEXT_OBJECTIVE, g_ob_lang), ob_title(current, g_ob_lang));
         std::snprintf(m.instruction, sizeof m.instruction, "%s", ob_instruction(current, g_ob_lang));

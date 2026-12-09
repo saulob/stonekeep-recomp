@@ -56,6 +56,20 @@ Implemented:
 - The transition out of the intro, the first playable area (Thera's tutorial
   in the dungeon), movement, mouse interaction with the scenery and the
   portrait/scroll interface render and respond in the headless harness.
+- Campaign GPS uses the compass, minimap and Map & Objectives panel to show the
+  next action. It checks the sewer switches, Farli's door, the statue pedestal,
+  the key to the temple stairs and Dombur's gate. It follows Sardin's chisel,
+  flint and key halves, along with the daisy chain, Sweetie's clover and the carrier of
+  Yoth's Orb. While the ice exit is closed it points to the Ice Queen, whose death
+  opens the way to the stairs. It also guides the fall onto Saffrini's
+  pressure plate and uses the palace switches, keys and portcullis timing to
+  guide the approach. Inside the palace it follows the mirror puzzle, the
+  Shrink rune for Marif and the tower entrance. The GPS looks for loose items,
+  world containers and creatures carrying required items on the current or
+  a saved floor. In the last tower it follows the
+  native pedestal reset, then tracks the missing orbs and the altar placements
+  through the original victory event. See the tested paths and
+  remaining gaps in [Campaign coverage](docs/reverse-engineering.md#campaign-coverage).
 
 Known blockers:
 

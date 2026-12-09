@@ -27,8 +27,8 @@ FIELD5 = 0x0B  # field 5 of 0x42C14D's table
 EXECUTED, SYNTHETIC, STATIC, UNVALIDATED = "original routine executed", "proven synthetic state", "static inference", "not yet validated"
 
 
-def floor_of(snapshot, level, exe, game):
-    floor = sk_doors.Floor(snapshot, level, exe, game)
+def floor_of(snapshot, level, exe, game, *, geometry_only=False):
+    floor = sk_doors.Floor(snapshot, level, exe, game, geometry_only=geometry_only)
     # 0x48C9B2 only shows a message string (it ends with `ret 4` after a text call); no cell field depends on it.
     machine = floor.target.machine
     machine.stub(MESSAGE_TEXT, "message_text", lambda machine: None,

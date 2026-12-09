@@ -1,23 +1,31 @@
 """The campaign's objectives on the real floors, headless. Guest memory dumps are made from the installed game (tools/sk_maps.py:
-grids, the MAZ items, carried items and container contents off the cells, the journal where level01's init creates it, the
-proven stairway cells as scripted cells), inside a private temporary directory.
+grids, the MAZ items, carried items and container contents off the cells, the journal where level01's init creates it),
+inside a private temporary directory.
 
 1. A replay through stonekeep_objective_tests (STONEKEEP_PROGRESSION): a new game on level01a, the way to the stairway, the
    floor word changing before level01's grid replaces the entrance's in the same buffer (log 091), the journal found where it
    lies, routes from (3, 23), (3, 24) and (5, 24), the journal taken and the next objective.
-2. Every objective through stonekeep_nav_evidence --objective, on the floor its stage starts on and on its own floor.
+2. Every objective through stonekeep_nav_evidence --objective (the game's ob_source_update and ob_aim), on the floor its
+   stage starts on and on its own floor, from every stairway and warp arrival: once with the proven stairway cells as the
+   only scripted cells, where each route is checked against a search written here, and once with the cell codes each floor's
+   init sets (needs capstone: build/research-venv), where each step is checked against the original wall test.
 
-Every route is checked against a search written here from the wall bits with route.c's tiers. Reads the game's files only.
+A step reads the side of the cell it leaves, as 0x4726E3 does. Reads the game's files only.
     python -B tests/objectives_progression.py <stonekeep_objective_tests.exe> <stonekeep_nav_evidence.exe>"""
+import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
 import tempfile
+import types
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE, os.path.join(HERE, os.pardir, "tools")]
+TOOLS = os.path.join(HERE, os.pardir, "tools")
+sys.path[:0] = [HERE, TOOLS, os.path.join(TOOLS, "unicorn")]
+import objective_regions  # noqa: E402
 import objectives_retail  # noqa: E402
 import sk_maps  # noqa: E402
 from waypoint_floors import private_folder, walkable  # noqa: E402
@@ -58,10 +66,10 @@ def edge(cells, codes, x, y, d):
     nx, ny = x + sk_maps.DX[d], y + sk_maps.DY[d]
     if not walkable(cells, x, y) or not walkable(cells, nx, ny):
         return BLOCKED
-    here, there = side(cells[y][x]["walls"], d), side(cells[ny][nx]["walls"], OPPOSITE[d])
-    if "wall" in (here, there):
+    here = side(cells[y][x]["walls"], d)
+    if here == "wall":
         return BLOCKED
-    if "closed" not in (here, there):
+    if here != "closed":
         return OPEN
     return LOCKED if (x, y) in codes or (nx, ny) in codes else DOOR
 
@@ -138,7 +146,7 @@ class Memory:
                 f.write(struct.pack("<II", va, 4096) + bytes(self.pages[va]))
 
 
-def guest(floor, level_word, at, facing, visited, journal="lies"):
+def guest(floor, level_word, at, facing, visited, journal="lies", codes=None):
     """The game's state: `floor`'s grid and items under the floor word `level_word`, the party at `at`. `journal`: "lies" on
     its cell, "taken" as the original's pickup leaves it (record freed, flag set, nothing held), or "vanished" (record freed,
     flag clear)."""
@@ -184,8 +192,9 @@ def guest(floor, level_word, at, facing, visited, journal="lies"):
             c = floor.cells[y][x]
             flags = (c["flags"] & ~sk_maps.VISITED) | (sk_maps.VISITED if (x, y) in visited else 0)
             grid += bytes((flags & 0xFF, c["flags2"] & 0xFF, c["walls"])) + struct.pack("<4b", *c["sides"])
-            grid += struct.pack("<h", 1 if (x, y) in floor.codes else 0) + bytes(4)
-            grid += struct.pack("<h", heads.get((x, y), -1)) + bytes(sk_maps.CELL_SIZE - CELL_ITEMS - 2)
+            code = codes.get((x, y), 0) if codes is not None else 1 if (x, y) in floor.codes else 0
+            grid += struct.pack("<h", code) + bytes(4)
+            grid += struct.pack("<h", heads.get((x, y), -1)) + bytes(2) + struct.pack("<h", -1) + bytes(2)
     m.put(GRID, grid)
     return m
 
@@ -314,17 +323,50 @@ def stage_floors(objectives):
 def arrivals(stairways, level):
     if level == 15:
         return [START[1:]]
-    return list(dict.fromkeys((ax, ay) for f, x, y, d, to, ax, ay, ev in stairways if to == level and ax >= 0))
+    found = [(ax, ay) for f, x, y, d, to, ax, ay, ev in stairways if to == level and ax >= 0]
+    found += [(w[6], w[7]) for w in objective_regions.warps() if w[5] == level and w[0] != level]
+    return list(dict.fromkeys(found))
 
 
-def evaluate(tool, folder, floors, game, stairways, objective, level, at):
+def init_codes(game):
+    """level -> {(x, y): code} as each floor's init sets them (sk_doors.init_codes); None without capstone or this SK.EXE."""
+    try:
+        from le_parse import LEImage
+        from run_lift import KNOWN_SHA256, LOAD_BASE
+        import sk_doors
+    except ImportError as error:
+        print("objectives coverage: the floors' init codes skipped (%s)" % error)
+        return None
+    path = os.path.join(game, "SK.EXE")
+    data = open(path, "rb").read() if os.path.isfile(path) else b""
+    if hashlib.sha256(data).hexdigest() != KNOWN_SHA256:
+        print("objectives coverage: another SK.EXE, the floors' init codes skipped")
+        return None
+    image, base, _, _ = LEImage(data).build(LOAD_BASE)
+
+    def read(address, size):
+        return bytes(image[address - base:address - base + size])
+
+    target = types.SimpleNamespace(machine=types.SimpleNamespace(
+        read=read, u32=lambda address: struct.unpack("<I", read(address, 4))[0]))
+    return lambda level: sk_doors.init_codes(target, level)[0]
+
+
+def action_names():
+    with open(objective_regions.GATES.replace("gates.c", "gates.h"), encoding="utf-8") as stream:
+        text = stream.read()
+    body = text[text.index("GT_ACTION_NONE"):text.index("} gt_action_t;")]
+    return re.findall(r"\bGT_ACTION_(\w+)", body)
+
+
+def evaluate(tool, folder, floors, game, stairways, objective, level, at, codes=None):
     if level not in floors:
         floors[level] = Floor(game, level, stairways)
     floor = floors[level]
     path = os.path.join(folder, "objective_%d.bin" % level)
-    guest(floor, level, at, 0, set()).write(path)
+    guest(floor, level, at, 0, set(), codes=codes).write(path)
     out = subprocess.run([tool, path, "-", "--objective", objective], capture_output=True, text=True, timeout=60)
-    found = {}
+    found = {"exit": out.returncode, "error": out.stderr.strip()[-200:]}
     for line in out.stdout.splitlines():
         if line.startswith("{\"objective\""):
             found["goal"] = json.loads(line)
@@ -333,65 +375,90 @@ def evaluate(tool, folder, floors, game, stairways, objective, level, at):
     return floor, found
 
 
+# Best first: how the party gets on with the objective from an arrival.
+CLASSES = ("direct route", "route through doors", "route to another floor", "interaction in place", "action first",
+           "destination without a route", "blocked by a prerequisite", "unknown")
+
+
+def classify(goal, route):
+    routed = route is not None and route["status"] == "route"
+    if goal["kind"] == "action":
+        if not routed:
+            return "blocked by a prerequisite"
+        return "interaction in place" if route["steps"] == 0 else "action first"
+    if goal["kind"] not in ("here", "stairs"):
+        return "unknown"
+    if not routed:
+        return "destination without a route"
+    if goal["kind"] == "stairs":
+        return "route to another floor"
+    return "route through doors" if route["unproven"] else "direct route"
+
+
+def walls_allow(floor, passages, route):
+    """Every step leaves its cell through an open side, a door, or a pushed wall of gates.c."""
+    cells = [(c[0], c[1]) for c in route["cells"]]
+    for (ax, ay), (bx, by) in zip(cells, cells[1:]):
+        moves = [d for d in range(4) if (ax + sk_maps.DX[d], ay + sk_maps.DY[d]) == (bx, by)]
+        if len(moves) != 1:
+            return False
+        if side(floor.cells[ay][ax]["walls"], moves[0]) == "wall" and (floor.level, ax, ay, moves[0]) not in passages:
+            return False
+    return True
+
+
 def coverage(tool, folder, game, floors, objectives, stairways):
     starts = stage_floors(objectives)
-    table = {"proven": 0, "resolved": 0, "dynamic": 0, "routed": 0, "confirmed": 0}
-    unrouted, unknown = [], []
+    codes_of, passages, names = init_codes(game), objective_regions.passages(), action_names()
+    totals, actions = dict.fromkeys(CLASSES, 0), 0
     for o in objectives:
         rows = []
         floors_to_try = [starts.get(o["stage"])] + ([] if o["exit"] else [o["level"]])
         for level in dict.fromkeys(l for l in floors_to_try if l is not None):
             if not arrivals(stairways, level):
-                rows.append((level, None, "no proven arrival on this floor"))
+                rows.append((level, None, "unknown", "no proven arrival on this floor"))
                 continue
+            codes = codes_of(level) if codes_of else None
             best = None
             for at in arrivals(stairways, level):
-                floor, found = evaluate(tool, folder, floors, game, stairways, o["id"], level, at)
-                g, r = found.get("goal"), found.get("route")
-                check(g is not None, "%s on %d: evaluated" % (o["id"], level))
-                if g is None:
-                    continue
-                if g["kind"] in ("here", "stairs"):
-                    goals = {(c[0], c[1]) for c in g["goals"]}
-                    tier, steps = reference(floor.cells, floor.codes, set(), at, goals)
-                    ok = r is not None and (r["status"] == "route") == (tier > 0) and \
-                        (not tier or (r["steps"], r["tier"]) == (steps, tier))
-                    check(ok, "%s on %d from %s: as the reference (%s %s, got %s)" % (o["id"], level, at, tier, steps, r))
-                    if r and r["status"] == "route":
-                        row = (level, at, "%s%s, %d steps, tier %d, %s" % (
-                            g["kind"], " from the item table" if g["from_items"] else "", r["steps"], r["tier"],
-                            "conditional: %d door(s) never seen open" % r["unproven"] if r["unproven"] else "confirmed"),
-                            (r["unproven"] > 0, r["steps"]))
-                    else:
-                        row = (level, at, "%s%s, no route" % (g["kind"], " from the item table" if g["from_items"] else ""),
-                               (2, 0))
-                else:
-                    row = (level, at, "unknown: " + g["reason"], (3, 0))
-                if best is None or row[3] < best[3]:
-                    best = row
+                for scripted in (None,) if codes is None else (None, codes):
+                    floor, found = evaluate(tool, folder, floors, game, stairways, o["id"], level, at, scripted)
+                    g, r = found.get("goal"), found.get("route")
+                    where = "%s on %d from %s" % (o["id"], level, at)
+                    check(g is not None, "%s: evaluated (exit %s %s)" % (where, found["exit"], found["error"]))
+                    if g is None:
+                        continue
+                    actions += g["kind"] == "action"
+                    if scripted is None and g["goals"]:
+                        goals = {(c[0], c[1]) for c in g["goals"]}
+                        tier, steps = reference(floor.cells, floor.codes, set(), at, goals)
+                        ok = r is not None and (r["status"] == "route") == (tier > 0) and \
+                            (not tier or (r["steps"], r["tier"]) == (steps, tier))
+                        check(ok, "%s: as the reference (%s %s, got %s)" % (where, tier, steps, r))
+                    if r is not None and r["status"] == "route":
+                        check(walls_allow(floor, passages, r), "%s: every step passes the original wall test" % where)
+                    if codes is not None and scripted is None:
+                        continue
+                    kind = classify(g, r)
+                    what = g["kind"] if g["kind"] != "action" else "action " + names[g["action"]]
+                    if g["kind"] == "unknown":
+                        what += ": " + g["reason"]
+                    elif r is not None and r["status"] == "route":
+                        what += ", %d steps" % r["steps"]
+                    rank = (CLASSES.index(kind), r["steps"] if r and r["status"] == "route" else 0)
+                    if best is None or rank < best[0]:
+                        best = (rank, (level, at, kind, what))
             if best:
-                rows.append(best[:3])
-        resolved = [row for row in rows if row[2].startswith(("here", "stairs"))]
-        routed = [row for row in rows if "steps" in row[2]]
-        table["proven"] += o["evidence"] == "OB_PROVEN"
-        table["resolved"] += bool(resolved)
-        table["dynamic"] += any("item table" in row[2] for row in rows)
-        table["routed"] += bool(routed)
-        table["confirmed"] += any("confirmed" in row[2] for row in routed)
-        if not resolved:
-            unknown.append(o["id"])
-        elif not routed:
-            unrouted.append(o["id"])
-        for level, at, what in rows:
-            print("objectives coverage: %-20s %-10s floor %2d from %-8s %s" % (o["id"], o["evidence"][3:].lower(), level,
-                                                                             str(at), what))
-    print("objectives coverage: %d objectives identified, %d proven, %d with a destination (%d from the item table), %d with a "
-          "route on the floors' initial grids (%d confirmed, %d conditional only)" %
-          (len(objectives), table["proven"], table["resolved"], table["dynamic"], table["routed"], table["confirmed"],
-           table["routed"] - table["confirmed"]))
-    print("objectives coverage: destination but no route on the initial grid (scripts, levers or doors open it in play): %s" %
-          (", ".join(unrouted) or "none"))
-    print("objectives coverage: destination unknown: %s" % (", ".join(unknown) or "none"))
+                rows.append(best[1])
+        totals[min((row[2] for row in rows), key=CLASSES.index, default="unknown")] += 1
+        for level, at, kind, what in rows:
+            print("objectives coverage: %-20s %-8s floor %2d from %-8s %-27s %s" % (o["id"], o["evidence"][3:].lower(), level,
+                                                                                  str(at), kind, what))
+    check(actions > 0, "the gate planner answers behind some objectives")
+    print("objectives coverage: %d objectives, %d with proven destination evidence in the table, on %s grids" %
+          (len(objectives), sum(o["evidence"] == "OB_PROVEN" for o in objectives),
+           "init-coded" if codes_of else "plain MAZ"))
+    print("objectives coverage: %s" % ", ".join("%d %s" % (totals[k], k) for k in CLASSES))
 
 
 def main():

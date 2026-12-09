@@ -63,7 +63,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|objectives|gates|objectives_retail|objectives_progression)$"
+          "name": "^(core|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|waypoint_floors|objectives|gates|objectives_retail|objectives_progression|campaign_.*_unicorn)$"
         }
       }
     }

@@ -24,6 +24,7 @@ LOCK_WORD = 9
 LOCK_WORDS = (-1, 0, 1)  # locked, the MAZ default, what a matching key leaves
 STACK_SPAN = 0x10000
 PROBE_LIMITS = emu_core.Limits(instructions=400000, timeout_ms=5000)
+GEOMETRY_LIMITS = emu_core.Limits(instructions=1000000, timeout_ms=5000)
 
 PLAIN, WORD_LOCK, NEVER, CONDITION, UNDETERMINED = "plain", "word_lock", "never", "condition", "undetermined"
 
@@ -62,9 +63,9 @@ def init_codes(target, level, limit=8000):
 
 
 class Floor:
-    """One floor's grid, built by the original MAZ loader in the guest, with the init's codes written into it."""
+    """Original MAZ geometry with the init's codes. Geometry-only stops before items and needs no capture."""
 
-    def __init__(self, snapshot, level, exe=None, game=None):
+    def __init__(self, snapshot, level, exe=None, game=None, *, geometry_only=False):
         self.level = level
         self.target = target = sk_emu.Stonekeep(exe, snapshot)
         target.stub_group_file(sk_maps.maze_bytes(game or sk_maps.default_game_dir(), level))
@@ -73,7 +74,10 @@ class Floor:
         machine.write32(sk_maps.GRID_POINTER, self.grid)
         name = target.allocate(16)
         machine.write(name, (sk_maps.LEVEL_NAMES[level] + ".MAZ").encode() + b"\0")
-        result = target.call(sk_emu.MAZE_LOADER, name, stops=(sk_emu.MAZE_OBJECTS,))
+        stop = 0x45DC59 if geometry_only else sk_emu.MAZE_OBJECTS
+        if geometry_only:
+            machine.limits = GEOMETRY_LIMITS
+        result = target.call(sk_emu.MAZE_LOADER, name, stops=(stop,))
         if result.status != "stopped":
             raise emu_core.EmulationError("level %d: MAZ loader %s %s" % (level, result.status, result.detail))
         machine.write16(sk_maps.PLAYER_LEVEL, level)

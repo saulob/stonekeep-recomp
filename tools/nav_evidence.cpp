@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -36,7 +37,7 @@ namespace {
 
 struct Dump {
     std::map<uint32_t, std::vector<uint8_t>> pages;
-    std::vector<uint8_t> scratch;
+    std::deque<std::vector<uint8_t>> spans;
 };
 
 bool LoadDump(const char* path, Dump* d) {
@@ -63,12 +64,11 @@ uint8_t* Byte(Dump* d, uint32_t va) {
 const uint8_t* MapDump(void* user, uint32_t va, uint32_t size) {
     Dump* d = static_cast<Dump*>(user);
     if (va < 0x1000 || size == 0 || static_cast<uint64_t>(va) + size > 0x04000000u - 0x10000u) return nullptr;
-    d->scratch.resize(size);
-    for (uint32_t i = 0; i < size; ++i) {
-        const auto page = d->pages.find((va + i) & ~0xFFFu);
-        d->scratch[i] = page == d->pages.end() ? 0 : page->second[(va + i) & 0xFFFu];
-    }
-    return d->scratch.data();
+    // The planner holds one mapping while it reads others: each must stay valid.
+    if ((va & 0xFFFu) + size <= 4096u) return Byte(d, va);
+    std::vector<uint8_t>& span = d->spans.emplace_back(size);
+    for (uint32_t i = 0; i < size; ++i) span[i] = *Byte(d, va + i);
+    return span.data();
 }
 
 bool ReadBmp(const char* path, std::vector<uint32_t>* px, int* w, int* h) {
@@ -935,24 +935,31 @@ int main(int argc, char** argv) {
             if (nav_cell(&snapshot, seen_open[k], seen_open[k + 1]))
                 w.doors.sides[seen_open[k + 1] * snapshot.width + seen_open[k]] |= static_cast<uint8_t>(1u << seen_open[k + 2]);
         if (objective) {
-            static const char* const kKind[] = {"none", "here", "stairs", "unknown"};
+            static const char* const kKind[] = {"none", "here", "stairs", "unknown", "action"};
             static const char* const kLive[] = {"unknown", "on_floor", "off_cells", "absent"};
             const nav_memory_t memory{MapDump, &dump};
-            ob_facts_t facts{};
-            facts.level = snapshot.level;
-            for (int t = 1; t < OB_TYPES; ++t) facts.has[t] = ob_type_needed(t) && ob_party_has(&memory, t) == 1;
-            ob_live_t live;
-            ob_locate(&memory, &snapshot, &facts, shown.current, &live);
-            ob_goal(shown.current, &snapshot, &live, &shown.goal);
+            static ob_source_t source;
+            ob_source_reset(&source);
+            source.pinned = shown.current + 1;
+            ob_source_update(&source, &snapshot, &memory, nullptr, nullptr);
+            if (!source.have) {
+                std::fprintf(stderr, "nav_evidence: the objective state of the dump cannot be read\n");
+                return 1;
+            }
+            static ob_view_t seen;
+            ob_view_from(&source, &seen);
+            static ob_aim_t aim;
+            ob_aim_reset(&aim);
+            ob_aim(&aim, &seen, &snapshot, &w);
+            shown.goal = aim.goal;
             std::printf("{\"objective\":\"%s\",\"level\":%d,\"evidence\":%d,\"kind\":\"%s\",\"reason\":\"%s\",\"live\":\"%s\","
-                        "\"from_items\":%d,\"how\":%d,\"via\":%d,\"goals\":[",
+                        "\"from_items\":%d,\"how\":%d,\"via\":%d,\"action\":%d,\"goals\":[",
                         objective, ob_at(shown.current)->level, static_cast<int>(ob_at(shown.current)->evidence),
-                        kKind[shown.goal.kind], ob_reason_text(shown.goal.reason), kLive[live.state], shown.goal.live,
-                        shown.goal.how, shown.goal.via);
+                        kKind[shown.goal.kind], ob_reason_text(shown.goal.reason), kLive[seen.live.state], shown.goal.live,
+                        shown.goal.how, shown.goal.via, shown.goal.action);
             for (int g = 0; g < shown.goal.goals.count; ++g)
                 std::printf("%s[%d,%d,%d]", g ? "," : "", shown.goal.goals.x[g], shown.goal.goals.y[g], shown.goal.goals.facing[g]);
             std::printf("],\"marker\":[%d,%d]}\n", shown.goal.marker_x, shown.goal.marker_y);
-            if (shown.goal.goals.count) wp_aim(&w, &snapshot, &shown.goal.goals, shown.goal.marker_x, shown.goal.marker_y);
         } else if (waypoint_x >= 0) {
             const route_goals_t goal = OneGoal(snapshot, waypoint_x, waypoint_y, waypoint_facing);
             if (!goal.count) std::fprintf(stderr, "nav_evidence: (%d, %d) is not a cell to stand on\n", waypoint_x, waypoint_y);

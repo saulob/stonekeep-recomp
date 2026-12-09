@@ -51,6 +51,10 @@ route_edge_t route_edge(const nav_snapshot_t* s, int x, int y, int direction, co
     const nav_edge_t here = nav_edge(a->walls, direction);
     if (here == NAV_EDGE_WALL) return gt_passage(s->level, x, y, direction, a->code) ? ROUTE_EDGE_PASSAGE : ROUTE_EDGE_BLOCKED;
     if (here != NAV_EDGE_DOOR_CLOSED) return ROUTE_EDGE_OPEN;
+    if (s->level == 1 && a->code == 97) return ROUTE_EDGE_BLOCKED;
+    if (gt_key_door(s, x, y, direction) || (s->level == 1 && door_lock_code(a->code)) ||
+        (s->level == 2 && a->code == 147 && direction == NAV_SOUTH))
+        return a->lock != -1 || cheat_opens(s, x, y, doors) ? ROUTE_EDGE_DOOR : ROUTE_EDGE_BLOCKED;
     if (door_seen(doors, s, x, y, direction) || door_seen(doors, s, nx, ny, opposite(direction))) return ROUTE_EDGE_DOOR;
     if (cheat_opens(s, x, y, doors)) return ROUTE_EDGE_DOOR;
     return a->code || nav_cell(s, nx, ny)->code ? ROUTE_EDGE_LOCKED : ROUTE_EDGE_DOOR;
@@ -118,6 +122,8 @@ static int search(const nav_snapshot_t* s, int start, tier_t t, const route_door
         const int at = w->queue[head++], x = at % s->width, y = at / s->width;
         ++*examined;
         if (w->goal[at]) return at;
+        const int code = nav_cell(s, x, y)->code;
+        if (at != start && s->level == 13 && (code == 61 || code == 389)) continue;
         for (int direction = 0; direction < 4; direction++) {
             int nx, ny;
             nav_neighbour(x, y, direction, &nx, &ny);
@@ -127,7 +133,9 @@ static int search(const nav_snapshot_t* s, int start, tier_t t, const route_door
             const int next = ny * s->width + nx;
             if (w->from[next] >= 0) continue;
             if (!(t.unknown ? route_cell_known(s, nx, ny, 1) : explored(s, nx, ny))) continue;
-            if (!w->goal[next] && nav_cell(s, nx, ny)->code && !t.relaxed) continue;
+            const int next_code = nav_cell(s, nx, ny)->code;
+            if (!w->goal[next] && next_code && (!t.relaxed || (s->level == 20 && next_code == 516)))
+                continue;
             w->from[next] = (int16_t)at;
             w->queue[tail++] = (int16_t)next;
         }

@@ -18,7 +18,7 @@ LEVEL_NAME_TABLE, LEVEL_NAME_STRIDE = 0x4E5D44, 9
 DIRECTIONS = {"N": 0, "W": 1, "S": 2, "E": 3}
 OPPOSITE = (2, 3, 0, 1)
 # The journal is not in the MAZ: level01's init creates it at (10, 5) (docs/reverse-engineering.md).
-CREATED_BY_SCRIPT = {"ruins.journal", "tower1.ankh"}
+CREATED_BY_SCRIPT = {"ruins.journal", "palace.marif", "tower1.ankh"}
 
 failures = checks = 0
 
@@ -43,7 +43,8 @@ def table():
         ident = entry[:entry.index('"')]
         level = int(entry.split(", ")[2])
         tests = [(kind, [types[t.strip()[2:]] for t in args.split(",")]) for kind, args in re.findall(r"\b(HAS|ALL|LIES)\(([^)]*)\)", entry)]
-        places = [(int(x), int(y), how) for how, x, y in re.findall(r"\b(FLOOR|CREATED|CHEST|CARRIER)\((\d+), (\d+)\)", entry)]
+        places = [(int(x), int(y), "STAND" if how == "FACE" else how) for how, x, y in
+                  re.findall(r"\b(FLOOR|CREATED|CHEST|CARRIER|STAND|FACE)\((\d+), (\d+)(?:, [NWSE])?\)", entry)]
         objectives.append({"id": ident, "level": level, "tests": tests, "places": places})
     stairways = [(int(a), int(x), int(y), DIRECTIONS[d], int(b), int(ax), int(ay), ev) for a, x, y, d, b, ax, ay, ev in
                  re.findall(r"\{ (\d+), (\d+), (\d+), ([NWSE]), (\d+), (-?\d+), (-?\d+), (OB_\w+) \}", text)]
@@ -139,6 +140,9 @@ def main():
         wanted = {t for _, kinds in o["tests"] for t in kinds}
         every = any(kind == "ALL" for kind, _ in o["tests"])
         for x, y, how in o["places"]:
+            if how == "STAND":
+                check(walkable(cells, x, y), "%s: interaction stand on floor %d" % (o["id"], o["level"]))
+                continue
             check(len(beside(cells, x, y)) > 0, "%s: an open cell beside (%d, %d) on floor %d" % (o["id"], x, y, o["level"]))
             if how == "CREATED":
                 check(o["id"] in CREATED_BY_SCRIPT, "%s: only a proven creation is CREATED" % o["id"])

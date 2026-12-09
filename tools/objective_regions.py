@@ -4,7 +4,7 @@ pushed wall proven in src/runtime/gates.c (k_passages). With --actions the prove
 (k_warps) as taken, their items carried, and a warp from another floor is an arrival. A place no arrival reaches needs an action
 not proven yet or is not reachable on the initial grid. Reads the installed game, src/runtime/objective_policy.c and gates.c;
 writes nothing.
-    python -B tools/objective_regions.py [--actions]"""
+    python -B tools/objective_regions.py [--actions] [--audit]"""
 import os
 import re
 import sys
@@ -100,15 +100,35 @@ def verdicts(game, proven, actions=False):
         if level not in floors:
             floors[level] = sk_maps.maze_cells(sk_maps.parse_maze(sk_maps.maze_bytes(game, level)))
         cells = floors[level]
-        beside = {c for x, y, _ in o["places"] for c in retail.beside(cells, x, y)}
-        found = sorted(a for a in arrivals.get(level, ()) if beside & reach(cells, level, a, proven, jumps, opened))
+        beside = {c for x, y, how in o["places"] for c in ([(x, y)] if how == "STAND" else retail.beside(cells, x, y))}
+        found = []
+        for arrival in sorted(arrivals.get(level, ())):
+            walls = opened
+            if actions and level == 14 and arrival == (18, 8):
+                walls = opened | {(14, 18, 8, DIRECTIONS.index("N"))}
+            if beside & reach(cells, level, arrival, proven, jumps, walls):
+                found.append(arrival)
         out.append((o["id"], level, found, bool(arrivals.get(level))))
     return out
 
 
+def audit_maps(game):
+    _, objectives, stairs, _ = retail.table()
+    exits = {(row[0], row[4]) for row in stairs}
+    exits.update((row[0], row[5]) for row in warps())
+    for level, name in enumerate(sk_maps.LEVEL_NAMES[1:], 1):
+        maze = sk_maps.parse_maze(sk_maps.maze_bytes(game, level))
+        outgoing = ",".join(str(to) for to in sorted({dest for source, dest in exits if source == level and source != dest}))
+        ids = ", ".join(o["id"] for o in objectives if o["level"] == level)
+        print(f"{level:2} {name:9} {maze['width']:2}x{maze['height']:<2} -> {outgoing or '-':10} {ids or '-'}")
+
+
 def main(argv=None):
-    actions = "--actions" in (argv if argv is not None else sys.argv[1:])
+    args = argv if argv is not None else sys.argv[1:]
+    actions = "--actions" in args
     game = os.environ.get("STONEKEEP_GAME") or sk_maps.default_game_dir()
+    if "--audit" in args:
+        audit_maps(game)
     for name, level, found, any_arrival in verdicts(game, passages(), actions):
         verdict = "reachable from " + str(found) if found else ("APART from every arrival" if any_arrival else "no proven arrival on this floor")
         print("%-22s level %-2d %s" % (name, level, verdict))

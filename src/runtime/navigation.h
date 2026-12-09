@@ -44,12 +44,17 @@ typedef struct {
     uint8_t flags; /* cell +0 */
     uint8_t walls; /* cell +2: the low nibble blocks a side, the bit four above it marks a door there */
     int16_t code;  /* cell +7: the behaviour script (an index into the callback table 0x4EF16A), 0 for none */
+    int16_t lock;  /* cell +9: -1 on the locked side of a keyed door */
+    int16_t auxiliary; /* cell +11 */
+    uint8_t north_side;
 } nav_cell_t;
 
 typedef enum { NAV_EDGE_OPEN, NAV_EDGE_WALL, NAV_EDGE_DOOR_CLOSED, NAV_EDGE_DOOR_OPEN } nav_edge_t;
+typedef enum { NAV_PORTCULLIS_WAIT, NAV_PORTCULLIS_OPENING, NAV_PORTCULLIS_STEADY } nav_portcullis_t;
+enum { NAV_PORTCULLIS_WEST, NAV_PORTCULLIS_EAST, NAV_PORTCULLIS_EAGLE, NAV_PORTCULLIS_COUNT };
 
 nav_edge_t nav_edge(uint8_t walls, int direction);
-/* Inside the walkable maze and not shut on all four sides without a door (a pillar). */
+/* A cell the party can occupy, including the pit landing with a pushed wall. */
 int nav_cell_open(nav_cell_t cell);
 int nav_neighbour(int x, int y, int direction, int* nx, int* ny);
 
@@ -75,6 +80,12 @@ typedef struct {
     uint32_t map_serial;   /* changes when another level or grid is loaded, or the grid is rewritten in place */
     uint32_t cells_serial; /* changes when any cell's flags or walls changed */
     int rewritten;         /* the latest map change rewrote the grid in place, on the same floor word */
+    uint8_t portcullis[NAV_PORTCULLIS_COUNT];
+    uint8_t silver_pedestals; /* east, south, west, north */
+    uint8_t palace_return;
+    uint8_t sewer_switches;
+    uint8_t dombur_gate;
+    uint8_t cage_reset, khull_ready;
     nav_cell_t cells[NAV_CELLS_MAX]; /* row major, width x height */
 } nav_snapshot_t;
 

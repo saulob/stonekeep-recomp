@@ -49,9 +49,14 @@ static uint64_t bit(const char* id) { return (uint64_t)1 << ix(id); }
 #define HIGH_SIZE 0x1F000u
 #define GRID_VA 0x652AB0u
 #define GRID_SIZE (NAV_CELLS_MAX * NAV_CELL_BYTES)
+#define OBJECTS_SIZE (OB_OBJECTS_MAX * OB_OBJECT_BYTES)
+#define MMS_DEFS_VA 0x4F0E26u
+#define MMS_DEFS_SIZE (50 * 0x52)
 
 typedef struct {
     uint8_t low[LOW_SIZE], creatures[CREATURES_SIZE], high[HIGH_SIZE], grid[GRID_SIZE];
+    uint8_t objects[OBJECTS_SIZE];
+    uint8_t scripts[MMS_DEFS_SIZE];
     int refuse; /* every read fails */
 } guest_t;
 
@@ -60,8 +65,11 @@ static const uint8_t* guest_map(void* user, uint32_t va, uint32_t size) {
     if (g->refuse) return NULL;
     if (va >= LOW_VA && va + size <= LOW_VA + LOW_SIZE) return &g->low[va - LOW_VA];
     if (va >= CREATURES_VA && va + size <= CREATURES_VA + CREATURES_SIZE) return &g->creatures[va - CREATURES_VA];
+    /* The object table lies inside the high block, so it is looked up first. */
+    if (va >= OB_OBJECTS_VA && va + size <= OB_OBJECTS_VA + OBJECTS_SIZE) return &g->objects[va - OB_OBJECTS_VA];
     if (va >= HIGH_VA && va + size <= HIGH_VA + HIGH_SIZE) return &g->high[va - HIGH_VA];
     if (va >= GRID_VA && va + size <= GRID_VA + GRID_SIZE) return &g->grid[va - GRID_VA];
+    if (va >= MMS_DEFS_VA && va + size <= MMS_DEFS_VA + MMS_DEFS_SIZE) return &g->scripts[va - MMS_DEFS_VA];
     return NULL;
 }
 
@@ -98,6 +106,7 @@ static uint64_t checksum(const guest_t* g) {
     for (uint32_t i = 0; i < CREATURES_SIZE; i++) h = (h ^ g->creatures[i]) * 1099511628211ull;
     for (uint32_t i = 0; i < HIGH_SIZE; i++) h = (h ^ g->high[i]) * 1099511628211ull;
     for (uint32_t i = 0; i < GRID_SIZE; i++) h = (h ^ g->grid[i]) * 1099511628211ull;
+    for (uint32_t i = 0; i < OBJECTS_SIZE; i++) h = (h ^ g->objects[i]) * 1099511628211ull;
     return h;
 }
 
@@ -265,7 +274,7 @@ static void save(files_t* f, int level) {
 
 static void test_floors(void) {
     files_t f = { { 0 }, 0, 0 };
-    const ob_files_t files = { files_exist, &f };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
     CHECK(ob_visited_floors(&files) == 0 && f.asked == NAV_LEVELS - 1, "a new game: no floor saved, every floor asked about");
     save(&f, 15);
     save(&f, 2);
@@ -275,8 +284,10 @@ static void test_floors(void) {
     CHECK(ob_visited_floors(NULL) == 0, "no files");
 
     CHECK(ob_next_floor(15, 4) == 1 && ob_next_floor(1, 4) == 2 && ob_next_floor(2, 4) == 4, "the chain of stairways down");
-    CHECK(ob_next_floor(4, 1) == 2 && ob_next_floor(15, 15) == -1 && ob_next_floor(13, 16) == -1,
-          "back up, the same floor, and no known way to the palace");
+    CHECK(ob_next_floor(4, 1) == 2 && ob_next_floor(15, 15) == -1 && ob_next_floor(13, 16) == 16,
+          "back up, the same floor, and the palace portal");
+    CHECK(ob_next_floor(8, 11) == 9 && ob_next_floor(11, 12) == 9 && ob_next_floor(12, 14) == 13,
+          "faerie and pits connections on the campaign path");
     CHECK(ob_floor_change_proven(15, 1, 3, 3) && ob_floor_change_proven(15, 1, 4, 4) && !ob_floor_change_proven(15, 1, 10, 10),
           "arriving where a stairway leads, a step or two out");
     CHECK(ob_floor_change_proven(1, 15, 20, 20), "a stairway whose arrival is not proven accepts any cell");
@@ -331,7 +342,6 @@ static void test_table(void) {
                   w->facing < 4 && (w->arrive_x < 0) == (w->arrive_y < 0),
               "stairway %d", i);
     }
-    /* The palace's floor is where the unproven gap ends: the towers are reached from it. */
     for (int i = 0; i < ob_count(); i++) {
         const ob_objective_t* o = ob_at(i);
         int reachable = 0;
@@ -355,10 +365,15 @@ static void test_select(void) {
     CHECK(ob_select(bit("ruins2.mines") | bit("mines.aquila_orb"), 4) == ix("mines.descend"), "the mines' orb already held");
     uint64_t all = 0;
     for (int i = 0; i < ob_count(); i++) all |= (uint64_t)1 << i;
-    CHECK(ob_select(all, 20) == -1, "everything done: no objective");
-    CHECK(ob_select(all & ~bit("tower4.khull"), 20) == ix("tower4.khull"), "the last floor's first objective");
-    CHECK(ob_select(all & ~bit("tower4.khull"), 19) == ix("tower4.khull"), "on another floor too, when its stage is the open one");
+    CHECK(ob_select(all, 22) == -1, "everything done: no objective");
+    const uint64_t before_portal = all & ~(bit("tower4.portal") | bit("final.altar"));
+    CHECK(ob_select(before_portal & ~(bit("tower4.arm") | bit("tower4.khull")), 20) == ix("tower4.arm"),
+          "the cage comes before the confrontation");
+    CHECK(ob_select(before_portal & ~bit("tower4.khull"), 19) == ix("tower4.khull"), "on another floor too, when its stage is the open one");
+    CHECK(ob_select(before_portal & ~bit("tower4.capture"), 20) == ix("tower4.capture"), "finish the cage before the portal");
+    CHECK(ob_select(bit("temple.descend"), 7) == ix("temple.azrael"), "recover the temple orb before leaving");
     const uint64_t towers = bit("tower1.ankh") - 1;
+    CHECK(ob_select(towers & ~bit("tower1.gatekeeper"), 17) == ix("tower1.gatekeeper"), "the Gatekeeper comes before the ankh");
     CHECK(ob_select(towers, 17) == ix("tower1.ankh"), "the first tower: the ankh before the climb");
     CHECK(ob_select(towers | bit("tower1.ankh"), 17) == ix("tower1.climb"), "the ankh held: the climb");
 }
@@ -370,7 +385,16 @@ static void facts(ob_facts_t* f, int level, uint32_t visited) {
 }
 
 static void test_done(void) {
+    static const char* const symbols[] = { "tower1.ankh", "tower2.crescent", "tower2.cross", "tower3.circle" };
     ob_facts_t f;
+    for (int i = 0; i < 4; i++) {
+        facts(&f, 19, 1u << 17 | 1u << 18);
+        CHECK(!ob_done(ix(symbols[i]), &f), "%s: below level13d the symbol is still to be held", symbols[i]);
+        facts(&f, 20, 0);
+        CHECK(ob_done(ix(symbols[i]), &f), "%s: level13d is entered with the symbol, which a pedestal takes", symbols[i]);
+        facts(&f, 12, 1u << 20);
+        CHECK(ob_done(ix(symbols[i]), &f), "%s: backtracking does not reopen it", symbols[i]);
+    }
     facts(&f, 15, 0);
     CHECK(!ob_done(ix("entrance.descend"), &f), "on the entrance");
     f.level = 1;
@@ -379,8 +403,10 @@ static void test_done(void) {
     f.visited = 1u << 1;
     CHECK(ob_done(ix("entrance.descend"), &f), "the ruins saved on leaving them");
     f.has[127] = 1;
-    CHECK(ob_done(ix("sewers.cylinders"), &f) && !ob_done(ix("sewers.statue"), &f), "a cylinder");
+    CHECK(!ob_done(ix("sewers.cylinders"), &f) && !ob_done(ix("sewers.statue"), &f), "one cylinder does not drain the sewers");
     memset(f.has, 0, sizeof f.has);
+    f.flag[OB_FLAG_SEWERS_DRAINED] = 1;
+    CHECK(ob_done(ix("sewers.cylinders"), &f), "both cylinders installed even though the items were consumed");
     f.has[236] = 1;
     CHECK(ob_done(ix("sewers.cylinders"), &f) && ob_done(ix("sewers.statue"), &f), "the statuette: the cylinders are behind");
     memset(f.has, 0, sizeof f.has);
@@ -393,6 +419,7 @@ static void test_done(void) {
     CHECK(!ob_done(ix("tower4.orbs"), &f), "nine orbs, two held");
     for (int t = 178; t <= 186; t++) f.has[t] = 1;
     CHECK(ob_done(ix("tower4.orbs"), &f), "all nine");
+    CHECK(!ob_done(ix("final.altar"), &f), "inventory is a portal prerequisite; victory has its own condition");
     CHECK(!ob_done(-1, &f) && !ob_done(ob_count(), &f), "out of the table");
 }
 
@@ -518,7 +545,8 @@ static void test_goals(void) {
     CHECK(g.goals.count == 3, "not through a wall");
 
     /* Where the item table says the items are, read for this objective on this map. */
-    ob_live_t live = { OB_LIVE_ON_FLOOR, ix("ruins.journal"), 1, 77, 1, { 20 }, { 12 }, 0 };
+    ob_live_t live = { .state = OB_LIVE_ON_FLOOR, .objective = ix("ruins.journal"), .level = 1,
+                       .map_serial = 77, .count = 1, .x = { 20 }, .y = { 12 } };
     ob_goal(ix("ruins.journal"), &s, &live, &g);
     CHECK(g.kind == OB_GOAL_HERE && g.live && g.marker_x == 20 && g.marker_y == 12 && g.goals.count == 4 && g.how == OB_HOW_FLOOR,
           "the journal moved: found where it lies now");
@@ -564,7 +592,7 @@ static void test_goals(void) {
 
     floor_of(&s, 13, 40, 40);
     ob_goal(ix("gate.palace"), &s, NULL, &g);
-    CHECK(g.kind == OB_GOAL_UNKNOWN && g.goals.count == 0 && g.reason == OB_REASON_NO_STAIRWAY, "no known way to the palace: explore");
+    CHECK(g.kind == OB_GOAL_UNKNOWN && g.goals.count == 0 && g.via == 16, "the gate planner resolves the palace portal");
     floor_of(&s, 20, 20, 20);
     ob_goal(ix("tower4.orbs"), &s, NULL, &g);
     CHECK(g.kind == OB_GOAL_UNKNOWN && g.goals.count == 0 && g.reason == OB_REASON_NO_PLACE, "the orbs' place is not known");
@@ -671,6 +699,143 @@ static void test_locate(void) {
     CHECK(live.state == OB_LIVE_UNKNOWN, "memory that cannot be read");
 }
 
+typedef struct {
+    files_t floors;
+    uint8_t data[11 + 4 * NAV_CELL_BYTES + 0x12C0 + 2 + 0x16C8 + 2 + 2 * OB_OBJECT_BYTES +
+                 2 + 25 * 6 + 50 * 4 + 8 * 6 + OB_CREATURES * OB_CREATURE_BYTES + 4];
+    uint32_t size;
+} item_save_t;
+
+static uint32_t read_item_save(void* user, const char* name, uint8_t* data, uint32_t capacity) {
+    const item_save_t* save = (const item_save_t*)user;
+    if (strcmp(name, "level02.SAV") || capacity < save->size) return 0;
+    memcpy(data, save->data, save->size);
+    return save->size;
+}
+
+static int read_test_mms(void* user, int level, const char* name, uint8_t header[7]) {
+    static const uint8_t script[] = { 0x2A, 8, 2, 0, 8, 3, 0 };
+    (void)user;
+    if (level != 2 || strcmp(name, "TEST.MMS")) return 0;
+    memcpy(header, script, sizeof script);
+    return 1;
+}
+
+static void test_keyring_storage(void) {
+    static guest_t g;
+    static nav_snapshot_t nav;
+    const nav_memory_t memory = { guest_map, &g };
+    const ob_facts_t facts = { 0 };
+    ob_live_t live;
+    const int temple = ix("mines2.temple");
+    empty(&g);
+    no_floor_items(&g);
+    floor_of(&nav, 6, 36, 34);
+    const uint32_t chest = OB_OBJECTS_VA + OB_OBJECT_BYTES;
+    put16(&g, chest, 27);
+    put16(&g, chest + OB_OBJECT_NEXT, -100);
+    put16(&g, chest + OB_OBJECT_ITEMS, 50);
+    off_cells(&g, 50, OB_KEYRING_TYPE);
+    put16(&g, OB_KEY_MASKS_LOW_VA + 2u * 163, 0x0008);
+    put16(&g, GRID_VA + (9 * nav.width + 8) * NAV_CELL_BYTES + OB_CELL_OBJECTS, 1);
+    ob_locate(&memory, &nav, &facts, temple, &live);
+    CHECK(!live.count, "a keyring without the key's bit is not the key");
+    put16(&g, item_va(50) + 0x2B, 0x0008);
+    ob_locate(&memory, &nav, &facts, temple, &live);
+    CHECK(live.container && live.count == 1 && live.x[0] == 8 && live.y[0] == 9,
+          "a key on a stored keyring points at the container that holds the ring");
+}
+
+static void test_item_storage(void) {
+    static guest_t g;
+    static nav_snapshot_t nav;
+    static ob_source_t source;
+    const nav_memory_t memory = { guest_map, &g };
+    ob_facts_t facts = { 0 };
+    ob_live_t live;
+    ob_goal_t goal;
+    const int afri = ix("ruins.afri_orb");
+    empty(&g);
+    no_floor_items(&g);
+    floor_of(&nav, 1, 29, 26);
+    off_cells(&g, 51, 183);
+    const uint32_t chest = OB_OBJECTS_VA + OB_OBJECT_BYTES;
+    put16(&g, chest, 27);
+    put16(&g, chest + OB_OBJECT_NEXT, -100);
+    put16(&g, chest + OB_OBJECT_ITEMS, 50);
+    item(&g, 50, 59, 51);
+    put16(&g, GRID_VA + (9 * nav.width + 8) * NAV_CELL_BYTES + OB_CELL_OBJECTS, 1);
+    const uint64_t before = checksum(&g);
+    ob_locate(&memory, &nav, &facts, afri, &live);
+    ob_goal(afri, &nav, &live, &goal);
+    CHECK(live.container && live.count == 1 && goal.how == OB_HOW_CONTAINER &&
+              goal.marker_x == 8 && goal.marker_y == 9 && checksum(&g) == before,
+          "a chest overrides the original carrier without modifying the item list");
+
+    static item_save_t stored;
+    stored = (item_save_t){ 0 };
+    const uint32_t count = 11 + 4 * NAV_CELL_BYTES + 0x12C0 + 2 + 0x16C8;
+    stored.size = count + 2 + 2 * OB_OBJECT_BYTES;
+    save(&stored.floors, 2);
+    const ob_files_t files = { files_exist, &stored, read_item_save, read_test_mms };
+    memcpy(stored.data, "\002\0001.05\000\002\000\002\000", 11);
+    stored.data[11 + OB_CELL_OBJECTS] = 1;
+    stored.data[count] = 2;
+    memcpy(stored.data + count + 2, g.objects, 2 * OB_OBJECT_BYTES);
+    memset(g.objects, 0xFF, sizeof g.objects);
+    put16(&g, OB_JOURNAL_VA, 1);
+    ob_source_reset(&source);
+    ob_source_update(&source, &nav, &memory, &files, NULL);
+    ob_goal(afri, &nav, &source.live, &goal);
+    CHECK(source.track.current == afri && source.live.saved_floor == 2 &&
+              goal.kind == OB_GOAL_STAIRS && goal.via == 2,
+          "an orb stored on another floor changes the route away from its original source");
+
+    stored.size--;
+    nav.map_serial++;
+    ob_source_update(&source, &nav, &memory, &files, NULL);
+    CHECK(source.live.saved_floor == 0, "a truncated object table cannot identify a saved item");
+
+    stored.size++;
+    stored.data[11 + OB_CELL_ITEMS] = 51;
+    put16(&g, item_va(51) + OB_ITEM_X, 0);
+    put16(&g, item_va(51) + OB_ITEM_Y, 0);
+    memset(stored.data + count + 2, 0xFF, 2 * OB_OBJECT_BYTES);
+    nav.map_serial++;
+    ob_source_update(&source, &nav, &memory, &files, NULL);
+    CHECK(source.live.saved_floor == 2, "a loose item on a saved floor is found through its cell list");
+
+    stored.data[11 + OB_CELL_ITEMS] = 0xFF;
+    stored.data[11 + OB_CELL_ITEMS + 1] = 0xFF;
+    uint8_t* section = stored.data + stored.size;
+    section[0] = 25;
+    section += 2 + 25 * 6;
+    for (int type = 0; type < 50; type++) {
+        memcpy(g.scripts + type * 0x52, "TEST", 5);
+        if (type == 8) section[0] = 1;
+        section += 4;
+        if (type == 8 || (type >= 13 && type <= 19)) section += 6;
+    }
+    for (int actor = 0; actor < OB_CREATURES - 1; actor++, section += OB_CREATURE_BYTES) {
+        section[0] = 0xFF;
+        section[1] = 0xFF;
+    }
+    section[0] = 8;
+    section[0x10] = 1;
+    section[0x12] = 1;
+    section[0x46] = 1;
+    section[OB_CREATURE_ITEMS] = 50;
+    stored.size = sizeof stored.data;
+    nav.map_serial++;
+    ob_source_update(&source, &nav, &memory, &files, NULL);
+    CHECK(source.live.saved_floor == 2 && source.live.saved_x == 1 && source.live.saved_y == 1,
+          "the carrier after variable script state can be found through its item list");
+    stored.size--;
+    nav.map_serial++;
+    ob_source_update(&source, &nav, &memory, &files, NULL);
+    CHECK(!source.live.saved_floor, "a truncated actor script tail invalidates the saved carrier");
+}
+
 /* ---- the source: the tracker fed from guest memory and the saved floors */
 
 static void test_source(void) {
@@ -679,7 +844,7 @@ static void test_source(void) {
     static ob_source_t src;
     const nav_memory_t m = { guest_map, &g };
     files_t f = { { 0 }, 0, 0 };
-    const ob_files_t files = { files_exist, &f };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
     ob_why_t why = OB_WHY_PLAY;
     empty(&g);
     ob_source_reset(&src);
@@ -761,7 +926,7 @@ static void test_source_rewrite(void) {
     static ob_source_t src;
     const nav_memory_t m = { guest_map, &g };
     files_t f = { { 0 }, 0, 0 };
-    const ob_files_t files = { files_exist, &f };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
     ob_why_t why = OB_WHY_PLAY;
     empty(&g);
     no_floor_items(&g);
@@ -817,7 +982,7 @@ static void test_journal_sequence(void) {
     static wp_state_t w;
     const nav_memory_t m = { guest_map, &g };
     files_t f = { { 0 }, 0, 0 };
-    const ob_files_t files = { files_exist, &f };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
     ob_why_t why = OB_WHY_PLAY;
     empty(&g);
     no_floor_items(&g);
@@ -883,7 +1048,7 @@ static void test_flag_unreadable(void) {
     static ob_source_t src;
     const nav_memory_t m = { guest_map, &g };
     files_t f = { { 0 }, 0, 0 };
-    const ob_files_t files = { files_exist, &f };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
     ob_why_t why = OB_WHY_PLAY;
     empty(&g);
     ob_source_reset(&src);
@@ -955,7 +1120,7 @@ static void test_progression_retail(void) {
     ob_source_reset(&src);
     ob_aim_reset(&aim);
     wp_reset(&w);
-    const ob_files_t files = { saved_exists, NULL };
+    const ob_files_t files = { saved_exists, NULL, NULL, NULL };
     while (fscanf(list, "%255s %d %63s %127s", file, &retraces, label, saved) == 4) {
         static char names[NAV_LEVELS][32];
         memset(g_saved_names, 0, sizeof g_saved_names);
@@ -1041,6 +1206,586 @@ static void test_texts(void) {
     ob_goal_help(OB_REASON_HIDDEN, OB_LANG_EN, 0, help, 0);
 }
 
+static void test_firebolt_guidance(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static wp_state_t w;
+    static ob_aim_t aim;
+    ob_view_t view = { .current = ix("ruins2.runecaster") };
+    const nav_memory_t memory = { guest_map, &g };
+    const uint32_t learned = 0x69C188u + 21 * 2, mana = 0x69C806u, inscription = 0x69C863u;
+    empty(&g);
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    floor_of(&s, 2, 27, 27);
+    s.x = 10;
+    s.y = 18;
+    view.has[105] = 1;
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_FIND_FIREBOLT && aim.goal.marker_x == 11 && aim.goal.marker_y == 18,
+          "the unlearned rune points to the proven shelf");
+    put16(&g, OB_HAND_VA, 7);
+    item(&g, 7, 220, -5);
+    put16(&g, item_va(7) + 4, 0x8041);
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_READ_FIREBOLT, "either scroll ID is recognized even with a read mark");
+    put16(&g, learned, 1);
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_CHARGE_RUNECASTER && aim.goal.marker_x == 11 && aim.goal.marker_y == 14,
+          "learning a rune points to mana when the held runecaster is empty");
+    put16(&g, mana, 1);
+    put16(&g, inscription, 0x6015);
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_INSCRIBE_FIREBOLT, "one mana can cast the base rune, so suggest it instead of the metarunes");
+    put16(&g, inscription, 21);
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.firebolt.ready && aim.goal.kind == OB_GOAL_HERE, "a castable inscription restores the route to the objective");
+    put16(&g, inscription, 0);
+    view.firebolt = ob_read_firebolt(&memory, view.has);
+    view.current = ix("ice.gate");
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(!view.firebolt.ready && aim.goal.action != GT_ACTION_INSCRIBE_FIREBOLT && aim.goal.kind == OB_GOAL_STAIRS,
+          "the ice exit opens with the Ice Queen's death, so it asks for no rune");
+}
+
+static void test_yoth_live_guidance(void) {
+    static nav_snapshot_t s;
+    static wp_state_t w;
+    static ob_aim_t aim;
+    ob_view_t view = { .current = ix("faerie.yoth_orb") };
+    floor_of(&s, 11, 41, 33);
+    s.x = 11;
+    s.y = 11;
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    view.faerie.chain = (ob_live_t){ .count = 1, .x = { 10 }, .y = { 11 } };
+    view.faerie.clover = (ob_live_t){ .count = 1, .x = { 29 }, .y = { 4 }, .carried = 1 };
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_TAKE_DAISY_CHAIN, "follow the chain first");
+    view.has[129] = 1;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_TRADE_FOR_CLOVER && aim.goal.marker_x == 29, "follow Sweetie's live cell with the chain held");
+    view.has[129] = 0;
+    view.faerie.chain = view.faerie.clover;
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_TAKE_CLOVER, "once Sweetie has both items, take the clover");
+    view.live = (ob_live_t){ .state = OB_LIVE_ON_FLOOR, .objective = view.current, .level = 11, .map_serial = s.map_serial,
+                            .count = 1, .x = { 16 }, .y = { 25 }, .carried = 1 };
+    view.faerie.reveal_troll = 1;
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.kind == OB_GOAL_HERE && aim.goal.how == OB_HOW_CARRIED && aim.goal.marker_x == 16,
+          "with the reveal active, follow the moving orb carrier");
+    view.faerie.reveal_troll = 0;
+    view.live.carried = 0;
+    view.live.x[0] = 17;
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.kind == OB_GOAL_HERE && aim.goal.how == OB_HOW_FLOOR && aim.goal.marker_x == 17,
+          "after the drop, aim at the orb even if no clover is held");
+}
+
+static void test_shrink_guidance(void) {
+    static nav_snapshot_t s;
+    static wp_state_t w;
+    static ob_aim_t aim;
+    ob_view_t view = { .current = ix("palace.marif"), .has = { [105] = 1 } };
+    floor_of(&s, 16, 35, 38);
+    s.x = 12;
+    s.y = 26;
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    view.shrink.spell.known = 1;
+    view.shrink.scroll = (ob_live_t){ .level = 16, .map_serial = s.map_serial, .count = 1, .x = { 11 }, .y = { 26 } };
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_LEARN_SHRINK && aim.goal.marker_x == 11 && aim.goal.marker_y == 26,
+          "a moved Shrink scroll overrides the stock chest");
+    view.shrink.spell.has_scroll = 1;
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_LEARN_SHRINK && aim.goal.marker_x == s.x && aim.goal.marker_y == s.y,
+          "the held scroll is read in place");
+    view.shrink.spell = (ob_spell_t){ .known = 1, .learned = 1, .has_caster = 1, .charged = 1 };
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_INSCRIBE_SHRINK, "learning the scroll leads to inscription");
+    view.has[105] = 0;
+    view.shrink.spell.has_caster = view.shrink.spell.charged = 0;
+    view.caster = (ob_live_t){ .objective = ix("ruins2.runecaster"), .state = OB_LIVE_ON_FLOOR, .level = 16,
+                               .map_serial = s.map_serial, .count = 1, .x = { 14 }, .y = { 26 } };
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.marker_x == 14 && aim.goal.marker_y == 26, "a Runecaster left behind is pointed to where it lies");
+}
+
+static void test_smith_guidance(void) {
+    static nav_snapshot_t s;
+    static wp_state_t w;
+    static ob_aim_t aim;
+    const int smith = ix("clanhall.smith_key");
+    ob_view_t view = { .current = smith };
+    floor_of(&s, 10, 32, 32);
+    s.x = 3;
+    s.y = 7;
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_ASK_CHISEL, "Sardin is the source of the chisel");
+    floor_of(&s, 9, 41, 33);
+    s.x = 26;
+    s.y = 12;
+    view.has[123] = 1;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_CHISEL_FLINT && aim.goal.goals.facing[0] == NAV_EAST,
+          "the held chisel points to the flint wall");
+    view.smith.part = (ob_live_t){ .count = 1, .level = 9, .map_serial = s.map_serial, .x = { 27 }, .y = { 13 } };
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_TAKE_FLINT && aim.goal.marker_y == 13, "the freed flint becomes the target");
+    memset(&view.smith.part, 0, sizeof view.smith.part);
+    floor_of(&s, 10, 32, 32);
+    s.x = 3;
+    s.y = 7;
+    view.has[177] = 1;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_TRADE_FLINT, "the held flint is offered to Sardin");
+    view.has[177] = 0;
+    view.has[170] = 1;
+    view.smith.flint = 1;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_OFFER_KEY_HALF, "the held half is offered next");
+    view.has[170] = 0;
+    view.smith.halves = 3;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_GET_REPAIRED_KEY, "two accepted halves lead to the repaired key");
+    ob_tracker_t tracker;
+    ob_tracker_reset(&tracker);
+    ob_facts_t facts = { .level = 9, .visited = (1u << 10) | (1u << 8), .has = { [123] = 1 } };
+    ob_track(&tracker, &facts, 1);
+    CHECK(tracker.current == smith, "the active smith quest survives a return to the upper feeding grounds");
+    facts.has[169] = 1;
+    ob_track(&tracker, &facts, 0);
+    CHECK(ob_done(smith, &facts) && tracker.current == ix("faerie.yoth_orb"), "the repaired key advances the objective");
+}
+
+static void test_intermediate_campaign(void) {
+    ob_tracker_t t;
+    ob_tracker_reset(&t);
+    ob_facts_t f = { .level = 9, .visited = 1u << 8 };
+    ob_track(&t, &f, 1);
+    CHECK(t.current == ix("faerie.yoth_orb"), "the faerie orb comes before the ice caves");
+    f.level = 11;
+    f.visited |= 1u << 9;
+    CHECK(!ob_done(ix("faerie.yoth_orb"), &f), "entering the faerie realm does not award the orb");
+    f.has[185] = 1;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("fg2.ice"), "taking Yoth-Soggoth's Orb advances to the ice caves");
+    f.level = 9;
+    f.visited |= 1u << 11;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("fg2.ice"), "the return portal preserves the next objective");
+    f.level = 12;
+    f.has[178] = 1;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("ice.gate"), "Helion acquired, the stairs still have to be taken");
+    f.level = 13;
+    f.visited |= 1u << 12;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("pits.saffrini_orb"), "the stairs advance the campaign to Saffrini");
+    f.level = 14;
+    f.visited |= 1u << 13;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("pits.saffrini_orb"), "the first descent alone does not award Saffrini's Orb");
+    f.has[184] = 1;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("gate.palace"), "Saffrini acquired and the next objective selected");
+    f.level = 13;
+    f.visited |= 1u << 14;
+    f.has[173] = 1;
+    CHECK(!ob_done(ix("gate.palace"), &f), "holding the key does not count as entering");
+    f.level = 16;
+    ob_track(&t, &f, 0);
+    CHECK(t.current == ix("palace.symbols"), "actually entering the palace advances the campaign");
+    f.level = 14;
+    f.visited &= ~(1u << 14);
+    f.has[184] = f.has[173] = 0;
+    ob_track(&t, &f, 1);
+    CHECK(t.current == ix("pits.saffrini_orb"), "loading before the pickup reinstates the orb objective");
+    memset(&f, 0, sizeof f);
+    f.level = 15;
+    ob_track(&t, &f, 1);
+    CHECK(t.current == ix("entrance.descend") && !t.done, "a new game leaves those objectives pending again");
+}
+
+static void test_cage_progress(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t source;
+    static ob_aim_t aim;
+    static wp_state_t w;
+    const nav_memory_t memory = { guest_map, &g };
+    files_t f = { { 0 }, 0, 0 };
+    const ob_files_t files = { files_exist, &f, NULL, NULL };
+    ob_view_t view;
+    empty(&g);
+    floor_of(&s, 20, 11, 16);
+    save(&f, 19);
+    s.x = 5;
+    s.y = 9;
+    nav_cell_t* center = &s.cells[10 * s.width + 5];
+    center->code = 516;
+    ob_source_reset(&source);
+    ob_aim_reset(&aim);
+    wp_reset(&w);
+    ob_source_update(&source, &s, &memory, &files, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.current == ix("tower4.arm") && aim.goal.action == GT_ACTION_ARM_CAGE &&
+              aim.goal.marker_x == 6 && aim.goal.marker_y == 10,
+          "the empty cage first points to the east pedestal");
+
+    s.silver_pedestals = 7;
+    center->auxiliary = 3;
+    s.cells_serial++;
+    ob_source_update(&source, &s, &memory, &files, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.current == ix("tower4.khull") && aim.goal.marker_x == 5 && aim.goal.marker_y == 10,
+          "the third symbol opens the approach from the last pedestal");
+
+    s.khull_ready = 1;
+    s.cells_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_FACE_SHADOWKING, "the encounter still asks for the two orbs before capture");
+    s.khull_ready = 0;
+    s.cage_reset = 1;
+    s.cells_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_WAIT_CAGE_RESET && aim.goal.marker_x == s.x && aim.goal.marker_y == s.y,
+          "wait while the native reset returns the symbols");
+    s.cage_reset = 0;
+    s.cells_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_FACE_SHADOWKING, "approach again when the native reset ends");
+
+    s.y = 10;
+    s.khull_ready = 1;
+    s.cells_serial++;
+    put16(&g, OB_BACKPACK_VA, 1);
+    for (int i = 0; i < 9; i++) item(&g, i + 1, 178 + i, i == 8 ? -4 : i + 2);
+    ob_source_update(&source, &s, &memory, &files, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.current == ix("tower4.capture") && aim.goal.action == GT_ACTION_CAPTURE_SHADOWKING &&
+              aim.goal.marker_x == 5 && aim.goal.marker_y == 9,
+          "taking both orbs redirects the player to the remaining pedestal");
+    center->lock = 1;
+    s.silver_pedestals = 15;
+    s.cells[2 * s.width + 2].lock = 1;
+    ob_source_update(&source, &s, &memory, &files, NULL);
+    CHECK(source.track.current == ix("tower4.portal"), "the captured king and nine orbs advance to the portal");
+}
+
+static void test_statue_wing_guidance(void) {
+    static nav_snapshot_t s;
+    static ob_aim_t a;
+    static wp_state_t w;
+    const ob_view_t v = { .current = ix("sewers.statue") };
+    wp_reset(&w);
+    ob_aim_reset(&a);
+    floor_of(&s, 2, 27, 30);
+    s.x = 18;
+    s.y = 10;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_WARP && a.goal.goals.x[0] == 23 && a.goal.goals.y[0] == 16 &&
+              a.goal.goals.facing[0] == NAV_NORTH,
+          "only one stairway of the lower ruins enters the statue's sewer wing");
+    floor_of(&s, 3, 33, 33);
+    s.x = 25;
+    s.y = 17;
+    s.cells[17 * s.width + 24].walls = 0x0E;
+    s.cells[17 * s.width + 25].walls = 0x0D;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.kind == OB_GOAL_STAIRS && a.goal.via == 2, "another wing leads back up to the lower ruins");
+}
+
+static void test_early_exit_guidance(void) {
+    static nav_snapshot_t s;
+    static ob_aim_t a;
+    static wp_state_t w;
+    ob_view_t v = { .current = ix("sewers.cylinders") };
+    wp_reset(&w);
+    ob_aim_reset(&a);
+    floor_of(&s, 2, 27, 30);
+    s.x = 19;
+    s.y = 19;
+    s.cells[19 * s.width + 19].code = 140;
+    s.cells[22 * s.width + 19].code = 141;
+    v.has[127] = 1;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_INSTALL_CYLINDER && a.goal.marker_y == 19, "install at the first unrepaired switch");
+    s.sewer_switches = 1;
+    s.cells_serial++;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_INSTALL_CYLINDER && a.goal.marker_y == 22, "a repaired switch is skipped");
+    s.sewer_switches = 3;
+    s.cells_serial++;
+    v.has[127] = 0;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_DRAIN_SEWERS, "operate the drain after both cylinder items were consumed");
+
+    v.current = ix("ruins2.mines");
+    v.has[236] = 1;
+    s.cells[24 * s.width + 23].code = 142;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_PLACE_SEWER_STATUE, "the pedestal precedes the mines exit");
+    v.current = ix("mines2.temple");
+    floor_of(&s, 5, 39, 32);
+    s.x = 3;
+    s.y = 10;
+    s.cells[10 * s.width + 2] = (nav_cell_t){ .code = 191, .lock = -1, .auxiliary = 163 };
+    v.has[163] = 1;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_USE_THROGGI_KEY && a.goal.goals.facing[0] == NAV_WEST,
+          "apply the chest key at the west-facing temple stairs");
+    wp_set_unlock_doors(&w, 1);
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.current == v.current && a.goal.kind == OB_GOAL_STAIRS, "Unlock All Doors keeps the objective and skips the key");
+
+    v.current = ix("throggi.descend");
+    floor_of(&s, 7, 34, 34);
+    s.x = 13;
+    s.y = 20;
+    s.cells[30 * s.width + 5].code = 231;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_OPEN_DOMBUR_GATE, "free Dombur before attempting the stairs");
+    s.dombur_gate = 1;
+    s.cells_serial++;
+    ob_aim(&a, &v, &s, &w);
+    CHECK(a.goal.action == GT_ACTION_RESCUE_DOMBUR, "the open cage leads to Dombur");
+}
+
+static void test_altar_progress(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t source;
+    static ob_aim_t aim;
+    static wp_state_t w;
+    const nav_memory_t memory = { guest_map, &g };
+    ob_view_t view;
+    empty(&g);
+    no_floor_items(&g);
+    floor_of(&s, 22, 17, 17);
+    s.x = 8;
+    s.y = 9;
+    ob_source_reset(&source);
+    ob_aim_reset(&aim);
+    wp_reset(&w);
+    put16(&g, OB_BACKPACK_VA, 1);
+    item(&g, 1, 179, -4);
+    put16(&g, 0x69C2D8u, 178);
+    put16(&g, 0x69C6D8u, 1);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.current == ix("final.altar") && aim.goal.action == GT_ACTION_PLACE_ORB && aim.goal.item == 179 &&
+              aim.goal.marker_x == 8 && aim.goal.marker_y == 9 && view.pending_count == 0,
+          "a load after placing Mercury continues with Venus and does not reopen collection");
+
+    put16(&g, OB_BACKPACK_VA, -4);
+    lay(&g, 17, 1, 179, 10, 9);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_FIND_ORB && aim.goal.item == 179 && aim.goal.marker_x == 10 && aim.goal.marker_y == 9,
+          "a dropped Venus redirects to the orb on the final floor");
+    put16(&g, OB_BACKPACK_VA, 1);
+    item(&g, 1, 179, -4);
+
+    const uint32_t serial = view.live_serial;
+    put16(&g, 0x69C2DAu, 181);
+    put16(&g, 0x69C6D8u, 2);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(view.live_serial != serial && aim.goal.action == GT_ACTION_TAKE_BACK_ORB, "a wrong orb asks for the last placement back");
+
+    for (int i = 0; i < 7; i++) put16(&g, 0x69C2D8u + (uint32_t)i * 2u, 178 + i);
+    put16(&g, 0x69C2E6u, 186);
+    put16(&g, 0x69C6D8u, 8);
+    item(&g, 1, 185, -4);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    ob_view_from(&source, &view);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_PLACE_ORB && aim.goal.item == 185, "Pluto already placed: Neptune is next");
+
+    put16(&g, 0x69C2E8u, 185);
+    put16(&g, 0x69C6D8u, 9);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    CHECK(source.track.current == ix("final.altar"), "the ending has not fired yet");
+    put16(&g, 0x69CAF7u, 1);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    CHECK(source.track.current == -1 && source.track.completed == ix("final.altar"), "the original ending completes the campaign");
+
+    put16(&g, 0x69CAF7u, 0);
+    put16(&g, 0x69C6D8u, 8);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    CHECK(source.track.current == ix("final.altar") && !source.altar.victory, "a load clears the previous ending");
+}
+
+typedef struct {
+    files_t floors;
+    uint8_t data[64 * 1024];
+    uint32_t size;
+} dwarf_save_t;
+
+static uint32_t read_dwarf_save(void* user, const char* name, uint8_t* data, uint32_t capacity) {
+    const dwarf_save_t* save = (const dwarf_save_t*)user;
+    if (strcmp(name, "level07.SAV") || capacity < save->size) return 0;
+    memcpy(data, save->data, save->size);
+    return save->size;
+}
+
+static int read_dwarf_mms(void* user, int level, const char* name, uint8_t header[7]) {
+    static const uint8_t script[] = { 0x2A, 8, 2, 0, 8, 0x74, 0 };
+    (void)user;
+    if (level != 10 || strcmp(name, "DWARF.MMS")) return 0;
+    memcpy(header, script, sizeof script);
+    return 1;
+}
+
+static void test_smith_state_from_dwarves(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t source;
+    static ob_aim_t aim;
+    static wp_state_t w;
+    static dwarf_save_t stored;
+    const nav_memory_t memory = { guest_map, &g };
+    ob_view_t view;
+    const uint32_t shared_va = GRID_VA + GRID_SIZE - 0x200;
+
+    empty(&g);
+    no_floor_items(&g);
+    memset(g.objects, 0xFF, sizeof g.objects);
+    item(&g, 60, 177, -100);
+    put16(&g, OB_CREATURES_VA, 29);
+    put16(&g, OB_CREATURES_VA + OB_CREATURE_ITEMS, -100);
+    put16(&g, OB_CREATURES_VA + OB_CREATURE_BYTES, 29);
+    put16(&g, OB_CREATURES_VA + OB_CREATURE_BYTES + OB_CREATURE_ITEMS, 60);
+    put16(&g, 0x4F0E26u + 29 * 0x52 + 0x2F, (int)(shared_va & 0xFFFF));
+    put16(&g, 0x4F0E26u + 29 * 0x52 + 0x31, (int)(shared_va >> 16));
+    put16(&g, shared_va + 0x46 * 2, -1);
+    put16(&g, shared_va + 0x47 * 2, 0);
+    floor_of(&s, 10, 32, 32);
+    s.map_serial = 1;
+    ob_source_reset(&source);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    CHECK(source.smith.flint && source.smith.halves == 1,
+          "the flint of any dwarf and the half marked in their shared words are read");
+
+    empty(&g);
+    no_floor_items(&g);
+    memset(g.objects, 0xFF, sizeof g.objects);
+    put16(&g, OB_BACKPACK_VA, 61);
+    item(&g, 61, 123, -4);
+    off_cells(&g, 60, 177);
+    off_cells(&g, 62, 169);
+    put16(&g, item_va(60) + OB_ITEM_NEXT, 62);
+    for (int type = 0; type < 50; type++) memcpy(g.scripts + type * 0x52, "DWARF", 6);
+
+    stored = (dwarf_save_t){ 0 };
+    memcpy(stored.data, "\002\0001.05\000\002\000\002\000", 11);
+    for (int cell = 0; cell < 4; cell++) {
+        memset(stored.data + 11 + cell * NAV_CELL_BYTES + OB_CELL_ITEMS, 0xFF, 2);
+        memset(stored.data + 11 + cell * NAV_CELL_BYTES + OB_CELL_OBJECTS, 0xFF, 2);
+    }
+    uint8_t* section = stored.data + 11 + 4 * NAV_CELL_BYTES + 0x12C0 + 2 + 0x16C8 + 2;
+    section[0] = 25;
+    section += 2 + 25 * 6;
+    for (int type = 0; type < 50; type++) {
+        if (type == 29) section[0] = 1;
+        section += 4;
+        if (type != 29 && (type < 13 || type > 19)) continue;
+        if (type == 29) memset(section + 0x47 * 2, 0xFF, 2);
+        section += 0x74 * 2;
+    }
+    for (int actor = 0; actor < OB_CREATURES - 1; actor++, section += OB_CREATURE_BYTES) memset(section, 0xFF, 2);
+    section[0] = 29;
+    section[0x10] = 1;
+    section[0x12] = 1;
+    section[0x46] = 1;
+    section[OB_CREATURE_ITEMS] = 60;
+    stored.size = (uint32_t)(section + OB_CREATURE_BYTES + 4 - stored.data);
+    save(&stored.floors, 9);
+    save(&stored.floors, 10);
+    const ob_files_t files = { files_exist, &stored, read_dwarf_save, read_dwarf_mms };
+
+    floor_of(&s, 8, 32, 32);
+    s.x = 20;
+    s.y = 27;
+    s.map_serial = 1;
+    ob_source_reset(&source);
+    ob_source_update(&source, &s, &memory, &files, NULL);
+    CHECK(source.smith.flint && source.smith.halves == 2, "the saved clan hall keeps the trade's progress");
+    CHECK(source.track.current == ix("clanhall.smith_key") && source.live.saved_floor == 10 && source.live.carried,
+          "Sardin's saved key is known to be held by a creature");
+    ob_view_from(&source, &view);
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_GET_KEY_HALF && aim.goal.item == 170,
+          "the missing half is asked for instead of returning for the key Sardin holds");
+}
+
+static void test_nook_and_scroll_recovery(void) {
+    static guest_t g;
+    static nav_snapshot_t s;
+    static ob_source_t source;
+    static ob_aim_t aim;
+    static wp_state_t w;
+    const nav_memory_t memory = { guest_map, &g };
+    ob_view_t view;
+
+    empty(&g);
+    floor_of(&s, 17, 25, 21);
+    for (int i = 0; i < s.width * s.height; i++) s.cells[i].walls = 0x0F;
+    s.cells[5 * s.width + 17].walls = 0x0B; /* N walled (barrier), S open to (17, 6) */
+    s.cells[6 * s.width + 17].walls = 0x07; /* N open to (17, 5) */
+    s.cells[4 * s.width + 17].walls = 0x04; /* S walled (barrier), open to rest of floor */
+    for (int x = 6; x < 17; x++) s.cells[4 * s.width + x].walls = 0x0C;
+    s.x = 17;
+    s.y = 6;
+    wp_reset(&w);
+    ob_aim_reset(&aim);
+    view = (ob_view_t){ .current = ix("tower1.ankh"), .farli = 1 };
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.action == GT_ACTION_ASK_FARLI_BARRIER, "in the nook with Farli: ask for the barrier");
+    view.farli = 0;
+    view.live_serial++;
+    ob_aim(&aim, &view, &s, &w);
+    CHECK(aim.goal.kind == OB_GOAL_UNKNOWN && !aim.goal.goals.count,
+          "without Farli no action is promised for the barrier");
+
+    empty(&g);
+    floor_of(&s, 16, 35, 42);
+    s.x = 17;
+    s.y = 12;
+    s.cells[5 * s.width + 14] = (nav_cell_t){ .code = 432, .north_side = 33 };
+    put16(&g, OB_BACKPACK_VA, 1);
+    item(&g, 1, 220, -4);
+    put16(&g, item_va(1) + 4, 14);
+    ob_source_reset(&source);
+    ob_source_update(&source, &s, &memory, NULL, NULL);
+    CHECK(source.shrink.spell.known && source.shrink.spell.has_scroll, "scroll 014 is recognized as a Shrink scroll");
+}
+
 int main(void) {
     test_party_has();
     test_party_has_retail();
@@ -1051,11 +1796,24 @@ int main(void) {
     test_tracker();
     test_goals();
     test_locate();
+    test_keyring_storage();
+    test_item_storage();
     test_source();
     test_source_rewrite();
     test_journal_sequence();
     test_flag_unreadable();
     test_texts();
+    test_firebolt_guidance();
+    test_shrink_guidance();
+    test_smith_guidance();
+    test_yoth_live_guidance();
+    test_intermediate_campaign();
+    test_cage_progress();
+    test_statue_wing_guidance();
+    test_early_exit_guidance();
+    test_altar_progress();
+    test_nook_and_scroll_recovery();
+    test_smith_state_from_dwarves();
     test_progression_retail();
     printf("objectives: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures ? 1 : 0;

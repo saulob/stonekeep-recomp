@@ -147,8 +147,8 @@ Stairways are cell callbacks that call `0x42CFEE`, the floor change helper, with
 Each level's init sets the cell codes. Running each init under Unicorn on the MAZ grid, then each callback with the
 party standing on its cell and facing each way, gives the 49 stairways in `src/runtime/objective_policy.c`. For 47 of
 them the arrival cell is proven. For two, the arrival is not determined because the callback reaches a DOS service:
-level05a (2, 10) west and level05b (5, 30) south. `0x492BA6` and its twelve callers (teleports, pits and the final
-floors) are not decoded. No objective relies on them.
+level05a (2, 10) west and level05b (5, 30) south. The campaign also follows decoded calls to `0x492BA6` and
+other native transition helpers for the pits, palace mirrors and final portal.
 
 Floors use the game's own index (word `0x69C6A0`). Index 15 is `level01a`, the entrance. The level name table is at
 `0x4E5D44`, 9 bytes per name.
@@ -232,37 +232,16 @@ Where things are:
 
   OBJTYPE.DEF types: 180 eart, 181 mars, 182 jupi.
 
-Audit of the 31 objectives (each completion test against what the game does with the item):
-- 15 exits (`VISITED`): no item involved; the floor files are the game's own.
-- `ruins.journal`: the item is consumed on pickup and the flag proves the acquisition (fixed; it asked `party_has(41)`, which can
-  never be true after the pickup).
-- 15 held items: `ruins.afri_orb`, `ruins2.runecaster`, `sewers.cylinders`, `sewers.statue`, `mines.aquila_orb`,
-  `fg1.feather`, `clanhall.smith_key`, `faerie.yoth_orb`, `ice.helion_orb`, `pits.saffrini_orb`, `tower2.crescent`,
-  `tower2.cross`, `tower3.circle`, `tower4.khull`, `tower4.orbs`. The pickup case treats only type 41 specially: every other
-  type goes to the hand, so `party_has` (which also finds worn items and keyring keys) is the game's own question for them. No
-  call of the record-freeing routine `0x46D9E0` lies within 0x500 bytes of the comparisons with these types
-  (it has 12 direct callers, none beside them except `0x4569BC` near a Mercury comparison), but whether the
-  cylinders, the statue, the feather, the key or the orbs are consumed by their puzzles is not proven. Done objectives are latched
-  while play goes on, so a consumption after completion changes nothing; after a load, an item used up would show its
-  objective as pending again. That is unknown, not fixed.
-- `tower4.orbs` and the `ALL` tests ask the party for every type at once: an orb placed on a pedestal would stop counting.
+The journal is consumed upon pickup, which sets its acquisition flag. The native possession check covers the pointer,
+backpack and worn items, including keyrings for keys. Ordinary play remembers completed objectives. Loading reconstructs
+them from the game's data. Entering the final temple proves the nine orbs were brought to its portal, so correctly offered
+orbs no longer affect collection objectives. The altar has its own placement and victory checks. See the
+[campaign matrix](#campaign-coverage) for the native mechanism and remaining gaps of each objective.
 
-Not established:
-- where mars is, and what triggers the jupi and ANKH gifts;
-- the Faerie, Pits, Gate, Palace and final transitions;
-- switches and puzzles (drains, pedestals, the relic gate);
-- generic door locks;
-- where creatures are now (the MAZ gives only their starting cells).
-
-Objectives that depend on these are marked partial or unknown in the table. No objective needs optional content, and
-none is completed by standing near something.
-
-Where an objective's items are now is read from the item table (`ob_locate`), on the guest thread every fourth read of
-what the party holds, and at once when the objective, the map or the party's items change. Only the types the party
-lacks are looked for, and an item counts as lying on a cell only when that cell's list holds it:
-- lying on cells of this floor: the goal is beside those cells, wherever the item was dropped;
-- on this floor but on no cell: only a container's or a carrier's place can hold it;
-- not on this floor: no goal ("not created yet, or taken elsewhere"); a missing item is never shown as there.
+The guest thread reads the original item, creature and object lists every fourth inventory check, and when the
+objective, map or party items change. It looks beside the live location of a dropped, stored or carried item.
+On those changes it also checks already visited floors for items linked from saved cells and world containers.
+An item found on a saved floor takes priority over the source listed in the campaign table.
 
 The journal is looked for by `OB_TEST_LIES` (it never completes anything) until its flag is set. When a goal has no cells the
 HUD and the panel say why (`ob_goal_help`): not on this floor right now, held in a container or by a creature, no open cell
@@ -270,8 +249,8 @@ known beside it, or, for the rest, to explore; the objective's own instruction s
 
 After the diary, `ruins.afri_orb` is current at once. Level01's MAZ gives the orb to the creature of type 8 that starts at
 (14, 13) with three other items; the item record is on no cell, so the goal is the cells beside (14, 13), 17 steps from the
-journal with 3 doors never seen open (tier 5). The orb comes to the party only when that creature drops it; what makes it
-come out or die is not established.
+journal with 3 doors never seen open (tier 5). The carrier's original inventory-drop routine places the same item on
+its current cell. The full approach and battle remain to be tested in gameplay.
 
 The presenter works the goal out again whenever the objective, the map, the cells or that result change, so an unknown
 goal is never kept past one of them. The log names the reason when there is no goal.
@@ -378,12 +357,9 @@ immediate action; the compass and the route point to its cell. With no proven ac
 
 ### Regions of the objectives (initial grid)
 
-`python -B tools/objective_regions.py` steps from each proven arrival by the side of the cell left and through the proven pushed
-walls, and asks whether it reaches the cells beside an objective's place (static data, not play). Without actions 10 of the 16
-objectives with places are reachable; `ruins2.runecaster`, `ice.helion_orb`, `tower2.cross` and `tower3.circle` are not.
-With `--actions` the gates of `k_gates` count as opened and the warps of `k_warps` as taken, and all 14 objectives whose floor
-has a proven arrival are reachable; `faerie.yoth_orb` and `pits.saffrini_orb` have none. Each fact below was obtained by
-running the original routines under Unicorn on the floor built by the original loader and init (`tests/test_gates.py`).
+`python -B tools/objective_regions.py --actions` finds paths to all 16 objectives with item locations on the MAZ geometry.
+It starts from the recorded arrivals and accounts for the listed passages, gates, warps and the fall onto the plate in the Pits.
+It treats closed doors as conditional links. See `tests/test_gates.py` for original routine evidence.
 
 | Fact | Where |
 | --- | --- |
@@ -391,7 +367,7 @@ running the original routines under Unicorn on the floor built by the original l
 | Phase 0x12C is the melee routine's strike at the wall ahead (`0x437AB7`): damage in `0x69C516`, attacker in `0x69C42A`, weapons at `0x6624B4 + member * 0x38` | `GT_ACTION_STRIKE` |
 | level09 (floor 12) code 339 at (21, 27) facing west: field 5 (+0x0B) holds 5 hit points after the floor's first init; strikes subtract the damage, at 0 both sides open, with any weapon | `k_gates` |
 | level09 code 340 at (24, 16) facing north: opens (24, 16) north / (24, 15) south only with type 71 (HAM3) in the attacking hand; HAM3 lies in the chest at (20, 27), behind the ice wall | `k_gates`, `k_sources` |
-| level09 code 341 at (31, 1) opens (31, 11)/(31, 12) towards the stairs down on phase 0x43 with `[0x69C442] == 0x2B` (a spell); not modelled | pending |
+| level09 code 341 at (31, 1) opens (31, 11)/(31, 12) towards the stairs down on phase 0x43 with `[0x69C442] == 0x2B` | `k_gates`, `CampaignTransitionTests` |
 | level13a's handler (`0x447D9D`) is `ret`; its init's first visit creates the ANKH (232) with `0x46D8A0` and places it at (6, 4) with `0x46D060`; 17 pushed-wall sides cross both ways | `tower1.ankh`, `k_passages` |
 | level13b's init sets codes 490 at (4, 4) and 501 at (10, 10) through `mov eax, edx` (`sk_doors.init_codes` follows it). Phase 3 with the items held (`0x45B0D8`) calls `0x42C643`/`0x42C766` (same floor) or `0x492BA6` (destination floor in the first stack word) and the step is not taken: ankh warps (14, 8) N → (3, 11) W and (3, 11) E → (14, 8) S; crescent (8, 5) S → level13c (10, 7); cross (10, 10) N → level13a (11, 17); and back the same way | `k_warps` |
 | level13b's closets: a push arms the closet ahead (field 4) and the step into it moves the party: (5, 4) W → (7, 2), (8, 2) W → (4, 4), (14, 6) S → (13, 9), (13, 8) S → (14, 7) | `k_warps` |
@@ -400,8 +376,198 @@ running the original routines under Unicorn on the floor built by the original l
 `gt_plan` asks for the action on the shortest chain (at most three gates or warps) that the party can get to now, the nearest of
 those: the ice wall, then the hammer from its chest, then the hammer's wall. `gt_plan_floor` leads to a warp up or down whose
 items are carried. An objective entered only by a warp (`tower3.circle`, from level13b) is led to that floor first.
-`ob_floor_change_proven` takes a warp's arrival as play. Still open: the spell door (31, 1) on level09, the two-cell nook at
-level13a's arrival from level13e (17, 6), and `sk_emu.transition()`, which reads ecx (the current floor) as the destination.
+`ob_floor_change_proven` takes a warp's arrival as play.
+
+The barrier between level13a (17, 4) and (17, 5) is code 481: it opens both sides only on phase `0x43` with effect `0x2D`,
+and never closes again. The party's own casting reaches cells with other phases (`0x21`–`0x24` for projectiles, `0x49`–`0x4B`
+for casts), which this cell ignores. Phase `0x43` comes from creature scripts and native script functions: `FARLI.S17`
+casts `0x2D` at (17, 4) once Farli's conversation word `0x1C` is 2, and native function 38 (`0x4130A7`, called by
+`CHNDWARF.MMS`) does the same. `gt_plan` points at the barrier when it blocks the Ankh's route; the GPS asks for a talk
+with Farli when Farli is in the party and promises no action otherwise. The tower dwarf's trigger for function 38 is not
+established.
+The barrier closes no objective off. The Ankh at (6, 4) is walked to from every other arrival, and the barrier is the only
+way into (17, 5)-(17, 6), whose stairs are the only way into `level13e`. A party without Farli therefore cannot be caught
+behind it; it only goes without that room and its mana circle.
+
+### Campaign coverage
+
+`EarlyCampaignTests`, `CampaignTransitionTests`, `PalaceTransitionTests` and `FinaleTransitionTests` use SK.EXE 1.2
+and the English GOG resources.
+They run original callbacks, script blocks and state
+writes in Unicorn with fixture inventory and in-memory streams. The C test cases exercise the planner and tracker with
+modeled inventory, visits, loads and new games.
+
+- **Item recovery.** SK.EXE's `0x4010B0` connects a world container's head at object offset `0x22` to the original
+  item IDs, linked at item offset `0x18`. The floor writer at `0x44D731` preserves the grid and those object records.
+  The GPS traverses these lists and the floor cell lists against the current global item table. This works with objects
+  outside the recorded source and with the prefixes of the session's floor saves. Current-floor creature inventory
+  comes from the creature records. Off-floor creatures in saved floors are located by walking the variable-length saved
+  script sections after the object table using each creature's MMS header sizes. The native party check and altar order
+  remain the sources for held and offered orbs. A Runecaster needed by a learned spell is located the same way.
+  Containers do not nest: item lists hang only from cells, world objects, creatures and the backpack, `0x4010B0` takes
+  a world object as the destination and `party_has` looks inside no item. The exception is the keyring, which holds keys
+  as bits of its own record, so a wanted key on a stored or dropped keyring leads to wherever the ring is.
+- **Clan Hall trade.** The dwarf script keeps each accepted key half in words 0x46 and 0x47 shared by creature type 29
+  (type definition `+0x2F`), and the flint in the receiving dwarf's inventory. Both are read from the live floor, or from
+  `level07.SAV` after leaving it. The key Sardin still holds does not count as a stored item to fetch.
+- **Sewers and Mines.** `0x4513D7` and `0x451297` install type 127 at the west switches on (19, 19) and (19, 22).
+  They consume the items and set the side bytes to 12 and 11. The drain callbacks set `0x69C712` when the repaired
+  switches' positions match. Opposed positions set `0x69C708`, and entering level03 through stairway codes 154–156 with
+  `0x69C708 == 1` clears the floodgates between (16, 18)/(16, 19) and (22, 12)/(22, 13), connecting all three sewer wings
+  to the statue and the return stairs (28, 21). The GPS directs installation at the unfilled switch, then operation of a
+  repaired switch. With the statue type 236 in hand, code 142 consumes it and opens the exit. Code 143 hands off to
+  floor 4 at (32, 19). The switch animation and full traversal still need gameplay verification.
+- **Temple and Feeding Grounds.** In the Lower Mines the exit at (2, 10) starts with lock word `-1` and key type 163
+  in its auxiliary word, from init block `0x440DCB`. The Upper Mines chest at (18, 28) holds the key and Aquila's
+  Orb. The transition reaches floor 6 at (32, 4). At (5, 30) in the Temple, code 231 tests for party member type 10
+  (Dombur), then enables the transition to floor 8 at (28, 13). The GPS reads the state of Dombur's grille to guide the
+  west lever at (13, 14) and the approach to his cell. The complete rescue dialogue and natural lock interaction remain
+  to be tested in gameplay.
+- **Ice exit.** The walls at (31, 11) and (31, 12) open when the Ice Queen dies. The test runs the original creature script
+  entry `0x483AF0` on `ICEQUEEN.MMS`: with zero health the script casts effect `0x2B` at (31, 1) and the code 341 callback
+  changes the wall bytes from `07 0B` to `03 03`; with health left nothing changes. It is the only script in the game that
+  casts `0x2B`. Only the item drop is stubbed. Code 333 then hands off to `0x492DC7` for level10a (13, 32). The player's
+  Firebolt does not open them: the projectile reaches the cell as phases `0x21` to `0x24` and a direct cast as `0x49`, and
+  code 341 only melts the throne on `0x49`.
+  The Lower Keep init puts scroll 004 on the middle shelf at (11, 18). `BOOKINT.ENC` assigns rune 21 to scrolls 004 and 065.
+  The scroll reader writes the learned word at `0x69C188 + 2*21`. The five runecaster records at `0x69C804` use stride `0x91`,
+  remaining mana at `+2` and eight inscriptions at `+0x5F`. The base rune costs one mana. Native tests cover charging at
+  the circle, rejecting insufficient mana, selecting the projectile, serializing learned rune and charge, and resetting for a
+  new game. While the party is in the Lower Keep with a runecaster, the GPS uses those fields to select the shelf, reading,
+  recharging or inscription; the Palace tower door is the later use.
+- **Faerie Realm.** level06b code 260 checks for primrose type 137 on (28, 10) and opens the east wall. Code 261 takes the
+  party from (29, 10) to level08 (39, 1). The return reaches level06b (29, 10), facing west. On level08 the real daisy chain
+  lies at (10, 11), Sweetie carries two clovers at (31, 3), and the troll of type 28 starts at (15, 26) with item 185. The
+  native VM accepts chain 129 in `FAEGIRL.S08`, opens the offer for clover 140, and taking it increments `0x69C6DC`.
+  `TROLL.MMS` takes a different branch with that counter set. A lethal native melee hit feeds the damage into the original
+  VM, which kills the troll and drops item 185 through its inventory routine. The native pickup puts it in the hand.
+  The GPS follows the chain, Sweetie, clover, carrier and dropped orb. The original routines run on prepared scenes.
+- **Saffrini.** The pushed wall at (12, 9) west opens the way to the west pit at (9, 11). The ladder at (17, 11) leads back up
+  to the area with the pit at (18, 8). On level10b, code 395 clears the north wall of (18, 8) only with the falling flag
+  `0x69C70E` set. The original pit callback writes that flag before calling the fall transition. This clears the one-way
+  passage to item 184 at (19, 4), which the geometry check cannot reach from the landing with its initial wall. The GPS
+  distinguishes the ladder and the fall onto the plate. The native item routines put item 184 into the hand after the
+  plate. The tracker waits for possession, reconstructing the earlier objective when a save predates the pickup.
+- **Palace.** Item 184 lets Drake rise through the pits, including into the nook (13, 25), whose south wall yields to a push.
+  The level10a init sets lock code 392 at (13, 17) with lock word `-1` and key 173 at (25, 13). The original key routine
+  sets the lock word to `1` with key 173. Wolf key 168 at level10b (13, 19) and Eagle key 156 at level10a (22, 14) each
+  change both lock words on their own doors. The fire at (22, 14) clears its state when it receives the native extinguishing
+  effect `0x19`. The north button at (21, 35) disables the fireball trigger at (22, 17). The button at (9, 22) can open the
+  crossing between (8, 20) and (8, 21) for the return from the Wolf room. Downstairs, face south at (7, 19) to open the
+  wall behind Drake. At the timed pair on row 37, the north switch at (13, 34) is reachable from between the grilles.
+  The original portcullis update loops through 22 rising and 22 falling advances. The native crossing check accepts
+  frames 15–21 while rising, or a grille held open. The falling grille can spring a spear trap. The GPS points at the
+  first grille on the path and changes its instruction when the safe window opens. From (13, 16), the portal queues
+  `0x492BA6`. The test executes
+  the queued callback through the write of floor 16 at (17, 12), facing north, with resource and file calls stubbed. The
+  tracker completes on the arrival or a visit recorded in the current save.
+- **Palace towers.** Take Yin or Yang from one frame, cross the mirror and join both at the other frame. The combined
+  symbol opens the route to Marif at (17, 18). Shrink releases the orb. The upper buttons open the route to the lower
+  mirrors, where carrying Marif qualifies Drake to pass the mirror guards. The lower Scourge ambush, the Shadow Weapon
+  and the Farli, Wahooka and King encounters do not supply the stairway latch. Firebolt at (20, 29) or the mirror shard
+  used on Drake reveal the stairs to level13a (13, 19), with a return stair. Palace return portals also link to level10b
+  and level05b. The Gatekeeper checks for seven orbs and accepts No, then Yes. Its cell stores the unlocked state.
+- **Khull-Khuum.** Level13d places Khull-Khuum at (5, 10) carrying types 180 and 186. Three silver symbols establish the
+  approach to the center. E, S, W, N is the order the GPS suggests when all four pedestals are empty. The original
+  `KING_SPC.MMS` marks the king eligible for capture. The fourth placement can then queue `trapking.mve` (movie 21).
+  A premature fourth placement clears the armed count and queues action 13. The original handler at `0x475474` runs
+  center phase `0x14`, and the timers in slots 7 and 6 release the four symbols back onto the pedestals. Unicorn checks
+  that the symbol records reappear and the capture flag stays clear. The GPS waits during the timers and can guide the
+  approach to Khull-Khuum again. Replaying the complete encounter and handover after recovery still needs gameplay.
+- **Nine orbs and the ending.** Types 178–186 originate with Helion, Aquila, Thera, Azrael, Marif, Afri, Saffrini,
+  Yoth and Kor respectively. The portal at level13d (5, 14) checks all nine together using native party possession.
+  This covers the pointer, backpack and equipment slots. Items stored in the world must be recovered, and the GPS can
+  locate a loose orb on the current floor. At `end_game` (8, 9), the altar callback consumes each offered orb and the
+  save stores the ordered stack at `0x69C2D8` and count at `0x69C6D8`. The first seven types go in ascending order.
+  Neptune and Pluto may go in either order. The altar can return the last placement. The tracker recognizes only the
+  nine accepted placements together with native success byte `0x69CAF7 == 1`. The native dispatcher distinguishes
+  the ordinary and captured-king endings (`end2*.mve` and `end1*.mve`). The emulation checks the dispatcher before movie playback.
+
+The 40 objectives have destinations supported by resource placements, native mechanisms or transition targets. The
+20 with static interaction cells are reachable from at least one proven arrival on the MAZ model with known actions
+enabled. The remaining rows describe routes through stairs, warps, state-dependent actions or retrieval from different
+floors. The earlier audit records route evidence for 37 objectives, including conditional routes. Additional native
+segments prove how the three incomplete exits lead into the Mines, the Temple entrance and the Feeding Grounds.
+The table records the remaining prerequisites and gaps. **Guided** marks existing guidance even where a chain
+still needs gameplay verification.
+
+The order below is the normal progression. The objectives on a floor remain active until the corresponding exit or
+a later exit is recorded. Earlier collection objectives can reappear when returning to their floor. Across saves,
+**Visit** uses the current floor or the native floor save, **Item** reads current possession, and named states read
+the original flag, saved cell or altar fields. A later proven visit can satisfy earlier steps that the game allowed
+the player to pass. The tracker adds no fields to the save. These are static and native-segment results. The full
+campaign and the HUD still need runtime testing with Unlock All Doors off.
+
+| Objective | Destination evidence | Unicorn | Route | Prerequisites and gaps | Tracker |
+| --- | --- | --- | --- | --- | --- |
+| `entrance.descend` | Ruins arrival | Stairs | Earlier replay | Stairway | Visit |
+| `ruins.journal` | Init creates diary | Creation, pickup | Earlier replay | Read the diary flag | Flag |
+| `ruins.afri_orb` | MAZ carrier | Initial lock words, keys 154/155, ant fetch and drop, inventory drop and pickup | Conditional grid | **Guided** brass key carrier, keyed doors, both grain sacks, bronze key and carrier. Every external arrival reaches the chain. Combat and the ants' flight await gameplay | Item |
+| `ruins.descend` | Lower Keep arrival | Stairs | Conditional | Door states | Visit |
+| `ruins2.runecaster` | MAZ item | Wall and ivory key | Conditional grid | **Guided** pushed wall, creature, key, lock | Item |
+| `sewers.cylinders` | MAZ items | Both installations, drain and floodgate opening (`0x69C708` on codes 154–156) | Grid and conditional return | **Guided** unfilled switch and drain. Switch animation and continuous gameplay round trip pending | Drain flag |
+| `sewers.statue` | MAZ carrier | Pushed walls, floodgate wing connection and statue consumption | Conditional grid | **Guided** the stairway at level02 (23, 16) into the statue's wing, live carrier and pedestal. Continuous gameplay traversal pending | Item |
+| `ruins2.mines` | Mines (32, 19) | Farli's join and opening script, floodgate link, pedestal consumption and transition | Conditional after floodgates, Farli's door and pedestal | **Guided** recruit Farli, cross sewers to (28, 21), open Farli's door, use the statue and descend. Continuous runtime traversal pending | Visit |
+| `mines.aquila_orb` | MAZ chest | — | Grid | Chest route | Item |
+| `mines.descend` | Lower Mines arrival | Stairs | Conditional | Door states | Visit |
+| `mines2.temple` | Temple entrance (32, 4) | Lock init, key applied through the original interaction, authorization and transition | Conditional with key 163 | **Guided** Upper Mines chest and west-facing keyed stairs | Visit |
+| `temple.descend` | Stairway | Stairs | Conditional | Door states | Visit |
+| `temple.azrael` | Throggi Temple (18, 4) N | Red-eye reward | Local interaction | **Guided** select the red eye | Item or final visit |
+| `throggi.descend` | Feeding Grounds (28, 13) | Lever, rescue dialogue region and stage, scripted join, party check and transition | Conditional with Dombur | **Guided** lever, dialogue at the cell and stairs. Continuous dialogue playback awaits runtime | Visit |
+| `fg1.feather` | MAZ item and carrier | Native drop and pickup, both guard-rune checks | Grid | **Guided** take the loose feather or find its carrier. It spares the party from the trap at (25, 26) E and (26, 26) W; the passage itself is not gated | Item |
+| `clanhall.smith_key` | Chisel, rock, shaman, chest and Sardin | Chisel gate, one flint release, item acceptance, shared half words, half consumption and repaired key drop | Cross-floor and conditional | **Guided** chisel, flint, key halves and repaired key, with progress kept across floors and loads. Continuous dialogue choices await runtime verification | Item |
+| `fg1.onward` | Upper Feeding Grounds arrival | Stairs | Conditional | Arrival selection | Visit |
+| `faerie.yoth_orb` | Portal and MAZ carrier | Primrose, portal, trade, clover, lethal hit, VM death, drop and pickup | Cross-floor and conditional | **Guided** live chain, clover and carrier. Complete encounter needs manual play | Item |
+| `fg2.ice` | Ice Caves arrival | Stairs and Faerie return | Cross-floor | **Guided** return from Faerie Realm | Visit |
+| `ice.helion_orb` | MAZ carrier | Ice wall and hammer | Conditional grid | **Guided** hammer chest and walls. Combat untested | Item |
+| `ice.gate` | Gate of the Ancients arrival | Ice Queen death script, code 341 walls and stairs | Conditional and cross-floor | **Guided** the Ice Queen while the exit is closed, then the stairs. Combat awaits gameplay | Visit |
+| `pits.saffrini_orb` | Pits arrival and MAZ item | Wall, falls, ladder, plate and pickup | Cross-floor and conditional | **Guided** fall without Feather Fall. Save/load of the whole route needs runtime testing | Item |
+| `gate.palace` | Palace arrival | Wolf switches, timed grilles, levitation, keys, fire and portal | Cross-floor and conditional | **Guided** switch and trap sequence, three keys and levitation. Uninterrupted run still pending | Visit |
+| `palace.symbols` | Yin/Yang frames and northern mirror | Taking, joining and opening the passage | Conditional grid | **Guided** frame state and opposite symbol | Combined frame or Tower 1 visit |
+| `palace.marif` | Palace (17, 18) | All three Shrink scroll IDs (`14`, `41`, `63`), mana cost and orb release | Conditional grid and alternate mirror returns | **Guided** follow relocated scrolls and Runecasters, learn, charge and inscribe Shrink. Runtime playthrough pending | Item or Tower 1 visit |
+| `palace.towers` | Palace (20, 29) E to Tower 1 | Stair reveal and transition | Cross-floor and conditional | **Guided** mirror guards, Marif and Firebolt or mirror shard | Visit |
+| `tower1.gatekeeper` | Tower 1 (13, 18) | Seven-orb check and both responses | Conditional and cross-floor | **Guided** missing orb, dialogue and saved unlock | Cell flag or Tower 2 visit |
+| `tower1.ankh` | Init creates ANKH | Creation, pushed walls, barrier phase and effect, Farli's scripted cast | Conditional grid | **Guided** pushed walls. The nook barrier guards only the optional `level13e`. Dialogue playback pending | Item |
+| `tower1.climb` | Tower 2 arrivals | Stairs | Conditional | Arrival selection | Visit |
+| `tower2.crescent` | MAZ item | — | Grid | Tower passage routing | Item |
+| `tower2.cross` | MAZ item | Closets and portals | Conditional grid | **Guided** ANKH and closet warps | Item |
+| `tower2.climb` | Tower 3 arrivals | Stairs and crescent portal | Conditional | Portal inventory check | Visit |
+| `tower3.circle` | MAZ item | Crescent portal | Cross-floor and conditional | **Guided** enter via crescent portal | Item |
+| `tower3.climb` | Tower 4 arrivals | Stairs and four-symbol portal | Cross-floor and conditional | **Guided** ANKH, cross, crescent and circle | Visit |
+| `tower4.arm` | Four silver pedestals around (5, 10) | Placement and armed count | Conditional grid | **Guided** place the first three silver symbols | Cell count or latch |
+| `tower4.khull` | Khull-Khuum at (5, 10) | Native arming event, capture eligibility, `0x43CD66` handover of orbs `180`/`186` and native pickup | Conditional grid | **Guided** approach, wait for recovery, take dropped orbs and advance automatically. Full encounter runtime playback pending | Items or final visit |
+| `tower4.capture` | Remaining pedestal | Capture, latch and premature-placement recovery | Conditional grid | **Guided** fourth placement and wait for the two native timers to release symbols. Reload during the encounter pending | Capture state or released latch |
+| `tower4.orbs` | Nine native sources | Native party inventory and saved cell, object and variable-length creature records | Cross-floor and conditional | **Guided** first missing orb across live/saved floors, containers, carriers and alternate Palace mirror returns. Full backtracking runtime pending | Items or final visit |
+| `tower4.portal` | Tower 4 (5, 14) S to (8, 9) N | Nine-orb check and transition | Cross-floor and conditional | Nine orbs and native portal latch | Visit |
+| `final.altar` | `end_game` (8, 9) | Placement, undo, save/load and movie dispatcher | Local interaction | **Guided** native order and last placement undo | Ordered stack and success byte |
+
+`tools/objective_regions.py --actions --audit` checks all 22 MAZ grids. The floor links below are the entries in the
+stairway and warp tables. They can require different arrivals, live mechanisms or items.
+
+| Floor | MAZ | Size | Outgoing floor IDs |
+| --- | --- | --- | --- |
+| 1 | `level01` | 29×26 | 2, 15 |
+| 2 | `level02` | 27×30 | 1, 3, 4 |
+| 3 | `level03` | 34×35 | 2 |
+| 4 | `level04a` | 36×35 | 2, 5 |
+| 5 | `level04b` | 39×32 | 4, 6 |
+| 6 | `level05a` | 34×35 | 5, 7 |
+| 7 | `level05b` | 34×34 | 6, 8, 16 |
+| 8 | `level06a` | 33×36 | 7, 9, 10 |
+| 9 | `level06b` | 31×34 | 8, 11, 12 |
+| 10 | `level07` | 36×26 | 8 |
+| 11 | `level08` | 41×35 | 9 |
+| 12 | `level09` | 37×36 | 9, 13 |
+| 13 | `level10a` | 27×40 | 12, 14, 16 |
+| 14 | `level10b` | 24×39 | 13, 16 |
+| 15 | `level01a` | 29×26 | 1 |
+| 16 | `level12` | 35×42 | 7, 14, 17 |
+| 17 | `level13a` | 25×21 | 16, 18, 21 |
+| 18 | `level13b` | 18×16 | 17, 19 |
+| 19 | `level13c` | 16×14 | 18, 20 |
+| 20 | `level13d` | 11×16 | 19, 22 |
+| 21 | `level13e` | 12×13 | 17 |
+| 22 | `end_game` | 17×17 | — |
 
 ## Tests
 
