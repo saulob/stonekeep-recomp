@@ -27,6 +27,8 @@
 #include "core/text_language.h"
 #include "core/ui_text.h"
 #include "core/version.h"
+#include "launcher/bug_report_facts.h"
+#include "launcher/bug_report_page.h"
 #include "launcher/launcher_entry.h"
 #include "launcher/displays.h"
 #include "launcher/install_chooser.h"
@@ -58,6 +60,11 @@ using sk::PathToUtf8;
 trg::Theme LauncherTheme() {
     trg::Theme theme = trg::Theme::Ember().WithAccent(kAccent).WithAction(kAccent, kActionEdge, kActionLink);
     return theme;
+}
+
+template <size_t N>
+const char* ChoiceLabel(const sk_choice_t (&choices)[N], const std::string& key, const char* fallback) {
+    return choices[sk::settings::ChoiceIndex(choices, key, fallback)].label;
 }
 
 std::string FormatBytes(long long bytes) {
@@ -99,9 +106,10 @@ public:
         Recheck();
     }
 
-    void Attach(SDL_Renderer* renderer, trg::Fonts fonts) {
+    void Attach(SDL_Renderer* renderer, trg::Fonts fonts, float display_scale) {
         renderer_ = renderer;
         fonts_ = std::move(fonts);
+        display_scale_ = display_scale;
         monitors_.resize(SK_MAX_MONITORS);
         monitors_.resize(static_cast<size_t>(std::max(0, sk_list_monitors(monitors_.data(), SK_MAX_MONITORS))));
         sk_gpu_t gpus[SK_GPU_MAX];
@@ -113,6 +121,10 @@ public:
                        " graphics card(s)");
         sponsor_icon_ = Texture(sk::RenderSponsorHeart(64), 64);
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
+        bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
+            sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
+            {SelectedDir(), sk::CurrentLayout().root, sk::UserDataDir(), sk::LogsDir()},
+            [](const std::string& line) { sk::Log().Info(line); }});
     }
 
     Outcome Frame() {
@@ -125,7 +137,9 @@ public:
             io.ClearInputMouse();
         }
         ImGui::BeginDisabled(play_.starting());
+        const int page_before = launcher_->page();
         const trg::Result result = launcher_->Frame();
+        if (launcher_->page() != page_before) system_summary_ready_ = false;
         ImGui::EndDisabled();
         if (play_.starting()) DrawStartingMessage();
         if (const std::optional<size_t> picked = chooser_.Draw(fonts_.regular, fonts_.size, LauncherTheme())) {
@@ -254,6 +268,12 @@ private:
             result.blurb = "Keyboard, mouse and gamepad.";
             result.draw = [this](trg::Ui& ui) { sk::ControlsRows(ui, {Controllers()}); };
             break;
+        case sk::PageId::kBugReport:
+            result.name = "Bug Report";
+            result.blurb = "Report a problem and send it with one game log.";
+            result.draw = [this](trg::Ui& ui) { PageBugReport(ui); };
+            result.needs_attention = [this] { return settings_.GetInt(keys::kLastExit, 0) != 0; };
+            break;
         case sk::PageId::kAbout:
             result.name = "About";
             result.blurb = "This port, and where your files and settings live.";
@@ -283,7 +303,8 @@ private:
         for (const Installed& release : releases_) view.releases.push_back(sk::Tr(release.check.version_name));
         view.selected_release = selected_;
         view.choose_release = [this](int index) { SelectRelease(index); };
-        sk::PlayRows(ui, view, {[this](bool reinstall) { BrowseAndImport(reinstall); }, [] { OpenLogs(); }});
+        sk::PlayRows(ui, view, {[this](bool reinstall) { BrowseAndImport(reinstall); }, [] { OpenLogs(); },
+                                [this] { launcher_->GoToPage(launcher_->FindPage("Bug Report")); }});
     }
 
     void PageAbout(trg::Ui& ui) {
@@ -310,6 +331,66 @@ private:
             sk::Log().Info("settings reset to defaults (pending)");
         };
         sk::AboutRows(ui, view, actions);
+    }
+
+    void PageBugReport(trg::Ui& ui) {
+        if (!system_summary_ready_) {
+            system_summary_ = sk::GatherSystemSummary(sk::GraphicsCardToShow(graphics_cards_, settings_.Get(keys::kGraphicsCard)),
+                                                      settings_.GetInt(keys::kMonitor, keys::kDefaultMonitor), monitors_, display_scale_);
+            system_summary_ready_ = true;
+        }
+        if (bug_report_) bug_report_->Draw(ui, CurrentReportFacts());
+    }
+
+    sk::ReportFacts CurrentReportFacts() const {
+        sk::ReportFacts facts;
+        const auto onoff = [this](const char* key, bool def) { return std::string(settings_.GetBool(key, def) ? "On" : "Off"); };
+        const bool known = installed_.ok;
+        facts.project = "Stonekeep Recompiled";
+        facts.launcher_version = STONEKEEP_VERSION;
+        facts.build = "built " __DATE__ " " __TIME__;
+        facts.game_build = known ? installed_.version_name : "Not installed";
+        facts.game_version = known ? installed_.version_number : "";
+        facts.game_edition = known ? installed_.edition : "";
+        facts.original_language = known ? installed_.text_language : "";
+        facts.text_language = sk::LanguageLabel(sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_));
+        facts.voice_language = known ? installed_.voice_language : "";
+        facts.exe_sha256 = known ? installed_.exe_sha256 : "";
+
+        const sk::SystemSummary& system = system_summary_;
+        facts.operating_system = sk::OperatingSystemText();
+        facts.cpu = system.cpu;
+        facts.ram = system.ram;
+        facts.gpu = system.gpu;
+        facts.gpu_driver = system.gpu_driver;
+        facts.resolution = system.resolution;
+        facts.dpi = system.dpi;
+        facts.renderer = ChoiceLabel(sk::settings::kRenderers, settings_.Get(keys::kRenderer), keys::kDefaultRenderer);
+        facts.render_resolution =
+            ChoiceLabel(sk::settings::kRenderResolutions, settings_.Get(keys::kRenderResolution), keys::kDefaultRenderResolution);
+        facts.filter = ChoiceLabel(sk::settings::kFilters, settings_.Get(keys::kFilter), keys::kDefaultFilter);
+        facts.audio = "The game's own CONFIG volumes; music FluidSynth (GeneralUser GS); speech SDL3_mixer; output SDL3";
+        facts.gameplay = "Frame rate in title: " + onoff(keys::kFpsInTitle, false) +
+                         "; Render resolution in title: " + onoff(keys::kResolutionInTitle, false) +
+                         "; Frame counter: " + onoff(keys::kFrameCounter, false) +
+                         "; Show Enemy Health: " + onoff(keys::kShowEnemyHealth, false);
+        facts.navigation = "Compass: " + onoff(keys::kCompass, false) + "; Minimap: " + onoff(keys::kMinimap, false) +
+                           "; Reveal Full Map: " + onoff(keys::kRevealMap, false) + "; Waypoints: " + onoff(keys::kWaypoints, false) +
+                           "; Waypoint Route: " + onoff(keys::kWaypointRoute, false) +
+                           "; Objective Text: " + onoff(keys::kObjectiveText, false);
+        std::string cheats;
+        const auto add_cheat = [&cheats](const char* name) { cheats += (cheats.empty() ? "" : ", ") + std::string(name); };
+        if (settings_.GetBool(keys::kInfiniteHealth, false)) add_cheat("Infinite Health");
+        if (settings_.GetBool(keys::kUnlockAllDoors, false)) add_cheat("Unlock All Doors");
+        if (settings_.GetBool(keys::kUnarmedDamage, false)) add_cheat("Unarmed Damage");
+        const std::string damage = settings_.Get(keys::kDamageMultiplier, keys::kDefaultDamageMultiplier);
+        if (damage != "1") add_cheat(("Damage Multiplier " + damage + "x").c_str());
+        facts.cheats = cheats.empty() ? "None" : cheats;
+        facts.video_subtitles = onoff(keys::kVideoSubtitles, true);
+        facts.skip_dialogue = onoff(keys::kSkipDialogue, false);
+        const std::string controllers = sk::ControllersText(Controllers());
+        facts.controller = "Controller: " + onoff(keys::kController, true) + "; connected: " + controllers;
+        return facts;
     }
 
     // "GOG.com English": the edition and the language, without the release number About shows on its own.
@@ -612,6 +693,10 @@ private:
     std::vector<sk_monitor_t> monitors_;
     std::vector<std::string> graphics_cards_;
     std::unique_ptr<trg::Launcher> launcher_;
+    std::unique_ptr<sk::BugReportPage> bug_report_;
+    sk::SystemSummary system_summary_;
+    bool system_summary_ready_ = false;
+    float display_scale_ = 1.0f;
     sk::PlayGate play_;
     double play_started_ = 0.0;
 };
@@ -676,7 +761,7 @@ LauncherResult RunLauncher() {
 
     trg::SetTranslator(&TranslateForLauncher);
     LauncherApp app;
-    app.Attach(renderer, trg::LoadSystemFonts(trg::layout::kTextBody));
+    app.Attach(renderer, trg::LoadSystemFonts(trg::layout::kTextBody), display_scale);
 
     Outcome outcome = Outcome::kRunning;
     bool shown = false;

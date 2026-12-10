@@ -26,6 +26,8 @@ renderer is not implemented and none of it has been run on Linux.
     saves\<edition>\savegame\gameNN\...   the save slots
     cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
     cache\staging\           an import in progress
+    bug_reports.json         the reports sent from this PC, shown in My reports
+    bug_report_client_id     the random id used only for the report rate limits
   logs\                      stonekeep_NNN.log, launcher_NNN.log, crash reports, dumps, captures
 ```
 

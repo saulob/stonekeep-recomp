@@ -18,7 +18,6 @@ BY SAULOB	POR SAULOB
 Sponsor on GitHub	Apoie no GitHub
 Play applies the changes. Save keeps them without starting.	Jogar aplica as alterações. Salvar as mantém sem iniciar o jogo.
 Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Enter  Jogar     Alt+F4  Sair     Ctrl+S  Salvar
-PLAY	JOGAR
 Quit	Sair
 Save	Salvar
 Cancel	Cancelar
@@ -372,3 +371,133 @@ Phrase::the installation is incomplete: 	a instalação está incompleta:
 Phrase::executable is supported, but the data matches none of the releases that use it (	executável é suportado, mas os dados não correspondem a nenhuma das versões que o usam (
 Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	nenhum executável do Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE) em 
 Phrase::the installed version does not match its manifest	a versão instalada não corresponde ao seu manifesto
+Bug Report	Relatar problema
+Report a problem and send it with one game log.	Relate um problema e envie com um log do jogo.
+Sends the previous session's log to the developer, after a privacy filter.	Envia o log da sessão anterior ao desenvolvedor, após um filtro de privacidade.
+Report this problem	Relatar este problema
+1. Report the problem	1. Relate o problema
+2. Choose one game log	2. Escolha um log do jogo
+3. Preview what will be sent	3. Visualize o que será enviado
+4. Send	4. Enviar
+No personal user data is intentionally included.	Nenhum dado pessoal do usuário é incluído intencionalmente.
+Before anything is sent, the launcher takes addresses, user and computer names, private folders and passwords out of the selected log. Automatic filtering cannot promise to catch everything, so open the preview if you want to check what goes out.	Antes de enviar, o launcher remove endereços, nomes de usuário e de computador, pastas privadas e senhas do log selecionado. O filtro automático não garante pegar tudo, então abra a prévia se quiser conferir o que sai.
+A report has a new reply	Um relatório tem uma nova resposta
+A report has an update	Um relatório foi atualizado
+The developer replied to one of your reports.	O desenvolvedor respondeu a um dos seus relatórios.
+Its status changed since you last looked.	O status mudou desde a última vez que você olhou.
+Show	Mostrar
+Please describe the problem, minimum 10 characters	Descreva o problema, mínimo de 10 caracteres
+What were you doing, what went wrong, and does it happen every time?	O que você estava fazendo, o que deu errado e acontece sempre?
+No game log is available yet, so a report cannot be sent. Start the game once and try again.	Ainda não há log do jogo; não é possível enviar. Inicie o jogo uma vez e tente de novo.
+There is no game log to send.	Não há log do jogo para enviar.
+The newest logs of the game, most recent first. Only the one you choose is sent.	Os logs mais recentes do jogo, do mais novo para o mais antigo. Só o escolhido é enviado.
+Send this log	Enviar este log
+Current launcher session	Sessão atual do launcher
+Current session · Launcher + gameplay	Sessão atual · Launcher + jogo
+Last gameplay	Última partida
+Gameplay session	Sessão de jogo
+Launcher only	Somente launcher
+Selected log	Log selecionado
+Last written	Última gravação
+Size	Tamanho
+View selected log	Ver log selecionado
+That log could not be read. Choose another one and try again.	Não foi possível ler esse log. Escolha outro e tente de novo.
+Crash detected	Travamento detectado
+Attach crash report	Anexar relatório de travamento
+Includes the crash dump to help diagnose the problem. A crash dump may contain process memory used for diagnostics, and it is not filtered like the log.	Inclui o dump de travamento para ajudar a diagnosticar o problema. Um dump pode conter memória do processo usada para diagnóstico e não é filtrado como o log.
+The crash dump of this session cannot be sent, so only the log is.	O dump de travamento desta sessão não pode ser enviado; somente o log será.
+Preview	Prévia
+Shows exactly what will be sent, after the privacy filter.	Mostra exatamente o que será enviado, após o filtro de privacidade.
+Open preview	Abrir prévia
+Close preview	Fechar prévia
+Send report	Enviar relatório
+Sends the selected log after the privacy filter is applied.	Envia o log selecionado após aplicar o filtro de privacidade.
+Sending...	Enviando...
+Sending your report...	Enviando seu relatório...
+This takes a few seconds.	Isso leva alguns segundos.
+Uploading the crash report...	Enviando o relatório de travamento...
+This can take a little longer than the report itself.	Isso pode levar um pouco mais que o relatório em si.
+Report sent successfully	Relatório enviado com sucesso
+Report ID:	ID do relatório:
+Copy report ID	Copiar ID do relatório
+Report ID copied.	ID do relatório copiado.
+The report was sent, but it could not be added to My reports on this PC.	O relatório foi enviado, mas não pôde ser adicionado a Meus relatórios neste PC.
+The crash report was uploaded with it.	O relatório de travamento foi enviado junto.
+The report was sent, but its crash report could not be uploaded.	O relatório foi enviado, mas o relatório de travamento não pôde ser enviado.
+Retry crash report upload	Tentar enviar o relatório de travamento de novo
+Too many reports were sent recently	Muitos relatórios foram enviados recentemente
+Daily report limit reached	Limite diário de relatórios atingido
+Please try again later	Tente de novo mais tarde
+Cannot reach the online service	Não é possível alcançar o serviço online
+Check your connection and press Send report again; your text is kept.	Verifique sua conexão e pressione Enviar relatório de novo; seu texto foi mantido.
+The report was not accepted	O relatório não foi aceito
+Change the description or choose another log, then send it again.	Altere a descrição ou escolha outro log e envie de novo.
+The online service could not take the report	O serviço online não pôde receber o relatório
+This is not your fault. Try again in a few minutes; your text is kept.	Não foi culpa sua. Tente de novo em alguns minutos; seu texto foi mantido.
+Loading Bug Report...	Carregando Relatório de problema...
+Scanning recent game logs.	Procurando logs recentes do jogo.
+Description	Descrição
+Project	Projeto
+Build	Compilação
+Game build	Compilação do jogo
+Original language	Idioma original
+SK.EXE SHA-256	SK.EXE SHA-256
+Operating system	Sistema operacional
+CPU	CPU
+GPU	GPU
+Graphics driver	Driver gráfico
+RAM	RAM
+Display resolution	Resolução da tela
+Display scale	Escala da tela
+Audio	Áudio
+Navigation	Navegação
+Session	Sessão
+Crash information	Informações do travamento
+Log shortened to its end	Log reduzido ao final
+Log after privacy filtering	Log após filtro de privacidade
+Crash report	Relatório de travamento
+sent as a file, not shown here	enviado como arquivo, não mostrado aqui
+New	Novo
+Investigating	Em investigação
+Awaiting player test	Aguardando teste do jogador
+Fixed	Corrigido
+Cannot reproduce	Não foi possível reproduzir
+Duplicate	Duplicado
+Not a bug	Não é um bug
+Closed	Fechado
+Fixed in version	Corrigido na versão
+My reports	Meus relatórios
+No reports sent from this PC	Nenhum relatório enviado deste PC
+Only reports sent from this PC are listed here.	Somente relatórios enviados deste PC aparecem aqui.
+Report ID	ID do relatório
+Submitted	Enviado
+Status	Status
+Updated	Atualizado
+What was sent	O que foi enviado
+Message from developer	Mensagem do desenvolvedor
+New reply	Nova resposta
+No longer available	Não está mais disponível
+Hide report	Ocultar relatório
+View details	Ver detalhes
+Refresh	Atualizar
+Checking...	Verificando...
+Remove from this PC	Remover deste PC
+Remove this report from this PC?	Remover este relatório deste PC?
+Removes it from this list only. The report stays with the developer.	Remove apenas desta lista. O relatório permanece com o desenvolvedor.
+Remove	Remover
+Send a new report	Enviar um novo relatório
+Please send a new Bug Report so we can receive fresh logs	Envie um novo relatório para recebermos logs atualizados
+Did this fix the issue?	Isso corrigiu o problema?
+Yes, fixed	Sim, corrigido
+No, still happening	Não, ainda acontece
+You confirmed that this issue is fixed	Você confirmou que este problema foi corrigido
+The issue is still happening	O problema ainda acontece
+Your answer could not be sent. Try again later.	Sua resposta não pôde ser enviada. Tente de novo mais tarde.
+Could not reach the online service. Your answer was not sent.	Não foi possível alcançar o serviço online. Sua resposta não foi enviada.
+Could not check for updates. The last known status is shown.	Não foi possível verificar atualizações. O último status conhecido é mostrado.
+This report is no longer available online.	Este relatório não está mais disponível online.
+This report was removed from the online service. The last known status is shown.	Este relatório foi removido do serviço online. O último status conhecido é mostrado.
+Status updated	Status atualizado
+Loading...	Carregando...
+Close details	Fechar detalhes
+Launcher version	Versão do launcher

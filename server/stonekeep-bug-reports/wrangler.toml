@@ -1,0 +1,19 @@
+name = "stonekeep-bug-report"
+main = "src/worker.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[[durable_objects.bindings]]
+name = "REPORTS"
+class_name = "StonekeepReportDesk"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["StonekeepReportDesk"]
+
+# Edge limit per connection address, before the Durable Object is woken. namespace_id is an integer, unique in the
+# Cloudflare account and used by no other Worker; change it if it is already taken.
+[[ratelimits]]
+name = "REPORT_LIMITER"
+namespace_id = "6201"
+simple = { limit = 20, period = 60 }

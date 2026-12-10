@@ -51,7 +51,7 @@
     {
       "name": "windows-clang64-tests",
       "configurePreset": "windows-clang64-tests",
-      "targets": ["stonekeep_core_tests", "stonekeep_present_tests", "stonekeep_sprite_tests", "stonekeep_gfx_tests", "stonekeep_hmi_tests", "stonekeep_audio_tests", "stonekeep_synth_tests", "stonekeep_speech_tests", "stonekeep_dialogue_skip_tests", "stonekeep_infinite_health_tests", "stonekeep_levels_tests", "stonekeep_audio_pacer_tests", "stonekeep_audio_backend_tests", "stonekeep_audio_portable_tests", "stonekeep_sos_tests", "stonekeep_launcher_tests", "stonekeep_navigation_tests", "stonekeep_waypoint_tests", "stonekeep_objective_tests", "stonekeep_damage_multiplier_tests", "stonekeep_melee_flow_tests", "stonekeep_storage_tests", "stonekeep_discovery_tests", "stonekeep_l10n_tests", "stonekeep_gates_tests", "stonekeep_nav_evidence"]
+      "targets": ["stonekeep_core_tests", "stonekeep_present_tests", "stonekeep_sprite_tests", "stonekeep_gfx_tests", "stonekeep_hmi_tests", "stonekeep_audio_tests", "stonekeep_synth_tests", "stonekeep_speech_tests", "stonekeep_dialogue_skip_tests", "stonekeep_infinite_health_tests", "stonekeep_levels_tests", "stonekeep_audio_pacer_tests", "stonekeep_audio_backend_tests", "stonekeep_audio_portable_tests", "stonekeep_sos_tests", "stonekeep_launcher_tests", "stonekeep_navigation_tests", "stonekeep_waypoint_tests", "stonekeep_objective_tests", "stonekeep_damage_multiplier_tests", "stonekeep_melee_flow_tests", "stonekeep_storage_tests", "stonekeep_discovery_tests", "stonekeep_l10n_tests", "stonekeep_gates_tests", "stonekeep_nav_evidence", "stonekeep_exit_text_tests", "stonekeep_movie_clock_tests", "stonekeep_bug_report_tests"]
     }
   ],
   "testPresets": [
@@ -63,7 +63,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|l10n|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|waypoint_floors|objectives|gates|objectives_retail|objectives_progression|campaign_.*_unicorn)$"
+          "name": "^(core|l10n|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|waypoint_floors|objectives|gates|objectives_retail|objectives_progression|campaign_.*_unicorn|exit_text|movie_clock|bug_report)$"
         }
       }
     }

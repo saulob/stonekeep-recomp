@@ -34,5 +34,12 @@ FidelityFX CAS 1.20190610 - MIT (FidelityFX-CAS-MIT.txt)
   result kept inside the neighbourhood's range). Copyright (c) 2017-2019 Advanced Micro Devices, Inc.
   https://github.com/GPUOpen-Effects/FidelityFX-CAS
 
+Navigation icons - as published on SVG Repo
+  bug-report.svg: "Bug File" by Vectopus, Atlas Variety Line Icons, MIT License,
+  https://www.svgrepo.com/svg/456346/bug-file. Drawn scaled in the sidebar's colours; the file's contents are unchanged.
+  display.svg: "Display Television Tv Screen Gadget" by nickylimyeanfen, Inc Device Icons, CC Attribution License,
+  https://www.svgrepo.com/svg/381247/display-television-tv-screen-gadget. Drawn scaled in the sidebar's colours; the file's
+  contents are unchanged.
+
 The pcrecomp runtime, themepark-recomp's HMP parser and HMI SOS boundary, Trespasser's audio mixer, pacer and SDL3 output, Dear
 ImGui, nanosvg and the TRG launcher are MIT or zlib licensed; see NOTICE in the source tree.

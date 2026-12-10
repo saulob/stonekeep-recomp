@@ -87,10 +87,15 @@ void TestWindowScaleAt100150And225() {
 void TestPagesAndIcons() {
     const sk::PageId expected[] = {sk::PageId::kPlay, sk::PageId::kDisplay, sk::PageId::kGraphics,
                                    sk::PageId::kGameplay, sk::PageId::kCheats, sk::PageId::kControls,
-                                   sk::PageId::kAbout};
-    Check(std::size(sk::kPageOrder) == std::size(expected), "Play, Display, Graphics, Gameplay, Cheats, Controls and About");
+                                   sk::PageId::kBugReport, sk::PageId::kAbout};
+    Check(std::size(sk::kPageOrder) == std::size(expected),
+          "Play, Display, Graphics, Gameplay, Cheats, Controls, Bug Report and About");
     const sk::PageIconAsset* cheats_icon = sk::FindPageIcon(sk::PageId::kCheats);
     Check(cheats_icon && std::string(cheats_icon->file) == "cheats.svg", "the Cheats page uses cheats.svg, the other ports' icon");
+    const sk::PageIconAsset* report_icon = sk::FindPageIcon(sk::PageId::kBugReport);
+    Check(report_icon && std::string(report_icon->file) == "bug-report.svg", "the Bug Report page uses bug-report.svg");
+    Check(ReadSource("assets/launcher/icons/bug-report.svg").find("<svg") != std::string::npos,
+          "the Bug Report icon artwork is in the sources");
     for (size_t i = 0; i < std::size(expected); ++i) Check(sk::kPageOrder[i] == expected[i], "the pages keep their order");
     for (sk::PageId page : sk::kPageOrder) {
         Check(sk::FindPageIcon(page) != nullptr, "every page names an icon asset");
@@ -138,7 +143,13 @@ public:
         config.pages.push_back({"Gameplay", "", [](trg::Ui& ui) {
             sk::GameplayRows(ui, {{{"en", "English"}, {"pt-BR", "Portugu\xC3\xAAs (Brasil)"}}, "en"});
         }, nullptr, nullptr});
+        config.pages.push_back({"Cheats", "", [](trg::Ui& ui) { sk::CheatsRows(ui); }, nullptr, nullptr});
         config.pages.push_back({"Controls", "", [this](trg::Ui& ui) { sk::ControlsRows(ui, controls); }, nullptr, nullptr});
+        config.pages.push_back({"Bug Report", "", [this](trg::Ui& ui) {
+            ++bug_report_draws;
+            ui.Heading("1. Report the problem");
+            ui.Help("No personal user data is intentionally included.");
+        }, nullptr, nullptr});
         config.pages.push_back({"About", "", [this](trg::Ui& ui) { sk::AboutRows(ui, about, AboutCalls()); }, nullptr, nullptr});
         launcher_ = std::make_unique<trg::Launcher>(std::move(config));
     }
@@ -154,6 +165,7 @@ public:
     sk::ControlsPageView controls;
     sk::AboutPageView about;
     std::map<std::string, int> calls;
+    int bug_report_draws = 0;
 
     void Frames(int count = 1) {
         for (int i = 0; i < count; ++i) {
@@ -168,6 +180,7 @@ public:
         launcher_->GoToPage(page);
         Frames(3);
     }
+    int FindPage(const std::string& name) const { return launcher_->FindPage(name); }
     sk::IniSettingsStore& settings() { return settings_; }
     // 1 when the page body holds its widest row, 0 when a row runs past it, -1 when no page body was drawn.
     int BodyFits() const {
@@ -180,7 +193,8 @@ public:
 
 private:
     sk::PlayPageActions PlayCalls() {
-        return {[this](bool reinstall) { ++calls[reinstall ? "reinstall" : "import"]; }, [this] { ++calls["logs"]; }};
+        return {[this](bool reinstall) { ++calls[reinstall ? "reinstall" : "import"]; }, [this] { ++calls["logs"]; },
+                [this] { ++calls["report"]; }};
     }
     sk::AboutPageActions AboutCalls() {
         return {[this](const std::filesystem::path& folder) { ++calls["folder:" + folder.filename().string()]; },
@@ -208,7 +222,7 @@ void TestPagesDrawAt100150And225() {
         pages.controls.controllers = {"Xbox Controller"};
         pages.display.graphics_cards = {"Test GPU", "Test GPU (2)"};
         pages.about = sk::StonekeepAboutView(true, sk::InstallDir(), "GOG.com English", "1.2", "English", "English", "SDL  ImGui  TRG");
-        for (int page = 0; page < 6; ++page) {
+        for (int page = 0; page < int(std::size(sk::kPageOrder)); ++page) {
             pages.GoTo(page);
             Check(pages.BodyFits() == 1, "the page body holds its rows at 100, 150 and 225 percent");
         }
@@ -277,19 +291,32 @@ void TestResetKeepsTheGameAndSaves() {
     Check(store.Get(sk::settings::kFilter).empty(), "Reset all settings puts the filter back to its default");
 }
 
-void TestPagesOfferNoAudioTrophiesOrExtraPages() {
-    const std::string pages = ReadSource("src/launcher/launcher_pages.cpp") + ReadSource("src/launcher/main.cpp");
-    for (const char* gone : {"\"audio.", "\"Mute\"", "volume\"", "Volume\"", "\"Audio\"", "Trophies", "Bug Report",
-                             "Online"})
-        Check(pages.find(gone) == std::string::npos, "no Audio, Trophies, Bug Report or Online");
+void TestPagesOfferNoAudioTrophiesOrOnline() {
+    const std::string main = ReadSource("src/launcher/main.cpp");
+    const std::string pages = ReadSource("src/launcher/launcher_pages.cpp") + main;
+    for (const char* gone : {"\"audio.", "\"Mute\"", "volume\"", "Volume\"", "\"Audio\"", "Trophies", "Online"})
+        Check(pages.find(gone) == std::string::npos, "no Audio, Trophies or Online");
     for (const char* kept : {"SponsorCard", "kSponsorUrl", "Show settings file", "Reset all settings", "Detailed logging",
                              "Open logs folder", "Open saves and settings folder", "Open game folder"})
         Check(pages.find(kept) != std::string::npos, "About and the footer keep the reference ports' rows");
+    Check(main.find("result.name = \"Bug Report\";") != std::string::npos, "the launcher registers the Bug Report page");
+    Check(main.find("launcher_->GoToPage(launcher_->FindPage(\"Bug Report\"))") != std::string::npos,
+          "the Play page's report row opens Bug Report by name");
+    Check(ReadSource("src/launcher/launcher_pages.cpp").find("ui.ButtonRow(\"Bug Report\"") != std::string::npos,
+          "the Play page offers Bug Report");
     Check(std::string(sk::kSponsorUrl) == "https://github.com/sponsors/saulob", "the Sponsor link");
     Check(std::string(sk::kFooterNote) == "Play applies the changes. Save keeps them without starting.", "the footer note");
     for (const char* hotkey : {"\"F6\"", "\"F10\"", "\"F11 or Alt+Enter\"", "\"F12\"", "\"F9\"", "\"Alt+F4\""})
         Check(pages.find(hotkey) != std::string::npos, "Controls documents every hotkey the game has");
     Check(pages.find("\"F3\"") == std::string::npos, "F3 is the game's");
+}
+
+void TestBugReportPageIsReachedByItsName() {
+    TempFolder folder;
+    HeadlessPages pages(1.0f, folder.path() / "settings.ini");
+    Check(pages.FindPage("Bug Report") == 6, "Bug Report sits between Controls and About");
+    pages.GoTo(pages.FindPage("Bug Report"));
+    Check(pages.bug_report_draws > 0, "navigation reaches the Bug Report page");
 }
 
 void TestGraphicsOffersTheRendererAndItsResolutions() {
@@ -522,7 +549,8 @@ int main() {
     TestAboutButtonsUseStonekeepsFolders();
     TestLabelsAndChoices();
     TestResetKeepsTheGameAndSaves();
-    TestPagesOfferNoAudioTrophiesOrExtraPages();
+    TestPagesOfferNoAudioTrophiesOrOnline();
+    TestBugReportPageIsReachedByItsName();
     TestGraphicsOffersTheRendererAndItsResolutions();
     TestGameplayPageFollowsTheAlienationOne();
     TestChooserNeverPicksByItself();

@@ -232,6 +232,10 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
         if (ui.ButtonRow("Session log", "The previous session's log stays in the logs folder.", "Open logs folder") &&
             actions.open_logs)
             actions.open_logs();
+        if (ui.ButtonRow("Bug Report", "Sends the previous session's log to the developer, after a privacy filter.",
+                         "Report this problem") &&
+            actions.report)
+            actions.report();
     }
     if (view.releases.size() > 1) {
         ui.Row("Game version", "Each imported release keeps its own files and saves. Play starts the one chosen here.");

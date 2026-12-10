@@ -28,6 +28,7 @@ constexpr PageIconAsset kAssets[] = {
     {PageId::kGameplay, "gameplay.svg", 0.92f},
     {PageId::kCheats, "cheats.svg", 0.92f},
     {PageId::kControls, "controls.svg", 0.94f},
+    {PageId::kBugReport, "bug-report.svg", 0.88f},
     {PageId::kAbout, "about.svg", 0.88f},
 };
 

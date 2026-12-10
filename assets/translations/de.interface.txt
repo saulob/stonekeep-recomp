@@ -18,7 +18,6 @@ BY SAULOB	VON SAULOB
 Sponsor on GitHub	Auf GitHub unterstützen
 Play applies the changes. Save keeps them without starting.	Spielen übernimmt die Änderungen. Speichern behält sie, ohne zu starten.
 Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Eingabe  Spielen     Alt+F4  Beenden     Ctrl+S  Speichern
-PLAY	SPIELEN
 Quit	Beenden
 Save	Speichern
 Cancel	Abbrechen
@@ -372,3 +371,133 @@ Phrase::the installation is incomplete: 	die Installation ist unvollständig:
 Phrase::executable is supported, but the data matches none of the releases that use it (	Programmdatei wird unterstützt, aber die Daten passen zu keiner der Versionen, die sie verwenden (
 Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	keine Stonekeep-Programmdatei (SK.EXE oder PATCH\\SK_V12.EXE) in 
 Phrase::the installed version does not match its manifest	die installierte Version passt nicht zu ihrem Manifest
+Bug Report	Problem melden
+Report a problem and send it with one game log.	Melde ein Problem mit einem Spieldokument.
+Sends the previous session's log to the developer, after a privacy filter.	Sendet das Protokoll der letzten Sitzung nach einem Datenschutzfilter an den Entwickler.
+Report this problem	Diesen Fehler melden
+1. Report the problem	1. Problem beschreiben
+2. Choose one game log	2. Spieldokument wählen
+3. Preview what will be sent	3. Vorschau der Sendung
+4. Send	4. Senden
+No personal user data is intentionally included.	Es werden bewusst keine persönlichen Daten eingefügt.
+Before anything is sent, the launcher takes addresses, user and computer names, private folders and passwords out of the selected log. Automatic filtering cannot promise to catch everything, so open the preview if you want to check what goes out.	Vor dem Senden entfernt der Launcher Adressen, Benutzer- und Computernamen, private Ordner und Kennwörter aus dem ausgewählten Dokument. Der automatische Filter kann nicht alles erfassen; öffnen Sie die Vorschau, um zu prüfen, was gesendet wird.
+A report has a new reply	Ein Bericht hat eine neue Antwort
+A report has an update	Ein Bericht wurde aktualisiert
+The developer replied to one of your reports.	Der Entwickler hat auf einen Ihrer Berichte geantwortet.
+Its status changed since you last looked.	Der Status hat sich seit Ihrem letzten Blick geändert.
+Show	Anzeigen
+Please describe the problem, minimum 10 characters	Beschreiben Sie das Problem, mindestens 10 Zeichen
+What were you doing, what went wrong, and does it happen every time?	Was haben Sie getan, was ging schief und passiert es jedes Mal?
+No game log is available yet, so a report cannot be sent. Start the game once and try again.	Es gibt noch kein Spieldokument; ein Bericht kann nicht gesendet werden. Starten Sie das Spiel einmal und versuchen Sie es erneut.
+There is no game log to send.	Es gibt kein Spieldokument zum Senden.
+The newest logs of the game, most recent first. Only the one you choose is sent.	Die neuesten Spieldokumente, neueste zuerst. Nur das ausgewählte wird gesendet.
+Send this log	Dieses Dokument senden
+Current launcher session	Aktuelle Launcher-Sitzung
+Current session · Launcher + gameplay	Aktuelle Sitzung · Launcher + Spiel
+Last gameplay	Letztes Spiel
+Gameplay session	Spielsitzung
+Launcher only	Nur Launcher
+Selected log	Ausgewähltes Dokument
+Last written	Zuletzt geschrieben
+Size	Größe
+View selected log	Ausgewähltes Dokument anzeigen
+That log could not be read. Choose another one and try again.	Dieses Dokument konnte nicht gelesen werden. Wählen Sie ein anderes und versuchen Sie es erneut.
+Crash detected	Absturz erkannt
+Attach crash report	Absturzbericht anhängen
+Includes the crash dump to help diagnose the problem. A crash dump may contain process memory used for diagnostics, and it is not filtered like the log.	Enthält den Absturzspeicherauszug zur Diagnose. Er kann Prozessspeicher für die Diagnose enthalten und wird nicht wie das Dokument gefiltert.
+The crash dump of this session cannot be sent, so only the log is.	Der Absturzspeicherauszug dieser Sitzung kann nicht gesendet werden; nur das Dokument wird gesendet.
+Preview	Vorschau
+Shows exactly what will be sent, after the privacy filter.	Zeigt genau, was nach dem Datenschutzfilter gesendet wird.
+Open preview	Vorschau öffnen
+Close preview	Vorschau schließen
+Send report	Bericht senden
+Sends the selected log after the privacy filter is applied.	Sendet das ausgewählte Dokument nach dem Datenschutzfilter.
+Sending...	Senden...
+Sending your report...	Ihr Bericht wird gesendet...
+This takes a few seconds.	Das dauert einige Sekunden.
+Uploading the crash report...	Absturzbericht wird gesendet...
+This can take a little longer than the report itself.	Das kann etwas länger dauern als der Bericht selbst.
+Report sent successfully	Bericht erfolgreich gesendet
+Report ID:	Berichts-ID:
+Copy report ID	Berichts-ID kopieren
+Report ID copied.	Berichts-ID kopiert.
+The report was sent, but it could not be added to My reports on this PC.	Der Bericht wurde gesendet, konnte aber nicht zu Meine Berichte auf diesem PC hinzugefügt werden.
+The crash report was uploaded with it.	Der Absturzbericht wurde mitgesendet.
+The report was sent, but its crash report could not be uploaded.	Der Bericht wurde gesendet, aber sein Absturzbericht konnte nicht hochgeladen werden.
+Retry crash report upload	Absturzbericht erneut senden
+Too many reports were sent recently	Zu viele Berichte in letzter Zeit gesendet
+Daily report limit reached	Tageslimit für Berichte erreicht
+Please try again later	Versuchen Sie es später erneut
+Cannot reach the online service	Onlinedienst nicht erreichbar
+Check your connection and press Send report again; your text is kept.	Prüfen Sie Ihre Verbindung und senden Sie den Bericht erneut; Ihr Text bleibt erhalten.
+The report was not accepted	Der Bericht wurde nicht angenommen
+Change the description or choose another log, then send it again.	Ändern Sie die Beschreibung oder wählen Sie ein anderes Dokument und senden Sie erneut.
+The online service could not take the report	Der Onlinedienst konnte den Bericht nicht annehmen
+This is not your fault. Try again in a few minutes; your text is kept.	Das ist nicht Ihre Schuld. Versuchen Sie es in einigen Minuten erneut; Ihr Text bleibt erhalten.
+Loading Bug Report...	Problembericht wird geladen...
+Scanning recent game logs.	Aktuelle Spieldokumente werden durchsucht.
+Description	Beschreibung
+Project	Projekt
+Build	Build
+Game build	Spiel-Build
+Original language	Originalsprache
+SK.EXE SHA-256	SK.EXE SHA-256
+Operating system	Betriebssystem
+CPU	CPU
+GPU	GPU
+Graphics driver	Grafiktreiber
+RAM	RAM
+Display resolution	Bildschirmauflösung
+Display scale	Bildschirmskalierung
+Audio	Audio
+Navigation	Navigation
+Session	Sitzung
+Crash information	Absturzinformationen
+Log shortened to its end	Dokument auf das Ende gekürzt
+Log after privacy filtering	Dokument nach Datenschutzfilter
+Crash report	Absturzbericht
+sent as a file, not shown here	als Datei gesendet, hier nicht angezeigt
+New	Neu
+Investigating	In Prüfung
+Awaiting player test	Warten auf Spielertest
+Fixed	Behoben
+Cannot reproduce	Nicht reproduzierbar
+Duplicate	Duplikat
+Not a bug	Kein Fehler
+Closed	Geschlossen
+Fixed in version	Behoben in Version
+My reports	Meine Berichte
+No reports sent from this PC	Keine Berichte von diesem PC gesendet
+Only reports sent from this PC are listed here.	Hier erscheinen nur von diesem PC gesendete Berichte.
+Report ID	Berichts-ID
+Submitted	Gesendet
+Status	Status
+Updated	Aktualisiert
+What was sent	Was gesendet wurde
+Message from developer	Nachricht des Entwicklers
+New reply	Neue Antwort
+No longer available	Nicht mehr verfügbar
+Hide report	Bericht ausblenden
+View details	Details anzeigen
+Refresh	Aktualisieren
+Checking...	Prüfen...
+Remove from this PC	Von diesem PC entfernen
+Remove this report from this PC?	Diesen Bericht von diesem PC entfernen?
+Removes it from this list only. The report stays with the developer.	Entfernt ihn nur aus dieser Liste. Der Bericht bleibt beim Entwickler.
+Remove	Entfernen
+Send a new report	Neuen Bericht senden
+Please send a new Bug Report so we can receive fresh logs	Senden Sie einen neuen Bericht, damit wir aktuelle Protokolle erhalten
+Did this fix the issue?	Hat das das Problem behoben?
+Yes, fixed	Ja, behoben
+No, still happening	Nein, tritt weiterhin auf
+You confirmed that this issue is fixed	Sie haben bestätigt, dass dieses Problem behoben ist
+The issue is still happening	Das Problem tritt weiterhin auf
+Your answer could not be sent. Try again later.	Ihre Antwort konnte nicht gesendet werden. Versuchen Sie es später erneut.
+Could not reach the online service. Your answer was not sent.	Onlinedienst nicht erreichbar. Ihre Antwort wurde nicht gesendet.
+Could not check for updates. The last known status is shown.	Aktualisierungen konnten nicht geprüft werden. Der zuletzt bekannte Status wird angezeigt.
+This report is no longer available online.	Dieser Bericht ist online nicht mehr verfügbar.
+This report was removed from the online service. The last known status is shown.	Dieser Bericht wurde vom Onlinedienst entfernt. Der zuletzt bekannte Status wird angezeigt.
+Status updated	Status aktualisiert
+Loading...	Laden...
+Close details	Details schließen
+Launcher version	Launcher-Version

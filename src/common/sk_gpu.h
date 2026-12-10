@@ -23,6 +23,10 @@ void sk_gpu_assign_labels(sk_gpu_t* gpus, int count);
 int sk_gpu_find(const sk_gpu_t* gpus, int count, const char* request);
 /* The adapter labelled `request`, else the first usable one; -1 only when no adapter is usable. */
 int sk_gpu_resolve(const sk_gpu_t* gpus, int count, const char* request);
+/* The driver version (UMD) of the adapter labelled `request`, "" when unknown. */
+void sk_gpu_driver(const char* request, char* out, int cap);
+/* The adapter's dedicated video memory in MiB, 0 when unknown. */
+int sk_gpu_memory_mb(const char* request);
 
 #ifdef __cplusplus
 }

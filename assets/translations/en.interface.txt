@@ -18,7 +18,6 @@ BY SAULOB	BY SAULOB
 Sponsor on GitHub	Sponsor on GitHub
 Play applies the changes. Save keeps them without starting.	Play applies the changes. Save keeps them without starting.
 Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Enter  Play     Alt+F4  Quit     Ctrl+S  Save
-PLAY	PLAY
 Quit	Quit
 Save	Save
 Cancel	Cancel
@@ -372,3 +371,133 @@ Phrase::the installation is incomplete: 	the installation is incomplete:
 Phrase::executable is supported, but the data matches none of the releases that use it (	executable is supported, but the data matches none of the releases that use it (
 Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 
 Phrase::the installed version does not match its manifest	the installed version does not match its manifest
+Bug Report	Bug Report
+Report a problem and send it with one game log.	Report a problem and send it with one game log.
+Sends the previous session's log to the developer, after a privacy filter.	Sends the previous session's log to the developer, after a privacy filter.
+Report this problem	Report this problem
+1. Report the problem	1. Report the problem
+2. Choose one game log	2. Choose one game log
+3. Preview what will be sent	3. Preview what will be sent
+4. Send	4. Send
+No personal user data is intentionally included.	No personal user data is intentionally included.
+Before anything is sent, the launcher takes addresses, user and computer names, private folders and passwords out of the selected log. Automatic filtering cannot promise to catch everything, so open the preview if you want to check what goes out.	Before anything is sent, the launcher takes addresses, user and computer names, private folders and passwords out of the selected log. Automatic filtering cannot promise to catch everything, so open the preview if you want to check what goes out.
+A report has a new reply	A report has a new reply
+A report has an update	A report has an update
+The developer replied to one of your reports.	The developer replied to one of your reports.
+Its status changed since you last looked.	Its status changed since you last looked.
+Show	Show
+Please describe the problem, minimum 10 characters	Please describe the problem, minimum 10 characters
+What were you doing, what went wrong, and does it happen every time?	What were you doing, what went wrong, and does it happen every time?
+No game log is available yet, so a report cannot be sent. Start the game once and try again.	No game log is available yet, so a report cannot be sent. Start the game once and try again.
+There is no game log to send.	There is no game log to send.
+The newest logs of the game, most recent first. Only the one you choose is sent.	The newest logs of the game, most recent first. Only the one you choose is sent.
+Send this log	Send this log
+Current launcher session	Current launcher session
+Current session · Launcher + gameplay	Current session · Launcher + gameplay
+Last gameplay	Last gameplay
+Gameplay session	Gameplay session
+Launcher only	Launcher only
+Selected log	Selected log
+Last written	Last written
+Size	Size
+View selected log	View selected log
+That log could not be read. Choose another one and try again.	That log could not be read. Choose another one and try again.
+Crash detected	Crash detected
+Attach crash report	Attach crash report
+Includes the crash dump to help diagnose the problem. A crash dump may contain process memory used for diagnostics, and it is not filtered like the log.	Includes the crash dump to help diagnose the problem. A crash dump may contain process memory used for diagnostics, and it is not filtered like the log.
+The crash dump of this session cannot be sent, so only the log is.	The crash dump of this session cannot be sent, so only the log is.
+Preview	Preview
+Shows exactly what will be sent, after the privacy filter.	Shows exactly what will be sent, after the privacy filter.
+Open preview	Open preview
+Close preview	Close preview
+Send report	Send report
+Sends the selected log after the privacy filter is applied.	Sends the selected log after the privacy filter is applied.
+Sending...	Sending...
+Sending your report...	Sending your report...
+This takes a few seconds.	This takes a few seconds.
+Uploading the crash report...	Uploading the crash report...
+This can take a little longer than the report itself.	This can take a little longer than the report itself.
+Report sent successfully	Report sent successfully
+Report ID:	Report ID:
+Copy report ID	Copy report ID
+Report ID copied.	Report ID copied.
+The report was sent, but it could not be added to My reports on this PC.	The report was sent, but it could not be added to My reports on this PC.
+The crash report was uploaded with it.	The crash report was uploaded with it.
+The report was sent, but its crash report could not be uploaded.	The report was sent, but its crash report could not be uploaded.
+Retry crash report upload	Retry crash report upload
+Too many reports were sent recently	Too many reports were sent recently
+Daily report limit reached	Daily report limit reached
+Please try again later	Please try again later
+Cannot reach the online service	Cannot reach the online service
+Check your connection and press Send report again; your text is kept.	Check your connection and press Send report again; your text is kept.
+The report was not accepted	The report was not accepted
+Change the description or choose another log, then send it again.	Change the description or choose another log, then send it again.
+The online service could not take the report	The online service could not take the report
+This is not your fault. Try again in a few minutes; your text is kept.	This is not your fault. Try again in a few minutes; your text is kept.
+Loading Bug Report...	Loading Bug Report...
+Scanning recent game logs.	Scanning recent game logs.
+Description	Description
+Project	Project
+Build	Build
+Game build	Game build
+Original language	Original language
+SK.EXE SHA-256	SK.EXE SHA-256
+Operating system	Operating system
+CPU	CPU
+GPU	GPU
+Graphics driver	Graphics driver
+RAM	RAM
+Display resolution	Display resolution
+Display scale	Display scale
+Audio	Audio
+Navigation	Navigation
+Session	Session
+Crash information	Crash information
+Log shortened to its end	Log shortened to its end
+Log after privacy filtering	Log after privacy filtering
+Crash report	Crash report
+sent as a file, not shown here	sent as a file, not shown here
+New	New
+Investigating	Investigating
+Awaiting player test	Awaiting player test
+Fixed	Fixed
+Cannot reproduce	Cannot reproduce
+Duplicate	Duplicate
+Not a bug	Not a bug
+Closed	Closed
+Fixed in version	Fixed in version
+My reports	My reports
+No reports sent from this PC	No reports sent from this PC
+Only reports sent from this PC are listed here.	Only reports sent from this PC are listed here.
+Report ID	Report ID
+Submitted	Submitted
+Status	Status
+Updated	Updated
+What was sent	What was sent
+Message from developer	Message from developer
+New reply	New reply
+No longer available	No longer available
+Hide report	Hide report
+View details	View details
+Refresh	Refresh
+Checking...	Checking...
+Remove from this PC	Remove from this PC
+Remove this report from this PC?	Remove this report from this PC?
+Removes it from this list only. The report stays with the developer.	Removes it from this list only. The report stays with the developer.
+Remove	Remove
+Send a new report	Send a new report
+Please send a new Bug Report so we can receive fresh logs	Please send a new Bug Report so we can receive fresh logs
+Did this fix the issue?	Did this fix the issue?
+Yes, fixed	Yes, fixed
+No, still happening	No, still happening
+You confirmed that this issue is fixed	You confirmed that this issue is fixed
+The issue is still happening	The issue is still happening
+Your answer could not be sent. Try again later.	Your answer could not be sent. Try again later.
+Could not reach the online service. Your answer was not sent.	Could not reach the online service. Your answer was not sent.
+Could not check for updates. The last known status is shown.	Could not check for updates. The last known status is shown.
+This report is no longer available online.	This report is no longer available online.
+This report was removed from the online service. The last known status is shown.	This report was removed from the online service. The last known status is shown.
+Status updated	Status updated
+Loading...	Loading...
+Close details	Close details
+Launcher version	Launcher version

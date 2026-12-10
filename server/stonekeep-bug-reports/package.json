@@ -1,0 +1,14 @@
+{
+  "name": "stonekeep-bug-report",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stonekeep Recompiled: bug report service (reports and a private admin dashboard; no telemetry)",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

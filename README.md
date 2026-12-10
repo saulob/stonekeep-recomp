@@ -170,6 +170,22 @@ For a headless check (no window, no audio):
 .\build\cmake\clang64\stonekeep.exe --game "<imported folder>" --headless --seconds 20 --frames-dir build\frames
 ```
 
+### Reporting problems
+
+The launcher's **Bug Report** page sends one report with one game log. Describe the
+problem, choose the session's log (the crashed or newest gameplay session is selected
+first), preview exactly what will go out if you want, and press **Send report**. You get
+an `SK-XXXXXX` report ID; **Copy report ID** puts it on the clipboard. **My reports**
+keeps the reports sent from this PC and shows their status and any developer message.
+
+Nothing is sent before you press Send report. The launcher removes addresses, user and
+computer names, private folders, e-mail addresses and passwords from the selected log,
+and sends only the fields shown in the preview. On Windows a crashed session also writes
+a `stonekeep_NNN.dmp` beside its log; the page marks that log **Crash detected** and
+offers **Attach crash report**, on by default. A crash dump can contain process memory
+used for diagnostics and is not filtered like the log, so untick it if you would rather
+not send it. The details are in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
+
 ## Analysis
 
 ```powershell

@@ -301,17 +301,38 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
 
     # The launcher's pages without its window, for the launcher and the headless tests.
     add_library(stonekeep_launcher_pages STATIC
+        src/launcher/bug_report.cpp
+        src/launcher/bug_report_client.cpp
+        src/launcher/bug_report_facts.cpp
+        src/launcher/bug_report_page.cpp
+        src/launcher/http_post.cpp
         src/launcher/install_chooser.cpp
+        src/launcher/json_lite.cpp
         src/launcher/launcher_pages.cpp
+        src/launcher/log_scrubber.cpp
+        src/launcher/my_reports_page.cpp
         src/launcher/page_icons.cpp
+        src/launcher/report_history.cpp
         src/launcher/settings_store.cpp
         "${STONEKEEP_PAGE_ICON_SOURCE}")
     target_include_directories(stonekeep_launcher_pages PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
                                "${CMAKE_SOURCE_DIR}/third_party")
     target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg)
+    if(WIN32)
+        target_link_libraries(stonekeep_launcher_pages PRIVATE winhttp bcrypt advapi32)
+    else()
+        find_package(OpenSSL QUIET)
+        if(OpenSSL_FOUND)
+            target_link_libraries(stonekeep_launcher_pages PRIVATE OpenSSL::SSL OpenSSL::Crypto)
+            target_compile_definitions(stonekeep_launcher_pages PRIVATE SK_HAVE_OPENSSL)
+        endif()
+    endif()
     target_compile_definitions(stonekeep_launcher_pages PRIVATE _CRT_SECURE_NO_WARNINGS)
-    set_source_files_properties(src/launcher/install_chooser.cpp src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp PROPERTIES
-                                COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+    set_source_files_properties(src/launcher/install_chooser.cpp src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp
+                                src/launcher/bug_report.cpp src/launcher/bug_report_client.cpp src/launcher/bug_report_facts.cpp
+                                src/launcher/bug_report_page.cpp src/launcher/http_post.cpp src/launcher/json_lite.cpp
+                                src/launcher/log_scrubber.cpp src/launcher/my_reports_page.cpp src/launcher/report_history.cpp
+                                PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 
 add_executable(stonekeep_validate EXCLUDE_FROM_ALL tools/validate.cpp)
@@ -573,4 +594,12 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_launcher_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_launcher_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME launcher COMMAND stonekeep_launcher_tests)
+
+    # The Bug Report page's work without a window or a network: JSON, the service address, log choice, the privacy filter,
+    # the report and its preview, the client against a stand-in transport, My reports and the crash dump rules.
+    add_executable(stonekeep_bug_report_tests tests/bug_report_tests.cpp)
+    target_link_libraries(stonekeep_bug_report_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_bug_report_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_bug_report_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME bug_report COMMAND stonekeep_bug_report_tests)
 endif()

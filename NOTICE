@@ -33,6 +33,12 @@ tracker (src/runtime/objective_policy.*, objectives.*: the current objective, co
 a load rebuilt quietly from the game's state, and the published snapshot) and of tests/objective_tests.c follows the same
 project's objective_policy and objectives; Stonekeep's table, conditions and texts are this project's own.
 
+The Bug Report client (src/launcher/bug_report*, my_reports_page*, report_history*, log_scrubber*, http_post* and
+json_lite*) and its headless checks reuse the same author's Trespasser Recompiled implementation, MIT licensed, and follow
+the Dragon's Crown Pro and Odin Sphere launchers as the behavioural reference, adapted to Stonekeep's logs, crash reports
+and settings. The Cloudflare Worker (server/stonekeep-bug-reports) follows the same projects' Durable Object, dashboard and
+worker.ps1 layout, with the Stonekeep service name, fields, ticket prefix and tests.
+
 FluidSynth 2.6.3 (GNU LGPL 2.1 or later) plays the Enhanced music. It is built from the pinned upstream source
 (https://github.com/FluidSynth/fluidsynth, commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b) as the dynamically linked
 libfluidsynth-3.dll, without GLib, readline, libsndfile or audio drivers.

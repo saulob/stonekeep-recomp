@@ -64,3 +64,58 @@ int sk_gpu_resolve(const sk_gpu_t* gpus, int count, const char* request) {
         if (gpus[i].label[0]) return i;
     return -1;
 }
+
+typedef struct {
+    char label[SK_GPU_LABEL_MAX];
+    char driver[48];
+    int memory_mb;
+} adapter_info_t;
+
+static void adapter_info(IDXGIAdapter1* adapter, adapter_info_t* info) {
+    DXGI_ADAPTER_DESC1 desc;
+    LARGE_INTEGER umd;
+    info->driver[0] = 0;
+    info->memory_mb = 0;
+    if (FAILED(IDXGIAdapter1_GetDesc1(adapter, &desc)) || (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) return;
+    info->memory_mb = (int)(desc.DedicatedVideoMemory / (1024 * 1024));
+    if (SUCCEEDED(IDXGIAdapter1_CheckInterfaceSupport(adapter, &IID_IDXGIDevice, &umd))) {
+        snprintf(info->driver, sizeof info->driver, "%u.%u.%u.%u",
+                 (unsigned)HIWORD(umd.HighPart), (unsigned)LOWORD(umd.HighPart),
+                 (unsigned)HIWORD(umd.LowPart), (unsigned)LOWORD(umd.LowPart));
+    }
+}
+
+static int find_adapter(const char* request, adapter_info_t* info) {
+    IDXGIFactory1* factory = NULL;
+    IDXGIAdapter1* adapter = NULL;
+    sk_gpu_t gpus[SK_GPU_MAX];
+    int count = 0, found = -1;
+    if (FAILED(CreateDXGIFactory1(&IID_IDXGIFactory1, (void**)&factory))) return -1;
+    while (count < SK_GPU_MAX && SUCCEEDED(IDXGIFactory1_EnumAdapters1(factory, (UINT)count, &adapter))) {
+        adapter_name(adapter, gpus[count].name);
+        IDXGIAdapter1_Release(adapter);
+        count++;
+    }
+    sk_gpu_assign_labels(gpus, count);
+    const int index = sk_gpu_resolve(gpus, count, request);
+    if (index >= 0 && (UINT)index < (UINT)count && SUCCEEDED(IDXGIFactory1_EnumAdapters1(factory, (UINT)index, &adapter))) {
+        snprintf(info->label, sizeof info->label, "%s", gpus[index].label);
+        adapter_info(adapter, info);
+        IDXGIAdapter1_Release(adapter);
+        found = index;
+    }
+    IDXGIFactory1_Release(factory);
+    return found;
+}
+
+void sk_gpu_driver(const char* request, char* out, int cap) {
+    adapter_info_t info = {0};
+    if (!out || cap <= 0) return;
+    out[0] = 0;
+    if (find_adapter(request, &info) >= 0) snprintf(out, (size_t)cap, "%s", info.driver);
+}
+
+int sk_gpu_memory_mb(const char* request) {
+    adapter_info_t info = {0};
+    return find_adapter(request, &info) >= 0 ? info.memory_mb : 0;
+}

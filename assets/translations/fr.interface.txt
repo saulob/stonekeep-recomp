@@ -18,7 +18,6 @@ BY SAULOB	PAR SAULOB
 Sponsor on GitHub	Soutenir sur GitHub
 Play applies the changes. Save keeps them without starting.	Jouer applique les changements. Enregistrer les conserve sans lancer le jeu.
 Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Entrée  Jouer     Alt+F4  Quitter     Ctrl+S  Enregistrer
-PLAY	JOUER
 Quit	Quitter
 Save	Enregistrer
 Cancel	Annuler
@@ -372,3 +371,133 @@ Phrase::the installation is incomplete: 	l'installation est incomplète :
 Phrase::executable is supported, but the data matches none of the releases that use it (	exécutable est pris en charge, mais les données ne correspondent à aucune des versions qui l'utilisent (
 Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	aucun exécutable de Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE) dans 
 Phrase::the installed version does not match its manifest	la version installée ne correspond pas à son manifeste
+Bug Report	Signaler un problème
+Report a problem and send it with one game log.	Signalez un problème avec un journal du jeu.
+Sends the previous session's log to the developer, after a privacy filter.	Envoie le journal de la session précédente au développeur, après filtrage de la vie privée.
+Report this problem	Signaler ce problème
+1. Report the problem	1. Signalez le problème
+2. Choose one game log	2. Choisissez un journal du jeu
+3. Preview what will be sent	3. Prévisualisez ce qui sera envoyé
+4. Send	4. Envoyer
+No personal user data is intentionally included.	Aucune donnée personnelle n'est incluse volontairement.
+Before anything is sent, the launcher takes addresses, user and computer names, private folders and passwords out of the selected log. Automatic filtering cannot promise to catch everything, so open the preview if you want to check what goes out.	Avant l'envoi, le lanceur retire du journal sélectionné les adresses, les noms d'utilisateur et d'ordinateur, les dossiers privés et les mots de passe. Le filtrage automatique ne peut pas tout garantir ; ouvrez l'aperçu pour vérifier ce qui part.
+A report has a new reply	Un rapport a une nouvelle réponse
+A report has an update	Un rapport a été mis à jour
+The developer replied to one of your reports.	Le développeur a répondu à l'un de vos rapports.
+Its status changed since you last looked.	Son état a changé depuis votre dernière consultation.
+Show	Afficher
+Please describe the problem, minimum 10 characters	Décrivez le problème, 10 caractères minimum
+What were you doing, what went wrong, and does it happen every time?	Que faisiez-vous, que s'est-il passé et cela arrive-t-il à chaque fois ?
+No game log is available yet, so a report cannot be sent. Start the game once and try again.	Aucun journal du jeu n'est encore disponible ; l'envoi est impossible. Lancez le jeu une fois puis réessayez.
+There is no game log to send.	Il n'y a aucun journal du jeu à envoyer.
+The newest logs of the game, most recent first. Only the one you choose is sent.	Les journaux les plus récents du jeu, du plus récent au plus ancien. Seul celui choisi est envoyé.
+Send this log	Envoyer ce journal
+Current launcher session	Session actuelle du lanceur
+Current session · Launcher + gameplay	Session actuelle · Lanceur + jeu
+Last gameplay	Dernière partie
+Gameplay session	Session de jeu
+Launcher only	Lanceur seulement
+Selected log	Journal sélectionné
+Last written	Dernière écriture
+Size	Taille
+View selected log	Voir le journal sélectionné
+That log could not be read. Choose another one and try again.	Ce journal n'a pas pu être lu. Choisissez-en un autre et réessayez.
+Crash detected	Plantage détecté
+Attach crash report	Joindre le rapport de plantage
+Includes the crash dump to help diagnose the problem. A crash dump may contain process memory used for diagnostics, and it is not filtered like the log.	Inclut le vidage mémoire du plantage pour aider au diagnostic. Il peut contenir de la mémoire du processus utilisée pour le diagnostic et n'est pas filtré comme le journal.
+The crash dump of this session cannot be sent, so only the log is.	Le vidage mémoire de cette session ne peut pas être envoyé ; seul le journal le sera.
+Preview	Aperçu
+Shows exactly what will be sent, after the privacy filter.	Montre exactement ce qui sera envoyé, après le filtrage de la vie privée.
+Open preview	Ouvrir l'aperçu
+Close preview	Fermer l'aperçu
+Send report	Envoyer le rapport
+Sends the selected log after the privacy filter is applied.	Envoie le journal sélectionné après application du filtrage de la vie privée.
+Sending...	Envoi...
+Sending your report...	Envoi de votre rapport...
+This takes a few seconds.	Cela prend quelques secondes.
+Uploading the crash report...	Envoi du rapport de plantage...
+This can take a little longer than the report itself.	Cela peut prendre un peu plus de temps que le rapport lui-même.
+Report sent successfully	Rapport envoyé avec succès
+Report ID:	ID du rapport :
+Copy report ID	Copier l'ID du rapport
+Report ID copied.	ID du rapport copié.
+The report was sent, but it could not be added to My reports on this PC.	Le rapport a été envoyé, mais n'a pas pu être ajouté à Mes rapports sur ce PC.
+The crash report was uploaded with it.	Le rapport de plantage a été envoyé avec.
+The report was sent, but its crash report could not be uploaded.	Le rapport a été envoyé, mais son rapport de plantage n'a pas pu être envoyé.
+Retry crash report upload	Réessayer l'envoi du rapport de plantage
+Too many reports were sent recently	Trop de rapports envoyés récemment
+Daily report limit reached	Limite quotidienne de rapports atteinte
+Please try again later	Réessayez plus tard
+Cannot reach the online service	Service en ligne inaccessible
+Check your connection and press Send report again; your text is kept.	Vérifiez votre connexion et appuyez de nouveau sur Envoyer le rapport ; votre texte est conservé.
+The report was not accepted	Le rapport n'a pas été accepté
+Change the description or choose another log, then send it again.	Modifiez la description ou choisissez un autre journal, puis renvoyez.
+The online service could not take the report	Le service en ligne n'a pas pu recevoir le rapport
+This is not your fault. Try again in a few minutes; your text is kept.	Ce n'est pas votre faute. Réessayez dans quelques minutes ; votre texte est conservé.
+Loading Bug Report...	Chargement du rapport...
+Scanning recent game logs.	Analyse des journaux récents du jeu.
+Description	Description
+Project	Projet
+Build	Compilation
+Game build	Compilation du jeu
+Original language	Langue d'origine
+SK.EXE SHA-256	SK.EXE SHA-256
+Operating system	Système d'exploitation
+CPU	Processeur
+GPU	GPU
+Graphics driver	Pilote graphique
+RAM	RAM
+Display resolution	Résolution de l'écran
+Display scale	Échelle d'affichage
+Audio	Audio
+Navigation	Navigation
+Session	Session
+Crash information	Informations sur le plantage
+Log shortened to its end	Journal réduit à sa fin
+Log after privacy filtering	Journal après filtrage de la vie privée
+Crash report	Rapport de plantage
+sent as a file, not shown here	envoyé comme fichier, non affiché ici
+New	Nouveau
+Investigating	En cours d'analyse
+Awaiting player test	En attente du test du joueur
+Fixed	Corrigé
+Cannot reproduce	Impossible à reproduire
+Duplicate	Doublon
+Not a bug	Ce n'est pas un bug
+Closed	Fermé
+Fixed in version	Corrigé dans la version
+My reports	Mes rapports
+No reports sent from this PC	Aucun rapport envoyé depuis ce PC
+Only reports sent from this PC are listed here.	Seuls les rapports envoyés depuis ce PC sont listés ici.
+Report ID	ID du rapport
+Submitted	Envoyé
+Status	État
+Updated	Mis à jour
+What was sent	Ce qui a été envoyé
+Message from developer	Message du développeur
+New reply	Nouvelle réponse
+No longer available	Plus disponible
+Hide report	Masquer le rapport
+View details	Voir les détails
+Refresh	Actualiser
+Checking...	Vérification...
+Remove from this PC	Retirer de ce PC
+Remove this report from this PC?	Retirer ce rapport de ce PC ?
+Removes it from this list only. The report stays with the developer.	Le retire de cette liste seulement. Le rapport reste chez le développeur.
+Remove	Retirer
+Send a new report	Envoyer un nouveau rapport
+Please send a new Bug Report so we can receive fresh logs	Envoyez un nouveau rapport pour que nous recevions des journaux récents
+Did this fix the issue?	Cela a-t-il corrigé le problème ?
+Yes, fixed	Oui, corrigé
+No, still happening	Non, toujours présent
+You confirmed that this issue is fixed	Vous avez confirmé que ce problème est corrigé
+The issue is still happening	Le problème est toujours présent
+Your answer could not be sent. Try again later.	Votre réponse n'a pas pu être envoyée. Réessayez plus tard.
+Could not reach the online service. Your answer was not sent.	Service en ligne inaccessible. Votre réponse n'a pas été envoyée.
+Could not check for updates. The last known status is shown.	Impossible de vérifier les mises à jour. Le dernier état connu est affiché.
+This report is no longer available online.	Ce rapport n'est plus disponible en ligne.
+This report was removed from the online service. The last known status is shown.	Ce rapport a été retiré du service en ligne. Le dernier état connu est affiché.
+Status updated	État mis à jour
+Loading...	Chargement...
+Close details	Fermer les détails
+Launcher version	Version du lanceur

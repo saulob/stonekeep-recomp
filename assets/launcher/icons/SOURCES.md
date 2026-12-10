@@ -18,7 +18,7 @@ go wherever the icon goes.
 Adapted for the launcher: renamed from `display-television-tv-screen-gadget-svgrepo-com.svg` and drawn scaled, in the
 sidebar's colours. The file's contents are unchanged.
 
-`bug-report.svg` is under the MIT License; its notice is in `packaging/licenses/THIRD-PARTY-LICENSES.txt`. Adapted for the
+`bug-report.svg` is under the MIT License; its notice is in `packaging/licenses/THIRD-PARTY-NOTICES.txt`. Adapted for the
 launcher: renamed from `bug-file-svgrepo-com.svg` and drawn scaled, in the sidebar's colours. The file's contents are
 unchanged.
 

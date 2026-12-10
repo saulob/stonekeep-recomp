@@ -4,13 +4,15 @@
   targets. With -BootGamePath it also runs the headless boot check on a private
   copy of the game files, using an already built stonekeep.exe.
   With -NavigationOnly it runs the campaign GPS checks through CTest.
+  With -BugReportOnly it runs the Bug Report launcher checks and the Worker tests.
 #>
 [CmdletBinding()]
 param(
     [string]$BootGamePath,
     [string]$BootExecutable,
     [switch]$NavigationOnly,
-    [switch]$LocalizationOnly
+    [switch]$LocalizationOnly,
+    [switch]$BugReportOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -64,6 +66,30 @@ try {
         return
     }
 
+    if ($BugReportOnly) {
+        Write-Host '== Bug Report =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_bug_report_tests stonekeep_launcher_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 -R '^(bug_report|launcher)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Bug Report tests failed' }
+        & (Join-Path $PSScriptRoot 'worker.ps1') -Check
+        if ($LASTEXITCODE -ne 0) { throw 'worker.ps1 -Check failed' }
+        $node = Get-Command node -ErrorAction SilentlyContinue
+        if (-not $node) { throw 'Node.js is required for the Bug Report Worker tests' }
+        Push-Location (Join-Path $root 'server\stonekeep-bug-reports')
+        try {
+            & node --test 'test/*.test.js'
+            if ($LASTEXITCODE -ne 0) { throw 'Bug Report Worker tests failed' }
+        } finally {
+            Pop-Location
+        }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Bug Report tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
     $python = Get-Command py -ErrorAction SilentlyContinue
     if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
     else { $pythonExe = 'python'; $pythonArgs = @() }
@@ -90,6 +116,18 @@ try {
     }
     & ctest --preset windows-clang64-tests
     if ($LASTEXITCODE -ne 0) { throw 'CTest failed' }
+
+    $node = Get-Command node -ErrorAction SilentlyContinue
+    if ($node) {
+        Write-Host '== Bug Report Worker =='
+        Push-Location (Join-Path $root 'server\stonekeep-bug-reports')
+        try {
+            & node --test 'test/*.test.js'
+            if ($LASTEXITCODE -ne 0) { throw 'Bug Report Worker tests failed' }
+        } finally {
+            Pop-Location
+        }
+    }
 
     if ($BootGamePath) {
         Write-Host '== Headless boot check =='

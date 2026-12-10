@@ -37,6 +37,7 @@ struct PlayPageView {
 struct PlayPageActions {
     std::function<void(bool reinstall)> import;
     std::function<void()> open_logs;
+    std::function<void()> report;
 };
 
 void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& actions);
