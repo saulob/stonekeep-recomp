@@ -487,6 +487,7 @@ if(STONEKEEP_BUILD_TESTS)
 
     add_executable(stonekeep_dialogue_skip_tests tests/dialogue_skip_tests.cpp src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_dialogue_skip_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(stonekeep_dialogue_skip_tests PRIVATE Threads::Threads)
     target_compile_options(stonekeep_dialogue_skip_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME dialogue_skip COMMAND stonekeep_dialogue_skip_tests)
 

@@ -1,8 +1,10 @@
 // Skip Dialogue without the game: the press mailbox, the edge of a button or key, and the page plan against the game's own
 // paging rule (0x430D52).
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include <thread>
 
 extern "C" {
 #include "runtime/dialogue_skip.h"
@@ -124,6 +126,26 @@ void TestThePlanKeepsTheGamesOwnWays() {
           "the game's page length and page starts");
 }
 
+void TestTheCpuClockRejectsMissingAndBackwardsSamples() {
+    const int64_t first = sk_skip_thread_cpu_ns();
+    const int64_t second = sk_skip_thread_cpu_ns();
+    Check(first >= 0 && second >= first, "the thread's CPU clock is readable and does not run backwards");
+    Check(sk_skip_cpu_delta_ns(first, second) == second - first, "two valid samples give their difference");
+    Check(sk_skip_cpu_delta_ns(-1, second) == -1, "a missing start is unavailable");
+    Check(sk_skip_cpu_delta_ns(first, -1) == -1, "a missing end is unavailable");
+    Check(sk_skip_cpu_delta_ns(200, 100) == -1, "a final sample before the start never underflows");
+    Check(sk_skip_cpu_delta_ns(100, 200) == 100, "a later sample is its difference");
+    Check(sk_skip_cpu_delta_ns(first, first) == 0, "the same sample is zero");
+}
+
+void TestAThreadIsIdentifiedSoItsCpuIsNotBorrowed() {
+    const uint64_t here = sk_skip_thread_id();
+    std::atomic<uint64_t> other{0};
+    std::thread thread([&other] { other = sk_skip_thread_id(); });
+    thread.join();
+    Check(here != 0 && other.load() != 0 && here != other.load(), "another thread has another identity");
+}
+
 }  // namespace
 
 void TestTheTargetOfAPress() {
@@ -192,6 +214,8 @@ int main() {
     TestAButtonCountsOnItsEdgeOnly();
     TestEveryPageButTheLastSeeksToWhereTheGameTurnsIt();
     TestThePlanKeepsTheGamesOwnWays();
+    TestTheCpuClockRejectsMissingAndBackwardsSamples();
+    TestAThreadIsIdentifiedSoItsCpuIsNotBorrowed();
     TestTheTargetOfAPress();
     TestAMoviePressIsOwnedAndNeverPostedToADialogue();
     TestOneMovieKeyPulsePerPress();

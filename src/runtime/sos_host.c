@@ -7,6 +7,7 @@
 #include "dos32.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "audio/audio_log.h"
@@ -69,7 +70,8 @@ static struct {
     char name[12];
     const char* outcome;
     uint32_t page;
-    uint64_t start_ns, start_cpu_ns, ticks, waits, wait_ns, queries, steps, page_changes, skips, page_skips;
+    uint64_t start_ns, start_thread, ticks, waits, wait_ns, queries, steps, page_changes, skips, page_skips;
+    int64_t start_cpu_ns;
     uint64_t latency_max_ns, underruns, stalls, frames;
 } g_line;
 static uint64_t (*g_frame_count)(void);
@@ -528,6 +530,7 @@ static void line_begin(void) {
     g_line.page = 0xFFFFFFFFu;
     g_line.start_ns = sk_skip_now_ns();
     g_line.start_cpu_ns = sk_skip_thread_cpu_ns();
+    g_line.start_thread = sk_skip_thread_id();
     g_line.underruns = audio.underruns;
     g_line.stalls = audio.producer_stalls;
     g_line.frames = g_frame_count ? g_frame_count() : 0;
@@ -540,17 +543,25 @@ static void line_end(void) {
     g_line.active = 0;
     audio_diagnostics_t audio;
     audio_get_diagnostics(&audio);
-    const uint64_t wall = sk_skip_now_ns() - g_line.start_ns, cpu = sk_skip_thread_cpu_ns() - g_line.start_cpu_ns;
+    const uint64_t wall = sk_skip_now_ns() - g_line.start_ns;
+    const int64_t cpu = g_line.start_thread == sk_skip_thread_id()
+                            ? sk_skip_cpu_delta_ns(g_line.start_cpu_ns, sk_skip_thread_cpu_ns())
+                            : -1;
     const double seconds = wall > 0 ? (double)wall / 1e9 : 1.0;
+    char cpu_text[64];
+    if (cpu >= 0)
+        snprintf(cpu_text, sizeof cpu_text, "%.3f s (%.1f%%)", (double)cpu / 1e9, 100.0 * (double)cpu / (seconds * 1e9));
+    else
+        snprintf(cpu_text, sizeof cpu_text, "unavailable");
     host_log_perf("speech", "dialogue %s %s after %.3f s: Skip Dialogue %s, %llu loop ticks (%.1f/s), %llu waits for the mixer (%.3f s, %.1f%%), "
              "%llu position queries (%.1f/s), %llu subtitle/gesture steps, %llu page changes, %llu skips (%llu to the next page, slowest "
-             "%.2f ms after the press), game thread CPU %.3f s (%.1f%%), %llu frames presented, %llu underruns, %llu producer stalls",
+             "%.2f ms after the press), game thread CPU %s, %llu frames presented, %llu underruns, %llu producer stalls",
              g_line.name[0] ? g_line.name : "(the game's own stream)", g_line.outcome ? g_line.outcome : "completed", seconds,
              sk_skip_enabled() ? "on" : "off", (unsigned long long)g_line.ticks, (double)g_line.ticks / seconds,
              (unsigned long long)g_line.waits, (double)g_line.wait_ns / 1e9, 100.0 * (double)g_line.wait_ns / (seconds * 1e9),
              (unsigned long long)g_line.queries, (double)g_line.queries / seconds, (unsigned long long)g_line.steps,
              (unsigned long long)g_line.page_changes, (unsigned long long)g_line.skips, (unsigned long long)g_line.page_skips,
-             ms(g_line.latency_max_ns), (double)cpu / 1e9, 100.0 * (double)cpu / (seconds * 1e9),
+             ms(g_line.latency_max_ns), cpu_text,
              (unsigned long long)((g_frame_count ? g_frame_count() : 0) - g_line.frames),
              (unsigned long long)(audio.underruns - g_line.underruns), (unsigned long long)(audio.producer_stalls - g_line.stalls));
 }

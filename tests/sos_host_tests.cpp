@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -102,6 +103,18 @@ void Check(bool ok, const char* what) {
         std::fprintf(stderr, "FAIL: %s\n", what);
         ++g_failures;
     }
+}
+
+struct LogCapture {
+    std::string line;
+    int lines = 0;
+};
+LogCapture* g_capture;
+
+void CaptureLog(const char* line, int) {
+    if (!g_capture || std::strstr(line, "game thread CPU") == nullptr) return;
+    g_capture->line = line;
+    ++g_capture->lines;
 }
 
 void Put32(uint32_t va, uint32_t v) { std::memcpy(&g_guest[va], &v, 4); }
@@ -1000,6 +1013,9 @@ void TestShutdownDuringALine() {
     LineFiles files;
     Check(OpenVoices(&files, "quit", speech, 2), "the shutdown test has its resource");
     StartLine(speech.data(), kBytes, 2);
+    LogCapture capture;
+    g_capture = &capture;
+    audio_set_logger(CaptureLog);
     struct Session {
         static void Run() {
             for (int i = 0; i < 4; ++i) Step();
@@ -1011,8 +1027,48 @@ void TestShutdownDuringALine() {
         }
     };
     sos_speech_session(Session::Run);
+    audio_set_logger(nullptr);
+    g_capture = nullptr;
     Check(g_line_ok, "a line cut by the shutdown stops as interrupted and takes no more presses");
+    Check(capture.lines == 1 && capture.line.find("game thread CPU ") != std::string::npos &&
+              capture.line.find("unavailable") == std::string::npos,
+          "ending on the line's own thread reports its CPU");
     Check(SilentAfterTheTail(), "and is not heard after");
+    EndStream();
+    sk_speech_stop_engine();
+    audio_stop_all();
+}
+
+// The window closes: the game thread leaves the speech loop, and the presenter thread ends the line.
+void TestShutdownOnAnotherThreadDoesNotUnderflow() {
+    constexpr uint32_t kBytes = 4096 * 20;
+    const std::vector<uint8_t> speech = Speech(2.3, kBytes);
+    LineFiles files;
+    Check(OpenVoices(&files, "quit-thread", speech, 2), "the cross-thread shutdown test has its resource");
+    StartLine(speech.data(), kBytes, 2);
+    std::atomic<int> started{0}, release{0};
+    LogCapture capture;
+    g_capture = &capture;
+    audio_set_logger(CaptureLog);
+    std::thread session([&] {
+        sos_speech_session([&] {
+            started = 1;
+            while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        });
+    });
+    for (int i = 0; i < 5000 && !started.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Check(started.load(), "the session thread reaches the line");
+    const sk_speech_stats before = sk_speech_get_stats();
+    sk_sos_shutdown();
+    const sk_speech_stats after = sk_speech_get_stats();
+    release = 1;
+    session.join();
+    audio_set_logger(nullptr);
+    g_capture = nullptr;
+    Check(after.interrupted == before.interrupted + 1, "the line is interrupted once");
+    Check(capture.lines == 1 && capture.line.find("game thread CPU unavailable") != std::string::npos,
+          "a line ended on another thread reports its CPU as unavailable");
+    Check(capture.line.find("184467") == std::string::npos, "and never prints an underflowed time");
     EndStream();
     sk_speech_stop_engine();
     audio_stop_all();
@@ -1533,6 +1589,7 @@ int main(int argc, char** argv) {
     RUN(TestWithoutAPressTheLinePlaysAsBefore);
     RUN(TestPagingByKeyUsesTheGamesOwnKey);
     RUN(TestShutdownDuringALine);
+    RUN(TestShutdownOnAnotherThreadDoesNotUnderflow);
     RUN(TestTheLoopWaitsForTheMixerInsteadOfSpinning);
     RUN(TestTheClockServesAWholeLineAndHandsBackWhenTheGameIsTold);
     RUN(TestTheGameReleasingTheStreamEarlyHandsTheClockBack);

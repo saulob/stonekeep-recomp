@@ -9,6 +9,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <pthread.h>
 #include <time.h>
 #endif
 
@@ -40,17 +41,30 @@ uint64_t sk_skip_now_ns(void) {
 #endif
 }
 
-uint64_t sk_skip_thread_cpu_ns(void) {
+int64_t sk_skip_thread_cpu_ns(void) {
 #ifdef _WIN32
     FILETIME created, exited, kernel, user;
-    if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return 0;
+    if (!GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user)) return -1;
     const uint64_t k = (uint64_t)kernel.dwHighDateTime << 32 | kernel.dwLowDateTime;
     const uint64_t u = (uint64_t)user.dwHighDateTime << 32 | user.dwLowDateTime;
-    return (k + u) * 100ull;
+    return (int64_t)((k + u) * 100ull);
 #else
     struct timespec t;
-    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)) return 0;
-    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t)) return -1;
+    return (int64_t)t.tv_sec * 1000000000ll + (int64_t)t.tv_nsec;
+#endif
+}
+
+int64_t sk_skip_cpu_delta_ns(int64_t start_ns, int64_t end_ns) {
+    if (start_ns < 0 || end_ns < start_ns) return -1;
+    return end_ns - start_ns;
+}
+
+uint64_t sk_skip_thread_id(void) {
+#ifdef _WIN32
+    return (uint64_t)GetCurrentThreadId();
+#else
+    return (uint64_t)(uintptr_t)pthread_self();
 #endif
 }
 

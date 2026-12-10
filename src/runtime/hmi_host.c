@@ -22,12 +22,16 @@ static void midi_callback(void) {
     far_return(0);
 }
 
+static void install_host_callback(void) {
+    *(volatile uint32_t*)dos32_mem(HMI_CALLBACK_POINTER_VA) = HMI_MIDI_CALLBACK_VA;
+    *(volatile uint32_t*)dos32_mem(HMI_CALLBACK_POINTER_VA + 4) = HMI_CODE_SELECTOR;
+}
+
 /* The built-in driver's setter stores its first argument in the callback cell. The game
  * calls it again with FM instrument data meant for hardware drivers, which must not
  * replace the host callback. */
 static void midi_set_callback(void) {
-    *(volatile uint32_t*)dos32_mem(HMI_CALLBACK_POINTER_VA) = HMI_MIDI_CALLBACK_VA;
-    *(volatile uint32_t*)dos32_mem(HMI_CALLBACK_POINTER_VA + 4) = HMI_CODE_SELECTOR;
+    install_host_callback();
     far_return(0);
 }
 
@@ -41,11 +45,14 @@ void hmi_midi_init(void (*lifted)(void)) {
 }
 
 /* The built-in callback driver takes its target from the +0x14/+0x18 fields of the game's
- * init structure, which hold the FM instrument bank pointer for the hardware drivers. */
+ * init structure, which hold the FM instrument bank pointer for the hardware drivers. The
+ * game installs the callback through its setter only for the hardware boards; with the
+ * callback board the cell must be live before the first MIDI message. */
 void hmi_midi_driver(void (*lifted)(void)) {
     uint32_t init_structure = *(volatile uint32_t*)dos32_mem(g_esp + 4);
     *(volatile uint32_t*)dos32_mem(init_structure + HMI_INIT_CALLBACK_OFFSET) = HMI_MIDI_CALLBACK_VA;
     *(volatile uint32_t*)dos32_mem(init_structure + HMI_INIT_CALLBACK_OFFSET + 4) = HMI_CODE_SELECTOR;
+    install_host_callback();
     g_eax = HMI_BOARD_MIDI_CALLBACK;
     lifted();
 }

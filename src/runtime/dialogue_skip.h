@@ -73,7 +73,12 @@ uint32_t sk_skip_page_unit(uint32_t page, uint32_t page_units);
 uint32_t sk_skip_page_units(uint32_t total_bytes, uint32_t pages);
 
 uint64_t sk_skip_now_ns(void);
-uint64_t sk_skip_thread_cpu_ns(void);
+/* The calling thread's CPU time in ns, -1 when the clock is unavailable. */
+int64_t sk_skip_thread_cpu_ns(void);
+/* end - start, or -1 when a sample is missing or the clock ran backwards. */
+int64_t sk_skip_cpu_delta_ns(int64_t start_ns, int64_t end_ns);
+/* The thread a line started on, so its CPU is never sampled on another one. */
+uint64_t sk_skip_thread_id(void);
 
 #ifdef __cplusplus
 }

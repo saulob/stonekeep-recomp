@@ -49,6 +49,12 @@ uint32_t Read32(uint32_t at) {
     return value;
 }
 
+uint16_t Read16(uint32_t at) {
+    uint16_t value;
+    std::memcpy(&value, g_guest + at, 2);
+    return value;
+}
+
 void TestVoiceIndexRunsTheGamesOwnCode() {
     g_lifted_runs = 0;
     g_esp = 0x1000;
@@ -61,6 +67,7 @@ void TestMidiDriverUsesTheBuiltInCallbackDriver() {
     const uint32_t structure = 0x4000;
     g_lifted_runs = 0;
     g_esp = 0x1000;
+    std::memset(g_guest + HMI_CALLBACK_POINTER_VA, 0, 6);
     std::memcpy(g_guest + g_esp + 4, &structure, 4);
     g_eax = 0xA009;
     hmi_midi_driver(Lifted);
@@ -68,6 +75,8 @@ void TestMidiDriverUsesTheBuiltInCallbackDriver() {
     Check(g_board_seen == HMI_BOARD_MIDI_CALLBACK, "the loader sees the MIDI callback board");
     Check(Read32(structure + HMI_INIT_CALLBACK_OFFSET) == HMI_MIDI_CALLBACK_VA, "the callback offset is in the init structure");
     Check(Read32(structure + HMI_INIT_CALLBACK_OFFSET + 4) == HMI_CODE_SELECTOR, "the callback selector is in the init structure");
+    Check(Read32(HMI_CALLBACK_POINTER_VA) == HMI_MIDI_CALLBACK_VA, "the driver installs the host callback");
+    Check(Read16(HMI_CALLBACK_POINTER_VA + 4) == HMI_CODE_SELECTOR, "with the callback selector");
     Check(g_esp == 0x1000, "the lifted loader pops its own arguments");
 }
 
