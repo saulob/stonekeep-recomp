@@ -102,6 +102,8 @@ void op_set_translate(op_translate_fn translate);
 const dml_hits_t* op_hits(void);
 int op_imgui_errors(void);
 op_hud_stats_t op_hud_stats(void);
+/* How many times a movie subtitle was put in the overlay's draw list (a new call is a new presented frame). */
+unsigned op_subtitle_draws(void);
 /* Where the compass strip and the minimap circle would be drawn on this picture: 0 for what has no room. */
 int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1);
 int op_hud_minimap_circle(const op_hud_t* hud, float* cx, float* cy, float* radius);

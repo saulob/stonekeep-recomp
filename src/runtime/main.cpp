@@ -1707,47 +1707,151 @@ void EnemiesHud(op_hud_t& hud) {
 }
 
 // The subtitles of the movies, in the interface language, over the picture: the cue is the one of the frame the player has
-// presented (movie_clock.h). The original executable draws none of its own, in any release.
+// presented (movie_clock.h). The French and Portuguese releases' own executables draw their TXT files; the 1.2 executable
+// every release runs here reads none, so the program draws the embedded pack for every release.
 std::mutex g_movie_lock;
 std::string g_movie_file;
-uint32_t g_movie_serial;
+uint32_t g_movie_open_generation;
 sk::VideoSubtitles g_subtitles;
 std::string g_subtitles_language;
-sk::VideoSubtitleSession g_subtitle_session;
+sk::VideoSubtitleTrack g_subtitle_track;
+std::string g_subtitle_audio;
+uint32_t g_subtitle_generation;
+uint32_t g_subtitle_serial;
+unsigned g_subtitle_skip_base;
+bool g_subtitle_frame_logged;
+bool g_subtitle_text_logged;
+bool g_subtitle_overlay_logged;
+unsigned g_subtitle_cues_drawn;
+uint32_t g_subtitle_last_frame;
+std::string g_subtitle_movie;
+std::string g_subtitle_last_text;
+std::string g_subtitle_drawn_text;
 
 void NoteMovieOpen(const char* path) {
     const size_t n = path ? std::strlen(path) : 0;
     if (n < 4 || path[n - 4] != '.' || std::toupper(static_cast<unsigned char>(path[n - 3])) != 'M' ||
         std::toupper(static_cast<unsigned char>(path[n - 2])) != 'V' || std::toupper(static_cast<unsigned char>(path[n - 1])) != 'E')
         return;
+    if (sk_movie_clock().running) return;
     std::lock_guard<std::mutex> lock(g_movie_lock);
     g_movie_file = path;
-    g_movie_serial = sk_movie_clock().serial;
+    ++g_movie_open_generation;
+}
+
+std::string MovieBaseName(const std::string& path) { return std::filesystem::path(path).filename().string(); }
+
+// The game opens the MVE before it starts the player (the open belongs to the playback that begins next, not to the run
+// that just ended), so the session starts here and the clock only supplies the frame.
+void EndSubtitleSession(const char* why) {
+    if (!g_subtitle_track.open()) return;
+    const std::string& movie = g_subtitle_movie;
+    const bool skipped = g_movies_skipped > g_subtitle_skip_base;
+    if (g_subtitle_cues_drawn) {
+        sk::Log().Info("video subtitles: " + movie + " ended at frame " + std::to_string(g_subtitle_last_frame) + " (" +
+                       (skipped ? "skipped" : why) + "), " + std::to_string(g_subtitle_cues_drawn) + " cue(s) drawn");
+    } else {
+        sk::Log().Info("video subtitles: " + movie + " ended at frame " + std::to_string(g_subtitle_last_frame) + " (" +
+                       (skipped ? "skipped" : why) + "), no subtitle was drawn");
+    }
+    g_subtitle_track.Close();
+    g_subtitle_generation = 0;
+    g_subtitle_last_text.clear();
+    g_subtitle_drawn_text.clear();
 }
 
 bool BuildSubtitle(op_subtitle_t& out) {
     const sk_movie_clock_t clock = sk_movie_clock();
+    uint32_t generation = 0;
     std::string file;
     {
         std::lock_guard<std::mutex> lock(g_movie_lock);
-        if (g_movie_serial == clock.serial) file = g_movie_file;
+        generation = g_movie_open_generation;
+        file = g_movie_file;
     }
     const std::string language = sk::UiLanguage();
     const present_effective e = present_get_effective();
-    if (!g_video_subtitles || !clock.running || file.empty() || e.area_w <= 0 || e.area_h <= 0) {
-        g_subtitle_session.End();
+    if (!g_video_subtitles) {
+        EndSubtitleSession("Video Subtitles Off");
+        return false;
+    }
+    if (!clock.running) {
+        EndSubtitleSession("finished");
+        return false;
+    }
+    if (file.empty() || e.area_w <= 0 || e.area_h <= 0) {
+        EndSubtitleSession("no movie picture presented");
         return false;
     }
     if (g_subtitles_language != language) {
         std::string error;
         g_subtitles_language = language;
+        g_subtitle_track.Close();
+        g_subtitle_generation = 0;
         if (!sk::LoadEmbeddedVideo(language, &g_subtitles, &error)) {
             g_subtitles.clear();
             sk::Log().Warn("video subtitles: " + error);
+        } else {
+            size_t cues = 0;
+            for (const auto& [movie, list] : g_subtitles) {
+                (void)movie;
+                cues += list.size();
+            }
+            sk::Log().Info("video subtitles: " + language + " pack, " + std::to_string(g_subtitles.size()) + " movie(s), " +
+                           std::to_string(cues) + " cue(s)");
         }
     }
-    const std::string& text = g_subtitle_session.Text(clock.serial, sk::FindVideoCues(g_subtitles, file), clock.frame);
-    if (text.empty()) return false;
+    if (g_subtitle_generation != generation) {
+        EndSubtitleSession("finished");
+        g_subtitle_generation = generation;
+        g_subtitle_serial = clock.serial;
+        g_subtitle_skip_base = g_movies_skipped;
+        g_subtitle_frame_logged = false;
+        g_subtitle_text_logged = false;
+        g_subtitle_overlay_logged = false;
+        g_subtitle_cues_drawn = 0;
+        g_subtitle_last_frame = 0;
+        g_subtitle_movie = MovieBaseName(file);
+        g_subtitle_last_text.clear();
+        g_subtitle_drawn_text.clear();
+        const bool found = g_subtitle_track.Open(g_video_subtitles, g_subtitles, file, g_subtitle_audio);
+        if (!found) {
+            g_subtitle_track.Close();
+            sk::Log().Info("video subtitles: " + g_subtitle_movie + " has no cues in " + language +
+                           "; it plays without subtitles");
+            return false;
+        }
+        sk::Log().Info("video subtitles: " + g_subtitle_movie + " identified as " + sk::VideoMovieName(file) + ", " +
+                       std::to_string(g_subtitle_track.cues()->size()) + " cue(s), " + language +
+                       ", session started");
+    }
+    if (!g_subtitle_track.cues()) return false;
+    if (g_subtitle_serial != clock.serial) {
+        g_subtitle_serial = clock.serial;
+        g_subtitle_last_text.clear();
+        g_subtitle_drawn_text.clear();
+    }
+    g_subtitle_last_frame = clock.frame;
+    if (!g_subtitle_frame_logged && clock.frame > 0) {
+        g_subtitle_frame_logged = true;
+        sk::Log().Info("video subtitles: " + g_subtitle_movie + " first frame presented: " +
+                       std::to_string(clock.frame) + " (first cue at frame " +
+                       std::to_string(g_subtitle_track.cues()->front().frame) + ")");
+    }
+    const std::string& text = g_subtitle_track.Frame(clock.serial, clock.frame);
+    if (text != g_subtitle_last_text) {
+        g_subtitle_last_text = text;
+        if (!text.empty() && !g_subtitle_text_logged) {
+            g_subtitle_text_logged = true;
+            const std::string first = text.substr(0, text.find('\n'));
+            sk::Log().Info("video subtitles: " + MovieBaseName(file) + " first subtitle delivered at frame " +
+                           std::to_string(clock.frame) + ": \"" + first + "\"");
+        }
+    }
+    if (text.empty()) {
+        g_subtitle_drawn_text.clear();
+        return false;
+    }
     std::snprintf(out.text, sizeof out.text, "%s", text.c_str());
     out.picture_x = static_cast<float>(e.area_x);
     out.picture_y = static_cast<float>(e.area_y);
@@ -1871,8 +1975,19 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
         f.pointer_x = g_pointer_x;
         f.pointer_y = g_pointer_y;
     }
+    const unsigned subtitle_draws = op_subtitle_draws();
     op_draw(static_cast<ID3D11Device*>(device), static_cast<ID3D11DeviceContext*>(context),
             static_cast<ID3D11RenderTargetView*>(target), width, height, &f);
+    if (f.subtitle && op_subtitle_draws() != subtitle_draws && f.subtitle->text != g_subtitle_drawn_text) {
+        g_subtitle_drawn_text = f.subtitle->text;
+        ++g_subtitle_cues_drawn;
+        if (!g_subtitle_overlay_logged) {
+            g_subtitle_overlay_logged = true;
+            const std::string first = g_subtitle_drawn_text.substr(0, g_subtitle_drawn_text.find('\n'));
+            sk::Log().Info("video subtitles: " + g_subtitle_movie + " first subtitle drawn by the overlay at frame " +
+                           std::to_string(g_subtitle_last_frame) + ": \"" + first + "\"");
+        }
+    }
 }
 
 void GameOverlayRelease() { op_release(); }
@@ -2212,6 +2327,7 @@ int main() {
                    ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
     sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
     g_edition = sk::EditionFolder(check.version_id);
+    g_subtitle_audio = sk::VideoAudioVariant(check.voice_language);
     g_original_build = check.version_name + " (" + check.version_id + "), SK.EXE SHA-256 " + check.exe_sha256;
     g_save_roots = {game_dir, sk::GameConfigDirFor(check.version_id), sk::SavesDirFor(check.version_id), sk::SessionDirFor(check.version_id), {}};
     {
@@ -2382,6 +2498,7 @@ int main() {
 
     GameStart();
     present_run();
+    EndSubtitleSession("the game closed");
     LogSceneSummary();
     LogNavigationSummary();
     sk::Log().Info("present: window closed");

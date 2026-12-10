@@ -308,6 +308,8 @@ class MovieClock(unittest.TestCase):
     COUNTER = 0x69D848
     RUN, PREPARE, STEP = 0x4AEFC0, 0x4AE680, 0x4AE820
     STEP_CALL = 0x4AEFEA
+    PLAYER, OPEN, RUN_CALL = 0x46A580, 0x46A4A0, 0x46A8B9
+    OPEN_ROUTINE = 0x4B5873
 
     @classmethod
     def setUpClass(cls):
@@ -336,6 +338,18 @@ class MovieClock(unittest.TestCase):
         self.assertEqual((self.RUN, "call", "0x%x" % self.STEP), (owner, instruction["mnemonic"], instruction["op_str"]))
         self.assertIn(self.STEP, self.functions[self.RUN]["calls_to"])
         self.assertIn(self.PREPARE, self.functions[self.RUN]["calls_to"])
+
+    def test_the_movie_file_is_opened_before_the_player_run_starts(self):
+        player = self.functions[self.PLAYER]
+        self.assertIn(self.OPEN, player["calls_to"])
+        self.assertIn(self.RUN, player["calls_to"])
+        opens = [i["address"] for b in player["blocks"] for i in b["instructions"]
+                 if i["mnemonic"] == "call" and i["op_str"] == "0x%x" % self.OPEN]
+        self.assertTrue(opens)
+        self.assertLess(max(opens), self.RUN_CALL)
+        self.assertIn(self.OPEN_ROUTINE, self.functions[self.OPEN]["calls_to"])
+        self.assertIn(("int", "0x21"), [(i["mnemonic"], i["op_str"]) for b in self.functions[self.OPEN_ROUTINE]["blocks"]
+                                        for i in b["instructions"]])
 
     def test_hooks_are_the_lift_names(self):
         self.assertEqual("sk_movie_run", run_lift.OVERRIDES[self.RUN])

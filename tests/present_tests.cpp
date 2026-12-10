@@ -795,6 +795,24 @@ void TestPresenterHasNoWin32MenuOrIniEditor() {
     CHECK(runtime.find("sk_audio_default_settings") != std::string::npos);
 }
 
+// The overlay is drawn after the movie's last picture and before the swap chain presents it; the subtitle itself is part of
+// that overlay. The runtime must key it to the movie the game opened, not to the player run that starts after the open.
+void TestMovieSubtitlesAreDrawnOverTheFinalPicture() {
+    const std::string runtime = ReadSource("src/runtime/main.cpp");
+    CHECK(runtime.find("BuildSubtitle(subtitle)") != std::string::npos);
+    CHECK(runtime.find("f.subtitle = &subtitle") != std::string::npos);
+    CHECK(runtime.find("VideoSubtitleTrack") != std::string::npos);
+    CHECK(runtime.find("g_movie_serial") == std::string::npos);
+    const std::string d3d = ReadSource("src/runtime/present/present_d3d.c");
+    const size_t video = d3d.find("if (!enhanced_video(f, r, vivid)) ID3D11DeviceContext_Draw");
+    const size_t overlay = d3d.find("if (present_title.overlay) present_title.overlay");
+    const size_t present = d3d.find("IDXGISwapChain_Present");
+    CHECK(video != std::string::npos && overlay != std::string::npos && present != std::string::npos);
+    CHECK(video < overlay && overlay < present);
+    const std::string panel = ReadSource("src/runtime/overlay_panel.cpp");
+    CHECK(panel.find("if (f->subtitle && f->subtitle->text[0]) subtitle(background, *f->subtitle);") != std::string::npos);
+}
+
 } // namespace
 
 int main() {
@@ -823,6 +841,7 @@ int main() {
     TestPadLetsGoOnFocusLossAndDisconnect();
     TestPadCursorSpeedIsTimeBased();
     TestPresenterHasNoWin32MenuOrIniEditor();
+    TestMovieSubtitlesAreDrawnOverTheFinalPicture();
     std::printf("present tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

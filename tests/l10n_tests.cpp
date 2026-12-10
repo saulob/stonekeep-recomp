@@ -25,6 +25,7 @@
 #include "core/paths.h"
 #include "core/save_vfs.h"
 #include "core/settings.h"
+#include "core/sha256.h"
 #include "core/text_language.h"
 #include "core/ui_text.h"
 #include "core/video_text.h"
@@ -1103,6 +1104,81 @@ void TestInterfaceText() {
     sk::SetUiLanguage("en");
 }
 
+// The English and German packs are transcribed from the English audio and the German dub; `@de` is the timing of the
+// German dub, used when the release's voices are German.
+void TestSpokenVideo(const std::string& language) {
+    static const struct {
+        const char* movie;
+        uint32_t frames;
+    } kMovies[] = {{"END1", 534},      {"END2", 534},      {"SKINTRO", 1915},  {"FQUEEN1", 280},  {"FQUEEN3", 41},   {"FQUEEN4", 56},
+                   {"FQUEEN5", 22},    {"FQUEEN6", 15},    {"FQUEEN7", 842},   {"FQUEEN8", 635},  {"FQUEEN11", 453}, {"FQUEEN14", 1130}};
+    const bool english = language == "en";
+    sk::VideoSubtitles pack;
+    std::string error;
+    CHECK(sk::HasEmbeddedVideo(language) && sk::LoadEmbeddedVideo(language, &pack, &error));
+    CHECK(pack.size() == 24);
+    for (const auto& movie : kMovies) {
+        for (const char* audio : {"", "@de"}) {
+            const auto found = pack.find(std::string(movie.movie) + audio);
+            CHECK(found != pack.end());
+            if (found == pack.end()) continue;
+            const sk::VideoCues& cues = found->second;
+            CHECK(cues.size() >= 2 && !cues.front().text.empty() && cues.back().text.empty() && cues.back().frame <= movie.frames + 1);
+            for (size_t i = 0; i < cues.size(); ++i) {
+                CHECK(cues[i].frame >= 1 && (i == 0 || cues[i].frame > cues[i - 1].frame));
+                CHECK(i == 0 || !cues[i].text.empty() || !cues[i - 1].text.empty());
+                const std::string& text = cues[i].text;
+                CHECK(sk_utf8_valid(text.data(), text.size()) && text.find('\r') == std::string::npos && text.find('\t') == std::string::npos);
+                CHECK(text.empty() || (text.front() != ' ' && text.front() != '\n' && text.back() != ' ' && text.back() != '\n'));
+                size_t lines = 1, width = 0;
+                for (const uint32_t cp : Utf8Codes(text)) {
+                    CHECK(cp < 0x180 && (!english || cp < 0x80));
+                    if (cp == '\n') ++lines, width = 0;
+                    else CHECK(++width <= 52);
+                }
+                CHECK(lines <= 2);
+            }
+        }
+    }
+    for (const char* silent : {"ETTIN", "CRACK", "OLDCRACK", "DRAGKILL", "DRAGLVE", "FAIL", "IPLOGO", "SKULWALK", "TRAPKING"}) CHECK(!pack.count(silent));
+
+    const sk::VideoCues& intro = pack["SKINTRO"];
+    CHECK(intro.front().frame >= 190 && intro.front().frame <= 200);
+    CHECK(intro.front().text == (english ? "Thanks, my lady." : "Danke, meine Damen."));
+    CHECK(intro[intro.size() - 2].text == (english ? "forever." : "F\xC3\xBCr immer."));
+    CHECK(pack["FQUEEN6"].front().text == (english ? "I cannot accept that." : "Ich kann das nicht annehmen."));
+    bool timed_apart = false;
+    for (const auto& movie : kMovies) {
+        const auto& english_audio = pack[movie.movie];
+        const auto& german_audio = pack[std::string(movie.movie) + "@de"];
+        for (size_t i = 0; i < std::min(english_audio.size(), german_audio.size()); ++i) timed_apart |= english_audio[i].frame != german_audio[i].frame;
+    }
+    CHECK(timed_apart);
+
+    CHECK(sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE", "de") == &pack["FQUEEN7@de"]);
+    CHECK(sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE", "") == &pack["FQUEEN7"] && sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE") == &pack["FQUEEN7"]);
+    CHECK(sk::FindVideoCues(pack, "MOVIES\\END1L.MVE", "de") == &pack["END1@de"] && sk::FindVideoCues(pack, "MOVIES\\SKINTROH.MVE", "de") == &pack["SKINTRO@de"]);
+    CHECK(sk::FindVideoCues(pack, "MOVIES\\ETTIN.MVE", "de") == nullptr);
+
+    std::string raw;
+    CHECK(sk::EmbeddedTranslation(language + ".video.txt", &raw) && sk::FormatVideoPack(pack) == raw);
+}
+
+// The French and Brazilian Portuguese packs are the releases' own and stay byte for byte as they were extracted.
+void TestOriginalVideoPacks() {
+    static const struct {
+        const char* language;
+        const char* sha256;
+    } kPacks[] = {{"fr", "1cf14e579a352e634ecb0416c85e83980c6bf1fc4438018f30f0213b56625dd1"},
+                  {"pt-BR", "cff8cc3578376c49487ae72d02c1e7a177995f32a32d5a1b896461abee1099bf"}};
+    for (const auto& pack : kPacks) {
+        std::string raw;
+        CHECK(sk::EmbeddedTranslation(std::string(pack.language) + ".video.txt", &raw));
+        raw.erase(std::remove(raw.begin(), raw.end(), '\r'), raw.end());
+        CHECK(sk::Sha256Hex(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == pack.sha256);
+    }
+}
+
 // The real releases (read only, STONEKEEP_L10N_PREPARED = a folder of prepared editions named by their ids): what the
 // embedded text says is what each release's own files say, and every embedded language composes into every release
 // with the release's audio and lip-sync intact.
@@ -1123,7 +1199,8 @@ void TestVideoSubtitles() {
     CHECK(sk::HasVideoEncoding("fr") && sk::HasVideoEncoding("pt-BR") && !sk::HasVideoEncoding("de") && !sk::HasVideoEncoding("en"));
 
     CHECK(sk::VideoMovieName("MOVIES\\END1H.MVE") == "END1" && sk::VideoMovieName("movies/end2l.mve") == "END2");
-    CHECK(sk::VideoMovieName("SKINTROH.MVE") == "SKINTRO" && sk::VideoMovieName("SKINTH.TXT") == "SKINTRO");
+    CHECK(sk::VideoMovieName("SKINTROH.MVE") == "SKINTRO" && sk::VideoMovieName("SKINTROL.MVE") == "SKINTRO");
+    CHECK(sk::VideoMovieName("SKINTH.TXT") == "SKINTRO" && sk::VideoMovieName("SKINTL.TXT") == "SKINTRO");
     CHECK(sk::VideoMovieName("FQUEEN11.MVE") == "FQUEEN11" && sk::VideoMovieName("FQUEEN1.TXT") == "FQUEEN1");
     CHECK(sk::VideoMovieName("DRAGKILL.MVE") == "DRAGKILL" && sk::VideoMovieName("IPLOGOL.MVE") == "IPLOGOL");
 
@@ -1148,7 +1225,12 @@ void TestVideoSubtitles() {
     size_t cue_total = 0;
     for (const auto& [movie, cues] : reference) cue_total += cues.size();
     CHECK(reference.size() == 12 && cue_total == 154);
-    for (const char* language : {"en", "fr", "de", "pt-BR"}) {
+    TestOriginalVideoPacks();
+    TestSpokenVideo("en");
+    TestSpokenVideo("de");
+    CHECK(sk::VideoAudioVariant("German") == "de" && sk::VideoAudioVariant("English").empty() && sk::VideoAudioVariant("French").empty());
+    CHECK(sk::FindVideoCues(reference, "MOVIES\\FQUEEN7.MVE", "de") == &reference["FQUEEN7"]);
+    for (const char* language : {"fr", "pt-BR"}) {
         sk::VideoSubtitles pack;
         CHECK(sk::HasEmbeddedVideo(language) && sk::LoadEmbeddedVideo(language, &pack, &error));
         CHECK(pack.size() == 12);

@@ -1,167 +1,413 @@
 # Stonekeep Recompiled video subtitles 1
 [END1]
-91	Well done, my hero, you have freed\nthe gods from their prisons.
-147	You have defeated Khull-Khuum\nin battle.
-185	I return you to your flesh, and\nrestore your life.
-215	
+86	Well done, my hero. You have\nfreed the gods from their prisons.
+144	You did well to defeat Khull-Khuum in battle.
+181	I return you to your flesh\nand restore to you your life.
+236	
+[END1@de]
+84	Well done, my hero. You have\nfreed the gods from their prisons.
+142	You did well to defeat Khull-Khuum in battle.
+179	
+184	I return you to your flesh\nand restore to you your life.
+238	
 [END2]
-91	Well done, my hero, you have freed\nthe gods from their prisons.
-147	You have restored our strength\nto fight Khull-Khuum.
-185	I return you to your flesh, and\nrestore your life.
-215	
+88	Well done, my hero. You have\nfreed the gods from their prisons.
+144	You have restored to us the\nstrength to deal with Khull-Khuum.
+178	
+182	I return you to your flesh,\nand restore to you your life.
+237	
+[END2@de]
+82	Well done, my hero. You have\nfreed the gods from their prisons.
+132	
+136	You have restored to us the\nstrength to deal with Khull-Khuum.
+182	I return you to your flesh,\nand restore to you your life.
+234	
 [FQUEEN1]
-1	I am Iaenni, Queen of the Fairies.
-30	Sit for a while,\nand enjoy these refreshments.
-70	Rest safely in\nmy court.
-100	But elsewhere it is dangerous.
-130	Beware the monstrous gnomes, they are a\nperversion of all that is fey and good.
-180	Unprepared, they can be your\ndeadly enemies.
-215	They are still fey,\neven if they are tarnished.
-249	I cannot confront them directly.
+1	I am Iaenni, Queen of the Fae.
+29	
+33	Please sit a while and enjoy some refreshments,
+67	for you may rest safely in my court.
+91	
+95	But it is unsafe elsewhere.
+117	
+128	Beware the trolls, for they are a\ncorruption of everything fairy and good.
+171	
+177	Without preparation, they can be deadly foes.
+208	
+212	Since they are still fairy, even tainted,\nI cannot act against them directly.
+267	
 [FQUEEN11]
-1	There is another you should\nbe wary of.
-40	Wahooka is not of this world,
-75	and he is shadowed from my magic.
-110	I fear he is something primal,
-140	perhaps more dangerous than Khull-Khuum.
-170	Wahooka's involvement may be nothing\nmore than a ruse.
-215	Drake: He did all this as a prank?\nI find that hard to believe, Lady Iaenni.
-265	For whatever purpose, only he\ncould tell you for certain.
-310	I think there is more to him than he\nwants you to see.
-355	If you succeed in your quest, then everything\nwe know will change...
-392	and he may want exactly that.
-422	Leave me for a while, but come back.
-[FQUEEN14]
-1	I am grateful that you have\nreturned.
-27	DRAKE: You are kind to\nreceive us, my lady.
-52	DRAKE: Do you have another tale\nfor us?
-75	Yes,
-86	I have one last tale.
-112	It is the tale of the last elf,
-140	the one who is dear to me.
-166	The Dark One was opposed by many,
-194	including the fairies and the elves,\nwith our magic.
-233	Khull-Khuum was merely annoyed,
-253	and while I used my powers to\nhide my people from his accursed gaze,
-300	the elves were not so fortunate.
-330	All the cities and fortresses of the\nelves were destroyed.
-365	The few elves who survived were\nhunted to death by his monsters.
-412	Only one survived.
-433	For he was my lover,
-450	and stayed by my side while\nhis people were ravaged.
-490	For hundreds of years after,
-511	he kept his grief and his misery inside.
-549	But his heart
-560	and his love for me were\noverwhelmed by his desire for revenge.
-605	He left to destroy the Dark One.
-633	He travelled far, and I\nhelped him as best I could,
-674	but he was captured by the\nIce Queen,
-701	a servant of the Dark One.
-725	The keeper of my love
-740	is now only a living statue\nin her realm,
-767	trapped in ice,
-780	and there is nothing I can do.
-808	When you seek to destroy Khull-Khuum,
-838	seek my love, and free him.
-860	He is a mighty warrior, and knows\nthe weak points of the Dark One.
-914	Even if he chooses not to return\nto me,
-947	I will be eternally grateful to you.
-975	DRAKE: We must try to find him,\nLady Iaenni.
-1005	Then take this.
-1026	It is my pendant,
-1045	with all my powers of\nmagic inside it.
-1082	Now go.
-1103	I have used too much of my strength\non this.
-[FQUEEN3]
-1	My fairies say you have\nan offering for me.
-30	May I see it?
-[FQUEEN4]
-1	This is very pretty,\nthank you.
-30	Please accept this gift\nin return.
-[FQUEEN5]
-1	It is pretty, and you will probably\nneed it.
-[FQUEEN6]
-1	I cannot accept this.
-[FQUEEN7]
-1	I used my magic to\nwatch your progress.
-40	You have travelled an immense\ndistance.
-65	Many things await you before\nyour battle with Khull-Khuum is over.
-120	This began long ago, when the human world\nwas divided into two vast territories:
-180	Atlantis and Ys.
-220	The masters of these realms despised\nand distrusted one another,
-260	and there was much conflict.
-290	There was probably war and\nsuffering among your people,
-323	but there was stability too.
-354	Then one day, a mysterious figure\nappeared before the masters of Ys,
-405	and offered an effective magic, enough\nto destroy their enemies.
-450	It did not lie, but it did not tell\nthe whole truth.
-498	Ys cast the mighty ritual, and Atlantis\nused its strongest magics,
-554	but everything was lost.
-577	Atlantis was destroyed,
-598	but as planned by Khull-Khuum, the\nbacklash caused a cataclysm,
-630	which almost destroyed the world.\nIt was the Devastation.
-690	All the races were affected, not\nonly you, the young humans.
-735	In defending my children, my powers\nwere spent until this day.
-789	I must rest for a while, come back\nif you wish to hear of your adversary.
-[FQUEEN8]
-1	Tell me what you know about the role of\nKhull-Khuum in the Devastation.
-40	Drake: I know little, my lady.
-60	Drake: Only that the gods were captured by the\nShadowking, who then seized power.
-110	All that is true, though there is\nmuch more to learn.
-160	Khull-Khuum did not defy the\nImmortals.
-192	He betrayed them and used the power\nof the dead, his own followers,
-245	to trap them in the spheres\nthat you carry.
-272	While the other weakened Immortals\nfought a hopeless battle
-303	against Khull-Khuum during the moments of\nthe Devastation,
-353	Thera damaged one of her own temples, a\nsource of her magical powers.
-408	She hid some of her powers,
-436	and laid a curse so impossible that\nKhull-Khuum could not recover the
-486	Immortals.
-498	That left her a small measure\nof freedom.
-532	Since then, Thera has worked to\nreturn the spheres to her temple.
-600	Now I must rest. I will return very soon.
-[SKINTRO]
-196	Thank you, my lady.
+1	There is another who you should be aware of.
+28	
+40	Wahooka is not from this world,
+69	and he is shadowed from my magics.
+98	
+102	I fear that he is something primal,
+129	perhaps more dangerous than Khull-Khuum.
+158	
+173	Wahooka's involvement might\nbe nothing more than a trick.
 206	
-317	Would you like one?
-330	Is it... this one?
-366	Maybe it is this one.
-384	
-406	Thank you, my lady.
-418	
-438	Oh, I think she likes me!
+213	Drake: He did all of this as a prank?
+234	Drake: I find that hard to believe, Lady Iaenni.
+263	For whatever purpose, only he\ncould tell you for certain.
+304	
+308	I believe there is more to\nhim than he wants you to see.
+344	
+351	If you succeed in your quest,\nthen all we know will change,
+394	and he might want that.
+408	
+418	Leave me for a while, but return.
+447	
+[FQUEEN11@de]
+1	There is another who you should be aware of.
+30	
+37	Wahooka is not from this world,
+60	
+73	and he is shadowed from my magics.
+97	
+107	I fear that he is something primal,
+130	
+136	perhaps more dangerous than Khull-Khuum.
+156	
+170	Wahooka's involvement might\nbe nothing more than a trick.
+206	
+211	Drake: He did all of this as a prank?
+229	Drake: I find that hard to believe, Lady Iaenni.
+257	
+263	For whatever purpose, only he\ncould tell you for certain.
+292	
+308	I believe there is more to\nhim than he wants you to see.
+332	
+348	If you succeed in your quest,\nthen all we know will change,
+390	and he might want that.
+413	
+418	Leave me for a while, but return.
+450	
+[FQUEEN14]
+1	I am grateful that you have returned.
+19	
+23	Drake: You are gracious to see us, my lady.
+45	
+49	Drake: Do you have another tale for us?
+71	
+75	Yes, I have one final tale.
+101	
+106	It is the story of the last\nelf, one who is dear to me.
+154	
+163	The Dark One was opposed by many, including\nthe fairies and elves with our magics.
+224	
+230	Khull-Khuum was only annoyed,
+252	and while I used my powers to hide\nmy people from his damning gaze,
+294	
+300	the elves were not so fortunate.
+318	
+325	Every city and stronghold\nof the elves was destroyed.
+358	
+363	The few elves that survived were\nhunted to death by his followers.
+399	
+408	Only one survived, for he was my lover
+445	and stood by my side while\nhis people were ravaged.
+479	
+490	For hundreds of years afterwards,\nhe contained his grief and misery,
+538	
+545	but his heart and his love for\nme was overcome with vengeance.
+594	
+601	He left to destroy the Dark One.
+629	He journeyed far, and I aided as well as I could.
+666	But he has been captured by the\nIce Queen, a minion of the Shadows.
+714	
+722	The Keeper of my heart is but\na living statue in her realm,
+762	trapped in ice, and I can do nothing.
+799	
+805	As you seek to destroy Khull-Khuum,\nseek my love and free him.
+857	
+865	He is a mighty warrior and knowledgeable\nin the ways of the Dark One.
+904	
+909	Even if he chooses not to return to\nmy side, I will be eternally grateful.
+962	
+967	Drake: We shall try to find him, Lady Iaenni.
+992	
+1000	Then take this.
+1014	
+1022	It is my pendant, and I have placed\nwhat magic I could within it.
+1074	
+1078	Now please go.
+1093	
+1097	I have used too much of my strength in this.
+1127	
+[FQUEEN14@de]
+1	I am grateful that you have returned.
+23	Drake: You are gracious to see us, my lady.
+40	
+46	Drake: Do you have another tale for us?
+66	
+74	Yes, I have one final tale.
+97	
+102	It is the story of the last\nelf, one who is dear to me.
+149	
+163	The Dark One was opposed by many, including\nthe fairies and elves with our magics.
+210	
+226	Khull-Khuum was only annoyed,
+246	and while I used my powers to hide\nmy people from his damning gaze,
+297	the elves were not so fortunate.
+320	
+324	Every city and stronghold\nof the elves was destroyed.
+355	The few elves that survived were\nhunted to death by his followers.
+407	
+412	Only one survived, for he was my lover
+443	and stood by my side while\nhis people were ravaged.
+480	
+487	For hundreds of years afterwards,\nhe contained his grief and misery,
+525	
+535	but his heart and his love for\nme was overcome with vengeance.
+579	He left to destroy the Dark One.
+608	
+615	He journeyed far, and I aided as well as I could.
+646	But he has been captured by the\nIce Queen, a minion of the Shadows.
+694	
+714	The Keeper of my heart is but\na living statue in her realm,
+760	trapped in ice, and I can do nothing.
+793	
+801	As you seek to destroy Khull-Khuum,\nseek my love and free him.
+858	He is a mighty warrior and knowledgeable\nin the ways of the Dark One.
+898	
+904	Even if he chooses not to return to\nmy side, I will be eternally grateful.
+956	
+963	Drake: We shall try to find him, Lady Iaenni.
+992	
+997	Then take this.
+1015	It is my pendant, and I have placed\nwhat magic I could within it.
+1066	
+1071	Now please go.
+1085	
+1089	I have used too much of my strength in this.
+1125	
+[FQUEEN1@de]
+1	I am Iaenni, Queen of the Fae.
+31	
+38	Please sit a while and enjoy some refreshments,
+62	
+73	for you may rest safely in my court.
+102	But it is unsafe elsewhere.
+127	
+131	Beware the trolls, for they are a\ncorruption of everything fairy and good.
+178	
+182	Without preparation, they can be deadly foes.
+219	Since they are still fairy, even tainted,\nI cannot act against them directly.
+273	
+[FQUEEN3]
+1	My fairies say you have an\noffering to me. May I see it?
+38	
+[FQUEEN3@de]
+1	My fairies say you have an\noffering to me. May I see it?
+39	
+[FQUEEN4]
+2	This is very beautiful. Thank you.
+24	
+30	Please accept this gift in return.
+52	
+[FQUEEN4@de]
+1	This is very beautiful. Thank you.
+18	
+23	Please accept this gift in return.
+54	
+[FQUEEN5]
+1	That is nice, but you might need it.
+20	
+[FQUEEN5@de]
+1	That is nice, but you might need it.
+22	
+[FQUEEN6]
+1	I cannot accept that.
+16	
+[FQUEEN6@de]
+1	I cannot accept that.
+16	
+[FQUEEN7]
+1	I have used my magic to watch your progress.
+34	You have traveled a great distance,
+59	but many tasks await you before your\nbattle with Khull-Khuum will be over.
+107	
+120	This started long ago, when the human\nworld was divided into two great lands,
+176	
+182	Atlantis and Ys.
+195	
+214	The rulers of these realms\ndespised and mistrusted each other,
+255	
+259	and there were many conflicts.
+275	
+285	There might have been war and suffering among\nyour kind, but there was balance as well.
+338	
+347	Then one day, a mysterious figure\nappeared before the rulers of Ys
+397	and offered magic potent enough\nto destroy their enemies.
+439	
+444	He did not lie, but he did not tell the truth.
+487	
+493	Ys cast the mighty ritual, and Atlantis\nused their most powerful countermagics.
+539	
+549	But all was lost.
+566	
+573	Atlantis was destroyed, but\nas planned by Khull-Khuum,
+611	the backlash caused a cataclysm\nthat nearly destroyed the world.
+649	
+655	This was the devastation.
+676	
+683	All the races were affected,\nnot just you young humans.
+724	
+732	In defending my children, my\npowers are taxed to this day.
+773	
+781	I must rest for a while.
+802	
+809	Return if you will hear more of your adversary.
+836	
+[FQUEEN7@de]
+1	I have used my magic to watch your progress.
+35	
+39	You have traveled a great distance,
+62	but many tasks await you before your\nbattle with Khull-Khuum will be over.
+110	
+119	This started long ago, when the human\nworld was divided into two great lands,
+174	
+182	Atlantis and Ys.
+193	
+216	The rulers of these realms\ndespised and mistrusted each other,
+251	and there were many conflicts.
+270	
+287	There might have been war and suffering among\nyour kind, but there was balance as well.
+342	
+347	Then one day, a mysterious figure\nappeared before the rulers of Ys
+393	and offered magic potent enough\nto destroy their enemies.
+440	
+447	He did not lie, but he did not tell the truth.
+481	
+491	Ys cast the mighty ritual, and Atlantis\nused their most powerful countermagics.
+550	But all was lost.
+565	
+574	Atlantis was destroyed, but\nas planned by Khull-Khuum,
+613	the backlash caused a cataclysm\nthat nearly destroyed the world.
+662	This was the devastation.
+685	All the races were affected,\nnot just you young humans.
+722	
+733	In defending my children, my\npowers are taxed to this day.
+770	
+777	I must rest for a while.
+797	
+802	Return if you will hear more of your adversary.
+837	
+[FQUEEN8]
+1	Tell me what you know of\nKhull-Khuum's role in the Devastation.
+40	Drake: I know little, my lady.
+56	
+61	Drake: Only that the gods were\ncaptured by the Shadowking,
+85	
+89	Drake: and he rose to take power.
+111	That much is true, though there\nis much more to be learned.
+153	
+161	Khull-Khuum did not challenge the immortals.
+191	He betrayed them and used the power\nfrom the deaths of their own followers
+238	to entrap them in the orbs you are carrying.
+266	While the other weakened\nimmortals fought a hopeless battle
+305	against Khull-Khuum during the\nmoments of the devastation,
+344	
+348	Thera damaged one of her own\ntemples, a source of her magic power.
+406	She hid some of her powers away and cast a spell
+447	that made it impossible for Khull-Khuum\nto recover the trapped immortals.
+494	This left her with a small measure of freedom.
+523	
+531	Since then, Thera has worked for the\nreturn of the orbs to her temple.
+581	
+593	Now I must rest. I will return soon.
+636	
+[FQUEEN8@de]
+1	Tell me what you know of\nKhull-Khuum's role in the Devastation.
+38	Drake: I know little, my lady.
+58	Drake: Only that the gods were\ncaptured by the Shadowking,
+85	Drake: and he rose to take power.
+107	
+114	That much is true, though there\nis much more to be learned.
+150	
+159	Khull-Khuum did not challenge the immortals.
+186	He betrayed them and used the power\nfrom the deaths of their own followers
+230	to entrap them in the orbs you are carrying.
+269	
+274	While the other weakened\nimmortals fought a hopeless battle
+313	against Khull-Khuum during the\nmoments of the devastation,
+346	Thera damaged one of her own\ntemples, a source of her magic power.
+399	
+403	She hid some of her powers away and cast a spell
+444	that made it impossible for Khull-Khuum\nto recover the trapped immortals.
+493	This left her with a small measure of freedom.
+528	Since then, Thera has worked for the\nreturn of the orbs to her temple.
+573	
+590	Now I must rest. I will return soon.
+632	
+[SKINTRO]
+195	Thanks, my lady.
+205	
+310	A careful one, would you?
+326	Might it be this one?
+355	
+368	Perhaps it's this one.
+381	
+405	Thanks!
+415	
+434	Ha! I think she loves me!
 455	
-472	O terrible dragon, I slay you\nin the name of the fair maiden Elizabeth!
+469	Oh, terrible dragon! I slay thee in\nthe name of fair maiden Elizabeth!
 520	
-700	Down, Wolf, DOWN!
-725	
-732	No!
-740	
-742	Noooooo!
-750	
-758	Woooolf!
-768	
-1050	Ten years later, Drake returns
-1101	
-1411	I am Thera, Goddess of the Earth.
+692	Down, Wolf! Down!
+710	
+724	No! No!
+744	
+750	Wolf!
+761	
+1403	I am Thera, Goddess of Earth.
 1442	
-1455	Prepare yourself
-1472	Your journey awaits you
-1492	
-1500	You must descend
-1510	
-1515	to the lost city of Stonekeep
-1536	and regain the nine receptacles.
-1559	
-1564	To protect you
-1577	from the magic of the dark realm
-1597	I must free your spirit
-1620	from the limits of your body.
-1637	
-1650	Achieve your goal,
-1663	and Stonekeep and I will be free
-1688	
-1690	Fail
-1710	and you will be buried by the\nforces of darkness
+1452	Prepare yourself. Your journey awaits.
+1488	
+1498	You must descend to the lost city of\nStonekeep and retrieve the nine receptacles.
+1560	
+1565	To protect you from the magic of the Dark Realm,
+1600	I must free your spirit from\nthe confines of your body.
+1640	
+1649	Achieve your goal, and Stonekeep\nand I will be set free.
+1690	
+1696	Fail, and you shall be entombed\nby the forces of darkness
 1738	forever.
-1750	
+1749	
+[SKINTRO@de]
+188	Thanks, my lady.
+204	
+311	A careful one, would you?
+328	
+339	Might it be this one?
+354	
+366	Perhaps it's this one.
+382	
+403	Thanks!
+413	
+433	Ha! I think she loves me!
+453	
+468	Oh, terrible dragon! I slay thee in\nthe name of fair maiden Elizabeth!
+518	
+691	Down, Wolf! Down!
+709	
+724	No! No!
+743	
+760	Wolf!
+770	
+1403	I am Thera, Goddess of Earth.
+1438	
+1449	Prepare yourself. Your journey awaits.
+1488	
+1498	You must descend to the lost city of\nStonekeep and retrieve the nine receptacles.
+1554	
+1567	To protect you from the magic of the Dark Realm,
+1599	I must free your spirit from\nthe confines of your body.
+1634	
+1647	Achieve your goal, and Stonekeep\nand I will be set free.
+1684	
+1693	Fail, and you shall be entombed\nby the forces of darkness
+1733	
+1739	forever.
+1749	

@@ -394,6 +394,7 @@ void fonts() {
 }
 
 op_hud_stats_t g_hud_stats;
+unsigned g_subtitle_draws;
 
 ImU32 colour(const ImVec4& c, float alpha) { return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x, c.y, c.z, c.w * alpha)); }
 
@@ -729,6 +730,7 @@ void hud(ImDrawList* dl, const op_hud_t* h) {
 }
 
 void subtitle(ImDrawList* dl, const op_subtitle_t& s) {
+    ++g_subtitle_draws;
     cp_layout_t l;
     cp_layout_in(s.picture_x, s.picture_y, s.picture_w, s.picture_h, &l);
     const float px = l.label_px * 1.15f;
@@ -908,6 +910,8 @@ extern "C" const dml_hits_t* op_hits(void) { return &g_hits; }
 extern "C" int op_imgui_errors(void) { return g_imgui_errors; }
 
 extern "C" op_hud_stats_t op_hud_stats(void) { return g_hud_stats; }
+
+extern "C" unsigned op_subtitle_draws(void) { return g_subtitle_draws; }
 
 extern "C" int op_hud_compass_box(const op_hud_t* hud, float* x0, float* y0, float* x1, float* y1) {
     cp_layout_t l;

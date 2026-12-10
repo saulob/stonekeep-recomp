@@ -22,7 +22,7 @@ Code: `src/common/sk_l10n.c` (language table, caption font encodings, subtitles 
 | Words inside pictures: compass letters, journal and book labels | `COMPASS.MSP`, `BOOK.MSP` in GROUP24 | yes, the entries a language draws differently |
 | Launcher, F10 menu, Map & Objectives panel | the program (`assets/translations/<language>.interface.txt`) | yes, at once |
 | Campaign GPS objectives | the port's own texts (`src/runtime/objective_policy.c`) | yes, at once |
-| Movie subtitles | the French and Brazilian Portuguese releases only: frame-timed `FQUEENn.TXT`, `END1H`/`END2H.TXT`, `SKINTH.TXT` in GROUP24, drawn by those releases' own executables (the 1.2 executable reads none) | yes: embedded for all four languages, drawn by the program over the movie (Gameplay > Video Subtitles) |
+| Movie subtitles | the French and Brazilian Portuguese releases only: frame-timed `FQUEENn.TXT`, `END1H`/`END2H.TXT`, `SKINTH.TXT` in GROUP24, drawn by those releases' own executables (the 1.2 executable reads none) | yes: embedded for all four languages, drawn by the program over the movie (Gameplay > Video Subtitles); English and German are transcribed from their own audio |
 | The executable's messages (farewell, errors, retry prompts) | inside the 1.2 `SK.EXE` that every supported release runs | yes: 38 interface rows through the overrides of `tools/run_lift.py` (see below), after a re-lift |
 
 A binary comparison of the English and French CD groups shows different content only in VOICES, `CCFONT.SCX`, the book
@@ -114,15 +114,31 @@ The campaign GPS (40 objectives and their routing texts) already had its four la
 executable has no subtitle code). Each file is `[frame]` followed by one or two quoted lines, `""` to clear, a speaker
 code `_X` and a final 0x03. Their accents are cp437-like bytes plus, in some lines, digits that stand for letters; each
 language has its own table (`DecodeNativeSubtitles`) and an unknown byte or digit is an error. A frame is a movie frame:
-all movies set the player timer to 12512 us x 8 = 100096 us (`kVideoFrameMicros`), and the H and L variants of a movie
-have the same markers, so the pack has one entry per movie (`END1`, `END2`, `SKINTRO`, `FQUEENn`).
+all movies set the player timer to 12512 us x 8 = 100096 us (`kVideoFrameMicros`). The H and L variants have the same
+markers and almost the same text (the French `SKINTH`/`SKINTL` differ by one final period), so the pack has one entry per
+movie (`END1`, `END2`, `SKINTRO`, `FQUEENn`) and is extracted from the H files; `VideoMovieName` maps both variants.
 
-All four languages have a pack: `fr` and `pt-BR` are the releases' own texts (frames included); `en` and `de` have the same
-12 movies, 154 cues and frames (including the clears), with the text written for this project from the French and
-Portuguese cues. The German release's movies are the English pictures with German audio (the frame counts, timer and
-audio sizes were compared across the four releases), so the cue frames fit every release; the German speech timing
-itself is not proven, and neither are the English and German wordings against a retail source. Only the final clear of
-`END1`/`END2` differs between the French (215) and Portuguese (250) files; the pack of each language keeps its own.
+The opening is the Interplay logo (`IPLOGOH.MVE`, no dialogue) and `SKINTROH.MVE`; the intro is one of the 12 movies, its
+44 cues start at frame 196 (`SKINTRO` in the pack). The French and Portuguese native executables select `SKINTH`/`SKINTL`
+for movie 0, and their `vidspeed=fast` CONFIG enables the load, so the native intro carries subtitles too. All four
+languages have a pack: `fr` and `pt-BR` are the releases' own texts (frames included, 154 cues each); `en` and `de` are
+transcribed from the audio of the movies themselves. The French, Brazilian Portuguese and English releases carry the same
+English audio (equal PCM in every movie); the German release has a German dub in `END1`, `END2`, `SKINTRO` and `FQUEEN*`
+only, with the same pictures, timer and frame counts. No other movie has speech (the logos, the failure and dragon movies,
+`CRACK`, `ETTIN`, `SKULWALK` and `TRAPKING` hold music, roars and screams). The `H` and `L` variants carry the same
+audio. So each text language has two timings: `MOVIE` follows the English audio and `MOVIE@de` the German dub, and the
+runtime picks `@de` when the release's voices are German (`VideoAudioVariant`, `FindVideoCues`); a pack without it
+(`fr`, `pt-BR`) uses `MOVIE`. Only the final clear of `END1`/`END2` differs between the French (215) and Portuguese (250)
+files; the pack of each language keeps its own.
+
+`en` and `de` were produced by `tools/movie_speech.py`: FFmpeg extracts the audio of the MVE files, faster-whisper
+(large-v3, CUDA, `task=transcribe`, temperature 0, word timestamps, no prompt) transcribes whole files and 20 s windows
+on raw and filtered audio, the passes and single-slice re-runs are compared by hand, and the reviewed wording of
+`tools/movie_speech_script.txt` is aligned to the word timing of its own audio. A cue appears on the frame that contains
+the first word and clears one frame after the frame that contains the last (frames are 100096 us and the counter starts
+at 1); a cue is held at least 10 frames. The text keeps the game's own spellings of names. The result is an automatic
+transcription reviewed by reading, not by listening; the words that stayed uncertain are listed in the development notes
+of the change. The tool is development-only: nothing of it, of Whisper or of FFmpeg is part of the program or the build.
 
 The clock is the player's, not a timer. `0x4AEFC0` runs a movie (`MVE` prepare, then step and per-frame callback until a step
 or the callback ends it: end of file, a key, Skip Videos). `0x4AE820` returns after each displayed frame and the player
@@ -131,11 +147,15 @@ counts them in the dword at `0x69D848`, zeroed when the movie is prepared. `tool
 `0x4AEFEA`), `src/runtime/movie_clock.c`. The overlay shows the cue of the last presented frame (`VideoCueAt`), nothing before
 the first frame, and nothing as soon as the run returns, so a skipped or finished movie loses its subtitle at once.
 A pause stops the game thread and the counter with it; a frame number lower than one already shown means the player wrapped
-and ends the session (`VideoSubtitleSession`); a movie started again, even the same file, is a new session. The file name
-is noted when the game opens its `MOVIES\*.MVE` and belongs to the run that opened it. The picture the subtitles draw
-over is the movie's, wherever the renderer puts it; the text is drawn by the program in the interface language. The
-1.2 executable has no reference to any subtitle file (its only `.txt` files are the save text files), so nothing in a picture
-is drawn twice for any release; `tests/test_localization.py` checks that and the player's addresses.
+and ends the session (`VideoSubtitleSession`); a movie started again, even the same file, is a new session. The game opens
+the MVE before it starts the player: `0x46A4A0` builds `D:\MOVIES\<name>` and opens it with int 21h, then `0x4AEFC0` runs
+the handle. The open therefore begins the session for the playback that starts next (`VideoSubtitleTrack`), and the run's
+serial is only a replay guard; the name must not be tied to the serial the open sees. The picture the subtitles draw over is
+the movie's, wherever the renderer puts it; the text is drawn by the program in the interface language. The 1.2 executable
+has no reference to any subtitle file (its only `.txt` files are the save text files), so nothing in a picture is drawn
+twice for any release; `tests/test_localization.py` checks that and the player's addresses, and `movie_clock_tests` covers
+the open-before-run order. Each session is logged with the movie, language, cue count, first presented frame, first drawn
+cue, cues drawn and whether it ended normally or was skipped.
 
 ## The executable's messages
 
@@ -158,18 +178,18 @@ Bytes of each file in `assets/translations`:
 
 | Language | Dialogue | Caption font | Book script | Book fonts | Word pictures | Interface | Movie subtitles | Total |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| English | 120189 | 1578 | 40259 | 25236 | 35629 | 31530 | 6235 | 260656 |
+| English | 120189 | 1578 | 40259 | 25236 | 35629 | 31530 | 12825 | 267246 |
 | Português (Brasil) | 123046 | 1438 | 40891 | 5445 | 30612 | 33340 | 6608 | 241380 |
 | Français | 128414 | 1508 | 41804 | 23217 | 25696 | 34857 | 6989 | 262485 |
-| Deutsch | 131808 | 1298 | 42795 | 14209 | 29021 | 34156 | 7075 | 260362 |
-| Total | 503457 | 5822 | 165749 | 68107 | 120958 | 133883 | 26907 | 1024883 |
+| Deutsch | 131808 | 1298 | 42795 | 14209 | 29021 | 34156 | 14173 | 267460 |
+| Total | 503457 | 5822 | 165749 | 68107 | 120958 | 133883 | 40595 | 1038571 |
 
 The previous total (dialogue and caption fonts) was 509139 bytes. The embedded set was 997679 bytes before the messages
 and the English and German movie subtitles: the 38 message rows and the two Video Subtitles rows added 13894 bytes to the
-interface files (3250 English, 3455 Portuguese, 3586 French, 3603 German) and the two new subtitle packs 13310 (6235
-English, 7075 German), 27204 in all, so 1024883 bytes now, 515744 more than the dialogue and caption fonts alone. The
-executable was 102102528 bytes before this work; the files are embedded as they are, so it grows by about 1.0 MB (1%),
-to be measured in the next build. The word-picture and font files hold pixels as hexadecimal text, so they would
+interface files (3250 English, 3455 Portuguese, 3586 French, 3603 German) and the two new subtitle packs; the transcribed
+English and German packs (12825 and 14173 bytes, with the two timings of each movie) bring the total to 1038571 bytes,
+529432 more than the dialogue and caption fonts alone. The executable was 102102528 bytes before this work; the files
+are embedded as they are, so it grows by about 1.0 MB (1%), to be measured in the next build. The word-picture and font files hold pixels as hexadecimal text, so they would
 compress well, but with the total under 1 MB no compression is used. Menus, inventory, items, spells, journal, books and
 scrolls are the book script's 389 records; messages built by the program are in the interface file. Compared with the
 releases' VOICES (329 to 336 MB each) this is the 100002 to 109878 bytes of dialogue text of each. Trespasser's 24

@@ -194,6 +194,7 @@ std::string VideoMovieName(const std::string& file) {
     for (const auto& pair : kNativeFiles)
         if (name + ".TXT" == pair[0]) return pair[1];
     if (name == "SKINTROL" || name == "SKINTROH") return "SKINTRO";
+    if (name == "SKINTL" || name == "SKINTH") return "SKINTRO";
     if (name.size() > 1 && (name.back() == 'H' || name.back() == 'L') && std::isdigit(static_cast<unsigned char>(name[name.size() - 2])))
         name.pop_back();
     return name;
@@ -311,9 +312,32 @@ const std::string& VideoSubtitleSession::Text(uint32_t serial, const VideoCues* 
 
 void VideoSubtitleSession::End() { active_ = false; }
 
-const VideoCues* FindVideoCues(const VideoSubtitles& subtitles, const std::string& path) {
-    const auto found = subtitles.find(VideoMovieName(path));
+bool VideoSubtitleTrack::Open(bool enabled, const VideoSubtitles& subtitles, const std::string& path, const std::string& audio) {
+    Close();
+    if (!enabled || path.empty()) return false;
+    open_ = true;
+    cues_ = FindVideoCues(subtitles, path, audio);
+    return cues_ != nullptr && !cues_->empty();
+}
+
+const std::string& VideoSubtitleTrack::Frame(uint32_t serial, uint32_t frame) {
+    static const std::string none;
+    return cues_ ? session_.Text(serial, cues_, frame) : none;
+}
+
+void VideoSubtitleTrack::Close() {
+    open_ = false;
+    cues_ = nullptr;
+    session_.End();
+}
+
+const VideoCues* FindVideoCues(const VideoSubtitles& subtitles, const std::string& path, const std::string& audio) {
+    const std::string movie = VideoMovieName(path);
+    auto found = audio.empty() ? subtitles.end() : subtitles.find(movie + "@" + audio);
+    if (found == subtitles.end()) found = subtitles.find(movie);
     return found == subtitles.end() ? nullptr : &found->second;
 }
+
+std::string VideoAudioVariant(const std::string& voice_language) { return voice_language == "German" ? "de" : std::string(); }
 
 }  // namespace sk

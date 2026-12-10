@@ -103,14 +103,15 @@ of `stonekeep.exe`, so one imported release is enough to read the game in any of
 
 | Language | Game text | Program interface | Movie subtitles |
 | --- | --- | --- | --- |
-| English, Português (Brasil), Français, Deutsch | complete: 1369 voiced entries, 389 menu, item, spell, journal and book texts, fonts and word pictures | complete | all four: 12 movies, 154 cues each |
+| English, Português (Brasil), Français, Deutsch | complete: 1369 voiced entries, 389 menu, item, spell, journal and book texts, fonts and word pictures | complete | all four: 12 movies; the French and Português packs have 154 cues each, English and Deutsch follow their own speech |
 | Español, Italiano, Русский | not available | not offered | not offered |
 
 Gameplay > Video Subtitles (On by default) shows the spoken lines of the 12 movies over the picture, in the language of
 the Language setting, with every release; Off hides them. They follow the frame the movie player has presented, so they
 start with the picture, stop when the movie ends or is skipped, and never run on a clock of their own. The French and
-Português texts are those of the French and Brazilian Portuguese releases; the English and Deutsch texts were written for
-the same cues, because those releases carry none and the German movie is the English picture with German audio.
+Português texts are those of the French and Brazilian Portuguese releases. The English and Deutsch texts are transcribed
+from the English audio and from the German dub, each timed to its own speech, and the German timing is used when the
+imported release has German voices.
 
 The messages the game executable itself prints (the farewell shown when the game ends, its error and retry messages) are
 translated too. They go to the console the game was started from, or to the game's own message box, in the code page of

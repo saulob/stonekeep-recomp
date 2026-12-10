@@ -17,7 +17,7 @@ small pieces of pictures that hold words: no audio, lip-sync, movie, full pictur
 | `<language>.fonts.txt` | the glyphs of `MENUFONT.MMP` and `BOOKFONT.MMP` a language draws differently (English lists every one) | likewise |
 | `<language>.sprites.txt` | the entries of `COMPASS.MSP` and `BOOK.MSP` that hold words | likewise |
 | `fr.video.txt`, `pt-BR.video.txt` | the subtitles of 12 movies with their frames | the frame-timed `*.TXT` of the French and Portuguese releases' `GROUP24` |
-| `en.video.txt`, `de.video.txt` | the same 12 movies and 154 cue frames in English and German | written for this project from the French and Portuguese cues; the English and German releases have no subtitles |
+| `en.video.txt`, `de.video.txt` | the 12 movies with speech, each timed twice: the English audio (`MOVIE`) and the German dub (`MOVIE@de`) | local speech-to-text of the English and German audio of the movies (`tools/movie_speech.py`, reviewed text in `tools/movie_speech_script.txt`); the English and German releases have no subtitles |
 | `<language>.interface.txt` | the launcher, F10 menu and Map & Objectives texts | written for this project (7 Portuguese rows adapted from Trespasser Recompiled) |
 
 The text and fonts are Interplay's. The project owner authorized embedding them; no licence text accompanies the GOG.com

@@ -1,0 +1,354 @@
+# Reviewed speech of the Stonekeep movies: one unit per subtitle, `en` from the English audio, `de` from the German dub.
+# Each text is aligned to the word timing of its own audio by `movie_speech.py build`; the two sides are independent.
+# Proper names follow the game's own spelling (Iaenni, Khull-Khuum, Wahooka, Thera, Shadowking).
+
+[END1]
+en Well done, my hero. You have freed the gods from their prisons.
+de Gut gemacht, mein Held. Du hast die Götter aus ihren Gefängnissen befreit.
+
+en You did well to defeat Khull-Khuum in battle.
+de Du hast Khull-Khuum ehrenvoll im Kampf besiegt.
+
+en I return you to your flesh and restore to you your life.
+de Ich führe dich in dein Fleisch zurück und gebe dir dein Leben wieder.
+
+[END2]
+en Well done, my hero. You have freed the gods from their prisons.
+de Gut gemacht, mein Held. Du hast die Götter aus ihren Gefängnissen befreit.
+
+en You have restored to us the strength to deal with Khull-Khuum.
+de Du hast uns die Kraft zurückgegeben, um gegen Khull-Khuum zu bestehen.
+
+en I return you to your flesh, and restore to you your life.
+de Ich führe dich in dein Fleisch zurück und gebe dir dein Leben wieder.
+
+[FQUEEN1]
+en I am Iaenni, Queen of the Fae.
+de Ich bin Iaenni, Königin der Feen.
+
+en Please sit a while and enjoy some refreshments,
+de Bitte nehmt Platz und bedient euch.
+
+en for you may rest safely in my court.
+de Ruht euch aus in der Sicherheit meines Hofes,
+
+en But it is unsafe elsewhere.
+de aber außerhalb ist es gefährlich.
+
+en Beware the trolls, for they are a corruption of everything fairy and good.
+de Hütet euch vor den Trollen, sie sind der Untergang alles Feenhaften und Guten.
+
+en Without preparation, they can be deadly foes.
+de Trifft man sie unvorbereitet, können sie den Tod bedeuten.
+
+en Since they are still fairy, even tainted, I cannot act against them directly.
+de Da sie immer noch feenhaft sind, wenn auch belastet, kann ich selbst nichts gegen sie tun.
+
+[FQUEEN3]
+en My fairies say you have an offering to me. May I see it?
+de Meine Feen sagen, dass du etwas für mich hast. Darf ich es sehen?
+
+[FQUEEN4]
+en This is very beautiful. Thank you.
+de Das ist sehr schön, danke.
+
+en Please accept this gift in return.
+de Bitte nimm als Gegenleistung dieses Geschenk.
+
+[FQUEEN5]
+en That is nice, but you might need it.
+de Das ist nett, aber vielleicht brauchst du es noch.
+
+[FQUEEN6]
+en I cannot accept that.
+de Ich kann das nicht annehmen.
+
+[FQUEEN7]
+en I have used my magic to watch your progress.
+de Ich habe mit der Hilfe meiner Magie deinen Fortschritt betrachtet.
+
+en You have traveled a great distance,
+de Du bist von weit her gereist,
+
+en but many tasks await you before your battle with Khull-Khuum will be over.
+de doch viele Aufgaben erwarten dich, bevor dein Kampf mit Khull-Khuum vorüber ist.
+
+en This started long ago, when the human world was divided into two great lands,
+de Es begann vor langer Zeit, als die menschliche Welt in zwei große Länder geteilt war,
+
+en Atlantis and Ys.
+de Atlantis und Ys.
+
+en The rulers of these realms despised and mistrusted each other,
+de Die Herrscher dieser Reiche verachteten und misstrauten sich,
+
+en and there were many conflicts.
+de und es gab viele Streitigkeiten.
+
+en There might have been war and suffering among your kind, but there was balance as well.
+de Es mag zwar Krieg und Not unter euch gegeben haben, aber es bestand auch ein Gleichgewicht.
+
+en Then one day, a mysterious figure appeared before the rulers of Ys
+de Eines Tages dann erschien eine merkwürdige Gestalt vor den Herrschern von Ys
+
+en and offered magic potent enough to destroy their enemies.
+de und bot ihnen genug magische Kraft an, um ihre Feinde zu vernichten.
+
+en He did not lie, but he did not tell the truth.
+de Er log nicht, aber es war auch nicht die volle Wahrheit.
+
+en Ys cast the mighty ritual, and Atlantis used their most powerful countermagics.
+de Ys beschwor das mächtige Ritual und Atlantis nutzte seine stärksten Gegenmagien,
+
+en But all was lost.
+de doch alles war verloren.
+
+en Atlantis was destroyed, but as planned by Khull-Khuum,
+de Atlantis wurde zerstört, aber wie von Khull-Khuum geplant,
+
+en the backlash caused a cataclysm that nearly destroyed the world.
+de rief die Gegenreaktion eine Zerstörung hervor, die die Welt fast vernichtete.
+
+en This was the devastation.
+de Das war die große Vernichtung.
+
+en All the races were affected, not just you young humans.
+de Alle Rassen waren betroffen, nicht nur ihr jungen Menschen.
+
+en In defending my children, my powers are taxed to this day.
+de Von der Verteidigung meiner Kinder bin ich bis heute geschwächt.
+
+en I must rest for a while.
+de Ich muss mich ein wenig ausruhen.
+
+en Return if you will hear more of your adversary.
+de Komm zurück, wenn du mehr von deinem Gegner erfahren willst.
+
+[FQUEEN8]
+en Tell me what you know of Khull-Khuum's role in the Devastation.
+de Sag mir, was du über Khull-Khuums Rolle bei der Vernichtung weißt.
+
+en Drake: I know little, my lady.
+de Drake: Ich weiß wenig, meine Dame.
+
+en Drake: Only that the gods were captured by the Shadowking,
+de Drake: Nur, dass die Götter vom Schattenkönig gefangen wurden
+
+en Drake: and he rose to take power.
+de Drake: und er aufstieg, um mehr Macht zu erlangen.
+
+en That much is true, though there is much more to be learned.
+de So viel ist wahr, doch es gibt noch viel mehr zu wissen.
+
+en Khull-Khuum did not challenge the immortals.
+de Khull-Khuum hat die Götter nicht herausgefordert.
+
+en He betrayed them and used the power from the deaths of their own followers
+de Er verriet sie und benutzte die Macht des Todes ihrer eigenen Anhänger,
+
+en to entrap them in the orbs you are carrying.
+de um sie in den magischen Kugeln, die du trägst, gefangen zu halten.
+
+en While the other weakened immortals fought a hopeless battle
+de Während zum Zeitpunkt der Verwüstung die anderen geschwächten Götter
+
+en against Khull-Khuum during the moments of the devastation,
+de eine hoffnungslose Schlacht gegen Khull-Khuum fochten,
+
+en Thera damaged one of her own temples, a source of her magic power.
+de beschädigte Thera einen ihrer eigenen Tempel, eine Quelle ihrer magischen Kraft.
+
+en She hid some of her powers away and cast a spell
+de Sie versteckte einige ihrer Kräfte und vollzog einen Zauber,
+
+en that made it impossible for Khull-Khuum to recover the trapped immortals.
+de der es Khull-Khuum unmöglich machte, die gefangenen Götter wieder zu bergen,
+
+en This left her with a small measure of freedom.
+de während es ihr einen kleinen Rest Freiheit ließ.
+
+en Since then, Thera has worked for the return of the orbs to her temple.
+de Seit damals hat sich Thera um die Rückkehr der Kugeln in ihren Tempel bemüht.
+
+en Now I must rest. I will return soon.
+de Nun muss ich ruhen. Ich komme bald wieder.
+
+[FQUEEN11]
+en There is another who you should be aware of.
+de Es gibt noch einen, vor dem du gewarnt sein sollst.
+
+en Wahooka is not from this world,
+de Wahooka ist nicht von dieser Welt.
+
+en and he is shadowed from my magics.
+de Und er ist gefeit gegen meine Magie.
+
+en I fear that he is something primal,
+de Ich fürchte, er ist mächtig.
+
+en perhaps more dangerous than Khull-Khuum.
+de Vielleicht gefährlicher als Khull-Khuum.
+
+en Wahooka's involvement might be nothing more than a trick.
+de Vielleicht ist Wahookas Einmischung nur ein Trick.
+
+en Drake: He did all of this as a prank?
+de Drake: All das nur ein Streich?
+
+en Drake: I find that hard to believe, Lady Iaenni.
+de Drake: Das kann ich mir nur schwer vorstellen, Lady Iaenni.
+
+en For whatever purpose, only he could tell you for certain.
+de Wofür auch immer, nur er weiß es.
+
+en I believe there is more to him than he wants you to see.
+de Ich glaube, er ist mehr, als er zeigt.
+
+en If you succeed in your quest, then all we know will change,
+de Wenn dein Vorhaben gelingt, wird sich alles ändern, was wir kennen.
+
+en and he might want that.
+de Und das ist vielleicht in seinem Sinn.
+
+en Leave me for a while, but return.
+de Lass mich nun ein wenig allein, aber komm zurück.
+
+[FQUEEN14]
+en I am grateful that you have returned.
+de Ich bin froh, dass du zurückgekehrt bist.
+
+en Drake: You are gracious to see us, my lady.
+de Drake: So gütig, uns zu empfangen, meine Damen.
+
+en Drake: Do you have another tale for us?
+de Drake: Haben Sie eine weitere Geschichte für uns?
+
+en Yes, I have one final tale.
+de Ja, ich habe eine letzte Geschichte.
+
+en It is the story of the last elf, one who is dear to me.
+de Es ist die Geschichte vom Letzten der Elfen, einem, der mir sehr lieb ist.
+
+en The Dark One was opposed by many, including the fairies and elves with our magics.
+de Der Dunkle hatte viele Gegner, darunter die Feen und Elfen mit ihrer Magie.
+
+en Khull-Khuum was only annoyed,
+de Khull-Khuum war nur gereizt,
+
+en and while I used my powers to hide my people from his damning gaze,
+de und als ich meine Kräfte nutzte, um mein Gefolge vor seinen höllischen Blicken zu schützen,
+
+en the elves were not so fortunate.
+de stand es um die Elfen nicht so gut.
+
+en Every city and stronghold of the elves was destroyed.
+de Jede Stadt und Festung der Elfen wurde zerstört.
+
+en The few elves that survived were hunted to death by his followers.
+de Die wenigen Elfen, die überlebten, wurden von seinem Gefolge zu Tode gejagt.
+
+en Only one survived, for he was my lover
+de Nur einer überlebte. Er war mein Geliebter
+
+en and stood by my side while his people were ravaged.
+de und stand an meiner Seite, als sein Volk vernichtet wurde.
+
+en For hundreds of years afterwards, he contained his grief and misery,
+de Hunderte von Jahren hielt er seinen Kummer und seine Traurigkeit zurück.
+
+en but his heart and his love for me was overcome with vengeance.
+de Aber sein Herz und seine Liebe zu mir wurde durch Hass verdrängt.
+
+en He left to destroy the Dark One.
+de Er verließ mich, um den Dunklen zu vernichten.
+
+en He journeyed far, and I aided as well as I could.
+de Er reiste weit, und ich half so gut ich konnte,
+
+en But he has been captured by the Ice Queen, a minion of the Shadows.
+de aber er wurde von der Eiskönigin gefangen, einer Schergin des Schattenreichs.
+
+en The Keeper of my heart is but a living statue in her realm,
+de Der, der mein Herz mit sich trägt, ist nichts als eine Statue in ihrem Reich,
+
+en trapped in ice, and I can do nothing.
+de gefangen im Eis, und ich kann nichts tun.
+
+en As you seek to destroy Khull-Khuum, seek my love and free him.
+de Wenn ihr auszieht, um Khull-Khuum zu vernichten, sucht meinen Lieben und befreit ihn.
+
+en He is a mighty warrior and knowledgeable in the ways of the Dark One.
+de Er ist ein mutiger Krieger und weiß viel über den Dunklen.
+
+en Even if he chooses not to return to my side, I will be eternally grateful.
+de Auch wenn er nicht an meine Seite zurückkehren will, wäre ich auf ewig dankbar.
+
+en Drake: We shall try to find him, Lady Iaenni.
+de Drake: Wir werden versuchen, ihn zu finden, Lady Iaenni.
+
+en Then take this.
+de Dann nimm dies hier.
+
+en It is my pendant, and I have placed what magic I could within it.
+de Es ist mein Anhänger und ich habe so viel Magie wie möglich hineingelegt.
+
+en Now please go.
+de Nun geht bitte.
+
+en I have used too much of my strength in this.
+de Ich habe zu viel von meiner Kraft aufgewendet.
+
+[SKINTRO]
+en Thanks, my lady.
+de Danke, meine Damen.
+
+en A careful one, would you?
+de Darf ich dir einen anbieten?
+
+en Might it be this one?
+de Den hier vielleicht?
+
+en Perhaps it's this one.
+de Oder vielleicht diesen hier?
+
+en Thanks!
+de Danke.
+
+en Ha! I think she loves me!
+de Ich glaube, sie liebt mich.
+
+en Oh, terrible dragon! I slay thee in the name of fair maiden Elizabeth!
+de Oh, schrecklicher Drache, ich vernichte dich im Namen Elisabeth, dem Feenmädchen.
+
+en Down, Wolf! Down!
+de Runter, Wolf! Runter!
+
+en No! No!
+de Nein! Nein!
+
+en Wolf!
+de Wolf!
+
+en I am Thera, Goddess of Earth.
+de Ich bin Thera, Göttin der Erde.
+
+en Prepare yourself. Your journey awaits.
+de Bereite dich vor, deine Reise beginnt.
+
+en You must descend to the lost city of Stonekeep and retrieve the nine receptacles.
+de Steige hinab zur vergessenen Stadt Stonekeep und finde die neuen Behältnisse.
+
+en To protect you from the magic of the Dark Realm,
+de Um dich vor der Magie des dunklen Reiches zu beschützen,
+
+en I must free your spirit from the confines of your body.
+de muss ich deine Seele von den Fesseln deines Körpers befreien.
+
+en Achieve your goal, and Stonekeep and I will be set free.
+de Erreiche dein Ziel, so werden Stonekeep und ich frei sein.
+
+en Fail, and you shall be entombed by the forces of darkness
+de Da sagst du, bist du für immer an die Mächte der Dunkelheit verloren.
+
+en forever.
+de Für immer.
