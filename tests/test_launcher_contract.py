@@ -31,7 +31,7 @@ class SingleExecutableTests(unittest.TestCase):
 
     def test_dev_tools_are_not_part_of_the_default_build(self):
         self.assertIn("add_executable(stonekeep_validate EXCLUDE_FROM_ALL", read("CMakeLists.txt"))
-        self.assertEqual("function Get-Targets { return @('stonekeep') }" in read("build.ps1"), True)
+        self.assertEqual("function Get-Targets { return @('stonekeep') }" in read("tools", "build.ps1"), True)
 
     def test_the_launcher_is_skipped_for_headless_and_explicit_game_runs(self):
         for flag in ('"--skip-launcher"', "game_arg.empty()", "!headless"):
@@ -164,7 +164,7 @@ class StorageContractTests(unittest.TestCase):
     def test_there_is_no_migration_tool_or_warning(self):
         for parts in (("src", "core", "migrate.cpp"), ("src", "core", "migrate.h"), ("tools", "migrate.cpp")):
             self.assertFalse(os.path.exists(os.path.join(ROOT, *parts)), parts)
-        for parts in (("CMakeLists.txt",), ("CMakePresets.json",), ("build.ps1",), ("src", "launcher", "main.cpp"),
+        for parts in (("CMakeLists.txt",), ("CMakePresets.json",), ("tools", "build.ps1"), ("src", "launcher", "main.cpp"),
                       ("src", "launcher", "launcher_pages.cpp"), ("README.md",)):
             text = read(*parts)
             for needle in ("stonekeep_migrate", "HasLegacyData", "Data from a previous version", "RunMigration"):

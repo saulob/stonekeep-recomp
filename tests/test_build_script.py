@@ -1,12 +1,15 @@
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def script():
-    with open(os.path.join(ROOT, "build.ps1"), encoding="utf-8") as handle:
+    with open(os.path.join(ROOT, "tools", "build.ps1"), encoding="utf-8") as handle:
         return handle.read()
 
 
@@ -29,11 +32,78 @@ class BuildScriptTests(unittest.TestCase):
         text = script()
         self.assertNotIn("$Target", text)
         self.assertNotIn("stonekeep_launcher", text)
-        self.assertIn("'stonekeep.exe'", text[text.index("$process = Start-Process") - 200:text.index("$process = Start-Process")])
+        self.assertIn("'stonekeep.exe'", text[text.index("$game = Join-Path") - 10:text.index("$game = Join-Path") + 120])
 
-    def test_tools_entry_point_forwards_to_the_root_script(self):
-        with open(os.path.join(ROOT, "tools", "build.ps1"), encoding="utf-8") as handle:
-            self.assertIn("build.ps1') @args", handle.read())
+    def test_tools_build_script_is_the_only_one(self):
+        self.assertFalse(os.path.exists(os.path.join(ROOT, "build.ps1")))
+        text = script()
+        self.assertNotIn("@args", text)
+        self.assertIn("_common.ps1", text)
+
+    def test_paths_come_from_the_script_location_not_the_working_directory(self):
+        self.assertNotIn("Set-Location", script())
+        self.assertNotIn("Get-Location", script())
+        with open(os.path.join(ROOT, "tools", "_common.ps1"), encoding="utf-8") as handle:
+            self.assertIn("$PSScriptRoot", handle.read())
+
+    def test_clean_is_limited_to_the_selected_build_directory(self):
+        text = script()
+        step = text[text.index("if ($Clean) {"):]
+        step = step[:step.index("\n    }")]
+        self.assertIn("Remove-BuildOutput $script:BuildDir", step)
+        for kept in ("StageDir", "StampFile", "GenDir"):
+            self.assertNotIn(kept, step)
+
+    def test_release_and_development_use_separate_build_directories(self):
+        text = script()
+        self.assertIn("cmake\\clang64$script:ConfigSuffix", text)
+        self.assertIn("'Release' { '-release' }", text)
+
+    def test_run_waits_and_returns_the_exit_code(self):
+        text = script()
+        self.assertIn("-Wait -PassThru", text)
+        self.assertIn("$exitCode = Start-Game $game", text)
+
+    def test_a_built_dll_is_never_also_staged_from_msys2(self):
+        text = script()
+        self.assertIn("$built -notcontains $name.ToLowerInvariant()", text)
+        self.assertIn("Get-RuntimeDlls $executables $builtDlls", text)
+
+    def test_headless_tests_reuse_a_configured_build_directory(self):
+        with open(os.path.join(ROOT, "tools", "test.ps1"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(1, text.count("& cmake --preset windows-clang64-tests"))
+        self.assertEqual(3, len(re.findall(r"^\s+Initialize-TestBuild\s*$", text, re.M)))
+
+
+class CopyIfChangedTests(unittest.TestCase):
+    def run_copy(self, folder, source, destination):
+        common = os.path.join(ROOT, "tools", "_common.ps1")
+        command = ". '%s'; if (Copy-IfChanged '%s' '%s') { 'copied' } else { 'current' }" % (common, source, destination)
+        shell = shutil.which("pwsh")
+        if not shell:
+            self.skipTest("pwsh not available")
+        result = subprocess.run([shell, "-NoProfile", "-Command", command], capture_output=True, text=True, timeout=60, cwd=folder)
+        self.assertEqual(0, result.returncode, result.stderr)
+        return result.stdout.strip().splitlines()[-1]
+
+    def test_identical_files_are_not_copied_and_changed_ones_are(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, "source.bin")
+            destination = os.path.join(folder, "destination.bin")
+            with open(source, "wb") as handle:
+                handle.write(b"aaaa")
+            self.assertEqual("copied", self.run_copy(folder, source, destination))
+            self.assertEqual("current", self.run_copy(folder, source, destination))
+            with open(destination, "wb") as handle:
+                handle.write(b"bbbb")
+            os.utime(destination, (os.path.getatime(source), os.path.getmtime(source)))
+            self.assertEqual("copied", self.run_copy(folder, source, destination))
+            with open(destination, "rb") as handle:
+                self.assertEqual(b"aaaa", handle.read())
+            with open(source, "wb") as handle:
+                handle.write(b"cc")
+            self.assertEqual("copied", self.run_copy(folder, source, destination))
 
 
 if __name__ == "__main__":

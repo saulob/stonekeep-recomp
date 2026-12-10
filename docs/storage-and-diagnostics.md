@@ -30,8 +30,7 @@ renderer is not implemented and none of it has been run on Linux.
 ```
 
 In development `logs` is `<repo>\build\logs` and the build scripts write `<repo>\build\logs\build\build_NNN.log`. `game`
-and `user` are in the repository (and in `.gitignore`), so `build.ps1 -Clean`, which removes only `build\cmake\clang64`,
-`build\stage` and the lift stamp, never touches a save or a setting.
+and `user` are in the repository (and in `.gitignore`), so `tools/build.ps1 -Clean`, which removes only the selected `build\cmake\clang64*` directory, never touches a save or a setting.
 
 Absolute development paths on this machine: executables `S:\VisualStudio\repos\stonekeep-recomp\build\stage`, prepared
 editions `...\game\prepared\<edition>`, settings `...\user\stonekeep.ini`, saves `...\user\saves\<edition>`, runtime logs

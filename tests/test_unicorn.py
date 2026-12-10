@@ -173,7 +173,7 @@ class EnvironmentTests(unittest.TestCase):
 
 class SeparationTests(unittest.TestCase):
     def test_unicorn_stays_out_of_the_game(self):
-        for name in ("tools/requirements.txt", "build.ps1", "CMakeLists.txt"):
+        for name in ("tools/requirements.txt", "tools/build.ps1", "CMakeLists.txt"):
             with open(os.path.join(ROOT, name), encoding="utf-8", errors="replace") as stream:
                 self.assertNotIn("unicorn", stream.read().lower(), name)
 

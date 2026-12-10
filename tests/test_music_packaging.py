@@ -68,7 +68,7 @@ class MusicPackagingTests(unittest.TestCase):
         self.assertIn("SDL3_mixer 3.2.4", notices)
 
     def test_staging_copies_the_synth_soundfont_and_licences(self):
-        build = (ROOT / "build.ps1").read_text(encoding="utf-8")
+        build = (ROOT / "tools" / "build.ps1").read_text(encoding="utf-8")
         for needed in ("libfluidsynth*.dll", "soundfonts\\GeneralUser-GS.sf2", "licenses\\", "fetch-soundfont.ps1", "Get-RuntimeDlls"):
             self.assertIn(needed, build)
 

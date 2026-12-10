@@ -1,6 +1,6 @@
 // Finds the original Stonekeep installations inside a folder the player selected: up to kDiscoveryDepth levels of
 // subfolders, never outside the folder, and reports why every candidate that is not importable is not. Launcher, build
-// tools and the importer use the same answer (build.ps1 follows the same rules).
+// tools and the importer use the same answer (tools/build.ps1 follows the same rules).
 #pragma once
 
 #include <filesystem>

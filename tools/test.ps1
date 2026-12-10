@@ -18,6 +18,18 @@ $root = Split-Path -Parent $PSScriptRoot
 $env:PATH = "C:\msys64\clang64\bin;$env:PATH"
 $env:MSYSTEM = 'CLANG64'
 
+$testBuildDir = Join-Path $root 'build\cmake\tests'
+
+# A configured directory is reused; Ninja regenerates it when CMake inputs change.
+function Initialize-TestBuild {
+    $cache = Join-Path $testBuildDir 'CMakeCache.txt'
+    $configured = (Test-Path -LiteralPath (Join-Path $testBuildDir 'build.ninja')) -and (Test-Path -LiteralPath $cache) -and
+        (Select-String -LiteralPath $cache -SimpleMatch 'STONEKEEP_BUILD_TESTS:BOOL=ON' -Quiet)
+    if ($configured) { Write-Host 'CMake configuration reused'; return }
+    & cmake --preset windows-clang64-tests
+    if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+}
+
 $logDir = Join-Path $root 'build\logs\test'
 New-Item -ItemType Directory -Force $logDir | Out-Null
 $index = 1
@@ -28,8 +40,7 @@ Start-Transcript -Path $log | Out-Null
 try {
     if ($LocalizationOnly) {
         Write-Host '== Localization =='
-        & cmake --preset windows-clang64-tests
-        if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+        Initialize-TestBuild
         & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_l10n_tests stonekeep_exit_text_tests stonekeep_movie_clock_tests stonekeep_objective_tests stonekeep_present_tests stonekeep_launcher_tests
         if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
         & ctest --preset windows-clang64-tests --parallel 1 -R '^(l10n|exit_text|movie_clock|present|launcher|objectives|localization_unicorn)$'
@@ -42,8 +53,7 @@ try {
 
     if ($NavigationOnly) {
         Write-Host '== Campaign GPS =='
-        & cmake --preset windows-clang64-tests
-        if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+        Initialize-TestBuild
         & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_objective_tests stonekeep_gates_tests stonekeep_nav_evidence
         if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
         & ctest --preset windows-clang64-tests --parallel 1 -R '^(navigation|waypoints|waypoint_floors|objectives|objectives_retail|objectives_progression|gates|campaign_.*_unicorn)$'
@@ -70,8 +80,7 @@ try {
     & (Join-Path $PSScriptRoot 'fetch-soundfont.ps1')
 
     Write-Host '== CMake test targets =='
-    & cmake --preset windows-clang64-tests
-    if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+    Initialize-TestBuild
     & cmake --build --preset windows-clang64-tests
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
     if ($BootGamePath) {

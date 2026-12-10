@@ -1,8 +1,8 @@
 # Finding and importing the original installations
 
-The launcher, `stonekeep_validate`, the importer and `build.ps1` answer "which Stonekeep installations are in this folder?"
+The launcher, `stonekeep_validate`, the importer and `tools/build.ps1` answer "which Stonekeep installations are in this folder?"
 with the same rules: `src/core/discovery.cpp` (C++) and `Get-ExeCandidates` / `Get-InstallRoot` / `Get-CdRoot` /
-`Test-OriginalInstall` in `build.ps1` (PowerShell port, tested against synthetic installs in `tests/test_original_validation.py`).
+`Test-OriginalInstall` in `tools/build.ps1` (PowerShell port, tested against synthetic installs in `tests/test_original_validation.py`).
 
 ## What is searched
 
@@ -86,6 +86,6 @@ pass over real ones (it checks that nothing in the folder changed).
 
 ## Why the old import failed
 
-`ValidateSource` and `build.ps1` looked for `SK.EXE` or `PATCH\SK_V12.EXE` only directly below the selected folder and assumed
+`ValidateSource` and the build script looked for `SK.EXE` or `PATCH\SK_V12.EXE` only directly below the selected folder and assumed
 `DATA` and `CD` beside it. A folder one level up ("a folder with several installs", `Stonekeep-Preinstalled\C\STONEK`) reached
 the fallback "cannot read ...\SK.EXE".

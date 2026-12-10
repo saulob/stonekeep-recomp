@@ -1,4 +1,4 @@
-"""Original/prepared install validation in build.ps1, run against synthetic installs in a temp folder."""
+"""Original/prepared install validation in tools/build.ps1, run against synthetic installs in a temp folder."""
 import hashlib
 import os
 import re
@@ -27,8 +27,10 @@ def sha(data):
 
 
 def function_source():
-    with open(os.path.join(ROOT, "build.ps1"), encoding="utf-8") as handle:
-        text = handle.read()
+    text = ""
+    for name in ("_common.ps1", "build.ps1"):
+        with open(os.path.join(ROOT, "tools", name), encoding="utf-8") as handle:
+            text += handle.read() + "\n"
     parts = []
     for name in FUNCTIONS:
         start = text.index("function %s" % name)

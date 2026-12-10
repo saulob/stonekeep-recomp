@@ -138,8 +138,8 @@ py -3 -m pip install -r tools\requirements.txt
 ## Build
 
 ```powershell
-.\build.ps1            # finds SK.EXE, regenerates the C only when needed, builds, stages
-.\build.ps1 -Run       # the same, then opens the launcher
+.\tools\build.ps1     # incremental: finds SK.EXE, regenerates the C only when needed, builds, stages
+.\tools\build.ps1 -Run # the same, then opens the launcher
 ```
 
 The outputs are staged in `build\stage`. `-GamePath` (or `STONEKEEP_GAME`)
@@ -148,8 +148,8 @@ points at an installation or at a folder that contains one: `SK.EXE` or
 launcher uses ([docs/install-discovery.md](docs/install-discovery.md)). Without it the
 script looks at the launcher settings, the editions already prepared, the GOG registry entry
 and the usual GOG folders.
-`-SkipLift`, `-ForceLift`, `-Clean` and `-NoStage` are
-available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
+`-SkipLift`, `-ForceLift`, `-Configuration Release` (its own build directory,
+`build\cmake\clang64-release`), `-Clean` (only the selected build directory) and `-NoStage` are available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
 boots a private copy of the game headlessly and requires a lit frame.
 
 ## Run
@@ -158,7 +158,7 @@ Use the launcher and select your original installation, a folder that contains i
 a folder with several editions (subfolders are searched up to five levels, never outside the
 folder you pick). One valid installation is imported at once; with several you choose which. The
 imported copy is placed in `game\prepared\<edition>` beside the program (in the repository
-when built with `build.ps1`); the original installation is never modified, and importing another
+when built with `tools/build.ps1`); the original installation is never modified, and importing another
 edition keeps the ones already imported. Saves,
 settings and the game's CONFIG are in `user\`, numbered logs, crash reports,
 dumps and captures in `logs\` (`build\logs` in development). Nothing is stored in

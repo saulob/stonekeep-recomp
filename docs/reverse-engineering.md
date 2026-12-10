@@ -8,7 +8,7 @@ Exported maps, reports and builds contain game data. Write them outside the repo
 
 ## Install
 
-The tools have their own Python environment in `build/research-venv` (ignored by Git, kept by `build.ps1 -Clean`).
+The tools have their own Python environment in `build/research-venv` (ignored by Git, kept by `tools/build.ps1 -Clean`).
 Setup creates it if it is missing and installs the pinned `tools/unicorn/requirements.txt` with its own pip; global
 and user packages are not touched, and running it again changes nothing.
 
