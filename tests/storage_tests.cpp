@@ -216,7 +216,7 @@ void TestClassification() {
 
 sk::SaveRoots Roots(const TempRoot& root) {
     return {root.path() / "game" / "prepared" / "gog-en", root.path() / "user" / "config" / "gog-en",
-            root.path() / "user" / "saves" / "gog-en", root.path() / "user" / "cache" / "gog-en"};
+            root.path() / "user" / "saves" / "gog-en", root.path() / "user" / "cache" / "gog-en", {}};
 }
 
 std::string HostPath(const sk::SaveRoots& roots, const std::string& dos) { return sk::PathToUtf8(roots.game) + dos; }
@@ -290,7 +290,7 @@ void TestSaveRedirect() {
 
     // Another edition's roots never meet this one's.
     const sk::SaveRoots other{root.path() / "game" / "prepared" / "gog-ptbr", root.path() / "user" / "config" / "gog-ptbr",
-                              root.path() / "user" / "saves" / "gog-ptbr", root.path() / "user" / "cache" / "gog-ptbr"};
+                              root.path() / "user" / "saves" / "gog-ptbr", root.path() / "user" / "cache" / "gog-ptbr", {}};
     CHECK(sk::MapGamePath(other, sk::PathToUtf8(other.game) + "\\savegame\\game04\\gameinfo.sav", sk::PathOp::kCreate, &out, &error));
     CHECK(sk::IsPathInside(out, root.path() / "user" / "saves" / "gog-ptbr") && !fs::exists(out));
     CHECK(!sk::MapGamePath(other, sk::PathToUtf8(other.game) + "\\savegame\\game04\\gameinfo.sav", sk::PathOp::kRead, &out, &error));

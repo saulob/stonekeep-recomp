@@ -990,6 +990,41 @@ static int alloc_handle(int fd) {
     return -1;
 }
 
+/* A handle of dos32_virtual: fh holds VIRTUAL_FD, the host's file and the position are kept here. */
+#define VIRTUAL_FD 0x7FFFFFFF
+const dos32_virtual_files* dos32_virtual;
+
+/* DOS wildcards (* and ?, case-insensitive; "*.*" lists every name) against a virtual file's name. */
+static int virtual_pattern_matches(const char* pattern, const char* name) {
+    if (!strcmp(pattern, "*.*")) return 1;
+    for (; *pattern; pattern++) {
+        if (*pattern == '*') {
+            for (pattern++; ; name++) {
+                if (virtual_pattern_matches(pattern, name)) return 1;
+                if (!*name) return 0;
+            }
+        }
+        if (!*name || (*pattern != '?' && toupper((unsigned char)*pattern) != toupper((unsigned char)*name))) return 0;
+        name++;
+    }
+    return !*name;
+}
+static void* vfile[NFILES];
+static uint64_t vpos[NFILES], vsize[NFILES];
+
+static int alloc_virtual(void* file, uint64_t size) {
+    for (int i = 5; i < NFILES; i++)
+        if (fh[i] < 0) { fh[i] = VIRTUAL_FD; vfile[i] = file; vpos[i] = 0; vsize[i] = size; return i; }
+    dos32_virtual->close(file);
+    return -1;
+}
+
+static void close_handle(int h) {
+    if (fh[h] == VIRTUAL_FD) { dos32_virtual->close(vfile[h]); vfile[h] = NULL; }
+    else _close(fh[h]);
+    fh[h] = -1;
+}
+
 /* ---- registers for int handlers ---------------------------------------- */
 typedef struct {
     uint32_t eax, ebx, ecx, edx, esi, edi, ebp, flags;
@@ -1103,6 +1138,16 @@ static void int21(regs_t* r) {
         char mb[600];
         const char* use = mapped(path, fl == _O_RDONLY ? DOS32_PATH_READ : AH(r) == 0x3D ? DOS32_PATH_WRITE : DOS32_PATH_CREATE,
                                  mb, sizeof mb);
+        if (dos32_virtual && fl == _O_RDONLY) {
+            uint64_t vs = 0;
+            void* vf = dos32_virtual->open(use, &vs);
+            if (vf) {
+                int h = alloc_virtual(vf, vs);
+                LOG("dos32: open %s (host) -> %d\n", use, h);
+                if (h < 0) { FAIL(r, 4); break; }
+                SET16(r->eax, h); OK(r); break;
+            }
+        }
         if (C->overlay && fl == _O_RDONLY && use == path) {   /* a mod's copy of the file wins, for reading */
             char opath[600];
             snprintf(opath, sizeof opath, "%s%s", C->overlay, path + strlen(C->root));
@@ -1119,13 +1164,20 @@ static void int21(regs_t* r) {
         if (h < 0) { FAIL(r, 4); break; }
         SET16(r->eax, h); OK(r); break; }
     case 0x3E: { int h = BX(r);
-        if (h < NFILES && fh[h] >= 0 && h > 4) { _close(fh[h]); fh[h] = -1; }
+        if (h < NFILES && fh[h] >= 0 && h > 4) close_handle(h);
         OK(r); break; }
     case 0x3F: { int h = BX(r);
         uint32_t n = r->rm ? CX(r) : r->ecx, p = dsdx(r);
         if (h <= 4) { SET16(r->eax, 0); OK(r); break; }   /* con, aux, prn: nothing to read */
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
-        int got = _read(fh[h], LIN(p), n);
+        int got;
+        if (fh[h] == VIRTUAL_FD) {
+            long vgot = vpos[h] < vsize[h] ? dos32_virtual->read(vfile[h], vpos[h], LIN(p), n) : 0;
+            got = vgot < 0 ? -1 : (int)vgot;
+            if (got > 0) vpos[h] += (uint64_t)got;
+        } else {
+            got = _read(fh[h], LIN(p), n);
+        }
         if (got < 0) { FAIL(r, 5); break; }
         if (mod_n) module_loaded(p, (uint32_t)got);
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)got : (uint32_t)got; OK(r); break; }
@@ -1134,6 +1186,7 @@ static void int21(regs_t* r) {
         if (h == 1 || h == 2) { fwrite(LIN(p), 1, n, h == 1 ? stdout : stderr); r->eax = n; OK(r); break; }
         if (h == 3 || h == 4) { r->eax = n; OK(r); break; }   /* aux, prn: nowhere */
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
+        if (fh[h] == VIRTUAL_FD) { FAIL(r, 5); break; }
         int put = n ? _write(fh[h], LIN(p), n) : (_chsize(fh[h], _lseek(fh[h], 0, SEEK_CUR)), 0);
         if (put < 0) { FAIL(r, 5); break; }
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)put : (uint32_t)put; OK(r); break; }
@@ -1149,6 +1202,13 @@ static void int21(regs_t* r) {
          * seeks every stream. */
         if (h <= 4) { SET16(r->eax, 0); SET16(r->edx, 0); OK(r); break; }
         long off = (long)((uint32_t)CX(r) << 16 | DX(r));
+        if (fh[h] == VIRTUAL_FD) {
+            int64_t from = AL(r) == 0 ? 0 : AL(r) == 1 ? (int64_t)vpos[h] : (int64_t)vsize[h];
+            int64_t to = from + (int32_t)off;
+            if (AL(r) > 2 || to < 0 || to > 0x7FFFFFFF) { FAIL(r, 25); break; }
+            vpos[h] = (uint64_t)to;
+            SET16(r->eax, (uint32_t)to & 0xFFFF); SET16(r->edx, (uint32_t)to >> 16); OK(r); break;
+        }
         long pos = _lseek(fh[h], off, AL(r));
         if (pos < 0) { FAIL(r, 25); break; }
         SET16(r->eax, pos & 0xFFFF); SET16(r->edx, (uint32_t)pos >> 16); OK(r); break; }
@@ -1193,6 +1253,10 @@ static void int21(regs_t* r) {
     case 0x4E: case 0x4F: {
         static intptr_t fhandle = -1;
         static uint16_t fattr;
+        static char fdir[600];
+        static char vpattern[64];   /* the search's file pattern and where its virtual files continue */
+        static unsigned vindex;
+        static int vsearch;
         struct _finddata_t fd;
         int rc;
         if (AH(r) == 0x4E) {
@@ -1200,16 +1264,49 @@ static void int21(regs_t* r) {
             guest_str(dsdx(r), name, sizeof name); host_path(name, path, sizeof path);
             if (fhandle != -1) _findclose(fhandle);
             fattr = CX(r);
-            fhandle = _findfirst(mapped(path, DOS32_PATH_FIND, mb, sizeof mb), &fd);
+            const char* found_path = mapped(path, DOS32_PATH_FIND, mb, sizeof mb);
+            const char* slash = strrchr(found_path, '\\');
+            const char* slash2 = strrchr(found_path, '/');
+            if (slash2 > slash) slash = slash2;
+            size_t dir_len = slash ? (size_t)(slash - found_path) + 1 : 0;
+            if (dir_len >= sizeof fdir) dir_len = 0;
+            memcpy(fdir, found_path, dir_len); fdir[dir_len] = 0;
+            snprintf(vpattern, sizeof vpattern, "%s", found_path + dir_len);
+            vindex = 0; vsearch = dos32_virtual && dos32_virtual->list;
+            fhandle = _findfirst(found_path, &fd);
             rc = fhandle == -1 ? -1 : 0;
         } else rc = fhandle == -1 ? -1 : _findnext(fhandle, &fd);
         while (rc == 0 && (((fd.attrib & _A_SUBDIR) && !(fattr & 0x10)) || !strcmp(fd.name, ".")))
             rc = _findnext(fhandle, &fd);
+        if (rc && vsearch) {   /* the files the host adds to the directory, after the ones on disk */
+            char vname[16];
+            uint64_t vsz;
+            while (dos32_virtual->list(fdir, vindex++, vname, &vsz)) {
+                char probe[600];
+                FILE* on_disk;
+                if (!virtual_pattern_matches(vpattern, vname) || strlen(fdir) + strlen(vname) >= sizeof probe) continue;
+                strcpy(probe, fdir); strcat(probe, vname);
+                on_disk = fopen(probe, "rb");
+                if (on_disk) { fclose(on_disk); continue; }
+                memset(&fd, 0, sizeof fd);
+                snprintf(fd.name, sizeof fd.name, "%s", vname);
+                fd.time_write = time(NULL);
+                fd.size = (_fsize_t)vsz;
+                rc = 0;
+                break;
+            }
+        }
         if (rc) { FAIL(r, 18); break; }
         R8(dta + 0x15) = (fd.attrib & _A_SUBDIR) ? 0x10 : 0x20;
         { struct tm* tm = localtime(&fd.time_write);
           R16(dta + 0x16) = tm ? (uint16_t)(tm->tm_hour << 11 | tm->tm_min << 5 | tm->tm_sec / 2) : 0;
           R16(dta + 0x18) = tm ? (uint16_t)((tm->tm_year - 80) << 9 | (tm->tm_mon + 1) << 5 | tm->tm_mday) : 0; }
+        { uint64_t vsz;
+          char full[600];
+          if (dos32_virtual && dos32_virtual->size && !(fd.attrib & _A_SUBDIR) && strlen(fdir) + strlen(fd.name) < sizeof full) {
+              strcpy(full, fdir); strcat(full, fd.name);
+              if (dos32_virtual->size(full, &vsz) && vsz <= 0x7FFFFFFF) fd.size = (_fsize_t)vsz;
+          } }
         R32(dta + 0x1A) = (uint32_t)fd.size;
         { size_t i = 0; for (; fd.name[i] && i < 12; i++) R8(dta + 0x1E + i) = (uint8_t)toupper((uint8_t)fd.name[i]);
           R8(dta + 0x1E + i) = 0; }
@@ -1981,7 +2078,7 @@ static void reset_machine(void) {
     const uint8_t* p = power_on;
 #define STATE_RESET(v) memcpy(&(v), p, sizeof(v)); p += sizeof(v);
     STATE_VARS(STATE_RESET)
-    for (int i = 5; i < NFILES; i++) if (fh[i] >= 0) _close(fh[i]);
+    for (int i = 5; i < NFILES; i++) if (fh[i] >= 0) close_handle(i);
 #if defined(DOS32_SMALL_HOST)
     /* the block is kept for the next program; run clears it */
 #elif defined(_WIN32)

@@ -242,6 +242,29 @@ void TestRecorderRefusesWhatItCannotFollow() {
     gs_reset();
 }
 
+void TestFlipFromAnotherSurfaceIsNotFollowedAndRecovers() {
+    gs_reset();
+    Surface surface;
+    const Sprite a = MakeSprite(2, 2, {1, 2, 3, 4});
+    gs_frame frame;
+    Draw(surface, a, 10, 10, 2, 2, false, IdentityLut);
+    gs_present(surface.px.data());
+    CHECK(gs_acquire(&frame, 0) && frame.count == 1);
+    const uint32_t serial = frame.serial;
+    gs_release(&frame);
+
+    Draw(surface, a, 40, 40, 2, 2, false, IdentityLut);
+    gs_untracked(); // the game presents a picture shifted from its back buffer, as in its screen shake
+    gs_present(surface.px.data());
+    CHECK(!gs_acquire(&frame, serial)); // the shifted picture is never offered as parts
+    CHECK(gs_get_stats().untracked_by[GS_UNTRACKED_EXTERNAL] == 1);
+    Draw(surface, a, 10, 10, 2, 2, false, IdentityLut);
+    gs_present(surface.px.data());
+    CHECK(gs_acquire(&frame, serial) && frame.count == 1 && frame.serial != serial); // the next flip is followed again
+    gs_release(&frame);
+    gs_reset();
+}
+
 struct Gpu {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
@@ -1035,6 +1058,7 @@ int main() {
     TestRecorderFollowsClippedSprites();
     TestRecorderAppliesThePixelMask();
     TestRecorderRefusesWhatItCannotFollow();
+    TestFlipFromAnotherSurfaceIsNotFollowedAndRecovers();
     TestGpuComposesSpritesAtTheRenderResolution();
     TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames();
     TestTheThreeFiltersRenderDifferently();

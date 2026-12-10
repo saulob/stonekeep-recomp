@@ -2,12 +2,15 @@
 #include <array>
 #include <atomic>
 #include <bitset>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -18,8 +21,10 @@
 #include <shellapi.h>
 
 #include "common/sk_display.h"
+#include "common/sk_l10n.h"
 #include "common/sk_options.h"
 #include "core/game_config.h"
+#include "core/game_text.h"
 #include "core/game_version.h"
 #include "core/ini.h"
 #include "core/log.h"
@@ -27,7 +32,10 @@
 #include "core/paths.h"
 #include "core/save_vfs.h"
 #include "core/settings.h"
+#include "core/text_language.h"
+#include "core/ui_text.h"
 #include "core/version.h"
+#include "core/video_text.h"
 #include "launcher/launcher_entry.h"
 extern "C" {
 #include "audio/sk_mixer.h"
@@ -49,6 +57,8 @@ extern "C" {
 #include "hmi_host.h"
 #include "damage_multiplier.h"
 #include "enemy_health.h"
+#include "exit_text.h"
+#include "movie_clock.h"
 #include "infinite_health.h"
 #include "host_calls.h"
 #include "midi_out.h"
@@ -109,6 +119,7 @@ constexpr int kMovieInputsLogged = 8;
 fps_counter_t g_fps{};
 LARGE_INTEGER g_qpc_hz{};
 int g_frame_counter = 0;
+std::atomic<bool> g_video_subtitles{true};
 bool g_fps_title = false, g_resolution_title = false;
 int g_effective_width = 0, g_effective_height = 0;
 double g_last_tick = 0.0;
@@ -126,6 +137,9 @@ wp_map_t g_map{};
 bool g_map_allowed = false; // the last overlay frame was dungeon gameplay
 double g_route_seconds = 0.0, g_route_worst = 0.0;
 ob_lang_t g_ob_lang = OB_LANG_EN;
+std::string g_edition_language = SK_L10N_ENGLISH;  // the release's own text
+std::string g_text_language = SK_L10N_ENGLISH;     // the text this session shows
+sk::VirtualFileTable g_text_files;                 // the files the game reads in another language
 ob_view_t g_ob_view{};    // the presenter thread's copy
 ob_aim_t g_ob_aim{};      // where the current objective leads on this floor
 const ob_goal_t& g_ob_goal = g_ob_aim.goal;
@@ -172,6 +186,130 @@ void SetSetting(const char* key, const std::string& value) {
 void SaveSettings() {
     std::string error;
     if (!g_settings.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
+}
+
+// ---- the text language (core/text_language.h)
+
+void* TextFileOpen(const char* path, uint64_t* size) { return g_text_files.Open(path, size); }
+
+long TextFileRead(void* file, uint64_t offset, void* buf, uint32_t n) {
+    return sk::VirtualFileTable::Read(static_cast<sk::VirtualFileTable::Handle*>(file), offset, buf, n);
+}
+
+void TextFileClose(void* file) { sk::VirtualFileTable::Close(static_cast<sk::VirtualFileTable::Handle*>(file)); }
+
+int TextFileSize(const char* path, uint64_t* size) { return g_text_files.Size(path, size); }
+
+int TextFileList(const char* dir, unsigned index, char name[16], uint64_t* size) {
+    std::string listed;
+    if (!g_text_files.List(dir, index, &listed, size) || listed.size() > 12) return 0;
+    std::memcpy(name, listed.c_str(), listed.size() + 1);
+    return 1;
+}
+
+const dos32_virtual_files kTextFiles = {TextFileOpen, TextFileRead, TextFileClose, TextFileSize, TextFileList};
+
+const char* LanguageName(const std::string& code) {
+    const sk_l10n_language_t* language = sk_l10n_language(code.c_str());
+    return language ? language->name : code.c_str();
+}
+
+// The book script, book fonts and sprites of a language, composed from the release's own GROUP24 resources; the game finds
+// them as loose PATCH files.
+bool ComposeGameText(const std::filesystem::path& game_dir, const std::string& language,
+                     std::map<std::string, std::string>* files, sk::GameTextResult* result, std::string* error) {
+    sk::EmbeddedGameText text;
+    std::map<std::string, std::string> installed;
+    std::vector<std::string> names = {sk::kBookResource};
+    for (const char* name : sk::kFontResources) names.push_back(name);
+    for (const char* name : sk::kSpriteResources) names.push_back(name);
+    const std::filesystem::path group = sk::ResolveNoCase(game_dir, "CD/DATA/GROUP24");
+    if (!sk::LoadEmbeddedGameText(language, &text, error)) return false;
+    for (const std::string& name : names)
+        if (!sk::ReadGroupResource(group, name, &installed[name], nullptr, error)) return false;
+    return sk::ComposeGameFiles(language, text, installed, files, result, error);
+}
+
+// The text and caption font of the chosen language, given to the game in place of the release's own: the files on disk
+// stay as they are, and the voices, the lip-sync and the videos remain the release's. Every piece is checked before
+// anything is changed, so a failure leaves the release's own text.
+bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& language) {
+    sk::EmbeddedText text;
+    sk::VoicesFile voices;
+    sk::VoicesTextResult result;
+    sk::VirtualFileTable files;
+    std::string font, installed_font, error;
+    const std::filesystem::path voices_path = sk::ResolveNoCase(game_dir, "CD/DATA/VOICES");
+    sk::ComposedFile composed;
+    bool ok = sk::LoadEmbeddedText(language, &text, &error) && sk::ReadVoices(voices_path, &voices, &error) &&
+              sk::ComposeVoices(voices_path, voices, text.pack, &composed, &result, &error) &&
+              sk::ReadGroupResource(sk::ResolveNoCase(game_dir, "CD/DATA/GROUP24"), "CCFONT.SCX", &installed_font, nullptr, &error) &&
+              sk::ApplyGlyphCells(installed_font, text.glyphs, &font, &error);
+    if (ok) files.Add(sk::PathToUtf8(voices_path), std::move(composed));
+    sk::GameTextResult game_result;
+    std::map<std::string, std::string> game_files;
+    if (ok && sk::HasEmbeddedGameText(language)) ok = ComposeGameText(game_dir, language, &game_files, &game_result, &error);
+    const size_t game_file_count = game_files.size();
+    for (auto& [resource, bytes] : game_files) {
+        sk::ComposedFile loose;
+        loose.AddBytes(std::move(bytes));
+        files.Add(sk::PathToUtf8(game_dir / "PATCH" / resource), std::move(loose));
+    }
+    for (const char* relative : {"DATA/GROUP24", "CD/DATA/GROUP24"}) {
+        const std::filesystem::path group = sk::ResolveNoCase(game_dir, relative);
+        std::error_code ec;
+        if (!ok || !std::filesystem::is_regular_file(group, ec)) continue;
+        sk::ComposedFile with_font;
+        ok = sk::ComposeFont(group, installed_font, font, &with_font, &error);
+        if (ok) files.Add(sk::PathToUtf8(group), std::move(with_font));
+    }
+    if (!ok) {
+        sk::Log().Error("text: the " + std::string(LanguageName(language)) + " text cannot be used (" + error + "); the release's own text stays");
+        return false;
+    }
+    sk::Log().Info("text: " + std::string(LanguageName(language)) + ", " + std::to_string(result.replaced) + " of " +
+                   std::to_string(voices.entries.size()) + " dialogue entries; the voices stay " + LanguageName(g_edition_language));
+    if (game_file_count)
+        sk::Log().Info("text: " + std::to_string(game_result.replaced) + " book records (" + std::to_string(game_result.kept) +
+                       " keep the release's text), " + std::to_string(game_file_count) + " PATCH files");
+    if (result.kept) sk::Log().Warn("text: " + std::to_string(result.kept) + " entries keep the release's own text");
+    for (const std::string& name : result.unencodable) sk::Log().Warn("text: entry " + name + " holds a character its font lacks");
+    g_text_files = std::move(files);
+    dos32_virtual = &kTextFiles;
+    g_save_roots.voices_index = "voiceshd." + language;
+    return true;
+}
+
+// The farewell the executable writes goes to the console in its code page; its message boxes draw with the caption font of
+// the text language.
+size_t ConsoleText(const char* english, char* out, size_t capacity) {
+    const std::string text = sk::Tr(std::string(english));
+    if (text == english) return 0;
+    const int wide_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, nullptr, 0);
+    if (wide_size <= 0) return 0;
+    std::wstring wide(static_cast<size_t>(wide_size), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, wide.data(), wide_size);
+    const UINT page = GetConsoleOutputCP() ? GetConsoleOutputCP() : GetOEMCP();
+    const int bytes = WideCharToMultiByte(page, 0, wide.c_str(), -1, out, static_cast<int>(capacity), nullptr, nullptr);
+    return bytes > 1 ? static_cast<size_t>(bytes - 1) : 0;
+}
+
+size_t DialogText(const char* english, char* out, size_t capacity) {
+    bool found = false;
+    const std::string text = sk::TrIn(g_text_language, english, &found);
+    if (!found) return 0;
+    const size_t n = sk_l10n_from_utf8(g_text_language.c_str(), text.c_str(), out, capacity);
+    return n == static_cast<size_t>(-1) ? 0 : n;
+}
+
+void SetUpTextLanguage(const sk::InstallCheck& check, const std::filesystem::path& game_dir) {
+    g_edition_language = sk::EditionLanguage(check.version_id);
+    const std::string chosen = Setting(keys::kLanguage);
+    g_text_language = sk::ResolveLanguage(chosen, g_edition_language);
+    if (!chosen.empty() && chosen != sk::kOriginalLanguage && !sk::HasEmbeddedText(chosen))
+        sk::Log().Warn("text: " + chosen + " is not available; the release's own text is shown");
+    if (g_text_language != g_edition_language && !ComposeTextFiles(game_dir, g_text_language)) g_text_language = g_edition_language;
+    if (g_text_language == g_edition_language) sk::Log().Info(std::string("text: ") + LanguageName(g_text_language) + ", the release's own");
 }
 
 bool WriteBmp(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
@@ -624,6 +762,7 @@ void LoadPresentSettings() {
     g_fps_title = SettingBool(keys::kFpsInTitle, false);
     g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
     sk_skip_set_enabled(SettingBool(keys::kSkipDialogue, false) ? 1 : 0);
+    g_video_subtitles = SettingBool(keys::kVideoSubtitles, true);
     cp_configure(SettingBool(keys::kCompass, false), SettingBool(keys::kMinimap, false), SettingBool(keys::kRevealMap, false));
     cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
@@ -666,6 +805,7 @@ void StorePresentSettings() {
     SetSetting(keys::kFpsInTitle, g_fps_title ? "1" : "0");
     SetSetting(keys::kResolutionInTitle, g_resolution_title ? "1" : "0");
     SetSetting(keys::kSkipDialogue, sk_skip_enabled() ? "1" : "0");
+    SetSetting(keys::kVideoSubtitles, g_video_subtitles ? "1" : "0");
     SetSetting(keys::kCompass, cp_compass_enabled() ? "1" : "0");
     SetSetting(keys::kMinimap, cp_minimap_enabled() ? "1" : "0");
     SetSetting(keys::kRevealMap, cp_reveal_map() ? "1" : "0");
@@ -702,6 +842,7 @@ sm_values_t MenuValues() {
     v.resolution_title = g_resolution_title;
     v.frame_counter = g_frame_counter;
     v.skip_dialogue = sk_skip_enabled();
+    v.video_subtitles = g_video_subtitles;
     v.compass = cp_compass_enabled();
     v.minimap = cp_minimap_enabled();
     v.reveal_map = cp_reveal_map();
@@ -714,6 +855,12 @@ sm_values_t MenuValues() {
     v.unarmed_damage = sk_unarmed_damage_enabled();
     v.damage_multiplier = keys::ChoiceIndex(keys::kDamageMultipliers, std::to_string(sk_damage_multiplier()), keys::kDefaultDamageMultiplier);
     return v;
+}
+
+// The program's own text (F10 menu, Map & Objectives, compass) follows the launcher's Language setting.
+void RefreshUiLanguage() {
+    sk::SetUiLanguage(sk::ResolveLanguage(Setting(keys::kLanguage), g_edition_language));
+    g_ob_lang = ob_language(sk::UiLanguage().c_str());
 }
 
 void ApplyMenuValues(const sm_values_t& v) {
@@ -733,6 +880,10 @@ void ApplyMenuValues(const sm_values_t& v) {
     if ((v.skip_dialogue != 0) != (sk_skip_enabled() != 0)) {
         sk_skip_set_enabled(v.skip_dialogue);
         sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (v.skip_dialogue ? "on" : "off"));
+    }
+    if ((v.video_subtitles != 0) != g_video_subtitles) {
+        g_video_subtitles = v.video_subtitles != 0;
+        sk::Log().Info(std::string("gameplay: Video Subtitles ") + (g_video_subtitles ? "on" : "off"));
     }
     if ((v.compass != 0) != (cp_compass_enabled() != 0) || (v.minimap != 0) != (cp_minimap_enabled() != 0) ||
         (v.reveal_map != 0) != (cp_reveal_map() != 0)) {
@@ -1306,6 +1457,7 @@ const char* ItemHelp(int item) {
     case SM_RESOLUTION_TITLE: return "The resolution the picture is drawn at, in the window title.";
     case SM_FRAME_COUNTER: return "The presented frame rate in the corner.";
     case SM_SKIP_DIALOGUE: return "Press A or Space to advance dialogue pages or skip videos.";
+    case SM_VIDEO_SUBTITLES: return "Shows subtitles in the chosen language over the movies, where people speak.";
     case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
     case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
     case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
@@ -1554,6 +1706,56 @@ void EnemiesHud(op_hud_t& hud) {
     std::copy(g_enemy_view.enemy, g_enemy_view.enemy + g_enemy_view.count, hud.enemy);
 }
 
+// The subtitles of the movies, in the interface language, over the picture: the cue is the one of the frame the player has
+// presented (movie_clock.h). The original executable draws none of its own, in any release.
+std::mutex g_movie_lock;
+std::string g_movie_file;
+uint32_t g_movie_serial;
+sk::VideoSubtitles g_subtitles;
+std::string g_subtitles_language;
+sk::VideoSubtitleSession g_subtitle_session;
+
+void NoteMovieOpen(const char* path) {
+    const size_t n = path ? std::strlen(path) : 0;
+    if (n < 4 || path[n - 4] != '.' || std::toupper(static_cast<unsigned char>(path[n - 3])) != 'M' ||
+        std::toupper(static_cast<unsigned char>(path[n - 2])) != 'V' || std::toupper(static_cast<unsigned char>(path[n - 1])) != 'E')
+        return;
+    std::lock_guard<std::mutex> lock(g_movie_lock);
+    g_movie_file = path;
+    g_movie_serial = sk_movie_clock().serial;
+}
+
+bool BuildSubtitle(op_subtitle_t& out) {
+    const sk_movie_clock_t clock = sk_movie_clock();
+    std::string file;
+    {
+        std::lock_guard<std::mutex> lock(g_movie_lock);
+        if (g_movie_serial == clock.serial) file = g_movie_file;
+    }
+    const std::string language = sk::UiLanguage();
+    const present_effective e = present_get_effective();
+    if (!g_video_subtitles || !clock.running || file.empty() || e.area_w <= 0 || e.area_h <= 0) {
+        g_subtitle_session.End();
+        return false;
+    }
+    if (g_subtitles_language != language) {
+        std::string error;
+        g_subtitles_language = language;
+        if (!sk::LoadEmbeddedVideo(language, &g_subtitles, &error)) {
+            g_subtitles.clear();
+            sk::Log().Warn("video subtitles: " + error);
+        }
+    }
+    const std::string& text = g_subtitle_session.Text(clock.serial, sk::FindVideoCues(g_subtitles, file), clock.frame);
+    if (text.empty()) return false;
+    std::snprintf(out.text, sizeof out.text, "%s", text.c_str());
+    out.picture_x = static_cast<float>(e.area_x);
+    out.picture_y = static_cast<float>(e.area_y);
+    out.picture_w = static_cast<float>(e.area_w);
+    out.picture_h = static_cast<float>(e.area_h);
+    return true;
+}
+
 bool BuildHud(op_hud_t& hud) {
     g_map_allowed = false;
     nav_acquire(&g_nav_view);
@@ -1644,7 +1846,9 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     op_frame_t f{};
     op_hud_t hud{};
     op_map_t map{};
+    op_subtitle_t subtitle{};
     if (BuildHud(hud)) f.hud = &hud;
+    if (BuildSubtitle(subtitle)) f.subtitle = &subtitle;
     if (BuildMap(map)) f.map = &map;
     f.view_w = static_cast<float>(width);
     f.view_h = static_cast<float>(height);
@@ -1660,7 +1864,8 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
         f.row_count = sm_rows(&g_menu, &v, rows, SM_ROWS_MAX);
         f.rows = rows;
         f.help = sm_help();
-        f.context_help = ItemHelp(g_menu.cursor);
+        const char* item_help = ItemHelp(g_menu.cursor);
+        f.context_help = item_help ? sk::Tr(item_help) : nullptr;
         f.help_lines = OP_HELP_LINES;
         f.pointer = g_pointer;
         f.pointer_x = g_pointer_x;
@@ -1778,6 +1983,7 @@ void FinishLog(int exit_code) {
 extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf, size_t size) {
     std::string mapped, error;
     static std::atomic<int> unclassified{0};
+    if (op == DOS32_PATH_READ) NoteMovieOpen(path);
     const bool redirected = sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
     if (!error.empty()) sk::Log().Warn("files: " + error);
     if (!redirected) {
@@ -2007,7 +2213,7 @@ int main() {
     sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
     g_edition = sk::EditionFolder(check.version_id);
     g_original_build = check.version_name + " (" + check.version_id + "), SK.EXE SHA-256 " + check.exe_sha256;
-    g_save_roots = {game_dir, sk::GameConfigDirFor(check.version_id), sk::SavesDirFor(check.version_id), sk::SessionDirFor(check.version_id)};
+    g_save_roots = {game_dir, sk::GameConfigDirFor(check.version_id), sk::SavesDirFor(check.version_id), sk::SessionDirFor(check.version_id), {}};
     {
         const sk::Layout& layout = sk::CurrentLayout();
         g_layout_summary = std::string("Paths: ") + (layout.mode == sk::LayoutMode::kDevelopment ? "development" : layout.mode == sk::LayoutMode::kUserData ? "user data" : "portable") +
@@ -2018,7 +2224,11 @@ int main() {
         sk::Log().Info(g_layout_summary);
     }
     dos32_map_path = MapSavePath;
-    g_ob_lang = ob_language(check.text_language.c_str());
+    SetUpTextLanguage(check, game_dir);
+    sk_exit_text_set_translators(ConsoleText, DialogText);
+    sm_set_translate([](const char* english) { return sk::Tr(english); });
+    op_set_translate([](const char* english) { return sk::Tr(english); });
+    RefreshUiLanguage();
     if (!headless) MarkSessionOpen(true);
 
     g_config = {};
@@ -2083,7 +2293,8 @@ int main() {
                    std::to_string(door_lock_code_count()) + " lock scripts proven");
     if (g_detailed_log) sk_door_set_log(LogDoor);
     if (g_detailed_log) sk_combat_set_log(LogCombat);
-    sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off") + ", Video Subtitles " +
+                   (g_video_subtitles ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Compass ") + (cp_compass_enabled() ? "on" : "off") + ", Minimap " +
                    (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
                    ", Waypoints " + (cp_waypoints_enabled() ? "on" : "off") + ", Waypoint Route " + (cp_route_enabled() ? "on" : "off") +

@@ -16,6 +16,12 @@
 
 static const char* const k_off_on[2] = { "Off", "On" };
 
+static sm_translate_fn g_translate;
+
+void sm_set_translate(sm_translate_fn translate) { g_translate = translate; }
+
+static const char* tr(const char* english) { return g_translate && english ? g_translate(english) : english; }
+
 void sm_open(sm_state_t* s) {
     s->open = 1;
     if (s->cursor < 0 || s->cursor >= SM_ITEM_COUNT) s->cursor = SM_DISPLAY_MODE;
@@ -23,7 +29,7 @@ void sm_open(sm_state_t* s) {
 
 void sm_close(sm_state_t* s) { s->open = 0; }
 
-const char* sm_help(void) { return "Up/Down choose, Left/Right or Enter change, Esc or F10 close."; }
+const char* sm_help(void) { return tr("Up/Down choose, Left/Right or Enter change, Esc or F10 close."); }
 
 static int wrap(int value, int direction, int count) { return ((value + direction) % count + count) % count; }
 
@@ -44,6 +50,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_RESOLUTION_TITLE: v->resolution_title ^= 1; return 1;
     case SM_FRAME_COUNTER: v->frame_counter ^= 1; return 1;
     case SM_SKIP_DIALOGUE: v->skip_dialogue ^= 1; return 1;
+    case SM_VIDEO_SUBTITLES: v->video_subtitles ^= 1; return 1;
     case SM_COMPASS: v->compass ^= 1; return 1;
     case SM_MINIMAP: v->minimap ^= 1; return 1;
     case SM_REVEAL_MAP: v->reveal_map ^= 1; return 1;
@@ -66,7 +73,7 @@ static void section(sm_row_t* rows, int* n, int max, const char* text) {
     memset(&rows[*n], 0, sizeof rows[*n]);
     rows[*n].kind = SM_ROW_SECTION;
     rows[*n].item = -1;
-    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", text);
+    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", tr(text));
     ++*n;
 }
 
@@ -79,8 +86,8 @@ static void item(const sm_state_t* s, sm_row_t* rows, int* n, int max, int which
     rows[*n].enabled = 1;
     rows[*n].selected = s->cursor == which;
     rows[*n].lit = lit;
-    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", text);
-    snprintf(rows[*n].value, sizeof rows[*n].value, "%s", value ? value : "");
+    snprintf(rows[*n].text, sizeof rows[*n].text, "%s", tr(text));
+    snprintf(rows[*n].value, sizeof rows[*n].value, "%s", value ? tr(value) : "");
     ++*n;
 }
 
@@ -90,7 +97,7 @@ static void item_key(const sm_state_t* s, sm_row_t* rows, int* n, int max, int w
     char key[SM_TEXT_MAX / 2];
     char name[SM_TEXT_MAX];
     sk_hotkey_label(action, key, sizeof key);
-    snprintf(name, sizeof name, key[0] ? "%s (%s)" : "%s", text, key);
+    snprintf(name, sizeof name, key[0] ? "%s (%s)" : "%s", tr(text), key);
     item(s, rows, n, max, which, name, value, lit);
 }
 
@@ -122,6 +129,7 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item_key(s, rows, &n, max, SM_FRAME_COUNTER, "Frame counter", k_off_on[v->frame_counter != 0], v->frame_counter != 0,
              SK_KEY_FRAME_COUNTER);
     item(s, rows, &n, max, SM_SKIP_DIALOGUE, "Skip Dialogue", k_off_on[v->skip_dialogue != 0], v->skip_dialogue != 0);
+    item(s, rows, &n, max, SM_VIDEO_SUBTITLES, "Video Subtitles", k_off_on[v->video_subtitles != 0], v->video_subtitles != 0);
     item(s, rows, &n, max, SM_COMPASS, "Enable Compass", k_off_on[v->compass != 0], v->compass != 0);
     item(s, rows, &n, max, SM_MINIMAP, "Enable Minimap", k_off_on[v->minimap != 0], v->minimap != 0);
     item(s, rows, &n, max, SM_REVEAL_MAP, "Reveal Full Map", k_off_on[v->reveal_map != 0], v->reveal_map != 0);

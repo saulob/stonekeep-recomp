@@ -23,6 +23,9 @@ struct SaveRoots {
     std::filesystem::path config_dir;  // holds CONFIG
     std::filesystem::path saves_dir;   // holds savegame\gameNN
     std::filesystem::path session_dir; // holds savegame\*
+    // savegame\voiceshd caches VOICES' index; when the game is given another language's VOICES (its offsets differ), the
+    // cache is kept under this name instead and never taken from the game folder.
+    std::string voices_index;
 };
 
 // The same order as dos32_path_op.

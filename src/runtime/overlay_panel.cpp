@@ -11,10 +11,14 @@
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
+#include <string>
+#include <vector>
 
 #include "backends/imgui_impl_dx11.h"
 #include "imgui.h"
@@ -36,6 +40,16 @@ struct Panel {
 };
 
 Panel g_panel;
+op_translate_fn g_translate = nullptr;
+
+const char* tr(const char* english) { return g_translate && english ? g_translate(english) : english; }
+
+// The compass letters of the interface language; the policy's own letters when it has none.
+std::string compass_letters(const char* name) {
+    const std::string key = std::string("Compass::") + name;
+    const char* shown = tr(key.c_str());
+    return shown == key.c_str() ? std::string(name) : std::string(shown);
+}
 
 const ImVec4 kSection(0.95f, 0.72f, 0.30f, 1.0f);
 const ImVec4 kSelected(1.0f, 1.0f, 1.0f, 1.0f);
@@ -278,7 +292,7 @@ void frame_counter(ImDrawList* dl, const op_frame_t* f) {
 void panel(const op_frame_t* f) {
     const ImGuiStyle& style = ImGui::GetStyle();
     const float em = ImGui::GetFontSize(), pad = style.WindowPadding.x * 1.5f, gap = em * 1.5f;
-    const char* title_text = f->title ? f->title : "Settings";
+    const char* title_text = f->title ? f->title : tr("Settings");
     Table t = measure(f);
     dml_counter_t counter;
     const float title_w = ImGui::CalcTextSize(title_text).x;
@@ -355,11 +369,28 @@ void panel(const op_frame_t* f) {
     pop_chrome();
 }
 
+// ImGui's built-in fonts draw ASCII only: Segoe UI, merged behind them, draws the accented letters of the translated text.
+void merge_letters(ImGuiIO& io) {
+    const char* windir = getenv("WINDIR");
+    const std::string path = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\segoeui.ttf";
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) return;
+    ImFontConfig config;
+    config.MergeMode = true;
+    io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config);
+}
+
 // The panel and the counter keep the font ImGui would choose, scaled by the DPI; the compass needs one that scales.
 void fonts() {
     ImGuiIO& io = ImGui::GetIO();
-    if (io.Fonts->Fonts.empty()) io.Fonts->AddFontDefault();
-    if (!g_panel.vector) g_panel.vector = io.Fonts->AddFontDefaultVector();
+    if (io.Fonts->Fonts.empty()) {
+        io.Fonts->AddFontDefault();
+        merge_letters(io);
+    }
+    if (!g_panel.vector) {
+        g_panel.vector = io.Fonts->AddFontDefaultVector();
+        merge_letters(io);
+    }
 }
 
 op_hud_stats_t g_hud_stats;
@@ -405,7 +436,8 @@ void compass(ImDrawList* dl, const op_hud_t& h) {
             continue;
         }
         const float px = ticks[i].cardinal ? l.label_px : l.small_px;
-        outlined_text(dl, px, x, l.top + (l.height - px) * 0.5f, ticks[i].north ? kNorth : kWhite, fade, ticks[i].name, l);
+        outlined_text(dl, px, x, l.top + (l.height - px) * 0.5f, ticks[i].north ? kNorth : kWhite, fade,
+                      compass_letters(ticks[i].name).c_str(), l);
     }
     dl->AddTriangleFilled(ImVec2(l.centre - k * 1.4f, l.top - k * 0.2f), ImVec2(l.centre + k * 1.4f, l.top - k * 0.2f),
                           ImVec2(l.centre, l.top + k * 1.3f), colour(ImVec4(0.0f, 0.0f, 0.0f, 0.7f), alpha));
@@ -672,7 +704,7 @@ void enemy_bars(ImDrawList* dl, const op_hud_t& h) {
         else snprintf(value, sizeof value, "%d HP", m.health);
         const float top = e.y0 + e.row_h * static_cast<float>(i), text_y = top;
         const ImVec2 value_size = g_panel.vector->CalcTextSizeA(e.px, FLT_MAX, 0.0f, value);
-        enemy_text(dl, e.px, ImVec2(e.x0, text_y), kWhite, m.name[0] ? m.name : "Enemy", l.line_px);
+        enemy_text(dl, e.px, ImVec2(e.x0, text_y), kWhite, m.name[0] ? m.name : tr("Enemy"), l.line_px);
         enemy_text(dl, e.px, ImVec2(e.x1 - value_size.x, text_y), kWhite, value, l.line_px);
         if (m.max_health <= 0) continue;
         const float by = top + e.px * 1.45f;
@@ -694,6 +726,23 @@ void hud(ImDrawList* dl, const op_hud_t* h) {
     if (h->enemy_count > 0) enemy_bars(dl, *h);
     g_hud_stats.frames++;
     g_hud_stats.seconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+void subtitle(ImDrawList* dl, const op_subtitle_t& s) {
+    cp_layout_t l;
+    cp_layout_in(s.picture_x, s.picture_y, s.picture_w, s.picture_h, &l);
+    const float px = l.label_px * 1.15f;
+    std::vector<std::string> lines;
+    for (const char* at = s.text; *at;) {
+        const char* end = strchr(at, '\n');
+        lines.emplace_back(at, end ? static_cast<size_t>(end - at) : strlen(at));
+        at = end ? end + 1 : at + lines.back().size();
+    }
+    float y = s.picture_y + s.picture_h - (static_cast<float>(lines.size()) + 0.6f) * px * 1.25f;
+    for (const std::string& line : lines) {
+        outlined_text(dl, px, l.centre, y, kWhite, 1.0f, line.c_str(), l);
+        y += px * 1.25f;
+    }
 }
 
 bool hud_shown(const op_hud_t* h) {
@@ -808,11 +857,14 @@ void map_panel(ImDrawList* dl, const op_map_t& m) {
     }
 }
 
-bool shown(const op_frame_t* f) { return f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud); }
+bool shown(const op_frame_t* f) {
+    return f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) || (f->subtitle && f->subtitle->text[0]);
+}
 
 void draw_ui(const op_frame_t* f) {
     ImDrawList* background = ImGui::GetBackgroundDrawList();
     hud(background, f->hud);
+    if (f->subtitle && f->subtitle->text[0]) subtitle(background, *f->subtitle);
     if (f->map && f->map->nav && f->map->nav->valid) map_panel(background, *f->map);
     frame_counter(background, f);
     if (f->menu) panel(f);
@@ -848,6 +900,8 @@ extern "C" void op_draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D
 }
 
 extern "C" void op_release(void) { shut_down(); }
+
+extern "C" void op_set_translate(op_translate_fn translate) { g_translate = translate; }
 
 extern "C" const dml_hits_t* op_hits(void) { return &g_hits; }
 

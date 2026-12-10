@@ -433,9 +433,25 @@ void TestSettingsMenu() {
     CHECK(sm_click(&s, &v, SM_FRAME_COUNTER) == SM_CHANGED && v.frame_counter == 1);
     CHECK(sm_click(&s, &v, SM_FPS_TITLE) == SM_CHANGED && v.fps_title == 1);
     CHECK(sm_click(&s, &v, SM_RESOLUTION_TITLE) == SM_CHANGED && v.resolution_title == 1);
+    {
+        // The language is chosen in the launcher only: Gameplay opens with the frame rate row and no row is named Language.
+        int count = sm_rows(&s, &v, rows, SM_ROWS_MAX), gameplay = -1, language_rows = 0;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].kind == SM_ROW_SECTION && std::strcmp(rows[i].text, "Gameplay") == 0) gameplay = i;
+            if (std::strcmp(rows[i].text, "Language") == 0) ++language_rows;
+        }
+        CHECK(gameplay >= 0 && rows[gameplay + 1].item == SM_FPS_TITLE && language_rows == 0);
+        s.cursor = SM_VIDEO;
+        CHECK(sm_key(&s, &v, 0x28, 1, 0) == SM_NOTHING && s.cursor == SM_FPS_TITLE);
+        CHECK(sm_key(&s, &v, 0x26, 1, 0) == SM_NOTHING && s.cursor == SM_VIDEO);
+    }
     CHECK(sm_click(&s, &v, SM_SKIP_DIALOGUE) == SM_CHANGED && v.skip_dialogue == 1);
     s.cursor = SM_SKIP_DIALOGUE;
     CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.skip_dialogue == 0);
+    CHECK(sm_click(&s, &v, SM_VIDEO_SUBTITLES) == SM_CHANGED && v.video_subtitles == 1 && v.skip_dialogue == 0);
+    s.cursor = SM_VIDEO_SUBTITLES;
+    CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.video_subtitles == 0);
+    v.video_subtitles = 1;
     {
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         int gameplay = -1, skip = -1;
@@ -534,7 +550,8 @@ void TestSettingsMenu() {
                          {SM_PRESENTATION, "Presentation"},                  {SM_VSYNC, "VSync"},
                          {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
                          {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
-                         {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_INFINITE_HEALTH, "Infinite Health"},
+                         {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_VIDEO_SUBTITLES, "Video Subtitles"},
+                         {SM_INFINITE_HEALTH, "Infinite Health"},
                          {SM_UNLOCK_DOORS, "Unlock All Doors"},              {SM_UNARMED_DAMAGE, "Unarmed Damage"},
                          {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},
                          {SM_SHOW_ENEMY_HEALTH, "Show Enemy Health"}};

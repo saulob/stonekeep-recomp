@@ -1,0 +1,167 @@
+# Stonekeep Recompiled video subtitles 1
+[END1]
+91	Parabéns, meu herói. Você livrou\nos deuses de suas prisoes.
+147	Fez muito bem em derrotar\nKhull-Khuum na batalha.
+185	Eu o devolvo a seu corpo.\nE restauro sua vida!
+250	
+[END2]
+91	Parabéns, meu herói. Você livrou\nos deuses de suas prisoes.
+147	Você restaurou nossa força\npara enfrentar Khull-Khuum.
+185	Eu o devolvo a seu corpo.\nE restauro sua vida!
+250	
+[FQUEEN1]
+1	Sou Iaenni, Rainha das Fadas.
+30	Sente-se, por favor,\ne tome um refresco
+70	pois que aqui poderá descansar\nem segurança.
+100	Não há outros lugares seguros.
+130	Cuidado com os Gnomos, pois eles são\no oposto de tudo o que existe de bom.
+180	Se não estiver preparado, eles poderão ser\nrivais mortais.
+215	Como ainda são fadas,\nembora pintadas,
+249	não posso agir diretamente contra eles.
+[FQUEEN11]
+1	Você também deve tomar cuidado\ncom outra pessoa.
+40	Wahooka não é deste mundo
+75	e minhas magickas nao o atingem.
+110	Temo que ele seja um tanto primitivo,
+140	talvez até mais perigoso do que Khull-Khuumm.
+170	Pode ser que o envolvimento de Wahooka\nseja apenas um disfarce.
+215	Drake: Ele fez tudo isto por molecagem?\nAcho difícil acreditar, Lady Iaenni.
+265	Só ele poderia revelar\no verdadeiro motivo.
+310	Acredito que ele esteja esquecendo\nalguma coisa.
+355	Se você for bem sucedido em sua tarefa,\nentão tudo que sabemos mudará...
+392	e ele pode ser que ele queira exatamente isto.
+422	Saia agora, por favor, mas volte mais tarde,\npois quero lhe dar uma coisa.
+[FQUEEN14]
+1	Obrigado por ter\nvoltado.
+27	Drake: Estamos felizes por\nnos receber, minha lady.
+52	Drake: Tem outra estória\npara nós?
+75	Sim,
+86	tenho um conto final.
+112	É a estória do último elfo,
+140	a quem eu quero muito bem.
+166	O Mau era hostilizado por muitas pessoas,
+194	inclusive as fadas e os elfos\ncom suas magickas.
+233	Khull-Khuumm estava apenas aborrecido,
+253	e eu consegui, através de meus poderes,\nesconder meu povo de seu olhar amaldiçoado.
+300	Porém os elfos não tiveram a mesma sorte.
+330	Todas as cidades e fortificações dos\nelfos foram destruídas,
+365	e, os poucos elfos que conseguiram escapar\nforam perseguidos até a morte.
+412	Apenas um sobreviveu,
+433	pois era meu amante
+450	e estava ao meu lado enquanto\nseu povo era aniquilado.
+490	Durante centenas de anos,
+511	sepois disto, ele sufocou\nseu sofrimento e sua agonia.
+549	Mas seu coração,
+560	e seu amor por mim, foram\nsuperados por seu desejo de vingança.
+605	Ele me deixou e foi em busca\ndo Mau para destruí-lo.
+633	Percorreu longas distâncias e eu\no ajudei da maneira que pude,
+674	porém foi capturado pela\nRainha do Gelo,
+701	uma lacaia das sombras.
+725	O dono do meu coração
+740	foi transformado numa estátua
+767	viva de gelo,
+780	e não há nada que eu possa fazer.
+808	Quando estiver procurando Khull-Khuumm\npara matá-lo,
+838	procure meu amor e liberte-o.
+860	Ele é um grande guerreiro e conhecedor\ndas facetas do Mau.
+914	Mesmo que ele opte por não voltar\npara mim,
+947	ser-lhe-ei eternamente grata.
+975	Drake: Tentaremos encontrá-lo,\nLady Iaenni.
+1005	Então, tome isto.
+1026	É meu pingente,
+1045	Eu o recheei com toda \nmagicka que consegui.
+1082	Vão agora, por favor.
+1103	Usei demasiada energia nisto...
+[FQUEEN3]
+1	Minhas fadas disseram-me\nque você trouxe uma oferenda.
+30	Posso vê-la?
+[FQUEEN4]
+1	É linda, obrigado.
+30	Por favor aceite\neste presente.
+[FQUEEN5]
+1	É muito bonito, porém você\npoderá precisar dele.
+[FQUEEN6]
+1	Não posso aceitar.
+[FQUEEN7]
+1	Através da minha mágica,\nacompanhei seu progresso.
+40	Você já percorreu uma grande\ndistância,
+65	mas muitas tarefas o aguardam antes do\ntérmino de sua batalha contra Khull-Khumm.
+120	Tudo começou há muito tempo, quando o mundo\nfoi dividido em dois:
+180	Atlantis e Ys.
+220	Os governantes destes reinos se desprezavam\ne duvidavam uns dos outros,
+260	o que criava muitos conflitos.
+290	Apesar de também ter havido guerras e \nsofrimento entre suas espécies,
+323	existia um certo equilíbrio.
+354	Então, um certo dia uma figura misteriosa\nse apresentou aos governantes de Ys
+405	e ofereceu-lhes uma magicka poderosa capaz\nde destruir seus inimigos.
+450	Ele não mentiu, porém não contou\ntoda a verdade.
+498	Ys lançaram mão do poderoso ritual e Atlantis\nusou suas mais poderosas contra-pragas,
+554	mas só houve perdedores.
+577	Atlantis foi destruída e,
+598	como planejado por Khull-Khuumm,\nocorreu um cataclismo
+630	que quase destruiu o mundo.\nFio a Devastação.
+690	Todas as raças foram afetadas,\nnão apenas a sua, jovem humano.
+735	Para defender minhas crianças, tive\nde abrir mão de meus poderes.
+789	Preciso descansar. Volte mais tarde se quiser\nsaber mais a respeito de seu adversário.
+[FQUEEN8]
+1	Diga-me o que sabe sobre a participação\nde Khull-Khuum na Devastação.
+40	Drake: Sei muito pouco, senhora.
+60	Drake: Apenas que os deuses foram capturados pelo\nRei das Sombras que, por sua vez, tomou o poder.
+110	Isto tudo é verdade,\nporém há muito mais.
+160	Khull-Khumm não desafiou os\nImortais.
+192	Ele os traiu e usou o poder\ndos mortos, que eram seus próprios seguidores,
+245	para aprisioná-los nas esferas\nque você traz consigo.
+272	Enquanto os enfraquecidos Imortais\ntravavam um batalha inglória
+303	contra Khull-Khumm durante\na Devastação,
+353	Thera danificou um de seus próprios templos,\nfonte de seu poder magicko.
+408	Ela escondeu alguns de seus poderes
+436	e jogou uma praga que fez com que Khull-Khumm\nficasse impossibilitado de recuperar
+486	os Imortais aprisionados.
+498	Isto limitou a liberdade\nde Thera.
+532	Desde então, Thera tem trabalhado no sentido\nde levar as esferas de volta a seu templo.
+600	Agora preciso repousar. Voltarei em breve.
+[SKINTRO]
+196	Obrigado, Milady.
+206	
+317	Quer um, também?
+330	Seria... este aqui?
+366	Talvez seja este aqui?
+384	
+406	Obrigado!
+418	
+438	Ah! Acho que ela me ama, Wolf!
+455	
+472	Terrível Dragão - eu o mato\nem nome da bela Elizabeth!
+520	
+700	Calma, Wolf, calma!
+725	
+732	Não!
+740	
+742	Nããããooo!!!
+750	
+758	Woooolf!
+768	
+1050	Dez anos depois... Drake retorna
+1101	
+1411	Sou Thera, deusa da Terra.
+1442	
+1455	Prepare-se
+1472	Sua jornada o espera
+1492	
+1500	Você deverá descer
+1510	
+1515	À cidade perdida de Stonekeep...
+1536	... e recuperar os nove receptáculos.
+1559	
+1564	Para protegê-lo
+1577	da mágica do reino das sombras...
+1597	... devo liberar seu espírito
+1620	dos limites de seu corpo.
+1637	
+1650	Alcance seu objetivo
+1663	e Stonekeep e eu seremos livres!
+1688	
+1690	Falhe
+1710	e você ficará preso\npelas sombras
+1738	eternamente.
+1750	

@@ -3,6 +3,8 @@
 #include <iterator>
 #include <utility>
 
+#include "core/ui_text.h"
+
 namespace sk {
 namespace {
 
@@ -23,8 +25,9 @@ void InstallChooser::Open(std::vector<ChooserEntry> entries, std::string folder)
 
 std::optional<size_t> InstallChooser::Draw(ImFont* font, float font_size, const trg::Theme& theme) {
     if (!active_) return std::nullopt;
+    const std::string title = std::string(Tr(kTitle)) + "###installations_found";
     if (!popup_open_) {
-        ImGui::OpenPopup(kTitle);
+        ImGui::OpenPopup(title.c_str());
         popup_open_ = true;
     }
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
@@ -48,14 +51,14 @@ std::optional<size_t> InstallChooser::Draw(ImFont* font, float font_size, const 
     for (const auto& [slot, color] : colors) ImGui::PushStyleColor(slot, color);
     const int pushed = static_cast<int>(std::size(colors));
 
-    if (!ImGui::BeginPopupModal(kTitle, &keep, kFlags)) {
+    if (!ImGui::BeginPopupModal(title.c_str(), &keep, kFlags)) {
         active_ = false;
         ImGui::PopStyleColor(pushed);
         ImGui::PopFont();
         return std::nullopt;
     }
 
-    ImGui::TextWrapped("Choose the one to import. Only one is imported; the others stay where they are.");
+    ImGui::TextWrapped("%s", Tr("Choose the one to import. Only one is imported; the others stay where they are."));
     ImGui::TextDisabled("%s", folder_.c_str());
     ImGui::Spacing();
 
@@ -102,13 +105,13 @@ std::optional<size_t> InstallChooser::Draw(ImFont* font, float font_size, const 
         keep = false;
     const bool can_import = selected_ >= 0 && entries_[static_cast<size_t>(selected_)].ready;
     ImGui::BeginDisabled(!can_import);
-    if (ImGui::Button("Import")) picked = static_cast<size_t>(selected_);
+    if (ImGui::Button((std::string(Tr("Import")) + "###import").c_str())) picked = static_cast<size_t>(selected_);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) keep = false;
+    if (ImGui::Button((std::string(Tr("Cancel")) + "###cancel").c_str())) keep = false;
     const bool cancel_focused = ImGui::IsItemFocused();
     ImGui::SameLine();
-    ImGui::TextDisabled("Enter or double click imports the highlighted one. Controller: D-pad to move, A to import, B to cancel.");
+    ImGui::TextDisabled("%s", Tr("Enter or double click imports the highlighted one. Controller: D-pad to move, A to import, B to cancel."));
 
     if (can_import && !cancel_focused && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
         (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false) ||

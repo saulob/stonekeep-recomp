@@ -1,0 +1,1375 @@
+# Stonekeep Recompiled book text 1
+L	mm_die
+P	[CURSORAT 160 49][FUNCTION 32 1 Neues_Spiel 13]
+P	[CURSORAT 160 100][FUNCTION 32 1 Spiel_Laden 11]
+P	[CURSORAT 160 151][FUNCTION 32 1 Beenden 14]
+L	mm_root
+P	[CURSORAT 68 33][FUNCTION 32 1 Spiel_Speichern 10]
+P	[CURSORAT 252 33][FUNCTION 32 1 Spiel_Laden 11]
+P	[CURSORAT 160 120][FUNCTION 32 1 Optionen 12]
+P	[CURSORAT 160 78][FUNCTION 32 1 Yurück 25]
+P	[CURSORAT 68 165][FUNCTION 32 1 Neues_Spiel 13]
+P	[CURSORAT 252 165][FUNCTION 32 1 Beenden 14]
+L	mm_game_saved
+P	[CURSORAT 68 33][FUNCTION 37 1 Speichern]
+P	[CURSORAT 252 33][FUNCTION 32 1 Abbruch 26]
+P	[CURSORAT 160 100][FUNCTION 32 1 Spiel_Gespeichert 12]
+L	mm_save
+P	[CURSORAT 68 33][FUNCTION 37 1 Speichern]
+P	[CURSORAT 252 33][FUNCTION 32 1 Abbruch 26]
+L	mm_load
+P	[CURSORAT 68 33][FUNCTION 37 1 Spiel_Laden]
+P	[CURSORAT 252 33][FUNCTION 32 1 Abbruch 26]
+L	mm_options
+P	[CURSORAT 68 19][FUNCTION 37 1 Optionen]
+P	[CURSORAT 252 19][FUNCTION 32 1 Yurück 26]
+P	[CURSORAT 82 69][FUNCTION 34 6 Musik 20]
+P	[CURSORAT 82 104][FUNCTION 34 6 Soundeffekte 21]
+P	[CURSORAT 82 139][FUNCTION 34 6 Maus-Sensit. 22]
+P	[CURSORAT 82 174][FUNCTION 34 6 Helligkeit 23]
+L	mm_new
+P	[CURSORAT 160 73][FUNCTION 37 7 Neues_Spiel]
+P	[CURSORAT 79 126][FUNCTION 32 1 Ja 19]
+P	[CURSORAT 241 126][FUNCTION 32 1 Nein 26]
+L	mm_quit
+P	[CURSORAT 160 73][FUNCTION 37 1 Beenden]
+P	[CURSORAT 80 126][FUNCTION 32 1 Ja 18]
+P	[CURSORAT 240 126][FUNCTION 32 1 Nein 26]
+L	game_scroll000
+P	[SETWINDOW 28 70 277]
+L	game_scroll001
+P	[SETWINDOW 28 70 277]
+P	Sorfen 28 Rakshir: Unter-Fechter Korzen führt Buch. Fechter 
+P	Raphael ist zu wichtigen Geschäften unterwegs ins Reich der 
+P	Zwerge. Bis er in einer Zehn-Nacht wiederkehrt, Tartis 8 
+P	Rakshir, bin ich verantwortlich für die Wächter von Keep.
+L	game_scroll002
+P	[SETWINDOW 28 70 277]
+P	Tartis 4 Rakshir: Habe Schwierigkeiten mit einigen der Männer 
+P	fertig zu werden. Sie haben Gerüchte vom Kommen der Finsternis 
+P	gehört, und sie bestehen darauf die Gerüchte zu glauben. Ich muß 
+P	mehr Wächter postieren, um Deserteuren vorzubeugen.
+L	game_scroll003
+P	[SETWINDOW 28 70 277]
+P	Tartis 5 Rakshir: Ich habe gerade erfahren, daß ausgerechnet 
+P	Monster in die Tunnel des Zwergenreiches eingedrungen sind. 
+P	Ich habe den Boten Genk Torus sofort bestrafen lassen.
+L	game_scroll004
+P	[SETWINDOW 28 70 277]
+P	...und gebrauche diese [FUNCTION 33 21] Rune um das Feuer 
+P	zu entfachen. Doch nutze diese Magie nicht gegen jemanden, 
+P	denn sie ist sehr gefährlich. Dann nimm den Topf mit...
+L	game_scroll005
+P	[SETWINDOW 28 70 277]
+P	Wer auch immer diese Worte lesen mag, hab acht! Es sind nur 
+P	Stunden vergangen seit dem Fall von Stonekeep. Das Eingangstor 
+P	und alle Portale zur Außenseite sind mit Steinen verbaut worden.
+L	game_scroll006
+P	[SETWINDOW 28 70 277]
+P	   Ich kam bei der Attacke beinahe um, aber Glück im Unglück 
+P	hielt mich am Leben. Andere Unglückselige versuchten durch 
+P	die Kanalisation zu entfliehen. Ich hörte ihre Schreie und dann 
+P	war alles still. Ich denke da unten bewegt sich etwas.
+L	game_scroll007
+P	[SETWINDOW 28 70 277]
+P	Vi Veri Veniversum Vivus Vici. [FUNCTION 33 2] Diese Rune 
+P	ist der Schlüssel zu größerer Macht, wenn angewandt in Verbindung 
+P	mit einer anderen Rune. Sie ist unnütz ohne eine Basisrune.
+L	game_scroll008
+P	[SETWINDOW 28 70 277]
+P	Der Orden der Weisheit und Stärke sendet dir diese Magie in deiner 
+P	Not. Verwende [FUNCTION 33 27] zur Heilung deiner Schmerzen.
+L	game_scroll009
+P	[SETWINDOW 28 70 277]
+P	Klare Sicht~
+P	in des rechten Gefässes Licht,~
+P	übersteigt normales Sehen,~
+P	Handeln ohne Zögern.
+L	game_scroll010
+P	[SETWINDOW 28 70 277]
+P	Ich sterbe. Die Tempel-Hunde schnappten meinen Freund Dombur 
+P	und ich fürchte um sein Leben, aber ich schaffe es nicht. Wenn du 
+P	dies liest, rette ihn. Achte auf den Weg, denn er hat Fallen. 
+P	Bei meinem Bart, es wird kalt... ___RVLLVRRLL
+L	game_scroll011
+P	[SETWINDOW 28 70 277]
+P	Xaviers Schild-Magie-Rune
+P	~[FUNCTION 33 8] umhüllt das Ziel mit einer Sphäre aus Kraft, 
+P	einige Angriffe abwehrend.
+L	game_scroll012
+P	[SETWINDOW 28 70 277]
+P	Die Starken herrschen durch Stärke. Und keiner ist stärker als diese.
+P	~[FUNCTION 33 5].
+L	game_scroll013
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] 
+P	Kleine Flug-Magie. ~
+P	Gebrauche sie, bevor du große Höhen erklimmen mußt.
+L	game_scroll014
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] 
+P	Große Transformations-Magie. ~
+P	Kaum erkennbare Dämonen, werden nicht-wesentliche Gegenstände 
+P	des Zieles entfernen.
+L	game_scroll015
+P	[SETWINDOW 28 70 277]
+P	Kriger fon Stonekeep, stark und troi, mit Sielwerlicht halte 
+P	die Schatten fern.
+L	game_scroll016
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 31]
+L	game_scroll017
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] ist die Magie, die schwebt.
+L	game_scroll018
+P	[SETWINDOW 28 70 277]
+P	Die Finsternis ist nahe. [FUNCTION 33 23] bringt sie zu jenen, die sich 
+P	mit ihr messen wollen. Fürchte dich in der Dunkelheit allein zu  sein.
+L	game_scroll019
+P	[SETWINDOW 28 70 277]
+P	Der Gebrauch dieser [FUNCTION 33 27] Rune kann leichte Fleisch-
+P	wunden heilen. Diese Heilrune kann weder Krankheit noch Vergiftung 
+P	kurieren, noch kann sie Tote zum Leben erwecken. Wahre Heiler 
+P	helfen allen, ungeachtet ihrer Rasse oder ihres Glaubens.
+L	game_scroll020
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 19] ist Leben. [FUNCTION 33 19] ist Schnelligkeit. 
+P	Schnelligkeit ist Leben. Die Kerze, die an beiden Enden brennt, 
+P	brennt doppelt so schnell, aber auch doppelt so hell.
+L	game_scroll021
+P	[SETWINDOW 28 70 277]
+P	Lade mit Steinen. Richte es, worauf du schießen willst. 
+P	Drücke Hebel. Wiederhole wenn nötig.
+L	game_scroll022
+P	[SETWINDOW 28 70 277]
+P	Domburs Zu-Erledigen-Liste: Arbeite an geheimem Projekt. Beende 
+P	Designs für weiteren Keep of Stone. Essen. Schlafen. Duschen.
+L	game_scroll023
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 18] ~ist nur für geschriebene Sprachen.
+P	~Anzuwenden auf Leser.
+L	game_scroll024
+P	[SETWINDOW 28 70 277]
+P	Die jüngsten Götter. Helion, feuergeboren. Aquila, Lebenstochter. 
+P	Thera, Mutter der Erde. Azrael, der Rote Krieger. Khull-Khuum, 
+P	finsterer Bruder.
+L	game_scroll025
+P	[SETWINDOW 28 70 277]
+P	Marif, stärkster von allen. Afri, Seher. Safrinni, Natur-Flieger. 
+P	Yoth-soggoth, Meister der Magie. Kor-soggoth, Bruder der Magie.
+L	game_scroll026
+P	[SETWINDOW 28 70 277]
+P	Es gibt Mutmaßungen, daß die Reiche von Atlantis und Ys vor nahezu 
+P	1000 Jahren zerstört wurden. Untersuche dies genauer.
+L	game_scroll027
+P	[SETWINDOW 28 70 277]
+P	Untersuche die Theorie der Gegenmagie, um einfangende Energien 
+P	abzulenken. Mögliche Vernichtungs-Erklärung.
+L	game_scroll028
+P	[SETWINDOW 28 70 277]
+P	Diese [FUNCTION 33 16] Magie erfordert einen vorher eingemeißelten 
+P	Punkt, um den magischen Kreis zu vervollständigen.
+L	game_scroll029
+P	[SETWINDOW 28 70 277]
+P	Panzerhemd 10 Goldstücke, Kettenhemd 6 Goldstücke, Helm 
+P	3 Goldstücke, Lederschild 4 Goldstücke, Metallschild 4 Goldstücke, 
+P	Streitaxt 4 Goldstücke, Dolch 2 Goldstücke, Heiltrank 1 Goldstück.
+L	game_scroll030
+P	[SETWINDOW 28 70 277]
+P	Dauer Meta-Rune. [FUNCTION 33 0] ~Der Runeneffekt hält länger.
+L	game_scroll031
+P	[SETWINDOW 28 70 277]
+P	Doppelkraft Meta-Rune. [FUNCTION 33 2] ~Steigert die Macht 
+P	einer Rune.
+L	game_scroll032
+P	[SETWINDOW 28 70 277]
+P	Dreifachkraft Meta-Rune [FUNCTION 33 3] ~Steigert die Macht einer 
+P	Rune enorm.
+L	game_scroll033
+P	[SETWINDOW 28 70 277]
+P	Kugel Meta-Rune. [FUNCTION 33 1] ~Gebiets-Effekt.
+L	game_scroll034
+P	[SETWINDOW 28 70 277]
+P	Kraft Meta-Rune. [FUNCTION 33 4] ~Der magische Widerstand des 
+P	Zieles wird herabgesetzt.
+L	game_scroll035
+P	[SETWINDOW 28 70 277]
+P	Drake, ich kann nicht erklären was passiert ist. Ich muß für eine 
+P	Weile weggehen, um für meine Taten zu bezahlen. Du würdest nicht 
+P	verstehen, aber bitte versuche es. -Farli Weichstein.
+L	game_scroll036
+P	[SETWINDOW 28 70 277]
+P	Schicke einen Wachtrupp zur Donnerburg. Die Throgs werden schon 
+P	wieder unruhig.
+P	~-Korzen.
+L	game_scroll037
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 17] ist zum Versetzen vorgeschrieben. Benutze die 
+P	Heimkehr-Rune, um den Kreis zu schließen.
+L	game_scroll038
+P	[SETWINDOW 28 70 277]
+P	Panzer [FUNCTION 33 26] ~Diese Rune wird ein Schutzfeld um 
+P	das Ziel schaffen. Das Feld, das diese Rune schafft, ist unvollkommen; 
+P	es hat Lücken, die keinen vollständigen Schutz bieten.
+L	game_scroll039
+P	[SETWINDOW 28 70 277]
+P	Benutze diese [FUNCTION 33 0] Meta-Rune für einen Zeitgewinn.
+L	game_scroll040
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 24] wird Wunden und die meisten Verletzungen heilen. 
+P	Sie hat sich insbesondere als Mittel gegen Gift bewährt. Sehr nützlich.
+L	game_scroll041
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] ist die Schrumpf-Rune. Eine Fee gab sie mir vor 
+P	langer Zeit. Sie meinte sie sei großartig, aber ich hab sie als gar 
+P	nicht so nützlich empfunden.
+L	game_scroll042
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 29] wird Wind-Rune genannt. Sie wurde entwickelt, 
+P	um eines Zauberers Burg zu entstauben, wird aber viel häufiger 
+P	als Waffe benutzt.
+L	game_scroll043
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 10] ist von einer sehr, sehr, sehr murphigen Fee.
+P	~~~Ich kapier's immer noch nicht.
+L	game_scroll044
+P	[SETWINDOW 28 70 277]
+P	Heh! Volltreffer! [FUNCTION 33 14] ist der Schlüssel zu allem!
+L	game_scroll045
+P	[SETWINDOW 28 70 277]
+P	~~~~~___________[FUNCTION 33 15]
+L	game_scroll046
+P	[SETWINDOW 28 70 277]
+P	Er versuchte meine Frau zu zwingen, ihm beim Einsammeln der 
+P	magischen Kugel zu helfen, aber sie weigerte sich. Nun ist Rhea 
+P	tot. Meine Zeit ist kurz, und ich bedauere nur, daß ich es nicht 
+P	geschafft habe, Ihn selbst zu fassen.
+L	game_scroll047
+P	[SETWINDOW 28 70 277]
+L	game_scroll048
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 32] der Stille. Diese Rune dämpft Geräusche des Ziels.
+L	game_scroll049
+P	[SETWINDOW 28 70 277]
+P	Dise wärtlose Rune tut nix als Menschen heilen,  statt sie su verlätztn. 
+P	Nimm diese Rune [FUNCTION 33 27]  und besorge mir eine neue. 
+P	man kanns nur Dinge lesn.
+L	game_scroll050
+P	[SETWINDOW 28 70 277]
+P	Drake, ich kann nicht erklären was passiert ist. Ich muß für eine Weile 
+P	weggehen, um für meine Taten zu bezahlen. Du würdest nicht 
+P	verstehen, aber bitte versuche es. -Farli Weichstein.
+L	game_scroll051
+P	[SETWINDOW 28 70 277]
+P	C D E D B D Ducks
+P	~M R Not Ducks
+P	~O S M R
+P	~C D E D B D Wings
+P	~Y I B
+P	~M R Ducks
+L	game_scroll052
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 22]
+P	~erwärmt Shargas, wenn Shargaknochen kalt sind.
+L	game_scroll053
+P	[SETWINDOW 28 70 277]
+P	Gorzas Spruch der Eisblitze.
+P	~__________[FUNCTION 33 25]
+P	~Mehr Kraft läßt das Ziel blaufrieren
+L	game_scroll054
+P	[SETWINDOW 28 70 277]
+P	Kugel Meta-Rune. [FUNCTION 33 1]
+P	~Vergrößert den Sprucheffekt. Benötigt mehr Mana.
+L	game_scroll055
+P	[SETWINDOW 28 70 277]
+P	Wenn eine magische Rüstung benötigt wird, ist diese Rune 
+P	[FUNCTION 33 26] die richtige.
+L	game_scroll056
+P	[SETWINDOW 28 70 277]
+P	Vom Zwergentor aus, LGRLRLRR. Gerade 5 mal.
+L	game_scroll057
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 2] verwenden, um Macht der Rune zu verdoppeln. 
+P	Gesteigerter Mana-Gebrauch erwartet.
+L	game_scroll058
+P	[SETWINDOW 28 70 277]
+P	Dies ist eine sehr mächtige Feen-Rune von großer Magie; nur 
+P	an enge Feenfreunde zu übergeben.~[FUNCTION 33 11]
+L	game_scroll059
+P	[SETWINDOW 28 70 277]
+P	~~~~_______[FUNCTION 33 18]
+L	game_scroll060
+P	[SETWINDOW 28 70 277]
+P	Schicke Händler Harick zur Zwergenklanhalle, um neue Abfluß-
+P	reglerbolzen zu holen. Die alten sind schlecht. Harick untersucht 
+P	die Schleusenregler sobald er von den Zwergen zurück ist.
+L	game_scroll061
+P	[SETWINDOW 28 70 277]
+P	Ratsmitglieder, die Bezauberung der silbernen Drachenstatuette 
+P	ist beendet, ganz nach Ihren Wünschen. Der Durchgang zum 
+P	Zwergenreich wurde abgesichert. - Magier Icarius
+L	game_scroll062
+P	[SETWINDOW 28 70 277]
+P	Indem ich den Mana-Kreis in meine Arbeitszimmer einbeziehe, kann ich 
+P	mit der Erforschung der Herkunft magischer Energien fortfahren. 
+P	Wie laden die Kreise das Mana auf? Muß weiterforschen.
+L	game_scroll063
+P	[SETWINDOW 28 70 277]
+P	_____[FUNCTION 33 13]~Schrumpf-Rune. ~Ziel wird geschrumpft.
+L	game_scroll064
+P	[SETWINDOW 28 70 277]
+P	Schicke Orson Bezahlung für den Mana-Kreis.
+L	game_scroll065
+P	[SETWINDOW 28 70 277]
+P	Feuerblitz-Rune.~_____[FUNCTION 33 21]~ Weitreichender 
+P	Feuerangriff.
+L	game_scroll066
+P	[SETWINDOW 28 56 277]
+P	Es ist Propheziet worden, daß einer Theras Nachfahren zum Stonekeep 
+P	kommen wird. Dieser Verheißene wird eine Welle der Dunkelheit zu den 
+P	Seinen bringen und wird vertrieben werden. Zum richtigen Zeitpunkt 
+P	wird Er auferstehen und Licht ins Dunkel bringen.
+L	game_scroll067
+P	[SETWINDOW 28 70 277]
+P	Diejenigen, die uns folgen, höret diese Worte. Jenseits des Portals 
+P	liegt das Reich der Dunkelheit. Es gibt dort kein echtes Leben. 
+P	Gehe nur mit äußerster Vorsicht und Sorgfalt weiter.
+L	game_scroll068
+P	[SETWINDOW 28 70 277]
+P	Orvig half Rathe Theras Tempel zu reparieren. Erörterung mit Magier 
+P	Icarius läßt vermuten, daß dadurch Thera geholfen werden kann, 
+P	in dieser Welt zu wirken, um ihre Kräfte wiederherzustellen.
+L	game_scroll069
+P	[SETWINDOW 28 70 277]
+P	Feuerkreis-Rune.~_____[FUNCTION 33 20]
+P	~Erzeugt magische Feuerfalle auf dem Boden vor dem Benutzer.
+L	game_scroll070
+P	[SETWINDOW 28 70 277]
+P	Energieblitz-Rune.~_____[FUNCTION 33 9] 
+P	Fernangriff durch pure Magie. Schwächt die Stärke des Ziels. 
+P	Betäubt das Ziel, wenn stark genug.
+L	game_scroll071
+P	[SETWINDOW 28 70 277]
+P	Flammen-Rune.~_____[FUNCTION 33 7]
+P	~Magische Feuerattacke direkt vor dem Benutzer. Zusätzliche Kraft 
+P	verstärkt Größe, Zerstörungskraft und Reichweite.
+L	game_scroll072
+P	[SETWINDOW 28 70 277]
+P	Schnelligkeits-Rune.~_____[FUNCTION 33 14]~
+P	Ziel attackiert schneller.
+L	game_scroll073
+P	[SETWINDOW 28 70 277]
+P	Angst-Rune.~_____[FUNCTION 33 23]~
+P	Ziel flieht.
+L	game_scroll074
+P	[SETWINDOW 28 70 277]
+P	Schild-Rune.~_____[FUNCTION 33 8]~
+P	Ziel erhält Schutz vor Fernangriffen.
+L	game_scroll075
+P	[SETWINDOW 28 70 277]
+P	Rune der Spruchauflösung.~_____[FUNCTION 33 28]~
+P	Kann magische Effekte aufheben oder für magischen Schutz sorgen.
+L	game_scroll076
+P	[SETWINDOW 28 70 277]
+P	Aufhalte-Rune.~_____[FUNCTION 33 6]~
+P	Hält ein Ziel auf.
+L	game_scroll077
+P	[SETWINDOW 28 70 277]
+P	Sprachen-Rune.~_____[FUNCTION 33 18]~
+P	Ziel kann geschriebene Sprachen lesen und verstehen.
+L	game_scroll078
+P	[SETWINDOW 28 70 277]
+P	Heilungs-Rune.~_____[FUNCTION 33 27]~
+P	Erhöht Lebenskraft und entfernt Verletzungen.
+L	game_scroll079
+P	[SETWINDOW 28 70 277]
+P	Sphären-Rune.~_____[FUNCTION 33 30]~
+P	Magische Fernattacke. Sphären können schwach geschützte 
+P	Kreaturen leicht vernichten.
+L	game_scroll080
+P	[SETWINDOW 28 70 277]
+P	_____.__O___o____X_____~
+P	______________.______x__.~
+P	__________X___x__.___Xo~
+P	_______o___x_____x______X~
+P	_______.____________._____~
+P	________.__________x____X~
+P	____________________.___O___o
+L	game_scroll081
+P	[SETWINDOW 28 70 277]
+P	Seit der Vernichtung war keine Fee mehr gesehen. Auch vor dieser Zeit 
+P	sah man sie selten. Feen verließen nur selten ihr Reich und der Weg 
+P	in ihr Reich war oft durch Magie verschleiert. Die Magie nahm oft 
+P	 Formen und Farben der Natur an.
+L	game_scroll082
+P	[SETWINDOW 28 70 277]
+P	Von den grünen Pilze der Unterlande weiß man, daß sie Vergiftungen 
+P	und andere Gebrechen heilen.
+L	game_scroll083
+P	[SETWINDOW 28 56 277]
+P	Sage Gorda Karn, daß diese seltsam glühenden Dinger zurück sind. 
+P	Sie halten sich östlich des Drachens und fliehen, wenn sich unsere 
+P	Wachen nähern. Ich glaube es sind Feen. Etwas Feenhaftes kann 
+P	vielleicht das Tor in ihr Reich öffnen, sie wären gute Sklaven. 
+L	game_scroll084
+P	[SETWINDOW 28 70 277]
+P	~~_______Der MEISTER~
+P	__________WAR HIER!!!
+L	game_scroll085
+P	[SETWINDOW 28 70 277]
+P	Mögest du hundertundein Jahr alt werden. Und meine Stimme 
+P	soll das letzte sein, was du hörst.
+P	~~_______________Morpheus Schwarzstab
+L	game_scroll086
+P	[SETWINDOW 28 70 277]
+P	Drei Krieger, stark und frei,~ betraten den Irrgarten, sorgenfrei, 
+P	Aber der Schatten bringt nur Narretei,~ Jarl begann die Schlächterei, 
+P	Und jetzt bin nur noch ich dabei.
+P	 ~ -Mercutio der Barde
+L	game_scroll087
+P	[SETWINDOW 28 70 277]
+P	Eiskönigin, Khull-Khumm will, daß du das Feenreich eroberst! 
+P	Der Schreckliche Troll ließ ihn wissen, daß man eine 
+P	Kugel gebracht hat und diese dort auf Ihn wartet. ~
+P	______Die Prophezeiung wird abgewendet.
+L	drake_stats1
+P	[STICKONBOOK]
+P	[ALIGNLEFT 96 20]Stärke: [FUNCTION 0]
+P	[ALIGNLEFT 96 43]Lebenskraft: [FUNCTION 1]
+P	[ALIGNLEFT 96 66]Gesundheit: [FUNCTION 2]
+P	[CURSORAT 151 20][SHOWGRAPHIC drake.msp]
+P	[ALIGNLEFT 66 111]Axt: [FUNCTION 4]
+P	[ALIGNLEFT 66 129]Magie: [FUNCTION 10]
+P	[ALIGNLEFT 66 147]Dolch: [FUNCTION 6]
+P	[ALIGNLEFT 66 165]Schild: [FUNCTION 7]
+P	[ALIGNLEFT 66 183]List: [FUNCTION 13]
+P	[ALIGNLEFT 196 111]Hammer: [FUNCTION 9]
+P	[ALIGNLEFT 196 129]Faustkampf: [FUNCTION 5]
+P	[ALIGNLEFT 196 147]Streitprügel: [FUNCTION 11]
+P	[ALIGNLEFT 196 165]Schwert: [FUNCTION 12]
+P	[ALIGNLEFT 196 183]Rakete: [FUNCTION 8]
+P	[STICKOFFBOOK]
+L	drake_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 24 218]
+P	[CENTERAT 124 24]Drakes Behinderungen
+P	[CURSORAT 27 46]
+P	[FUNCTION 35 DRAKE Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[CURSORAT 94 87][SHOWGRAPHIC curlyq.msp]
+P	[SETWINDOW 27 99 218]
+P	[CENTERAT 124 99]Drakes Zauber
+P	[CURSORAT 27 121]
+P	[FUNCTION 36 DRAKE Spruchauflösung Rüstung Schild Stark Federfall Unsichtbarkeit 
+P	Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	drake_stats2
+P	[STICKONBOOK]
+P	[CENTERAT 100 23]stechen
+P	[CENTERAT 145 23]brechen
+P	[CENTERAT 197 23]schneiden
+P	[ALIGNLEFT 88 40]Verteidigung:[FUNCTION 16 105 40][FUNCTION 15 145 40]
+P	[FUNCTION 14 192 40]
+P	[CURSORAT 36 62][SHOWGRAPHIC border.msp]
+P	[CURSORAT 112 59][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 112 123][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 97 70]Genauigkeit: [FUNCTION 17]%
+P	[CENTERAT 100 87]stechen
+P	[CENTERAT 145 87]brechen
+P	[CENTERAT 197 87]schneiden
+P	[ALIGNLEFT 88 104]Angriff:[FUNCTION 20 105 104][FUNCTION 19 145 104]
+P	[FUNCTION 18 192 104]
+P	[CURSORAT 36 128][SHOWGRAPHIC border.msp]
+P	[CURSORAT 97 134]Genauigkeit: [FUNCTION 21]%
+P	[CENTERAT 100 151]stechen
+P	[CENTERAT 145 151]brechen
+P	[CENTERAT 197 151]schneiden
+P	[ALIGNLEFT 88 168]Angriff:[FUNCTION 24 105 168][FUNCTION 23 145 168]
+P	[FUNCTION 22 192 168]
+P	[CURSORAT 58 78][FUNCTION 25]
+P	[CURSORAT 58 145][FUNCTION 26]
+P	[STICKOFFBOOK]
+L	farleigh_stats
+P	[STICKONBOOK]
+P	[CURSORAT 106 16][SHOWGRAPHIC farly.msp]
+P	[SETWINDOW 27 15 150]Farli scheint 
+P	vertrauenswürdig. 
+P	[SETWINDOW 27 51 150]Er scheint [FUNCTION 27 FARLEIGH sehr_gebrechlich gebrechlich 
+P	etwas_gebrechlich ein_bißchen_stark stark sehr_stark bemerkenswert_stark etwas_mächtig 
+P	mächtig sehr_mächtig], [FUNCTION 28 FARLEIGH sehr_ungeschickt 
+P	ungeschickt etwas_ungeschickt etwas_agil agil sehr_agil bemerkenswert_agil etwas_flink 
+P	flink sehr_flink], und [FUNCTION 29 FARLEIGH sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten mit dem Hammer sind [FUNCTION 30 FARLEIGH untrainiert 
+P	schlecht passabel gut sehr_gut exyellent] und er ist [FUNCTION 31 FARLEIGH untrainiert unerfahren erfahren 
+P	ein_Meister] mit Axt und Schild.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	farleigh_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Farlis Behinderungen:~
+P	[FUNCTION 35 FARLI Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Farlis Zauber:~
+P	[FUNCTION 36 FARLI Spruchauflösung Rüstung Schild Stark Federfall Unsichtbarkeit 
+P	Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	karzak_stats
+P	[STICKONBOOK]
+P	[CURSORAT 163 22][SHOWGRAPHIC karzak.msp]
+P	[SETWINDOW 27 15 150]Karzak scheint 
+P	ernst. Er scheint [FUNCTION 27 KARZAK sehr_gebrechlich gebrechlich 
+P	etwas_gebrechlich ein_bißchen_stark stark sehr_stark bemerkenswert_stark 
+P	etwas_mächtig mächtig sehr_mächtig], [FUNCTION 28 KARZAK sehr_ungeschickt 
+P	ungeschickt etwas_ungeschickt etwas_agil agil sehr_agil bemerkenswe 
+P	flink sehr_flink], und [FUNCTION 29 KARZAK sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten mit der Axt sind [FUNCTION 30 KARZAK 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und er 
+P	ist [FUNCTION 31 KARZAK untrainiert unerfahren erfahren ein_Meister] 
+P	mit Hammer und Schild.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	karzak_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Karzaks Behinderungen:~
+P	[FUNCTION 35 KARZAK Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Karzaks Zauber:~
+P	[FUNCTION 36 KARZAK Spruchauflösung Rüstung Schild Stark Federfall Unsichtbarkeit 
+P	Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil] 
+P	[STICKOFFBOOK]
+L	dombur_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 21][SHOWGRAPHIC dombur.msp]
+P	[SETWINDOW 27 15 150]Dombur denkt. 
+P	Er scheint [FUNCTION 27 DOMBUR sehr_gebrechlich gebrechlich etwas_gebrechlich 
+P	ein_bißchen_stark stark sehr_stark bemerkenswert_stark etwas_mächtig mächtig 
+P	sehr_mächtig], [FUNCTION 28 DOMBUR  sehr_ungeschickt ungeschickt etwas_ungeschickt 
+P	etwas_agil agil sehr_agil bemerkenswert_agil], 
+P	und [FUNCTION 29 DOMBUR sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten mit dem Dolch sind [FUNCTION 30 DOMBUR 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und er 
+P	ist [FUNCTION 31 DOMBUR untrainiert unerfahren erfahren ein_Meister] 
+P	mit Axt und Schild.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	dombur_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Domburs Behinderungen:~
+P	[FUNCTION 35 DOMBUR Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Domburs Zauber:~
+P	[FUNCTION 36 DOMBUR Spruchauflösung Rüstung Schild Stark Federfall 
+P	Unsichtbarkeit Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	skuz_stats
+P	[STICKONBOOK]
+P	[CURSORAT 155 20][SHOWGRAPHIC scuz.msp]
+P	[SETWINDOW 27 15 150]Skuz ist 
+P	freundlich. Er scheint [FUNCTION 27 SKUZ sehr_gebrechlich gebrechlich etwas_gebrechlich 
+P	ein_bißchen_stark stark sehr_stark bemerkenswert_stark etwas_mächtig 
+P	mächtig sehr_mächtig], [FUNCTION 28 SKUZ sehr_ungeschickt 
+P	ungeschickt etwas_ungeschickt etwas_agil agil sehr_agil bemerkenswert_agil etwas_flink 
+P	flink sehr_flink], und [FUNCTION 29 SKUZ sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten mit dem Dolch sind [FUNCTION 30 SKUZ 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und er ist 
+P	[FUNCTION 31 SKUZ untrainiert unerfahren erfahren ein_Meister] 
+P	mit Schwert und Streitprügel.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	skuz_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Skuz Behinderungen:~
+P	[FUNCTION 35 SKUZ Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Skuz Zauber:~
+P	[FUNCTION 36 SKUZ Spruchauflösung Rüstung Schild Stark Federfall 
+P	Unsichtbarkeit Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	enigma_stats
+P	[STICKONBOOK]
+P	[CURSORAT 147 18][SHOWGRAPHIC elf.msp]
+P	[SETWINDOW 27 15 150]Enigma is 
+P	still. Er scheint [FUNCTION 27 ENIGMA sehr_gebrechlich gebrechlich 
+P	etwas_gebrechlich ein_bißchen_stark stark sehr_stark bemerkenswert_stark etwas_mächtig 
+P	mächtig sehr_mächtig], [FUNCTION 28 ENIGMA sehr_ungeschickt 
+P	ungeschickt etwas_ungeschickt etwas_agil agil sehr_agil bemerkenswert_agil etwas_flink 
+P	flink sehr_flink], und [FUNCTION 29 ENIGMA sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten mit dem Bogen sind [FUNCTION 30 ENIGMA 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und er 
+P	ist [FUNCTION 31 ENIGMA untrainiert unerfahren erfahren ein_Meister] 
+P	in Magie und Überlieferungen.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	enigma_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Enigmas Behinderungen:~
+P	[FUNCTION 35 ENIGMA Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Enigmas Zauber:~
+P	[FUNCTION 36 ENIGMA Spruchauflösung Rüstung Schild Stark Federfall 
+P	Unsichtbarkeit Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	sparkle_stats
+P	[STICKONBOOK]
+P	[CURSORAT 137 21][SHOWGRAPHIC sparkle.msp]
+P	[SETWINDOW 27 15 150]Funkel macht ihrem Namen alle Ehre. Sie 
+P	ist sehr schnell, schwebt und ist sehr magisch. 
+P	[SETWINDOW 27 124 230]Ihre Fertigkeiten in Magie sind [FUNCTION 30 SPARKLE 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und sie 
+P	ist [FUNCTION 31 SPARKLE untrainiert unerfahren erfahren eine_Meisterin] 
+P	in Feenhaftigkeit und Kaffeekränzchen.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	sparkle_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Funkels Behinderungen:~
+P	[FUNCTION 35 SPARKLE Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Funkels Zauber:~
+P	[FUNCTION 36 SPARKLE Spruchauflösung Rüstung Schild Stark Federfall 
+P	Unsichtbarkeit Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	wahooka_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 31][SHOWGRAPHIC wahooka.msp]
+P	[SETWINDOW 27 15 170]Wahooka scheint kundig. 
+P	[SETWINDOW 27 51 150]Er scheint [FUNCTION 27 WAHOOKA sehr_gebrechlich gebrechlich 
+P	etwas_gebrechlich ein_bißchen_stark stark sehr_stark bemerkenswert_stark etwas_mächtig 
+P	mächtig sehr_mächtig], [FUNCTION 28 WAHOOKA sehr_ungeschickt 
+P	ungeschickt etwas_ungeschickt etwas_agil agil sehr_agil bemerkenswert_agil etwas_flink 
+P	flink sehr_flink], und [FUNCTION 29 WAHOOKA sehr_zerbrechlich zerbrechlich 
+P	etwas_zerbrechlich ein_bißchen_gesund gesund sehr_gesund bemerkenswert_gesund 
+P	ein_bißchen_robust robust sehr_robust].
+P	[SETWINDOW 27 124 230]Seine Fertigkeiten in Magie sind [FUNCTION 30 WAHOOKA 
+P	untrainiert schlecht passabel gut sehr_gut exyellent] und er 
+P	ist [FUNCTION 31 WAHOOKA untrainiert unerfahren erfahren ein_Meister] 
+P	in Weisheit und Überlieferung.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	wahooka_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Wahookas Behinderungen:~
+P	[FUNCTION 35 WAHOOKA Gefroren Vergiftet Gelähmt Blind Aufgehalten Langsam Schwach Bewußtlos Betrunken]
+P	[SETWINDOW 27 103 218]
+P	Wahookas Zauber:~
+P	[FUNCTION 36 WAHOOKA Spruchauflösung Rüstung Schild Stark Federfall 
+P	Unsichtbarkeit Schnelligkeit Stille Erwärmung Gewandtheit Sprachen Stark Agil]
+P	[STICKOFFBOOK]
+L	item_amm1
+P	Ein Pfeil.
+L	item_amm2
+P	Schwarzer Todespfeil.
+L	item_amm3
+P	Ein Armbrustbolzen.
+L	item_amm4
+P	Ein Stein.
+L	item_amm5
+P	Ein Schädel.
+L	item_ankh
+P	Starke Magie fließt durch das Anckh-Kreuz.
+L	item_ax01
+P	Eine von Zwergen gefertigte Axt.
+L	item_ax02
+P	Eine Streitaxt.
+L	item_ax03
+P	Diese Axt ist zum Werfen ausgerichtet.
+L	item_ax04
+P	Die Schattenaxt.
+L	item_ax05
+P	Eine magische Wurfaxt.
+L	item_ax06
+P	Eine Steinaxt.
+L	item_bery
+P	Rowanbeeren.
+L	item_bg10
+P	Beutel für die Wurfsteine.
+L	item_bg20
+P	Beutel für Wurfpfeile.
+L	item_bg40
+P	Beutel für Ölbomben.
+L	item_bg50
+P	Bolzenköcher.
+L	item_bg60
+P	Pfeilköcher.
+L	item_bg70
+P	Magischer Schwarzpfeilköcher.
+L	item_bg80
+P	Geldbeutel.
+L	item_bold
+P	Ein sehr großer Felsblock.
+L	item_bomb
+P	Ölgefüllter Behälter.
+L	item_book
+P	Ein Buch.
+L	item_boom
+P	Ein Bumerang.
+L	item_bow1
+P	Eine Sharga-Armbrust.
+L	item_bow2
+P	Ein Kurzbogen.
+L	item_bow3
+P	Eine Schlinge.
+L	item_cak
+P	Etwas Feenkuchen.
+L	item_cakc
+P	Feiner Feenkuchen.
+L	item_cc__
+P	Ein Stück Kohle.
+L	item_cf__
+P	Magisches Feuer. Es fühlt sich kalt an.
+L	item_chis
+P	Ein Meißel.
+L	item_circ
+P	Starke Magie fließt durch diesen Kreis.
+L	item_clvr
+P	Ein vierblätteriges Kleeblatt.
+L	item_cnc1
+P	Eine Kupfermünze.
+L	item_cnc2
+P	Ein paar Kupfermünzen.
+L	item_cncm
+P	Viele Kupfermünzen.
+L	item_cng_
+P	Eine Goldmünze.
+L	item_cng1
+P	Eine Goldmünze.
+L	item_cng2
+P	Ein paar Goldmünzen.
+L	item_cngm
+P	Viele Goldmünzen.
+L	item_cns1
+P	Eine Silbermünze.
+L	item_cns2
+P	Ein paar Silbermünzen.
+L	item_cnsm
+P	Viele Silbermünzen.
+L	item_cres
+P	Starke Magie fließt durch diesen Halbmond.
+L	item_cros
+P	Starke Magie fließt durch dieses Kreuz.
+L	item_csd1
+P	Ein Sharga-Schwert.
+L	item_csd2
+P	Ein Throg-Schwert.
+L	item_csd3
+P	Dieses Schwert ist aus Eis.
+L	item_cyln
+P	Ein Bolzen.
+L	item_dag1
+P	Ein einfacher Dolch.
+L	item_dag2
+P	Ein böser Throg-Dolch.
+L	item_dag3
+P	Dieser Dolch ist aus Schatten.
+L	item_dag4
+P	Ein sehr scharfer Dolch.
+L	item_dag5
+P	Die Klinge ist warm.
+L	item_dart
+P	Ein Wurfpfeil.
+L	item_dowl
+P	Ein hölzerner Dübel.
+L	item_drum
+P	Eine Feentrommel.
+L	item_dsyf
+P	Eine Gänseblumenkette.
+L	item_dsyt
+P	Eine Gänseblumenkette.
+L	item_feth
+P	Federn.
+L	item_fidl
+P	Eine Fiedel.
+L	item_flnt
+P	Feuerstein von ungewöhnlicher Farbe.
+L	item_flw1
+P	Fingerhut.
+L	item_flw2
+P	Gladiole.
+L	item_flw3
+P	Primel.
+L	item_flw4
+P	St. Johanns Warze.
+L	item_flw5
+P	Wilder Thymian.
+L	item_frot
+P	Stinkendes Throg-Essen.
+L	item_gem1
+P	Ein großer Edelstein.
+L	item_gem2
+P	Ein großer schwarzer Edelstein.
+L	item_gem3
+P	Ein blauer Edelstein.
+L	item_gem4
+P	Ein grüner Edelstein.
+L	item_gem5
+P	Ein roter Edelstein.
+L	item_ham1
+P	Ein normaler Hammer.
+L	item_ham2
+P	Ein Kriegshammer.
+L	item_ham3
+P	Dieser Hammer ist aus Eis.
+L	item_ham4
+P	Es sieht aus wie ein Knochenbrecher.
+L	item_ham5
+P	Dieser Hammer ist aus Schatten.
+L	item_ham6
+P	Ein Steinhammer.
+L	item_hed1
+P	Ein etwas zerbeulter Helm.
+L	item_hed2
+P	Ein von Zergen gefertigter Helm.
+L	item_hed3
+P	Ein Helm aus dem Fernen Osten.
+L	item_hed4
+P	Eine Narrenkappe.
+L	item_hed5
+P	Ein uralter Helm. Scheint magisch.
+L	item_horn
+P	Ein Horn. Scheint magisch.
+L	item_ky01
+P	Schlüssel des Körpers.
+L	item_ky02
+P	Messingschlüssel.
+L	item_ky03
+P	Bronzeschlüssel.
+L	item_ky04
+P	Ein Schlüssel wie ein Adler.
+L	item_ky05
+P	Schlüssel des Herzens.
+L	item_ky06
+P	Eisenschlüssel.
+L	item_ky07
+P	Elfenbeinschlüssel.
+L	item_ky08
+P	Großer Goldschlüssel.
+L	item_ky09
+P	Großer Silberschlüssel.
+L	item_ky11
+P	Schlüssel des Geistes.
+L	item_ky12
+P	Ein Throg- Schlüssel.
+L	item_ky13
+P	Ein Schädel- Schlüssel.
+L	item_ky14
+P	Schlüssel der Seele.
+L	item_ky15
+P	Stahlschlüssel.
+L	item_ky16
+P	Eine Triangel.
+L	item_ky17
+P	Ein Schlüssel wie ein Wolf.
+L	item_ky18
+P	Ein sehr robuster Schlüssel.
+L	item_ky19
+P	Hälfte eines sehr robusten Schlüssels.
+L	item_ky20
+P	Hälfte eines sehr robusten Schlüssels.
+L	item_ky21
+P	Ein sehr robuster Schlüssel.
+L	item_ky22
+P	Ein Schlüssel mit einer kleinen Kugel.
+L	item_ky23
+P	Ein Throg- Schlüssel.
+L	item_kyrg
+P	Ein Schlüsselring.
+L	item_leg1
+P	Lederhosen.
+L	item_leg2
+P	Rüstungshosen.
+L	item_leg3
+P	Uralte Rüstungshosen. Scheinen magisch.
+L	item_leg4
+P	Ein Kettenrock.
+L	item_leg5
+P	Ein Kettenrock. Scheint magisch.
+L	item_leg6
+P	Ein gut gewirkter Kettenrock.
+L	item_leg7
+P	Zwergische Rüstungshosen.
+L	item_leg8
+P	Rauhe grüne Hosen.
+L	item_meal
+P	Ahh...Riecht wie hausgemacht.
+L	item_moss
+P	Klebriges Moos.
+L	item_msh1
+P	Ein roter Pilz.
+L	item_msh2
+P	Ein getüpfelter Pilz.
+L	item_msh3
+P	Ein grüner Pilz.
+L	item_nck1
+P	Ein magischer Anhänger.
+L	item_nck2
+P	Ein Medaillon in Hufeisenform.
+L	item_nck3
+P	Ein Throg-Anhänger.
+L	item_merc
+P	Helions Kugel
+L	item_venu
+P	Aquilas Kugel
+L	item_eart
+P	Theras Kugel
+L	item_mars
+P	Azraels Kugel
+L	item_jupi
+P	Marifs Kugel
+L	item_satu
+P	Afris Kugel
+L	item_uran
+P	Safrinnis Kugel
+L	item_nept
+P	Yoth-soggoths Kugel
+L	item_plut
+P	Kor-soggoths Kugel
+L	item_pik1
+P	Ein Zwergenpickel.
+L	item_pik2
+P	Ein schlecht gemachter Pickel.
+L	item_port
+P	Ein Portrait.
+L	item_po01
+P	Karaffe mit rotem Gebräu.
+L	item_po02
+P	Hellgrüner Trank.
+L	item_po03
+P	Kleines Fläschchen.
+L	item_po04
+P	Übelriechendes Throg-Gebräu.
+L	item_po05
+P	Blubbernder Throg-Trank.
+L	item_po06
+P	Throg-hält-Felsen Fläschchen. Es riecht!
+L	item_po07
+P	Karaffe mit grünem Gebräu.
+L	item_po08
+P	Ein gesunder Trank.
+L	item_po09
+P	Ein gesunder Trank.
+L	item_po10
+P	Leere Karaffe.
+L	item_rc01
+P	Ein Runenstab.
+L	item_rc02
+P	Eine Throg-Runenschleuder.
+L	item_rc03
+P	Ein Runenszepter.
+L	item_rc04
+P	Ein silberner Runenstock.
+L	item_rc05
+P	Ein Elfenstock.
+L	item_rng1
+P	Enten-Ring.
+L	item_rng2
+P	Glücksteinring.
+L	item_rng3
+P	Magischer Ablenkring.
+L	item_rng4
+P	Ring der Giftresistenz.
+L	item_rng5
+P	Magischer Rüstungsring.
+L	item_rope
+P	Seil und Enterhaken.
+L	item_rot1
+P	Eine gut riechende Wurzel.
+L	item_rot2
+P	Eine wirklich gut riechende Wurzel.
+L	item_rot3
+P	Diese Wurzel riecht muffig.
+L	item_scr1
+P	Ein Stück Pergament.
+L	item_scr2
+P	Ein Stück Pergament.
+L	item_scr3
+P	Ein Stück Pergament.
+L	item_scr4
+P	Ein Stück Pergament.
+L	item_scr5
+P	Ein Stück Pergament.
+L	item_shd1
+P	Ein kleiner Holzschild.
+L	item_shd2
+P	Ein kleiner Metallschild.
+L	item_shd3
+P	Ein Schild aus gegerbtem Leder.
+L	item_shd4
+P	Dieser Schild scheint magisch.
+L	item_shda
+P	Ein Stück Schatten selbst.
+L	item_shdb
+P	Ein Stück Schatten selbst.
+L	item_shit
+P	Ein Haufen... Warum hebe ich das auf?
+L	item_shrd
+P	Ein Stück dunkles gespiegeltes Glas.
+L	item_sp01
+P	Ein großer Ballistenpfeil.
+L	item_sp02
+P	Ein Speer.
+L	item_sp03
+P	Dieser Speer ist aus Schatten.
+L	item_sp04
+P	Ein Steinspeer.
+L	item_spk1
+P	Ein eiserner Dorn.
+L	item_spk2
+P	Ein eiserner Dorn.
+L	item_ss__
+P	Seltsame mechanomagische Vorrichtung.
+L	item_ssa_
+P	Ein Teil einer seltsamen Vorrichtung.
+L	item_ssb_
+P	Ein Teil einer seltsamen Vorrichtung.
+L	item_ssc_
+P	Ein Teil einer seltsamen Vorrichtung.
+L	item_stat
+P	Eine Marmorstatue.
+L	item_stf1
+P	Ein Schlagstock.
+L	item_stf2
+P	Ein Stock aus Mithril.
+L	item_swd1
+P	Ein Zwergenschwert.
+L	item_swd2
+P	Ein Breitschwert.
+L	item_swd3
+P	Ein Langschwert.
+L	item_swd4
+P	Dieses Schwert ist aus Schatten.
+L	item_swd5
+P	Das Schwert des Schattenkönigs.
+L	item_swd6
+P	Ein zerbrochenes, nutzloses Schwert.
+L	item_swd7
+P	Ein Steinschwert.
+L	item_trs1
+P	Ein lederner Brustpanzer.
+L	item_trs2
+P	Ein Brustpanzer.
+L	item_trs3
+P	Ein uralter Brustpanzer. Scheint magisch.
+L	item_trs4
+P	Ein Kettenhemd.
+L	item_trs5
+P	Ein Kettenhemd. Scheint magisch.
+L	item_trs6
+P	Ein gut gewirktes Kettenhemd.
+L	item_trs7
+P	Oberes Zwergenpanzerhemd.
+L	item_trs8
+P	Dieses Hemd ist nach außen gekehrt.
+L	item_wine
+P	Ein Weinschlauch.
+L	item_yang
+P	Ein mystisches Symbol.
+L	item_yin
+P	Ein mystisches Symbol.
+L	item_nck2
+P	Ein Hufeisen-Medaillon.
+L	item_nck3
+P	Ein Throg-Pendant.
+L	item_boulder
+P	Junge, bin ich stark.
+L	item_bucket
+P	Ein Eimer.
+L	item_rc06
+P	Eine zerbrochene Runenschleuder.
+L	item_shad_orb
+P	Khull Khuums Kugel
+L	level01_y24_x14a
+P	[STICKONBOOK]
+P	Dieses Tagebuch wird meine Erlebnisse aufzeichnen. Im 
+P	mystischen Spiegel kann ich mich und meine Reisegefährten sehen. 
+P	Ich kann alle meine Sachen tragen, indem ich sie auf die Schriftrolle 
+P	lege, die Magie der Rolle wird sie in Zeichnungen verwandeln.
+P	[STICKOFFBOOK]
+L	level01_y24_x14b
+P	[STICKONBOOK]
+P	Thera konnte sich befreien, wurde aber vom Schattenkönig 
+P	gefangen. Ich muß Theras Kugel finden!
+P	[STICKOFFBOOK]
+L	level02_y04_x12a
+P	[STICKONBOOK]
+P	Wahooka warnte vor den Fallen.
+P	[STICKOFFBOOK]
+L	level02_y04_x12b
+P	[STICKONBOOK]
+P	Suche in der Kanalisation nach dem Schlüssel für die Unterlande.
+P	[STICKOFFBOOK]
+L	level02_y04_x12c
+P	[STICKONBOOK]
+P	Um meine Aufgabe zu erfüllen, muß ich alle Kugeln finden.
+P	[STICKOFFBOOK]
+L	level03_y09_x30
+P	[STICKONBOOK]
+P	Zwerge bauten ein Abflußsystem in der Kanalisation von Stonekeep.
+P	[STICKOFFBOOK]
+L	level03_y12_x22
+P	[STICKONBOOK]
+P	Regler für das Abflußsystem sind im unteren Bereich von Stonekeep.
+P	[STICKOFFBOOK]
+L	level04b_y10_x02
+P	[STICKONBOOK]
+P	Der Ettin hat den Schlüssel!
+P	[STICKOFFBOOK]
+L	level04b_y14_x21
+P	[STICKONBOOK]
+P	Der Eingang zum Throg-Tempel ist westlich der SFL.
+P	[STICKOFFBOOK]
+L	level04b_y04_x32
+P	[STICKONBOOK]
+P	Die Throgs halten die Shargas als Sklaven.
+P	[STICKOFFBOOK]
+L	level05a_y15_x29
+P	[STICKONBOOK]
+P	Wahooka warnte vor dem Gott des Throg-Tempels.
+P	[STICKOFFBOOK]
+L	level05a_y01_x26
+P	[STICKONBOOK]
+P	Hüte dich vor dem quadratischen Raum! R3L2L4R2R
+P	[STICKOFFBOOK]
+L	level05b_y05_x18
+P	[STICKONBOOK]
+P	Dombur sagte, die Throgs huldigen Throggi, und Throggi ist 
+P	wahrscheinlich Khull-Khuum.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14a
+P	[STICKONBOOK]
+P	Die Throgs haben wohl was, um an den Magiezeichen vorbeizukommen.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14b
+P	[STICKONBOOK]
+P	Die Throgs können wohl ihre Zeichenfallen entschärfen.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14c
+P	[STICKONBOOK]
+P	Throg-Schamanen kommen an den Zeichen vorbei. Skuz glaubt, es 
+P	liegt an ihren 'Hüten'.
+P	[STICKOFFBOOK]
+L	level06b_y16_x21
+P	[STICKONBOOK]
+P	Die Throgs banden den Drachen Vermatrix mit einem magischen Schloß. Der Schlüssel ist in zwei Teile zerbrochen.
+P	[STICKOFFBOOK]
+L	level08_y02_x36a
+P	[STICKONBOOK]
+P	Die Feen haben einen Unsichtbaren Hof.
+P	[STICKOFFBOOK]
+L	level08_y02_x36b
+P	[STICKONBOOK]
+P	Eis-Shargas sind gut.
+P	[STICKOFFBOOK]
+L	level08_y02_x36c
+P	[STICKONBOOK]
+P	Gram ist wo die Trolle sind.
+P	[STICKOFFBOOK]
+L	level08_y02_x36d
+P	[STICKONBOOK]
+P	Trolle hasse Glocken.
+P	[STICKOFFBOOK]
+L	level08_y03_x31a
+P	[STICKONBOOK]
+P	Schatzi will ein Gänseblumenkette.
+P	[STICKOFFBOOK]
+L	level08_y03_x31b
+P	[STICKONBOOK]
+P	Rosen runter und zweimal herum.
+P	[STICKOFFBOOK]
+L	level08_y18_x13a
+P	[STICKONBOOK]
+P	Grummel will Feenkuchen.
+P	[STICKOFFBOOK]
+L	level08_y18_x13b
+P	[STICKONBOOK]
+P	Der silberne Schlüssel wird dir helfen, die Königin zu sehen.
+P	[STICKOFFBOOK]
+L	level08_y11_x17a
+P	[STICKONBOOK]
+P	Ich muß die Königin sehen.
+P	[STICKOFFBOOK]
+L	level08_y11_x17b
+P	[STICKONBOOK]
+P	Kicher braucht sein Gedichtbuch.
+P	[STICKOFFBOOK]
+L	level08_y11_x17c
+P	[STICKONBOOK]
+P	Ich weiß, wo der goldene Schlüssel hingehört.
+P	[STICKOFFBOOK]
+L	level08_y11_x17d
+P	[STICKONBOOK]
+P	Vielleicht ist er Unsichtbar, weil er Blumen braucht.
+P	[STICKOFFBOOK]
+L	level08_y30_x35
+P	[STICKONBOOK]
+P	St. Johanns Warze ist eine gute Blume.
+P	[STICKOFFBOOK]
+L	level08_y15_x01
+P	[STICKONBOOK]
+P	Schnupf braucht eine Flasche, Thymian und Moos.
+P	[STICKOFFBOOK]
+L	level08_y15_x21a
+P	[STICKONBOOK]
+P	Schmunzel möchte etwas Schnupfbräu.
+P	[STICKOFFBOOK]
+L	level08_y15_x21b
+P	[STICKONBOOK]
+P	Brauche 4blättriges Kleeblatt um Trolle zu sehen.
+P	[STICKOFFBOOK]
+L	level08_y18_x02a
+P	[STICKONBOOK]
+P	Zwinkel möchte das Letzte Buch der Elfen.
+P	[STICKOFFBOOK]
+L	level08_y18_x02b
+P	[STICKONBOOK]
+P	Ein gestoßener Eisendorn hält Trolle ab.
+P	[STICKOFFBOOK]
+L	level08_y24_x17a
+P	[STICKONBOOK]
+P	Untotes Land durch uraltes Tor.
+P	[STICKOFFBOOK]
+L	level08_y24_x17b
+P	[STICKONBOOK]
+P	Gegen die Untoten hilft Magie.
+P	[STICKOFFBOOK]
+L	level08_y12_x14a
+P	[STICKONBOOK]
+P	Sehe den Drachen.
+P	[STICKOFFBOOK]
+L	level08_y12_x14b
+P	[STICKONBOOK]
+P	Befreie den Drachen.
+P	[STICKOFFBOOK]
+L	level08_y12_x08a
+P	[STICKONBOOK]
+P	Schmunzel braucht Kohle und Pergament.
+P	[STICKOFFBOOK]
+L	level08_y12_x08b
+P	[STICKONBOOK]
+P	Bringe der Königin das Portrait.
+P	[STICKOFFBOOK]
+L	level08_y13_x04a
+P	[STICKONBOOK]
+P	Zwinkel möchte seine Trommel.
+P	[STICKOFFBOOK]
+L	level08_y13_x04b
+P	[STICKONBOOK]
+P	Trolle mögen keine Glocken.
+P	[STICKOFFBOOK]
+L	level08_y05_x04a
+P	[STICKONBOOK]
+P	Binkel will seine Fiedel.
+P	[STICKOFFBOOK]
+L	level08_y05_x04b
+P	[STICKONBOOK]
+P	Böser Troll im Westen.
+P	[STICKOFFBOOK]
+L	level10a_y28_x13
+P	[STICKONBOOK]
+P	Das Zentrum ist der Schlüssel.
+P	[STICKOFFBOOK]
+L	level10a_y07_x08
+P	[STICKONBOOK]
+P	Fiel ein in diesen Stein, Bis nicht weiter ich konnte, Dreht mich 
+P	zur Seite, vergebens, Im Rückzug ich siegte, doch ich dachte zu scheitern!
+P	[STICKOFFBOOK]
+L	level10a_y15_x25
+P	[STICKONBOOK]
+P	Im Zentrum ist nicht alles so, wie es scheint.
+P	[STICKOFFBOOK]
+L	level10a_y02_x15
+P	[STICKONBOOK]
+P	Im Zentrum wartet eine große Magie auf diejenigen, die geduldig sind.
+P	[STICKOFFBOOK]
+L	level10a_y18_x18
+P	[STICKONBOOK]
+P	Hüte Dich vor der Wache am Tor!
+P	[STICKOFFBOOK]
+L	level10b_y19_x06
+P	[STICKONBOOK]
+P	Habgier schließt alle Türen.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19a
+P	[STICKONBOOK]
+P	Geißel ist in die Schatten verbannt worden.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19b
+P	[STICKONBOOK]
+P	Die Strafe ist verbannt in den Schatten.
+P	[STICKOFFBOOK]
+L	level12_y02_x16
+P	[STICKONBOOK]
+P	Thera riet, denen zu vertrauen, die ich kenne, aber nicht alles sei, 
+P	wie es scheint. Sie sagte auch, daß der Palast der Schatten nur eine 
+P	Reflektion der Wirklichkeit sei.
+P	[STICKOFFBOOK]
+L	level12_y29_x20
+P	[STICKONBOOK]
+P	Wahooka riet, die Magie zu zerstören, wo es kalt ist im 
+P	Palast der Schatten.
+P	[STICKOFFBOOK]
+L	level12_y03_x03
+P	[STICKONBOOK]
+P	Wo die Reflektion nicht reflektiert, binde den Schatten 
+P	durch Zerstörung der Magie.
+P	[STICKOFFBOOK]
+L	level12_y03_x31
+P	[STICKONBOOK]
+P	Ich bin der, der ohne Energie einfängt, keiner kann meinem Einfluß 
+P	leicht entfliehen. Ich bin im Zentrum, und dennoch bin ich überall. Ich bin 
+P	die Quelle des Lebens, und ich bin der Vernichter von allem. Meine Domäne 
+P	ist mein Eigen, und keiner kann mich in meinem Leben umgehen.
+P	[STICKOFFBOOK]
+L	level12_y36_x13
+P	[STICKONBOOK]
+P	Licht und Dunkelheit, zusammen geformt, ergeben meine Stärke, 
+P	ergeben meine Gestalt.
+P	[STICKOFFBOOK]
+L	level12_y36_x21
+P	[STICKONBOOK]
+P	Ich bin Finsternis und Licht, zusammen mit meinem Zwilling forme 
+P	ich die Waffe des Zwielichts, des Schattens. Fürchte mich, fürchte meine
+P	Kräfte, geformt wie Form nur sein kann.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13a
+P	[STICKONBOOK]
+P	Eile die Stufen hinauf. Weiche nicht vom Hauptweg ab. Er wartet 
+P	in Seinem Saal in der Spitze des Turms.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13b
+P	[STICKONBOOK]
+P	Der Torwächter sprach von einem Silberlicht, das die Schatten 
+P	fernhält
+P	[STICKOFFBOOK]
+L	level13a_y14_x05
+P	[STICKONBOOK]
+P	Alle Kugeln müssen durch das Tor zu Theras 
+P	Tempel.
+P	[STICKOFFBOOK]
+L	level13a_y09_x10
+P	[STICKONBOOK]
+P	Am Anfang war Dunkelheit und Licht.
+P	[STICKOFFBOOK]
+L	level13a_y02_x22
+P	[STICKONBOOK]
+P	Und so war am Ende der Ausgleich wieder hergestellt.
+P	[STICKOFFBOOK]
+L	level13d_y14_x05
+P	[STICKONBOOK]
+P	Alle Kugeln müssen durch das Tor zu Theras Tempel.
+P	[STICKOFFBOOK]

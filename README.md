@@ -88,6 +88,36 @@ own executables are recognised and refused with the reason. A retail CD-ROM inst
 the same 1.2 state: the CD is read from its ISO or BIN/CUE image and the official patch (SK_P12.ZIP) supplies the 1.2
 files; see docs/install-discovery.md.
 
+### Text languages
+
+Gameplay > Language (the launcher's first Gameplay row) is the one language setting of the program. It
+chooses the text of the game, independently of the release that is played: dialogue and its subtitles, the menus, the
+inventory, items, spells, journal, books and scrolls, the compass letters, the launcher, the F10 menu, the Map & Objectives
+panel and the campaign GPS texts. The voices, lip-sync and movies stay the release's own. The choice is kept in
+`user\stonekeep.ini` (`gameplay.language`). It is chosen in the launcher only; the F10 menu has no language row, and its
+own text, the GPS and the compass follow the launcher's choice. The game's own texts (dialogue, menus, books) are read once
+at start.
+
+The first choice, Original, is the default and shows the text of the release that was imported. Every other choice is part
+of `stonekeep.exe`, so one imported release is enough to read the game in any of them.
+
+| Language | Game text | Program interface | Movie subtitles |
+| --- | --- | --- | --- |
+| English, Português (Brasil), Français, Deutsch | complete: 1369 voiced entries, 389 menu, item, spell, journal and book texts, fonts and word pictures | complete | all four: 12 movies, 154 cues each |
+| Español, Italiano, Русский | not available | not offered | not offered |
+
+Gameplay > Video Subtitles (On by default) shows the spoken lines of the 12 movies over the picture, in the language of
+the Language setting, with every release; Off hides them. They follow the frame the movie player has presented, so they
+start with the picture, stop when the movie ends or is skipped, and never run on a clock of their own. The French and
+Português texts are those of the French and Brazilian Portuguese releases; the English and Deutsch texts were written for
+the same cues, because those releases carry none and the German movie is the English picture with German audio.
+
+The messages the game executable itself prints (the farewell shown when the game ends, its error and retry messages) are
+translated too. They go to the console the game was started from, or to the game's own message box, in the code page of
+that window; they appear only in a build made after `tools/run_lift.py` is run again. The menu, book and word-picture
+swap, the movie subtitles and these messages have not yet been checked in the running game. See docs/localization.md and
+assets/translations/README.md.
+
 ## Requirements
 
 - Windows 10/11 x64.

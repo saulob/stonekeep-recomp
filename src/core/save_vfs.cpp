@@ -99,7 +99,12 @@ std::filesystem::path ToPath(const std::string& relative) {
     return out;
 }
 
+bool IsVoicesIndex(const SaveRoots& roots, const std::string& relative) {
+    return !roots.voices_index.empty() && TrimSeparators(Normalize(relative)) == "savegame\\voiceshd";
+}
+
 std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& relative) {
+    if (IsVoicesIndex(roots, relative)) return roots.session_dir / "savegame" / PathFromUtf8(roots.voices_index);
     switch (ClassifyGameFile(relative)) {
     case FileClass::kConfig:
         return roots.config_dir / "CONFIG";
@@ -122,13 +127,13 @@ bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op
     switch (op) {
     case PathOp::kRead:
     case PathOp::kRenameFrom:
-        if (!Exists(target)) return false;
+        if (!Exists(target) && !IsVoicesIndex(roots, relative)) return false;
         break;
     case PathOp::kFind:
-        if (!Exists(SearchFolder(target))) return false;
+        if (!Exists(SearchFolder(target)) && !IsVoicesIndex(roots, relative)) return false;
         break;
     case PathOp::kWrite:
-        if (!Exists(target) && Exists(original)) {
+        if (!Exists(target) && Exists(original) && !IsVoicesIndex(roots, relative)) {
             if (!MakeParents(target, error)) return false;
             std::error_code ec;
             std::filesystem::copy_file(original, target, std::filesystem::copy_options::none, ec);

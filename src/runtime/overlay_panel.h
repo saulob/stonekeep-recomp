@@ -62,6 +62,12 @@ typedef struct {
     double seconds; /* building the HUD's draw lists */
 } op_hud_stats_t;
 
+/* A movie's subtitle: its lines (separated by \n) at the bottom of the picture. */
+typedef struct {
+    char text[256];
+    float picture_x, picture_y, picture_w, picture_h;
+} op_subtitle_t;
+
 typedef struct {
     float view_w, view_h; /* the window's client area, in its own pixels */
     float dpi_scale;
@@ -77,6 +83,7 @@ typedef struct {
     const char* counter;      /* the frame counter's text; NULL for none */
     const op_hud_t* hud;      /* NULL for none */
     const op_map_t* map;      /* NULL unless the map panel is open */
+    const op_subtitle_t* subtitle; /* NULL for none */
 } op_frame_t;
 
 #ifdef __cplusplus
@@ -87,6 +94,10 @@ void op_draw(struct ID3D11Device* device, struct ID3D11DeviceContext* context, s
              int bb_w, int bb_h, const op_frame_t* frame);
 /* The panel lets go of the device: before it is released or replaced. */
 void op_release(void);
+/* Maps the English text the panel itself draws (a default title, an enemy without a name, the compass letters as
+ * "Compass::NE") to the interface language; a text it returns unchanged is drawn as it is. None shows English. */
+typedef const char* (*op_translate_fn)(const char* english);
+void op_set_translate(op_translate_fn translate);
 /* Where the last drawn menu can be clicked; not valid when no menu was drawn. */
 const dml_hits_t* op_hits(void);
 int op_imgui_errors(void);

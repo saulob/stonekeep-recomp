@@ -171,6 +171,20 @@ typedef enum {
 } dos32_path_op;
 extern const char* (*dos32_map_path)(const char* path, dos32_path_op op, char* buf, size_t size);
 
+/* Files the host serves for reading in place of the ones on disk. open gets every path a read-only open uses (after
+ * dos32_map_path) and returns the host's file and its size, or NULL for the file on disk; read returns the bytes read
+ * at an offset (-1 on an error). Writes to such a handle fail. NULL: every file comes from the disk. */
+typedef struct {
+    void* (*open)(const char* path, uint64_t* size);
+    long (*read)(void* file, uint64_t offset, void* buf, uint32_t n);
+    void (*close)(void* file);
+    int (*size)(const char* path, uint64_t* size); /* 1 and the size of a path open serves: what a directory search reports */
+    /* The index-th file a directory search of `dir` (host path, trailing separator) lists in addition to the files on disk:
+     * its upper-case 8.3 name and size; 0 past the last. NULL: no file is added. */
+    int (*list)(const char* dir, unsigned index, char name[16], uint64_t* size);
+} dos32_virtual_files;
+extern const dos32_virtual_files* dos32_virtual;
+
 /* Windows: called with the EXCEPTION_POINTERS of a fault dos32 treats as fatal, before it reports the fault itself. A
  * host crash reporter writes its report and ends the process here; if it returns, dos32 reports and ends it. */
 extern void (*dos32_on_fault)(void* exception_pointers);

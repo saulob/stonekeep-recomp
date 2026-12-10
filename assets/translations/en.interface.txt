@@ -1,0 +1,374 @@
+# Stonekeep Recompiled interface text 1
+Play	Play
+Display	Display
+Graphics	Graphics
+Gameplay	Gameplay
+Cheats	Cheats
+Controls	Controls
+About	About
+Import your original Stonekeep installation and start the game.	Import your original Stonekeep installation and start the game.
+Window, monitor, graphics card and presentation.	Window, monitor, graphics card and presentation.
+Filters, integer scaling, color and frame rate.	Filters, integer scaling, color and frame rate.
+What the game shows over the picture.	What the game shows over the picture.
+Optional advantages. Everything is Off by default.	Optional advantages. Everything is Off by default.
+Keyboard, mouse and gamepad.	Keyboard, mouse and gamepad.
+This port, and where your files and settings live.	This port, and where your files and settings live.
+RECOMPILED   ·   	RECOMPILED   ·   
+BY SAULOB	BY SAULOB
+Sponsor on GitHub	Sponsor on GitHub
+Play applies the changes. Save keeps them without starting.	Play applies the changes. Save keeps them without starting.
+Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Enter  Play     Alt+F4  Quit     Ctrl+S  Save
+PLAY	PLAY
+Quit	Quit
+Save	Save
+Cancel	Cancel
+All files	All files
+Select the Stonekeep installation to reinstall from	Select the Stonekeep installation to reinstall from
+Select your Stonekeep installation folder	Select your Stonekeep installation folder
+Ready to play · %s	Ready to play · %s
+Game files needed	Game files needed
+%s  ·  %s imported	%s  ·  %s imported
+Text %s, voices %s	Text %s, voices %s
+Import the game from your Stonekeep installation.	Import the game from your Stonekeep installation.
+The game is running	The game is running
+Close it before starting it again.	Close it before starting it again.
+The installed game was not changed.	The installed game was not changed.
+The last session ended unexpectedly	The last session ended unexpectedly
+The game exited with code %d.	The game exited with code %d.
+Session log	Session log
+The previous session's log stays in the logs folder.	The previous session's log stays in the logs folder.
+Open logs folder	Open logs folder
+Game version	Game version
+Each imported release keeps its own files and saves. Play starts the one chosen here.	Each imported release keeps its own files and saves. Play starts the one chosen here.
+Game files	Game files
+Import or Reinstall Game...	Import or Reinstall Game...
+Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.	Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.
+Supported versions	Supported versions
+GOG - English	GOG - English
+GOG - French	GOG - French
+GOG - German	GOG - German
+GOG - Brazilian Portuguese	GOG - Brazilian Portuguese
+Original CD-ROM - English	Original CD-ROM - English
+Last imported from	Last imported from
+GOG.com English	GOG.com English
+GOG.com French	GOG.com French
+GOG.com German	GOG.com German
+GOG.com Brazilian Portuguese	GOG.com Brazilian Portuguese
+Retail CD-ROM English	Retail CD-ROM English
+GOG.com French (French executable)	GOG.com French (French executable)
+GOG.com German (German executable)	GOG.com German (German executable)
+GOG.com Brazilian Portuguese (Portuguese executable)	GOG.com Brazilian Portuguese (Portuguese executable)
+English	English
+French	French
+German	German
+Brazilian Portuguese	Brazilian Portuguese
+Display mode	Display mode
+Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.	Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.
+Windowed	Windowed
+Borderless Fullscreen	Borderless Fullscreen
+Window size	Window size
+The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. This is only the output size: the game still draws its original 320x200 picture (640x480 for movies) and it is scaled to the window.	The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. This is only the output size: the game still draws its original 320x200 picture (640x480 for movies) and it is scaled to the window.
+Auto (the last window size)	Auto (the last window size)
+Monitor	Monitor
+The display the game opens on.	The display the game opens on.
+Display %d	Display %d
+Display %d (primary)	Display %d (primary)
+Display %d (not connected)	Display %d (not connected)
+Graphics card	Graphics card
+Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.	Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.
+No Direct3D 11 graphics card was found: the game draws with WARP or GDI.	No Direct3D 11 graphics card was found: the game draws with WARP or GDI.
+VSync	VSync
+On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.	On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.
+Presentation	Presentation
+How the picture fits a window or display of another shape. Letterbox keeps the original 4:3 shape (movies their own) with black bars; Stretch fills the window.	How the picture fits a window or display of another shape. Letterbox keeps the original 4:3 shape (movies their own) with black bars; Stretch fills the window.
+Letterbox	Letterbox
+Stretch	Stretch
+Off	Off
+On	On
+Hidden	Hidden
+Shown	Shown
+Renderer	Renderer
+Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.	Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.
+Original	Original
+Enhanced	Enhanced
+Render resolution	Render resolution
+The size the Enhanced renderer composes the picture at, always 4:3. The 1920 x 1080, 2560 x 1440 and 3840 x 2160 choices compose the 4:3 picture at that monitor height (1440 x 1080, 1920 x 1440, 2880 x 2160). The Filter then scales it to the window.	The size the Enhanced renderer composes the picture at, always 4:3. The 1920 x 1080, 2560 x 1440 and 3840 x 2160 choices compose the 4:3 picture at that monitor height (1440 x 1080, 1920 x 1440, 2880 x 2160). The Filter then scales it to the window.
+1920 x 1080 (4:3 picture)	1920 x 1080 (4:3 picture)
+2560 x 1440 (4:3 picture)	2560 x 1440 (4:3 picture)
+3840 x 2160 (4:3 picture)	3840 x 2160 (4:3 picture)
+Filter	Filter
+How the picture is scaled. Nearest Neighbor shows the original pixels, hard-edged. Bilinear is a plain smooth scale with no sharpening. Sharp is the best quality: the interface and text stay crisp (sharp-bilinear) and, with the Enhanced renderer, sprites are enlarged once with Catmull-Rom and FidelityFX CAS. F12 switches while playing.	How the picture is scaled. Nearest Neighbor shows the original pixels, hard-edged. Bilinear is a plain smooth scale with no sharpening. Sharp is the best quality: the interface and text stay crisp (sharp-bilinear) and, with the Enhanced renderer, sprites are enlarged once with Catmull-Rom and FidelityFX CAS. F12 switches while playing.
+Nearest Neighbor	Nearest Neighbor
+Bilinear	Bilinear
+Sharp	Sharp
+Integer scaling	Integer scaling
+Scales the picture by whole multiples of its pixels, so every pixel is the same size, with black borders around it. Square pixels: the picture is a little wider than its original 4:3 shape.	Scales the picture by whole multiples of its pixels, so every pixel is the same size, with black borders around it. Square pixels: the picture is a little wider than its original 4:3 shape.
+Vivid color	Vivid color
+More saturated colors and a little more contrast. F9 switches while playing.	More saturated colors and a little more contrast. F9 switches while playing.
+Video enhancements	Video enhancements
+Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.	Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.
+Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.	Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.
+Language	Language
+Select the language used for game text and subtitles.	Select the language used for game text and subtitles.
+Frame rate in title	Frame rate in title
+Shows the frame rate the window presents in its title: Stonekeep Recompiled | FPS: 60.00	Shows the frame rate the window presents in its title: Stonekeep Recompiled | FPS: 60.00
+Render resolution in title	Render resolution in title
+Shows the resolution the picture is drawn at in the window title: Stonekeep Recompiled | 1440x1080. It is the Enhanced renderer's composition size, or the game's own framebuffer (320x200, 640x480 in movies) with the Original renderer; never the size of the window.	Shows the resolution the picture is drawn at in the window title: Stonekeep Recompiled | 1440x1080. It is the Enhanced renderer's composition size, or the game's own framebuffer (320x200, 640x480 in movies) with the Original renderer; never the size of the window.
+Frame counter	Frame counter
+Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.	Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.
+Skip Dialogue	Skip Dialogue
+Press A or Space to advance dialogue pages or skip videos.	Press A or Space to advance dialogue pages or skip videos.
+Video Subtitles	Video Subtitles
+Shows subtitles in the chosen language over the movies, where people speak.	Shows subtitles in the chosen language over the movies, where people speak.
+Enable Compass	Enable Compass
+Shows a compass at the top of the game picture that turns with the party.	Shows a compass at the top of the game picture that turns with the party.
+Enable Minimap	Enable Minimap
+Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.	Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.
+Reveal Full Map	Reveal Full Map
+Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.	Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.
+Enable Waypoints	Enable Waypoints
+Marks the current objective on the compass and the minimap, with its distance in steps under the compass. The game sets the objectives itself; F1 (View on the controller) shows the Map & Objectives panel at any time.	Marks the current objective on the compass and the minimap, with its distance in steps under the compass. The game sets the objectives itself; F1 (View on the controller) shows the Map & Objectives panel at any time.
+Show Waypoint Route	Show Waypoint Route
+Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.	Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.
+Show Objective Text	Show Objective Text
+Shows the current objective under the compass, hidden while a character speaks.	Shows the current objective under the compass, hidden while a character speaks.
+Show Enemy Health	Show Enemy Health
+Shows the health of the enemies in reach as a bar. Display only: the game is not changed.	Shows the health of the enemies in reach as a bar. Display only: the game is not changed.
+Infinite Health	Infinite Health
+Prevents the player from losing health or dying from damage.	Prevents the player from losing health or dying from damage.
+Unlock All Doors	Unlock All Doors
+Allows locked doors to be opened without keys while preserving essential story events.	Allows locked doors to be opened without keys while preserving essential story events.
+Unarmed Damage	Unarmed Damage
+Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.
+Damage Multiplier	Damage Multiplier
+Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.
+Gamepad	Gamepad
+Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.
+Connected controller	Connected controller
+Controller	Controller
+None connected	None connected
+Off ignores the controller.	Off ignores the controller.
+Cursor speed	Cursor speed
+How fast the right stick moves the mouse cursor, in percent of the default speed.	How fast the right stick moves the mouse cursor, in percent of the default speed.
+Stick deadzone	Stick deadzone
+How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.	How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.
+Trigger threshold	Trigger threshold
+How far LT and RT are pressed before they click.	How far LT and RT are pressed before they click.
+Gamepad controls	Gamepad controls
+Left stick	Left stick
+Step forward and back, turn left and right (the arrow keys)	Step forward and back, turn left and right (the arrow keys)
+D-pad	D-pad
+The arrow keys, as the left stick	The arrow keys, as the left stick
+Right stick	Right stick
+Mouse cursor	Mouse cursor
+F10 menu	F10 menu
+D-pad or left stick, A change, B close	D-pad or left stick, A change, B close
+Left mouse button	Left mouse button
+Right mouse button	Right mouse button
+Space (skip speech and movies)	Space (skip speech and movies)
+Esc (game menu)	Esc (game menu)
+Enter (pause speech)	Enter (pause speech)
+Not bound	Not bound
+View (Back)	View (Back)
+Menu (Start)	Menu (Start)
+Left stick click	Left stick click
+Right stick click	Right stick click
+Gamepad bindings	Gamepad bindings
+Choosing a button another action uses gives that action this one's button. The sticks and the d-pad are fixed.	Choosing a button another action uses gives that action this one's button. The sticks and the d-pad are fixed.
+Gamepad defaults	Gamepad defaults
+Puts the gamepad buttons and settings back to their defaults.	Puts the gamepad buttons and settings back to their defaults.
+Reset to defaults	Reset to defaults
+Put every gamepad setting back to its default?	Put every gamepad setting back to its default?
+Reset	Reset
+Gamepad settings reset to defaults.	Gamepad settings reset to defaults.
+Keyboard & Mouse	Keyboard & Mouse
+The game's own keyboard and mouse controls. They keep working while a controller is connected. Mouse speed is the game's own Mouse Sensitivity in its Options menu.	The game's own keyboard and mouse controls. They keep working while a controller is connected. Mouse speed is the game's own Mouse Sensitivity in its Options menu.
+Port hotkeys	Port hotkeys
+Map & Objectives	Map & Objectives
+Settings menu	Settings menu
+Windowed / Borderless Fullscreen	Windowed / Borderless Fullscreen
+F11 or Alt+Enter	F11 or Alt+Enter
+Next filter	Next filter
+Exit	Exit
+Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.
+Not installed	Not installed
+Port version	Port version
+Game edition	Game edition
+Text language	Text language
+Voice language	Voice language
+Platform	Platform
+Direct3D 11 (the original 320x200 picture, scaled)	Direct3D 11 (the original 320x200 picture, scaled)
+Windows x64	Windows x64
+This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.	This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.
+Support is completely optional and helps support ongoing improvements and future projects.	Support is completely optional and helps support ongoing improvements and future projects.
+The original files the installer prepared. The game never writes here.	The original files the installer prepared. The game never writes here.
+Open game folder	Open game folder
+Saves and settings	Saves and settings
+Saved games, the game's own configuration and the settings file.	Saved games, the game's own configuration and the settings file.
+Open saves and settings folder	Open saves and settings folder
+Settings file	Settings file
+Launcher choices stored as plain text.	Launcher choices stored as plain text.
+Show settings file	Show settings file
+Reset settings	Reset settings
+Put the launcher and display settings back to their defaults. Saves and the imported game are kept.	Put the launcher and display settings back to their defaults. Saves and the imported game are kept.
+Reset all settings	Reset all settings
+Put every setting back to its default?	Put every setting back to its default?
+Diagnostics	Diagnostics
+Detailed logging	Detailed logging
+Keeps logs for normal sessions. A session that ends with an error, or has a crash report or a capture, keeps its log.	Keeps logs for normal sessions. A session that ends with an error, or has a crash report or a capture, keeps its log.
+Logs folder	Logs folder
+Session logs, crash reports, minidumps and Alt+F8 captures.	Session logs, crash reports, minidumps and Alt+F8 captures.
+Libraries	Libraries
+Wait for the search or the import to finish.	Wait for the search or the import to finish.
+Import the original game first: see the Play page.	Import the original game first: see the Play page.
+The game is running already.	The game is running already.
+Settings saved. Starting game...	Settings saved. Starting game...
+Settings reset to defaults. Save or press Play to keep them.	Settings reset to defaults. Save or press Play to keep them.
+Import the game files first.	Import the game files first.
+Wait for the import to finish.	Wait for the import to finish.
+Searching for Stonekeep installations...	Searching for Stonekeep installations...
+Searching: %d folders, in %s	Searching: %d folders, in %s
+Reading the folder...	Reading the folder...
+Copying %s	Copying %s
+Search cancelled. Nothing was changed.	Search cancelled. Nothing was changed.
+Game imported. Ready to play.	Game imported. Ready to play.
+The import failed its check.	The import failed its check.
+The import failed its check	The import failed its check
+Import failed	Import failed
+Import failed: %s	Import failed: %s
+Import cancelled. Nothing was changed.	Import cancelled. Nothing was changed.
+No installation can be imported	No installation can be imported
+The folder cannot be imported	The folder cannot be imported
+It is not a supported Stonekeep installation	It is not a supported Stonekeep installation
+The search failed	The search failed
+The folder could not be searched	The folder could not be searched
+cancelled	cancelled
+Several Stonekeep installations were found	Several Stonekeep installations were found
+Choose the one to import. Only one is imported; the others stay where they are.	Choose the one to import. Only one is imported; the others stay where they are.
+Import	Import
+Enter or double click imports the highlighted one. Controller: D-pad to move, A to import, B to cancel.	Enter or double click imports the highlighted one. Controller: D-pad to move, A to import, B to cancel.
+Original v%s, runs as v%s	Original v%s, runs as v%s
+Ready to import	Ready to import
+; the official 1.2 patch from %s is added	; the official 1.2 patch from %s is added
+; the CD is read from %s	; the CD is read from %s
+Close	Close
+Settings	Settings
+Enemy	Enemy
+Up/Down choose, Left/Right or Enter change, Esc or F10 close.	Up/Down choose, Left/Right or Enter change, Esc or F10 close.
+Borderless Fullscreen fills the monitor.	Borderless Fullscreen fills the monitor.
+Letterbox keeps the original shape. Stretch fills the window.	Letterbox keeps the original shape. Stretch fills the window.
+On prevents tearing.	On prevents tearing.
+Enhanced composes the dungeon from its sprites on the GPU.	Enhanced composes the dungeon from its sprites on the GPU.
+The size Enhanced composes at, 4:3.	The size Enhanced composes at, 4:3.
+How the original pixels are scaled. The hotkey steps to the next filter.	How the original pixels are scaled. The hotkey steps to the next filter.
+Whole multiples of the original pixels, with black borders.	Whole multiples of the original pixels, with black borders.
+More saturated colors.	More saturated colors.
+Movies: block edges softened, one smooth scale.	Movies: block edges softened, one smooth scale.
+The presented frame rate in the window title.	The presented frame rate in the window title.
+The resolution the picture is drawn at, in the window title.	The resolution the picture is drawn at, in the window title.
+The presented frame rate in the corner.	The presented frame rate in the corner.
+A compass at the top of the game picture that turns with the party.	A compass at the top of the game picture that turns with the party.
+A minimap of the explored dungeon in the bottom left corner, turning with the party.	A minimap of the explored dungeon in the bottom left corner, turning with the party.
+The current objective's marker on the compass and minimap, with its distance in steps.	The current objective's marker on the compass and minimap, with its distance in steps.
+The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.	The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.
+The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.	The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.
+Multiplies the damage Drake deals to enemies after armor. Zero damage stays zero. 1x is the original game.	Multiplies the damage Drake deals to enemies after armor. Zero damage stays zero. 1x is the original game.
+Compass::N	Compass::N
+Compass::NE	Compass::NE
+Compass::E	Compass::E
+Compass::SE	Compass::SE
+Compass::S	Compass::S
+Compass::SW	Compass::SW
+Compass::W	Compass::W
+Compass::NW	Compass::NW
+Thera will try and keep the Shadows at bay until you return.	Thera will try and keep the Shadows at bay until you return.
+The Shadowking awaits your next attempt...	The Shadowking awaits your next attempt...
+Even the bravest of heroes must rest sometime.	Even the bravest of heroes must rest sometime.
+Your soul is chilled at the thought of facing more creatures of Shadow.	Your soul is chilled at the thought of facing more creatures of Shadow.
+If you don't return to Stonekeep, Thera will never be freed!	If you don't return to Stonekeep, Thera will never be freed!
+And thus ends this part of the Stonekeep legend.	And thus ends this part of the Stonekeep legend.
+The Shadowking has been banished, and the restoration of Stonekeep	The Shadowking has been banished, and the restoration of Stonekeep
+begins.  It will not be an easy road, and there are still other	begins.  It will not be an easy road, and there are still other
+stories to be told.  The Stonekeep tale is not yet done...	stories to be told.  The Stonekeep tale is not yet done...
+Thank you for playing!	Thank you for playing!
+ERROR:  Cannot find CONFIG file.  Please run SETUP.	ERROR:  Cannot find CONFIG file.  Please run SETUP.
+Error in writing %s	Error in writing %s
+Error in reading %s	Error in reading %s
+Cannot locate %s on the CD.  Retry? (Y/N)	Cannot locate %s on the CD.  Retry? (Y/N)
+Error writing %s.  Retry? (Y/N)	Error writing %s.  Retry? (Y/N)
+Error reading %s.  Retry? (Y/N)	Error reading %s.  Retry? (Y/N)
+Too many open files.	Too many open files.
+Can't determine CDROM location.	Can't determine CDROM location.
+ERROR:  Could not read font file	ERROR:  Could not read font file
+ERROR:  Cannot open file %s.  Retry? (Y/N)	ERROR:  Cannot open file %s.  Retry? (Y/N)
+ERROR:  Cannot read from file.  Retry? (Y/N)	ERROR:  Cannot read from file.  Retry? (Y/N)
+Unable to save game.	Unable to save game.
+ERROR:  Cannot write to file.  Retry? (Y/N)	ERROR:  Cannot write to file.  Retry? (Y/N)
+Error during digital audio initialization.	Error during digital audio initialization.
+Stonekeep DPMI memory error %d.	Stonekeep DPMI memory error %d.
+Stonekeep requires a VGA or Super VGA card.	Stonekeep requires a VGA or Super VGA card.
+Stonekeep internal error.	Stonekeep internal error.
+Stonekeep requires an additional %ld bytes of hard disk space.	Stonekeep requires an additional %ld bytes of hard disk space.
+OUT OF MEMORY allocating: %s (%d bytes)	OUT OF MEMORY allocating: %s (%d bytes)
+Error in movie allocation	Error in movie allocation
+Movie %s unavailable	Movie %s unavailable
+Error in soundcard initialization.  Aborting...	Error in soundcard initialization.  Aborting...
+Stonekeep requires a mouse.	Stonekeep requires a mouse.
+Sound heap initialization failure	Sound heap initialization failure
+HMI midi system failure	HMI midi system failure
+Unable to load instrument data for FM music.	Unable to load instrument data for FM music.
+Unable to load drum data for FM music.	Unable to load drum data for FM music.
+Internal error allocating low memory	Internal error allocating low memory
+Phrase::A Stonekeep demo or sample, not the full game.	A Stonekeep demo or sample, not the full game.
+Phrase::Executable found, but no supported release uses it: 	Executable found, but no supported release uses it: 
+Phrase::The official 1.2 patch files are missing: 	The official 1.2 patch files are missing: 
+Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.
+Phrase::. The CD data was not found in 	. The CD data was not found in 
+Phrase::, and none of the 	, and none of the 
+Phrase:: disc image(s) in the selection holds this edition's CD	 disc image(s) in the selection holds this edition's CD
+Phrase::: the DOSBox configuration mounts the CD as 	: the DOSBox configuration mounts the CD as 
+Phrase::, which is not in the folder	, which is not in the folder
+Phrase::Found 	Found 
+Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.
+Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).
+Phrase::Patch missing	Patch missing
+Phrase::Not supported	Not supported
+Phrase::No executable	No executable
+Phrase::Stonekeep demo or sample	Stonekeep demo or sample
+Phrase::Stonekeep files without an executable	Stonekeep files without an executable
+Phrase::Unrecognised Stonekeep executable	Unrecognised Stonekeep executable
+Phrase::Unidentified Stonekeep installation	Unidentified Stonekeep installation
+Phrase::The selected folder does not exist.	The selected folder does not exist.
+Phrase::The search was cancelled.	The search was cancelled.
+Phrase::No Stonekeep executable (SK.EXE or SK_V12.EXE) was found in 	No Stonekeep executable (SK.EXE or SK_V12.EXE) was found in 
+Phrase:: or its subfolders (	 or its subfolders (
+Phrase:: folders searched, up to 	 folders searched, up to 
+Phrase:: levels deep).	 levels deep).
+Phrase:: more folders with Stonekeep files.	 more folders with Stonekeep files.
+Phrase:: folder(s) could not be read (access denied), so they were not searched.	 folder(s) could not be read (access denied), so they were not searched.
+Phrase::The search stops 	The search stops 
+Phrase:: levels below the selected folder; deeper folders were not searched.	 levels below the selected folder; deeper folders were not searched.
+Phrase::The search stopped after 	The search stopped after 
+Phrase:: folders. Select a folder closer to the game.	 folders. Select a folder closer to the game.
+Phrase:: link(s) leaving the selected folder were not followed.	 link(s) leaving the selected folder were not followed.
+Phrase::cannot create 	cannot create 
+Phrase::cannot copy 	cannot copy 
+Phrase::cannot write 	cannot write 
+Phrase::cannot read 	cannot read 
+Phrase::cannot finish 	cannot finish 
+Phrase::cannot preserve 	cannot preserve 
+Phrase::the installation is incomplete	the installation is incomplete
+Phrase::the selected installation is missing 	the selected installation is missing 
+Phrase::invalid import destination	invalid import destination
+Phrase::the imported files failed validation: 	the imported files failed validation: 
+Phrase::refusing to replace an unsafe backup path	refusing to replace an unsafe backup path
+Phrase::cannot replace the existing installation: 	cannot replace the existing installation: 
+Phrase::cannot commit the installation: 	cannot commit the installation: 
+Phrase::unsupported Stonekeep executable (SHA-256 	unsupported Stonekeep executable (SHA-256 
+Phrase::the selected folder does not exist	the selected folder does not exist
+Phrase::different from the release: 	different from the release: 
+Phrase::a required file does not match the release: 	a required file does not match the release: 
+Phrase::the installation is incomplete: 	the installation is incomplete: 
+Phrase::executable is supported, but the data matches none of the releases that use it (	executable is supported, but the data matches none of the releases that use it (
+Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 
+Phrase::the installed version does not match its manifest	the installed version does not match its manifest

@@ -41,6 +41,12 @@ generic so they can be proposed upstream:
   attributes) goes through this hook, which may answer with the path to use instead. Stonekeep redirects CONFIG and the
   savegame folder to the player's `user` tree (src/core/save_vfs.h) and leaves every original file alone. A rename whose
   source is on one volume and whose destination is on another is a copy and a delete.
+- `dos32_virtual`: a read-only open may be answered by the host with a file of its own (an open, read-at-offset and
+  close callback, and a size callback that makes FindFirst and FindNext report the served size); its handles read and seek
+  like any other and refuse writes. A list callback adds files that exist only on the host to a directory search
+  (`*`, `*.*` and 8.3 wildcards; a file on disk of the same name is not listed twice). Stonekeep serves VOICES and GROUP24
+  with another language's dialogue text and caption font this way, and the book script, book fonts and sprites as loose
+  PATCH files (src/core/text_language.h, src/core/game_text.h), leaving the files untouched.
 - `dos32_on_fault` (Windows): called with the EXCEPTION_POINTERS of a fatal fault before dos32 reports it, so the host's
   crash reporter (src/runtime/crash_guard.c) writes the one report and the minidump; dos32's own report follows only when
   the host returns. `dos32_describe_context` gives the guest registers and the lifted function for that report.

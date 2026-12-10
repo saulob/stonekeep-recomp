@@ -1,0 +1,1381 @@
+# Stonekeep Recompiled book text 1
+L	mm_die
+P	[CURSORAT 160 49][FUNCTION 32 1 Novo_Jogo 29]
+P	[CURSORAT 160 100][FUNCTION 32 1 Carregar_Jogo 11]
+P	[CURSORAT 160 151][FUNCTION 32 1 Sair 14]
+L	mm_root
+P	[CURSORAT 68 33][FUNCTION 32 1 Salvar_Jogo 10]
+P	[CURSORAT 252 33][FUNCTION 32 1 Carregar_Jogo 11]
+P	[CURSORAT 160 120][FUNCTION 32 1 Opções 12]
+P	[CURSORAT 160 78][FUNCTION 32 1 Voltar_ao_Jogo 25]
+P	[CURSORAT 68 165][FUNCTION 32 1 Novo_Jogo 13]
+P	[CURSORAT 252 165][FUNCTION 32 1 Sair 14]
+L	mm_game_saved
+P	[CURSORAT 68 33][FUNCTION 37 1 Salvar_Jogo]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancelar 26]
+P	[CURSORAT 160 100][FUNCTION 32 1 Jogo_Gravado 12]
+L	mm_save
+P	[CURSORAT 68 33][FUNCTION 37 1 Salvar_Jogo]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancelar 26]
+L	mm_load
+P	[CURSORAT 68 33][FUNCTION 37 1 Carregar_Jogo]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancelar 26]
+L	mm_options
+P	[CURSORAT 68 19][FUNCTION 37 1 Opções]
+P	[CURSORAT 252 19][FUNCTION 32 1 Voltar_ao_Jogo 26]
+P	[CURSORAT 82 69][FUNCTION 34 6 Música 20]
+P	[CURSORAT 82 104][FUNCTION 34 6 Efeitos_Sonoros 21]
+P	[CURSORAT 82 139][FUNCTION 34 6 Sensibilidade_Mouse 22]
+P	[CURSORAT 82 174][FUNCTION 34 6 Brilho 23]
+L	mm_new
+P	[CURSORAT 160 73][FUNCTION 37 7 Iniciar_Novo_Jogo?]
+P	[CURSORAT 79 126][FUNCTION 32 1 Sim 19]
+P	[CURSORAT 241 126][FUNCTION 32 1 Não 26]
+L	mm_quit
+P	[CURSORAT 160 73][FUNCTION 37 1 Sair?]
+P	[CURSORAT 80 126][FUNCTION 32 1 Sim 18]
+P	[CURSORAT 240 126][FUNCTION 32 1 Não 26]
+L	game_scroll000
+P	[SETWINDOW 28 70 277]
+L	game_scroll001
+P	[SETWINDOW 28 70 277]
+P	Sorfen 28 Rakshir: Sub-Fendis Korzen gravando diário. Fendis 
+P	Raphael saiu para importantes negócios no reino dos anões. 
+P	Até ele voltar em dez dias, Tartis 8 Rakshir, eu sou o chefe 
+P	da Guarda de Stonekeep.
+L	game_scroll002
+P	[SETWINDOW 28 70 277]
+P	Tartis 4 Rakshir: Tendo dificuldades em lidar com alguns dos 
+P	homens. Eles ouviram rumores da chegada da escuridão, 
+P	e insistem em acreditar que os rumores são reais. Aumentarei 
+P	a guarda para evitar deserções.
+L	game_scroll003
+P	[SETWINDOW 28 70 277]
+P	Tartis 5 Rakshir: Acabo de saber que os túneis no reino dos 
+P	anões acabam de ser totalmente tomados por monstros. Eu 
+P	mandei castigar o mensageiro Genk Torus na hora.
+L	game_scroll004
+P	[SETWINDOW 28 70 277]
+P	... e use a runa [FUNCTION 33 21] para acender o fogo. 
+P	Não aponte esta mágica para alguém, pode ser muito perigosa. 
+P	A seguir leve o pote com ...
+L	game_scroll005
+P	[SETWINDOW 28 70 277]
+P	A quem ler estas palavras, atenção! Passaram-se poucas horas 
+P	desde a queda de Stonekeep. O portão e todas as saídas para 
+P	o exterior foram barrados com pedras... 
+L	game_scroll006
+P	[SETWINDOW 28 70 277]
+P	... Quase morri no ataque, mas a má sorte me manteve 
+P	vivo. Outros infelizes tentaram escapar através dos 
+P	esgotos. Ouvi seus gritos e tudo ficou em silêncio. Creio 
+P	que algo se movia lá embaixo.
+L	game_scroll007
+P	[SETWINDOW 28 70 277]
+P	Vi Veri Veniversum Vivus Vici. [FUNCTION 33 2] é a chave para 
+P	maior poder, se usado em combinação com outra runa. É 
+P	inútil sem uma runa básica.
+L	game_scroll008
+P	[SETWINDOW 28 70 277]
+P	A Ordem da Sabedoria e Força envia Magicka em sua hora de 
+P	necessidade. Lance [FUNCTION 33 27] para curar sua dor.
+L	game_scroll009
+P	[SETWINDOW 28 70 277]
+P	Pureza de visão~
+P	Com receptáculo de precisão~
+P	será a visão sem par,~
+P	agir sem hesitar.
+L	game_scroll010
+P	[SETWINDOW 28 70 277]
+P	Estou morrendo. Os cães do templo levaram Dombur e eu temo por sua 
+P	vida, mas nada posso fazer. Se ler isto, salve-o! Cuidado com a 
+P	trilha, tem armadilhas. Por minha barba, está ficando frio...
+P	~____________________RFLLFRRLL
+L	game_scroll011
+P	[SETWINDOW 28 70 277]
+P	Magicka de Escudo de Xavier 
+P	[FUNCTION 33 8] envolve o alvo numa esfera de força, 
+P	evitando alguns ataques.
+L	game_scroll012
+P	[SETWINDOW 28 70 277]
+P	Os fortes governam pela força. E nada é mais forte que isto: 
+P	[FUNCTION 33 5].
+L	game_scroll013
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] 
+P	Magicka Aérea Menor. ~
+P	Use antes de subir mais alto.
+L	game_scroll014
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] 
+P	Grande Magicka de Transformação. ~
+P	Minúsculos Daemons removerão partes não essenciais do alvo.
+L	game_scroll015
+P	[SETWINDOW 28 70 277]
+P	Guerrier di Stonekeep, furte i nubre, con luz di prate manter 
+P	zombras distantes.
+L	game_scroll016
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 31]
+L	game_scroll017
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] é a Magicka que flutua.
+L	game_scroll018
+P	[SETWINDOW 28 70 277]
+P	A escuridão vem. [FUNCTION 33 23] a traz para aqueles que 
+P	se intrometem. Tenha medo de estar só no escuro.
+L	game_scroll019
+P	[SETWINDOW 28 70 277]
+P	O uso da runa [FUNCTION 33 27] pode curar pequenos ferimentos da 
+P	pele. Esta runa não cura doenças ou veneno, e também não pode 
+P	trazer um morto à vida. Quem cura ajuda a todos, sem olhar a raça.
+L	game_scroll020
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 19] é vida. [FUNCTION 33 19] é velocidade, que é vida.
+P	A vela que queima nas duas pontas queima duas vezes mais rápido, 
+P	mas brilha em dobro.
+L	game_scroll021
+P	[SETWINDOW 28 70 277]
+P	Carregue com pedras. Aponte para o alvo. Puxe o gatilho. 
+P	Repita se necessário.
+L	game_scroll022
+P	[SETWINDOW 28 70 277]
+P	Tarefas de Dombur: Trabalhar em projeto secreto. Terminar plano 
+P	para outra cidadela de pedra. Comer. Dormir. Lavar-se.
+L	game_scroll023
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 18] ~somente idiomas escritos. ~usar leitor.
+L	game_scroll024
+P	[SETWINDOW 28 70 277]
+P	Os deuses mais jovens Helion, do fogo. Aquila, filha da água. 
+P	Thera, mãe da Terra. Azrael, guerreiro vermelho. Khull-Khuum, 
+P	irmão escuro.
+L	game_scroll025
+P	[SETWINDOW 28 70 277]
+P	Marif, o mais forte. Afri, visionário. Safrinni, voador natural. 
+P	Yoth-soggoth, mestre Magicko. Kor-soggoth, irmão da Magicka.
+L	game_scroll026
+P	[SETWINDOW 28 70 277]
+P	Evidências indicam que os Anciãos de Atlantis e Ys foram destruídos 
+P	quase 1.000 anos atrás. Pesquisar isto mais.
+L	game_scroll027
+P	[SETWINDOW 28 70 277]
+P	Pesquisar teoria da contramagicka para rechaçar energias más.
+P	Possível explicação para Devastação.
+L	game_scroll028
+P	[SETWINDOW 28 70 277]
+P	A Magicka [FUNCTION 33 16] requer um ponto já inscrito 
+P	para completar o círculo magicko para casa.
+L	game_scroll029
+P	[SETWINDOW 28 70 277]
+P	Malhaplaca 10 ouros, Malha 6 ouros, Elmo 3 ouros, Escudo Couro 4 
+P	ouros, Escudo Metal 4 ouros, Machado 4 ouros, Adaga 2 ouros, 
+P	Remédio 1 ouro
+L	game_scroll030
+P	[SETWINDOW 28 70 277]
+P	Meta Runa Duração [FUNCTION 33 0] ~O efeito da runa dura mais.
+L	game_scroll031
+P	[SETWINDOW 28 70 277]
+P	Meta Runa Poder II [FUNCTION 33 2] ~Aumenta o poder de uma runa.
+L	game_scroll032
+P	[SETWINDOW 28 70 277]
+P	Meta Runa Poder III [FUNCTION 33 3] ~Aumenta muito o poder de 
+P	uma runa.
+L	game_scroll033
+P	[SETWINDOW 28 70 277]
+P	Meta Runa Bola [FUNCTION 33 1] ~Efeito de área.
+L	game_scroll034
+P	[SETWINDOW 28 70 277]
+P	Meta Runa Potência [FUNCTION 33 4] ~Resistência mágica do 
+P	alvo é reduzida.
+L	game_scroll035
+P	[SETWINDOW 28 70 277]
+P	Drake, não posso explicar o que ocorreu. Tenho que me ausentar, 
+P	e pagar por aquilo que fiz. Você não entenderia, mas por favor 
+P	tente. - Farli Mallestone.
+L	game_scroll036
+P	[SETWINDOW 28 70 277]
+P	Envie uma tropa ao Forte Trovão.  Os Duendes estão ficando impacientes 
+P	novamente.
+P	~-Korzen
+L	game_scroll037
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 17] é necessária ao deslocamento.  Use a Runa rasteadora 
+P	para completar o círculo.
+L	game_scroll038
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 26] armadura. ~Esta runa cria um campo protetor 
+P	ao redor do alvo. Porém o campo criado é imperfeito, tem lacunas 
+P	que não permitem uma proteção total.
+L	game_scroll039
+P	[SETWINDOW 28 70 277]
+P	Use a Meta Runa [FUNCTION 33 0] para ampliar o tempo.
+L	game_scroll040
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 24] cura feridas e outros males.  Ela serve especialmente 
+P	nos casos de envenenamento. Muito útil.
+L	game_scroll041
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] Runa Redutora.  Foi-me dada por uma fada há muito 
+P	tempo. Ela é considerada fantástica, porém ainda não descobri sua utilidade.
+L	game_scroll042
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 29] é chamada Runa dos Ventos. Foi criada para 
+P	transformar em pó o castelo de um mágico, mas é mais usada como arma.
+L	game_scroll043
+P	[SETWINDOW 28 70 277]
+P	A [FUNCTION 33 10] é de uma fada muito, muito, Muito Murphy. 
+P	~~~Ainda não consigo entendê-la.
+L	game_scroll044
+P	[SETWINDOW 28 70 277]
+P	Ei, descobri! [FUNCTION 33 14] é o que faz tudo funcionar.
+L	game_scroll045
+P	[SETWINDOW 28 70 277]
+P	~~~~~___________[FUNCTION 33 15]
+L	game_scroll046
+P	[SETWINDOW 28 70 277]
+P	Ele tentou forçar minha esposa a servi-lo unindo as esferas, 
+P	mas ela recusou-se.  Agora Rhea está morta. Resta-me pouco tempo e só 
+P	lamento não ter sido capaz de capturá-lo pessoalmente.
+L	game_scroll047
+P	[SETWINDOW 28 70 277]
+L	game_scroll048
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 32] Silêncio.~Esta Runa silenciará as ações do alvo.
+L	game_scroll049
+P	[SETWINDOW 28 70 277]
+P	Runa inútil só cura pessoas, não fere. 
+P	Leve esta Runa [FUNCTION 33 27] e traga uma nova. E esta outra 
+P	só serve para ler coisas.
+L	game_scroll050
+P	[SETWINDOW 28 70 277]
+P	Drake, não posso explicar o que aconteceu.  Preciso ausentar-me 
+P	para pagar pelo que fiz. Você não entenderia o porquê, 
+P	mas por favor tente.~     - Farli Mallestone.
+L	game_scroll051
+P	[SETWINDOW 28 70 277]
+P	C D E D B D Patos
+P	~M R Não Patos
+P	~O S M R
+P	~C D E D B D Asas
+P	~Y I B
+P	~M R Patos
+L	game_scroll052
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 22]
+P	~Aquece os Shargas quando estes sentem frio.
+L	game_scroll053
+P	[SETWINDOW 28 70 277]
+P	Maldição das Setas de Gelo de Gorza
+P	~__________[FUNCTION 33 25]
+P	~Aumente a força para tornar alvo azul.
+L	game_scroll054
+P	[SETWINDOW 28 70 277]
+P	Bola da Meta Runa [FUNCTION 33 1]
+P	~Torna a maldição mais abrangente. Usa mais Mana.
+L	game_scroll055
+P	[SETWINDOW 28 70 277]
+P	Quando a armadura Magicka é necessária, [FUNCTION 33 26] é a Runa usada.
+L	game_scroll056
+P	[SETWINDOW 28 70 277]
+P	From the Dwarf Gate, LSRLRLRR. Straight 5 times.
+L	game_scroll057
+P	[SETWINDOW 28 70 277]
+P	Use [FUNCTION 33 2] para duplicar o poder da Runa.  Maior utilização 
+P	de Mana.
+L	game_scroll058
+P	[SETWINDOW 28 70 277]
+P	É uma Runa das Fadas, muito poderosa e magicka, dada apenas 
+P	a fadas muito amigas.~[FUNCTION 33 11]
+L	game_scroll059
+P	[SETWINDOW 28 70 277]
+P	~~~~_______[FUNCTION 33 18]
+L	game_scroll060
+P	[SETWINDOW 28 70 277]
+P	Mercador Harick foi à sala dos anões buscar cilindros de drenagem 
+P	para reposição.  Nossos velhos cilindros estão falhando. Harick 
+P	examinará as portas de controle dos esgotos quando voltar.
+L	game_scroll061
+P	[SETWINDOW 28 70 277]
+P	Membros do Conselho, o feitiço da estatueta de prata do dragão 
+P	foi quebrado, de acordo com suas instruções.  A passagem para o 
+P	Reino dos Anões  está protegida. -Mage Icarius
+L	game_scroll062
+P	[SETWINDOW 28 70 277]
+P	Com a inclusão do Círculo Mana em meus estudos, posso prosseguir 
+P	com minhas experiências para descobrir a fonte das energias magickas. Como 
+P	estes Círculos recarregam Mana? Preciso pesquisar.
+L	game_scroll063
+P	[SETWINDOW 28 70 277]
+P	_____[FUNCTION 33 13]~Runa Redutora.O alvo é reduzido.
+L	game_scroll064
+P	[SETWINDOW 28 70 277]
+P	Pague Orson pelo Círculo Mana.
+L	game_scroll065
+P	[SETWINDOW 28 70 277]
+P	Runa Seta de Fogo.~_____[FUNCTION 33 21]~Ataque amplo.
+L	game_scroll066
+P	[SETWINDOW 28 70 277]
+P	Uma profecia diz que alguém da linhagem de Thera chegará a 
+P	Stonekeep, trazendo uma onda de escuridão à população 
+P	e será rechaçado.  Com o tempo, Ele surgirá trazendo luz 
+P	onde impera a escuridão.
+L	game_scroll067
+P	[SETWINDOW 28 70 277]
+P	Aqueles que nos seguem, ouçam bem estas palavras. Além 
+P	do Portal situa-se o Reino das Sombras. Lá não existe vida.  
+P	Prossiga com extremo cuidado.
+L	game_scroll068
+P	[SETWINDOW 28 70 277]
+P	Orvig ajudou Rathe a restaurar o Templo de Thera. Em conversa com Mage 
+P	Icarius concluíram que isto ajudaria Thera a agir neste mundo através 
+P	da restauração de Suas forças.
+L	game_scroll069
+P	[SETWINDOW 28 70 277]
+P	Runa Círculo de Fogo.~_____[FUNCTION 33 20]
+P	~Cria uma armadilha magicka de fogo no chão à frente do lançador.
+L	game_scroll070
+P	[SETWINDOW 28 70 277]
+P	Runa Seta de Energia.~_____[FUNCTION 33 9]
+P	~Amplo ataque  formado a partir de magicka pura.  O alvo perde a força.  
+P	Com muita força, poderá atordoar o alvo.
+L	game_scroll071
+P	[SETWINDOW 28 70 277]
+P	Runa Chama.~_____[FUNCTION 33 7]
+P	~Ataque magicko frente ao lançador.  Força adicional aumenta 
+P	o tamanho, os estragos e a amplitude.
+L	game_scroll072
+P	[SETWINDOW 28 70 277]
+P	Runa Rápidez.~_____[FUNCTION 33 14]~
+P	O alvo ataca mais rapidamente.
+L	game_scroll073
+P	[SETWINDOW 28 70 277]
+P	Runa Assustadora.~_____[FUNCTION 33 23]~
+P	O alvo foge.
+L	game_scroll074
+P	[SETWINDOW 28 70 277]
+P	Runa Escudo.~_____[FUNCTION 33 8]~
+P	O alvo fica protegido contra ataques.
+L	game_scroll075
+P	[SETWINDOW 28 70 277]
+P	Runa Contrapraga.~_____[FUNCTION 33 28]~
+P	Anula os efeitos magickos ou fornece proteção magicka.
+L	game_scroll076
+P	[SETWINDOW 28 70 277]
+P	Runa Interruptora.~_____[FUNCTION 33 6]~
+P	Para um alvo em seu caminho.
+L	game_scroll077
+P	[SETWINDOW 28 70 277]
+P	Runa Idiomas.~_____[FUNCTION 33 18]~
+P	O alvo pode ler e entender idiomas escritos.
+L	game_scroll078
+P	[SETWINDOW 28 70 277]
+P	Runa Cura.~_____[FUNCTION 33 27]~
+P	Restaura a vitalidade do alvo.
+L	game_scroll079
+P	[SETWINDOW 28 70 277]
+P	Runa Esfera.~_____[FUNCTION 33 30]~
+P	Ataque magicko.  Esferas físicas facilmente destruir 
+P	criaturas com pouca defesa.
+L	game_scroll080
+P	[SETWINDOW 28 70 277]
+P	_____.__O___o____X_____~
+P	______________.______x__.~
+P	__________X___x__.___Xo~
+P	_______o___x_____x______X~
+P	_______.____________._____~
+P	________.__________x____X~
+P	____________________.___O___o
+L	game_scroll081
+P	[SETWINDOW 28 70 277]
+P	Desde a Devastação as Fadas não foram mais vistas.  Mesmo antes 
+P	disto era difícil vê-las.  As Fadas raramente saem de seu próprio Reino 
+P	e elas sempre disfarçavam o Caminho até ele com Magicka.  Esta 
+P	Magicka freqüentemente assumia uma forma natural.
+L	game_scroll082
+P	[SETWINDOW 28 70 277]
+P	Os cogumelos verdes dos subterrâneos são conhecidos por sua capacidade de 
+P	curar envenenamentos e outros alimentos.
+L	game_scroll083
+P	[SETWINDOW 28 70 277]
+P	Informe Gorda Kam que aquelas estranhas coisas brilhantes voltaram. Elas 
+P	estão na área ao leste do Dragão e fogem sempre que nossos 
+P	Guardas se aproximam.  Acho que são Fadas.  Algo como uma fada poderia 
+P	abrir o Portão de seu Reino, elas dariam ótimas escravas...
+L	game_scroll084
+P	[SETWINDOW 28 70 277]
+P	~~_______TIMMY GLADENSNOOT~
+P	_______________ESTEVE AQUI!!!
+L	game_scroll085
+P	[SETWINDOW 28 70 277]
+P	Que você viva 101 anos. E que a minha seja a última 
+P	voz que você ouça.
+P	~~_______________Morpheus Blackstaff
+L	game_scroll086
+P	[SETWINDOW 28 70 277]
+P	QóA deixou este escorregar!!!~~~______________Opa! 
+L	game_scroll087
+P	[SETWINDOW 28 70 277]
+P	Rainha do Gelo, Khull-Khuum quer que você invada o Reino das Fadas! 
+P	o Terrível Gnomo o informou que uma 
+P	Esfera foi capturada e espera por Ele lá.~
+P	______A Profecia  se concretizará.
+L	drake_stats1
+P	[STICKONBOOK]
+P	[ALIGNLEFT 86 20]Força: [FUNCTION 0]
+P	[ALIGNLEFT 86 43]Agilidade: [FUNCTION 1]
+P	[ALIGNLEFT 86 66]Saúde: [FUNCTION 2]
+P	[CURSORAT 151 20][SHOWGRAPHIC drake.msp]
+P	[ALIGNLEFT 86 111]Machado: [FUNCTION 4]
+P	[ALIGNLEFT 86 129]Luta: [FUNCTION 5]
+P	[ALIGNLEFT 86 147]Adaga: [FUNCTION 6]
+P	[ALIGNLEFT 86 165]Escudo: [FUNCTION 7]
+P	[ALIGNLEFT 69 183]Míssil: [FUNCTION 8]
+P	[ALIGNLEFT 196 111]Martelo: [FUNCTION 9]
+P	[ALIGNLEFT 196 129]Magicka: [FUNCTION 10]
+P	[ALIGNLEFT 196 147]Bastão: [FUNCTION 11]
+P	[ALIGNLEFT 196 165]Espada: [FUNCTION 12]
+P	[ALIGNLEFT 198 183]Invisibilidade: [FUNCTION 13]
+P	[STICKOFFBOOK]
+L	drake_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 24 218]
+P	[CENTERAT 124 24]Aflições de Drake
+P	[CURSORAT 27 46]
+P	[FUNCTION 35 DRAKE Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[CURSORAT 94 87][SHOWGRAPHIC curlyq.msp]
+P	[SETWINDOW 27 99 218]
+P	[CENTERAT 124 99]Feitiços de Drake
+P	[CURSORAT 27 121]
+P	[FUNCTION 36 DRAKE Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	drake_stats2
+P	[STICKONBOOK]
+P	[CENTERAT 103 23]cortar
+P	[CENTERAT 146 23]esmagar
+P	[CENTERAT 197 23]perfurar
+P	[ALIGNLEFT 88 40]Defesa:[FUNCTION 14 105 40][FUNCTION 15 145 40]
+P	[FUNCTION 16 192 40]
+P	[CURSORAT 36 62][SHOWGRAPHIC border.msp]
+P	[CURSORAT 112 59][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 112 123][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 97 70]Precisão: [FUNCTION 17]%
+P	[CENTERAT 103 87]cortar
+P	[CENTERAT 146 87]esmagar
+P	[CENTERAT 197 87]perfurar
+P	[ALIGNLEFT 88 104]Ataque:[FUNCTION 18 105 104][FUNCTION 19 145 104]
+P	[FUNCTION 20 192 104]
+P	[CURSORAT 36 128][SHOWGRAPHIC border.msp]
+P	[CURSORAT 97 134]Precisão: [FUNCTION 21]%
+P	[CENTERAT 103 151]cortar
+P	[CENTERAT 146 151]esmagar
+P	[CENTERAT 197 151]perfurar
+P	[ALIGNLEFT 88 168]Ataque:[FUNCTION 22 105 168][FUNCTION 23 145 168]
+P	[FUNCTION 24 192 168]
+P	[CURSORAT 58 78][FUNCTION 25]
+P	[CURSORAT 58 145][FUNCTION 26]
+P	[STICKOFFBOOK]
+L	farleigh_stats
+P	[STICKONBOOK]
+P	[CURSORAT 106 16][SHOWGRAPHIC farly.msp]
+P	[SETWINDOW 27 15 150]Farli parece 
+P	confiável.  
+P	[SETWINDOW 27 51 150]Ele parece ser [FUNCTION 27 FARLEIGH muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 FARLEIGH muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 FARLEIGH muito frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto].
+P	[SETWINDOW 27 124 230]Sua habilidade com o martelo é [FUNCTION 30 FARLEIGH natural 
+P	ruim média boa ótima excelente] e 
+P	é [FUNCTION 31 FARLEIGH destreinado inábil hábil classificado a_master] 
+P	no uso do machado e do escudo.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	farleigh_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Farli:~
+P	[FUNCTION 35 FARLI Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Os Feitiços de Farli:~
+P	[FUNCTION 36 FARLI Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	karzak_stats
+P	[STICKONBOOK]
+P	[CURSORAT 163 22][SHOWGRAPHIC karzak.msp]
+P	[SETWINDOW 27 15 150]Karzak parece 
+P	sério.  Ele parece ser [FUNCTION 27 KARZAK muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 KARZAK muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 KARZAK muito_frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto].
+P	[SETWINDOW 27 124 230]Sua habilidade com o machado é [FUNCTION 30 KARZAK 
+P	natural ruim média boa ótima excelente] e ele 
+P	é [FUNCTION 31 KARZAK destreinado inábil hábil classificado como_mestre] 
+P	no uso do martelo e do escudo.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	karzak_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Karzak:~
+P	[FUNCTION 35 KARZAK Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Os Feitiços de Karzak:~
+P	[FUNCTION 36 KARZAK Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	dombur_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 21][SHOWGRAPHIC dombur.msp]
+P	[SETWINDOW 27 15 150]Dombur está 
+P	pensando.  Ele parece ser [FUNCTION 27 DOMBUR muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 DOMBUR muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 DOMBUR muito_frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto].
+P	[SETWINDOW 27 124 230]Sua habilidade com a adaga é [FUNCTION 30 DOMBUR 
+P	natural ruim média boa ótima excelente] e ele 
+P	é [FUNCTION 31 DOMBUR destreinado inábil hábil classificado como_mestre] 
+P	no uso do machado e do escudo.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	dombur_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Dombur:~
+P	[FUNCTION 35 DOMBUR Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Os Feitiços de Dombur:~
+P	[FUNCTION 36 DOMBUR Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	skuz_stats
+P	[STICKONBOOK]
+P	[CURSORAT 155 20][SHOWGRAPHIC scuz.msp]
+P	[SETWINDOW 27 15 150]Skuz é 
+P	amigo.  Ele parece ser [FUNCTION 27 SKUZ muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 SKUZ muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 SKUZ muito_frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto].
+P	[SETWINDOW 27 124 230]Sua habilidade com a adaga é [FUNCTION 30 SKUZ 
+P	natural ruim média boa ótima excelente] e ele 
+P	é [FUNCTION 31 SKUZ destreinado inábil hábil classificado como_mestre] 
+P	no uso da espada e da lança.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	skuz_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Skuz:~
+P	[FUNCTION 35 SKUZ Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Os Feitiços de Skuz:~
+P	[FUNCTION 36 SKUZ Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	enigma_stats
+P	[STICKONBOOK]
+P	[CURSORAT 147 18][SHOWGRAPHIC elf.msp]
+P	[SETWINDOW 27 15 150]Enigma é 
+P	quieto.  Ele parece ser [FUNCTION 27 ENIGMA muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 ENIGMA muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 ENIGMA muito_frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto].
+P	[SETWINDOW 27 124 230]Sua habilidade com o arco e flecha é [FUNCTION 30 ENIGMA 
+P	natural ruim boa ótima excelente] e ele 
+P	é [FUNCTION 31 ENIGMA destreinado inábil hábil classificado como_mestre] 
+P	em magicka e conhecimento.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	enigma_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores do Enigma:~
+P	[FUNCTION 35 ENIGMA Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Feitiços do Enigma:~
+P	[FUNCTION 36 ENIGMA Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	sparkle_stats
+P	[STICKONBOOK]
+P	[CURSORAT 137 21][SHOWGRAPHIC sparkle.msp]
+P	[SETWINDOW 27 15 150]Faísca vive de acordo com seu nome.  Ela 
+P	é rápida, flutua no ar e é 
+P	magicka.
+P	[SETWINDOW 27 124 230]Sua habilidade com a magicka é [FUNCTION 30 SPARKLE 
+P	natural fraca boa ótima excelente] e ela 
+P	é [FUNCTION 31 SPARKLE destreinada inabilidosa habilidosa classificada como_mestre] 
+P	na arte das Fadas e das Festas.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	sparkle_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Faísca:~
+P	[FUNCTION 35 SPARKLE Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Feitiços de Sparkle:~
+P	[FUNCTION 36 SPARKLE Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	wahooka_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 31][SHOWGRAPHIC wahooka.msp]
+P	[SETWINDOW 27 15 170]Wahooka parece esperto. 
+P	Ele parece ser [FUNCTION 27 WAHOOKA muito_fraco fraco 
+P	meio_fraco meio_forte forte muito_forte extremamente_forte 
+P	meio_poderoso poderoso muito_poderoso], [FUNCTION 28 WAHOOKA muito_desajeitado 
+P	desajeitado meio_desajeitado meio_ágil ágil muito_ágil extremamente_ágil 
+P	meio_esperto esperto muito_esperto], 
+P	e [FUNCTION 29 WAHOOKA muito_frágil frágil meio_frágil 
+P	meio_saudável saudável muito_saudável extremamente_saudável meio_robusto 
+P	robusto muito_robusto]. 
+P	[SETWINDOW 27 124 230]Sua habilidade com a magicka é [FUNCTION 30 WAHOOKA 
+P	natural ruim média boa ótima excelente] e ele é 
+P	[FUNCTION 31 WAHOOKA destreinado inábil hábil classificado como_mestre] 
+P	na arte da sabedoria e do conhecimento.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	wahooka_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Os Temores de Wahooka:~
+P	[FUNCTION 35 WAHOOKA Congelado Veneno Atordoado Cego Parado Lento Fraco Inconsciente Bêbado]
+P	[SETWINDOW 27 103 218]
+P	Os Feitiços de Wahooka:~
+P	[FUNCTION 36 WAHOOKA Contrapraga Armadura Escudo Forte Quedaleve 
+P	Invisibilidade Rapidez Silêncio Aquecer Rapidez Idioma Força 
+P	Agilidade] 
+P	[STICKOFFBOOK]
+L	item_amm1
+P	Uma flecha.
+L	item_amm2
+P	Uma flecha negra.
+L	item_amm3
+P	Uma seta de besta.
+L	item_amm4
+P	Uma pedra.
+L	item_amm5
+P	Um crânio.
+L	item_ankh
+P	Há Magicka poderosa neste Ankh.
+L	item_ax01
+P	Um machado feito por anões.
+L	item_ax02
+P	Um machado de guerra.
+L	item_ax03
+P	Machado bom para atirar.
+L	item_ax04
+P	Este machado é feito da própria sombra.
+L	item_ax05
+P	Machado magicko de atirar.
+L	item_ax06
+P	Machado de pedra.
+L	item_bery
+P	Romãs.
+L	item_bg10
+P	Saco para pedras de atirar.
+L	item_bg20
+P	Saco para dardos.
+L	item_bg40
+P	Saco para bombas de óleo.
+L	item_bg50
+P	Arco para setas.
+L	item_bg60
+P	Arco para flechas.
+L	item_bg70
+P	Arco para flechas Magickas.
+L	item_bg80
+P	Saco para moedas.
+L	item_bold
+P	Pedra muito grande.
+L	item_bomb
+P	Recipiente com óleo.
+L	item_book
+P	Um livro.
+L	item_boom
+P	Um bumerangue.
+L	item_bow1
+P	Uma besta Sharga.
+L	item_bow2
+P	Pequeno arco.
+L	item_bow3
+P	Uma funda.
+L	item_cak
+P	Bolo de fadas.
+L	item_cakc
+P	Otimo bolo de fadas.
+L	item_cc__
+P	Pedaço de carvão.
+L	item_cf__
+P	Fogo Magicko. Frio ao contato.
+L	item_chis
+P	Uma cunha.
+L	item_circ
+P	Há Magicka poderosa neste círculo.
+L	item_clvr
+P	Trevo de 4 folhas.
+L	item_cnc1
+P	Moeda de cobre.
+L	item_cnc2
+P	Par de moedas de cobre.
+L	item_cncm
+P	Muitas moedas de cobre.
+L	item_cng_
+P	Uma moeda de ouro.
+L	item_cng1
+P	Uma moeda de ouro.
+L	item_cng2
+P	Par de moedas de ouro.
+L	item_cngm
+P	Muitas moedas de ouro.
+L	item_cns1
+P	Uma moeda de prata.
+L	item_cns2
+P	Par de moedas de prata.
+L	item_cnsm
+P	Muitas moedas de prata.
+L	item_cres
+P	Há Magicka poderosa neste crescente.
+L	item_cros
+P	Há Magicka poderosa nesta cruz.
+L	item_csd1
+P	Espada Sharga.
+L	item_csd2
+P	Espada duende.
+L	item_csd3
+P	Uma espada feita de gelo.
+L	item_cyln
+P	Um cilindro.
+L	item_dag1
+P	Uma simples adaga.
+L	item_dag2
+P	Malévola adaga duende.
+L	item_dag3
+P	Adaga feita das Sombras.
+L	item_dag4
+P	Adaga muito afiada.
+L	item_dag5
+P	Esta lâmina é quente.
+L	item_dart
+P	Um dardo.
+L	item_dowl
+P	Prego de madeira.
+L	item_drum
+P	Tambor das fadas.
+L	item_dsyf
+P	Corrente de margaridas.
+L	item_dsyt
+P	Corrente de margaridas.
+L	item_feth
+P	Penas.
+L	item_fidl
+P	Violino.
+L	item_flnt
+P	Pedra de cor e textura raras.
+L	item_flw1
+P	Luva.
+L	item_flw2
+P	Gladíolo.
+L	item_flw3
+P	Prímula.
+L	item_flw4
+P	Erva de S.João.
+L	item_flw5
+P	Tomilho.
+L	item_frot
+P	Comida duende com mal cheiro.
+L	item_gem1
+P	Jóia grande.
+L	item_gem2
+P	Grande jóia negra.
+L	item_gem3
+P	Jóia azul.
+L	item_gem4
+P	Jóia verde.
+L	item_gem5
+P	Jóia vermelha.
+L	item_ham1
+P	Martelo comum.
+L	item_ham2
+P	Martelo-de-guerra.
+L	item_ham3
+P	Martelo feito de gelo.
+L	item_ham4
+P	Parece um Esmaga-Ossos.
+L	item_ham5
+P	Martelo feito das Sombras.
+L	item_ham6
+P	Martelo de pedra.
+L	item_hed1
+P	Elmo meio usado.
+L	item_hed2
+P	Elmo feito por anões.
+L	item_hed3
+P	Elmo oriental.
+L	item_hed4
+P	Chapéu de bobo.
+L	item_hed5
+P	Elmo antigo. Parece Magicko.
+L	item_horn
+P	Trombeta. Parece Magicka.
+L	item_ky01
+P	Chave do Corpo.
+L	item_ky02
+P	Chave de latão.
+L	item_ky03
+P	Chave de bronze.
+L	item_ky04
+P	Uma chave. Parece uma águia.
+L	item_ky05
+P	Chave do Coração.
+L	item_ky06
+P	Chave de ferro.
+L	item_ky07
+P	Chave de marfim.
+L	item_ky08
+P	Grande chave de ouro.
+L	item_ky09
+P	Grande chave de prata.
+L	item_ky11
+P	Chave da Mente.
+L	item_ky12
+P	Chave de duendes.
+L	item_ky13
+P	Chave de crânio.
+L	item_ky14
+P	Chave da Alma.
+L	item_ky15
+P	Chave de Aço.
+L	item_ky16
+P	Um triângulo.
+L	item_ky17
+P	Uma chave. Parece um lobo.
+L	item_ky18
+P	Chave muito sólida.
+L	item_ky19
+P	Metade de chave muito sólida.
+L	item_ky20
+P	Metade de chave muito sólida.
+L	item_ky21
+P	Chave muito sólida.
+L	item_ky22
+P	Chave com pequena esfera.
+L	item_ky23
+P	Chave de duendes.
+L	item_kyrg
+P	Um chaveiro.
+L	item_leg1
+P	Perneiras de couro.
+L	item_leg2
+P	Perneiras de placa.
+L	item_leg3
+P	Antigas perneiras de placa. Parecem Magickas.
+L	item_leg4
+P	Saia de malha de ferro.
+L	item_leg5
+P	Saia de malha de ferro. Parece Magicka.
+L	item_leg6
+P	Saia de malha de ferro bem feita.
+L	item_leg7
+P	Perneiras de placa de anões.
+L	item_leg8
+P	Calças verdes rústicas.
+L	item_meal
+P	Ah... Tem cheiro de comida caseira.
+L	item_moss
+P	Musgo pegajoso.
+L	item_msh1
+P	Cogumelo vermelho.
+L	item_msh2
+P	Cogumelo manchado.
+L	item_msh3
+P	Cogumelo verde.
+L	item_nck1
+P	Medalhão Magicko.
+L	item_nck2
+P	Medalhão em forma de ferradura.
+L	item_nck3
+P	Medalhão duende.
+L	item_merc
+P	Esfera de Helion.
+L	item_venu
+P	Esfera de Aquila.
+L	item_eart
+P	Esfera de Thera.
+L	item_mars
+P	Esfera de Azrael.
+L	item_jupi
+P	Esfera de Marif.
+L	item_satu
+P	Esfera de Afri.
+L	item_uran
+P	Esfera de Safrinni.
+L	item_nept
+P	Esfera de Yoth-soggoth.
+L	item_plut
+P	Esfera de Kor-soggoth.
+L	item_pik1
+P	Picareta de anões.
+L	item_pik2
+P	Picareta mal feita.
+L	item_port
+P	Um retrato.
+L	item_po01
+P	Jarra com bebida vermelha.
+L	item_po02
+P	Poção verde leve.
+L	item_po03
+P	Pequeno frasco.
+L	item_po04
+P	Bebida duende cheirosa.
+L	item_po05
+P	Poção azul borbulhante.
+L	item_po06
+P	Frasco duende segura- pedra. Que cheiro!
+L	item_po07
+P	Jarra com bebida verde.
+L	item_po08
+P	Poção saudável.
+L	item_po09
+P	Poção saudável.
+L	item_po10
+P	Jarra vazia.
+L	item_rc01
+P	Varinha de Runas.
+L	item_rc02
+P	Lança-runas de duendes.
+L	item_rc03
+P	Cetro de Runas.
+L	item_rc04
+P	Bastão rúnico de prata.
+L	item_rc05
+P	Um bastão de elfos.
+L	item_rng1
+P	Anel de Imersão.
+L	item_rng2
+P	Anel Pedra-da-sorte.
+L	item_rng3
+P	Anel Afasta-Magicka.
+L	item_rng4
+P	Anel de Resistência a Veneno.
+L	item_rng5
+P	Anel de Armadura Magicka.
+L	item_rope
+P	Gancho e corda.
+L	item_rot1
+P	Raiz de cheiro bom.
+L	item_rot2
+P	Raiz de cheiro muito bom.
+L	item_rot3
+P	Raiz de cheiro mofado.
+L	item_scr1
+P	Pedaço de pergaminho.
+L	item_scr2
+P	Pedaço de pergaminho.
+L	item_scr3
+P	Pedaço de pergaminho.
+L	item_scr4
+P	Pedaço de pergaminho.
+L	item_scr5
+P	Pedaço de pergaminho.
+L	item_shd1
+P	Pequeno escudo de madeira.
+L	item_shd2
+P	Pequeno escudo de metal.
+L	item_shd3
+P	Escudo feito de couro.
+L	item_shd4
+P	Este escudo parece Magicko.
+L	item_shda
+P	Pedaço da própria Sombra.
+L	item_shdb
+P	Pedaço da própria Sombra.
+L	item_shit
+P	Um pouco de... por que peguei isto?
+L	item_shrd
+P	Pedaço de espelho escuro.
+L	item_sp01
+P	Grande seta balista.
+L	item_sp02
+P	Um dardo.
+L	item_sp03
+P	Lança feita da própria Sombra.
+L	item_sp04
+P	Lança de pedra.
+L	item_spk1
+P	Cravo feito de ferro.
+L	item_spk2
+P	Cravo feito de ferro.
+L	item_ss__
+P	Estranho objeto mecanomagicko.
+L	item_ssa_
+P	Pedaço de objeto estranho.
+L	item_ssb_
+P	Pedaço de objeto estranho.
+L	item_ssc_
+P	Pedaço de objeto estranho.
+L	item_stat
+P	Estátua de Mármore.
+L	item_stf1
+P	Bastão.
+L	item_stf2
+P	Bastão de mitra.
+L	item_swd1
+P	Espada de anão.
+L	item_swd2
+P	Espada larga.
+L	item_swd3
+P	Espada longa.
+L	item_swd4
+P	Espada feita da própria Sombra.
+L	item_swd5
+P	Espada do Rei das Sombras.
+L	item_swd6
+P	Espada quebrada e inútil.
+L	item_swd7
+P	Espada de pedra.
+L	item_trs1
+P	Peitoral de couro.
+L	item_trs2
+P	Peitoral de placa.
+L	item_trs3
+P	Peitoral antigo. Parece Magicko.
+L	item_trs4
+P	Camisa de malha de ferro.
+L	item_trs5
+P	Camisa de malha de ferro. Parece Magicka.
+L	item_trs6
+P	Camisa de malha de ferro bem feita.
+L	item_trs7
+P	Malha superior de placas de anão.
+L	item_trs8
+P	Esta camisa está ao avesso.
+L	item_wine
+P	Odre de vinho.
+L	item_yang
+P	Um símbolo místico.
+L	item_yin
+P	Um símbolo místico.
+L	item_nck2
+P	Medalhão de ferradura.
+L	item_nck3
+P	Medalhão duende.
+L	item_boulder
+P	Como eu estou forte!
+L	item_bucket
+P	Um balde.
+L	item_rc06
+P	Lançador de runas quebrado.
+L	item_shad_orb
+P	Esfera de Khull Khuum.
+L	level01_y24_x14a
+P	[STICKONBOOK]
+P	Neste diário anotarei diversos aspectos de minha jornada. O espelho 
+P	místico serve para me ver, bem como ver os que poderão estar comigo. 
+P	Posso levar tudo que é meu colocando no pergaminho: a magicka 
+P	do pergaminho fará com que se transformem em simples desenhos.
+P	[STICKOFFBOOK]
+L	level01_y24_x14b
+P	[STICKONBOOK]
+P	Thera conseguiu fugir porém foi capturada pelo 
+P	Rei das Sombras. Preciso encontrar a Esfera de Thera!
+P	[STICKOFFBOOK]
+L	level02_y04_x12a
+P	[STICKONBOOK]
+P	Wahooka disse para ficar atento às armadilhas.
+P	[STICKOFFBOOK]
+L	level02_y04_x12b
+P	[STICKONBOOK]
+P	Procure nos esgotos sob Stonekeep a chave para as Terras Subterrâneas.
+P	[STICKOFFBOOK]
+L	level02_y04_x12c
+P	[STICKONBOOK]
+P	Para que minha missão seja bem sucedida, preciso achar todas as esferas.
+P	[STICKOFFBOOK]
+L	level03_y09_x30
+P	[STICKONBOOK]
+P	Os anões construiram um sistema de drenagem nos esgotos sob Stonekeep.
+P	[STICKOFFBOOK]
+L	level03_y12_x22
+P	[STICKONBOOK]
+P	Os controles do sistema de drenagem estão no nível inferior de Stonekeep.
+P	[STICKOFFBOOK]
+L	level04b_y10_x02
+P	[STICKONBOOK]
+P	Ettin tem a chave!
+P	[STICKOFFBOOK]
+L	level04b_y14_x21
+P	[STICKONBOOK]
+P	A entrada do Templo dos Duendes fica a oeste de LLS.
+P	[STICKOFFBOOK]
+L	level04b_y04_x32
+P	[STICKONBOOK]
+P	Os duendes usam os Shargas como escravos.
+P	[STICKOFFBOOK]
+L	level05a_y15_x29
+P	[STICKONBOOK]
+P	Wahooka disse para tomar cuidado com o deus do Templo dos Duendes.
+P	[STICKOFFBOOK]
+L	level05a_y01_x26
+P	[STICKONBOOK]
+P	Atenção à sala quadrada! D3E2E4D2D
+P	[STICKOFFBOOK]
+L	level05b_y05_x18
+P	[STICKONBOOK]
+P	Dombur disse que os Duendes adoram Throggi, e que provavelmente 
+P	Throggi é Khull-Khuum.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14a
+P	[STICKONBOOK]
+P	Provavelmente os duendes podem transmitir seus glifos magickos.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14b
+P	[STICKONBOOK]
+P	Os duendes devem poder desarmar suas armadilhas.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14c
+P	[STICKONBOOK]
+P	Os Duendes Shamans podem transmitir seus glifos. Skuz acredita que isto 
+P	seja possível por seus 'chapéus'.
+P	[STICKOFFBOOK]
+L	level06b_y16_x21
+P	[STICKONBOOK]
+P	Os duendes acorrentaram o Dragão Vermatrix com um cadeado magicko. 
+P	A chave foi quebrada em dois pedaços.
+P	[STICKOFFBOOK]
+L	level08_y02_x36a
+P	[STICKONBOOK]
+P	As fadas têm um Pátio Secreto.
+P	[STICKOFFBOOK]
+L	level08_y02_x36b
+P	[STICKONBOOK]
+P	Os Shargas de gelo são bons.
+P	[STICKOFFBOOK]
+L	level08_y02_x36c
+P	[STICKONBOOK]
+P	Lamento é onde os gnomos estão.
+P	[STICKOFFBOOK]
+L	level08_y02_x36d
+P	[STICKONBOOK]
+P	Os gnomos odeiam sinos.
+P	[STICKOFFBOOK]
+L	level08_y03_x31a
+P	[STICKONBOOK]
+P	Sweetie quer margaridas.
+P	[STICKOFFBOOK]
+L	level08_y03_x31b
+P	[STICKONBOOK]
+P	Rosas caem e duas vezes à volta.
+P	[STICKOFFBOOK]
+L	level08_y18_x13a
+P	[STICKONBOOK]
+P	Surly quer um bolo de fadas.
+P	[STICKOFFBOOK]
+L	level08_y18_x13b
+P	[STICKONBOOK]
+P	A chave de prata o ajudará a ver a Rainha.
+P	[STICKOFFBOOK]
+L	level08_y11_x17a
+P	[STICKONBOOK]
+P	Preciso encontrar a Rainha.
+P	[STICKOFFBOOK]
+L	level08_y11_x17b
+P	[STICKONBOOK]
+P	Giggle precisa livro de poesias.
+P	[STICKOFFBOOK]
+L	level08_y11_x17c
+P	[STICKONBOOK]
+P	Eu descobrirei qual a fechadura da chave de ouro.
+P	[STICKOFFBOOK]
+L	level08_y11_x17d
+P	[STICKONBOOK]
+P	Talvez seja Secreto por precisar de flores.
+P	[STICKOFFBOOK]
+L	level08_y30_x35
+P	[STICKONBOOK]
+P	A Erva de São João é uma bela flor.
+P	[STICKOFFBOOK]
+L	level08_y15_x01
+P	[STICKONBOOK]
+P	Snort precisa de uma garrafa, de tomilho e de musgo.
+P	[STICKOFFBOOK]
+L	level08_y15_x21a
+P	[STICKONBOOK]
+P	Chuckle quer um pouco da bebida de Snort.
+P	[STICKOFFBOOK]
+L	level08_y15_x21b
+P	[STICKONBOOK]
+P	É preciso trevo de 4 folhas para ver gnomos.
+P	[STICKOFFBOOK]
+L	level08_y18_x02a
+P	[STICKONBOOK]
+P	Winkle quer o Ultimo Volume dos Elfos.
+P	[STICKOFFBOOK]
+L	level08_y18_x02b
+P	[STICKONBOOK]
+P	Uma lança de ferro afasta os gnomos.
+P	[STICKOFFBOOK]
+L	level08_y24_x17a
+P	[STICKONBOOK]
+P	Terra assombrada através de um velho portão.
+P	[STICKOFFBOOK]
+L	level08_y24_x17b
+P	[STICKONBOOK]
+P	É necessária a magicka contra as assombrações.
+P	[STICKOFFBOOK]
+L	level08_y12_x14a
+P	[STICKONBOOK]
+P	Veja o dragão.
+P	[STICKOFFBOOK]
+L	level08_y12_x14b
+P	[STICKONBOOK]
+P	Liberte o dragão.
+P	[STICKOFFBOOK]
+L	level08_y12_x08a
+P	[STICKONBOOK]
+P	Chuckle precisa de carvão e de um pergaminho.
+P	[STICKOFFBOOK]
+L	level08_y12_x08b
+P	[STICKONBOOK]
+P	Leve o retrato para a rainha.
+P	[STICKOFFBOOK]
+L	level08_y13_x04a
+P	[STICKONBOOK]
+P	Winkle quer seu tambor.
+P	[STICKOFFBOOK]
+L	level08_y13_x04b
+P	[STICKONBOOK]
+P	Os gnomos não gostam de sinos.
+P	[STICKOFFBOOK]
+L	level08_y05_x04a
+P	[STICKONBOOK]
+P	Binkle quer seu violino.
+P	[STICKOFFBOOK]
+L	level08_y05_x04b
+P	[STICKONBOOK]
+P	Gnomo mau a oeste.
+P	[STICKOFFBOOK]
+L	level10a_y28_x13
+P	[STICKONBOOK]
+P	O centro é a chave.
+P	[STICKOFFBOOK]
+L	level10a_y07_x08
+P	[STICKONBOOK]
+P	Ataquei as pedras, sem poder prosseguir, virando-me 
+P	em desvantagem, recuando venci, pensando perder!
+P	[STICKOFFBOOK]
+L	level10a_y15_x25
+P	[STICKONBOOK]
+P	No centro nem tudo é o que parece ser.
+P	[STICKOFFBOOK]
+L	level10a_y02_x15
+P	[STICKONBOOK]
+P	Há no centro uma grande magicka aguardando por aqueles que são pacientes.
+P	[STICKOFFBOOK]
+L	level10a_y18_x18
+P	[STICKONBOOK]
+P	Cuidado com o guarda no portão!
+P	[STICKOFFBOOK]
+L	level10b_y19_x06
+P	[STICKONBOOK]
+P	A avareza fecha todas as portas.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19a
+P	[STICKONBOOK]
+P	O Scourge foi banido para as sombras.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19b
+P	[STICKONBOOK]
+P	Nas sombras não existe castigo.
+P	[STICKOFFBOOK]
+L	level12_y02_x16
+P	[STICKONBOOK]
+P	Thera disse para confiar em quem conheço, mas nem tudo é o que parece ser. 
+P	Thera disse também que o Palácio das Sombras era um reflexo da 
+P	realidade.
+P	[STICKOFFBOOK]
+L	level12_y29_x20
+P	[STICKONBOOK]
+P	Wahooka disse para destruir a magicka na área fria do 
+P	Palácio das Sombras.
+P	[STICKOFFBOOK]
+L	level12_y03_x03
+P	[STICKONBOOK]
+P	Onde o reflexo não reflete, aprisione a sombra 
+P	destruindo a magicka.
+P	[STICKOFFBOOK]
+L	level12_y03_x31
+P	[STICKONBOOK]
+P	Eu sou aquele que prende sem energia: ninguém escapa facilmente. 
+P	Estou no centro e em toda parte. Sou eu quem a vida e 
+P	quem tudo destrói.  Meu reino é só meu e ninguém me 
+P	vencerá em vida.
+P	[STICKOFFBOOK]
+L	level12_y36_x13
+P	[STICKONBOOK]
+P	Luz e escuridão juntas se formaram e me deram a força e a 
+P	forma.
+P	[STICKOFFBOOK]
+L	level12_y36_x21
+P	[STICKONBOOK]
+P	Eu sou a luz e a escuridão, junto com minhas formas gêmeas: a arma do 
+P	anoitecer e a arma da sombra. Tema-me e tema meus poderes, que têm 
+P	formas próprias.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13a
+P	[STICKONBOOK]
+P	Suba rapidamente as escadas.  Não saia da passagem principal. 
+P	Ele espera em Sua sala no topo da torre.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13b
+P	[STICKONBOOK]
+P	O porteiro falou sobre uma luz prateada que mantém as sombras 
+P	afastadas.
+P	[STICKOFFBOOK]
+L	level13a_y14_x05
+P	[STICKONBOOK]
+P	É preciso ter todas as esferas para poder passar pelo portão do Templo 
+P	de Thera.
+P	[STICKOFFBOOK]
+L	level13a_y09_x10
+P	[STICKONBOOK]
+P	No princípio havia Luz e Escuridão.
+P	[STICKOFFBOOK]
+L	level13a_y02_x22
+P	[STICKONBOOK]
+P	E o equilibrio foi restaurado no final.
+P	[STICKOFFBOOK]
+L	level13d_y14_x05
+P	[STICKONBOOK]
+P	É preciso ter todas as esferas para poder passar pelo portão do Templo 
+P	de Thera.
+P	[STICKOFFBOOK]

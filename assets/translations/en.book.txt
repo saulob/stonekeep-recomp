@@ -1,0 +1,1381 @@
+# Stonekeep Recompiled book text 1
+L	mm_die
+P	[CURSORAT 160 49][FUNCTION 32 1 New_Game 29]
+P	[CURSORAT 160 100][FUNCTION 32 1 Load_Game 11]
+P	[CURSORAT 160 151][FUNCTION 32 1 Quit 14]
+L	mm_root
+P	[CURSORAT 68 33][FUNCTION 32 1 Save_Game 10]
+P	[CURSORAT 252 33][FUNCTION 32 1 Load_Game 11]
+P	[CURSORAT 160 120][FUNCTION 32 1 Options 12]
+P	[CURSORAT 160 78][FUNCTION 32 1 Return_To_Game 25]
+P	[CURSORAT 68 165][FUNCTION 32 1 New_Game 13]
+P	[CURSORAT 252 165][FUNCTION 32 1 Quit 14]
+L	mm_game_saved
+P	[CURSORAT 68 33][FUNCTION 37 1 Save_Game]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancel 26]
+P	[CURSORAT 160 100][FUNCTION 32 1 Game_Saved 12]
+L	mm_save
+P	[CURSORAT 68 33][FUNCTION 37 1 Save_Game]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancel 26]
+L	mm_load
+P	[CURSORAT 68 33][FUNCTION 37 1 Load_Game]
+P	[CURSORAT 252 33][FUNCTION 32 1 Cancel 26]
+L	mm_options
+P	[CURSORAT 68 19][FUNCTION 37 1 Options]
+P	[CURSORAT 252 19][FUNCTION 32 1 Return_To_Game 26]
+P	[CURSORAT 82 69][FUNCTION 34 6 Music 20]
+P	[CURSORAT 82 104][FUNCTION 34 6 Sound_FX 21]
+P	[CURSORAT 82 139][FUNCTION 34 6 Mouse_Sensitivity 22]
+P	[CURSORAT 82 174][FUNCTION 34 6 Brightness 23]
+L	mm_new
+P	[CURSORAT 160 73][FUNCTION 37 7 Start_A_New_Game?]
+P	[CURSORAT 79 126][FUNCTION 32 1 Yes 19]
+P	[CURSORAT 241 126][FUNCTION 32 1 No 26]
+L	mm_quit
+P	[CURSORAT 160 73][FUNCTION 37 1 Quit?]
+P	[CURSORAT 80 126][FUNCTION 32 1 Yes 18]
+P	[CURSORAT 240 126][FUNCTION 32 1 No 26]
+L	game_scroll000
+P	[SETWINDOW 28 70 277]
+L	game_scroll001
+P	[SETWINDOW 28 70 277]
+P	Sorfen 28 Rakshir: Sub-Fendis Korzen recording the log. Fendis 
+P	Raphael has left on important business to the dwarven realms. 
+P	Until he returns in a tenight, Tartis 8 Rakshir, I am in charge 
+P	of the Guards of the Keep.
+L	game_scroll002
+P	[SETWINDOW 28 70 277]
+P	Tartis 4 Rakshir: I am having difficulty dealing with some of 
+P	the men. They have heard the rumors of the coming of darkness, 
+P	and they persist in believing that the rumors are real. I must post 
+P	more guards to prevent deserters.
+L	game_scroll003
+P	[SETWINDOW 28 70 277]
+P	Tartis 5 Rakshir: Word has just come to me that the tunnels in the 
+P	dwarven realm have been overrun with, of all things, monsters. I 
+P	promptly had the messenger, Genk Torus, disciplined.
+L	game_scroll004
+P	[SETWINDOW 28 70 277]
+P	... and use the [FUNCTION 33 21] rune to ignite the fire. 
+P	Do not point this magick at someone, as it can be very dangerous. 
+P	Then take the pot with ...
+L	game_scroll005
+P	[SETWINDOW 28 70 277]
+P	Whoever shall read these words take heed! It has only been hours 
+P	since the fall of Stonekeep. The front door and all portals to the 
+P	outside have been barred with stone ...
+L	game_scroll006
+P	[SETWINDOW 28 70 277]
+P	... I nearly perished in the attack, but foul fortune has kept me 
+P	alive.  Others so unfortunate attempted to escape through the 
+P	sewers.  I heard their screams and then all was silent. I think 
+P	something is moving down there.
+L	game_scroll007
+P	[SETWINDOW 28 70 277]
+P	Vi Veri Veniversum Vivus Vici. [FUNCTION 33 2] is the key to 
+P	greater power when used in combination with another rune. It 
+P	is useless without a base rune.
+L	game_scroll008
+P	[SETWINDOW 28 70 277]
+P	The Order of Wisdom and Strength sends this magick to you in 
+P	your time of need. Cast [FUNCTION 33 27] to cure your pain.
+L	game_scroll009
+P	[SETWINDOW 28 70 277]
+P	Purity of sight~
+P	viewed with receptacle right,~
+P	transcends normal vision,~
+P	action without hesitation.
+L	game_scroll010
+P	[SETWINDOW 28 70 277]
+P	I am dying. Those temple dogs took my friend Dombur and I fear for his 
+P	life, but I cannot make it.  If you read this, save him!  Beware the 
+P	path, for it is trapped.  By my beard, it is getting cold...
+P	~____________________RFLLFRRLL
+L	game_scroll011
+P	[SETWINDOW 28 70 277]
+P	Xavier's Shield Magick 
+P	[FUNCTION 33 8] envelopes the target in a sphere of force, 
+P	preventing some attacks.
+L	game_scroll012
+P	[SETWINDOW 28 70 277]
+P	The strong rule by strength.  And none are stronger than this: 
+P	[FUNCTION 33 5].
+L	game_scroll013
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] 
+P	Lesser Aerial Magick. ~
+P	Use before you must ascend great heights.
+L	game_scroll014
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] 
+P	Greater Transformation Magick. ~
+P	Daemons too small to see will remove non-essential parts of spell target.
+L	game_scroll015
+P	[SETWINDOW 28 70 277]
+P	Waror frum Stonekeep, strung and troe, wif silfeier light kep thy 
+P	shadows at bey.
+L	game_scroll016
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 31]
+L	game_scroll017
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] is the magick that floats.
+L	game_scroll018
+P	[SETWINDOW 28 70 277]
+P	The darkness comes. The [FUNCTION 33 23] brings it to those that 
+P	tamper. Be afraid to be alone in the dark.
+L	game_scroll019
+P	[SETWINDOW 28 70 277]
+P	The use of the [FUNCTION 33 27] rune can help minor wounds of the 
+P	flesh. This curing rune does not heal disease or poison, nor can it 
+P	restore the dead to life. True healers help all, regardless of race 
+P	or faith.
+L	game_scroll020
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 19] is life. [FUNCTION 33 19] is speed. Speed is life. 
+P	The candle that burns both ends burns twice as fast but twice as 
+P	bright.
+L	game_scroll021
+P	[SETWINDOW 28 70 277]
+P	Load with stones. Point it where you want to shoot. Pull trigger. 
+P	Repeat as necessary.
+L	game_scroll022
+P	[SETWINDOW 28 70 277]
+P	Dombur's To Do List: Work on secret project. Finish designs for 
+P	another keep of stone. Eat. Sleep. Shower.
+L	game_scroll023
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 18] ~written languages only. ~use on reader.
+L	game_scroll024
+P	[SETWINDOW 28 70 277]
+P	The Youngest Gods Helion, born of fire. Aquila, life daughter. 
+P	Thera, mother of earth. Azrael, the red warrior. Khull-Khuum, 
+P	dark brother.
+L	game_scroll025
+P	[SETWINDOW 28 70 277]
+P	Marif, strongest of all. Afri, vision-seeker. Safrinni, natural flyer. 
+P	Yoth-soggoth, master of magick. Kor-soggoth, brother to magick.
+L	game_scroll026
+P	[SETWINDOW 28 70 277]
+P	Evidence suggests that the Ancients of Atlantis and Ys were destroyed 
+P	nearly 1,000 years ago. Research this more.
+L	game_scroll027
+P	[SETWINDOW 28 70 277]
+P	Research theory of countermagick to deflect capturing energies. 
+P	Possible Devastation explanation.
+L	game_scroll028
+P	[SETWINDOW 28 70 277]
+P	The [FUNCTION 33 16] magick requires a previously inscripted point 
+P	to complete the magick circle to home.
+L	game_scroll029
+P	[SETWINDOW 28 70 277]
+P	Platemail 10 gold, Chainmail 6 gold, Helm 3 gold, Leather Shield 4 
+P	gold, Metal Shield 4 gold, Battleaxe 4 gold, Dagger 2 gold, Healing 
+P	Drought 1 gold
+L	game_scroll030
+P	[SETWINDOW 28 70 277]
+P	Duration Meta Rune [FUNCTION 33 0] ~The rune effect lasts longer.
+L	game_scroll031
+P	[SETWINDOW 28 70 277]
+P	Power II Meta Rune [FUNCTION 33 2] ~Increases the power of a rune.
+L	game_scroll032
+P	[SETWINDOW 28 70 277]
+P	Power III Meta Rune [FUNCTION 33 3] ~Greatly increases the power of 
+P	a rune.
+L	game_scroll033
+P	[SETWINDOW 28 70 277]
+P	Ball Meta Rune [FUNCTION 33 1] ~Area effect.
+L	game_scroll034
+P	[SETWINDOW 28 70 277]
+P	Potency Meta Rune [FUNCTION 33 4] ~The magick resistance of the 
+P	target is lowered.
+L	game_scroll035
+P	[SETWINDOW 28 70 277]
+P	Drake, I cannot explain what has happened. I must leave for a 
+P	while, to pay for what I have done. You would not understand, but 
+P	please try. -Farli Mallestone.
+L	game_scroll036
+P	[SETWINDOW 28 70 277]
+P	Send a guard troop to Fort Thunder. The Throgs are getting restless 
+P	again.
+P	~-Korzen
+L	game_scroll037
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 17] is required to translocate. Use the Homing Rune 
+P	to complete the circle.
+L	game_scroll038
+P	[SETWINDOW 28 70 277]
+P	Armor [FUNCTION 33 26] ~This rune will create a protective field 
+P	around the target. The field this rune creates is imperfect, with 
+P	some gaps that will not provide complete protection.
+L	game_scroll039
+P	[SETWINDOW 28 70 277]
+P	Use the [FUNCTION 33 0] meta-rune for an increase of time.
+L	game_scroll040
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 24] will heal wounds and most conditions. It has been 
+P	found useful as a cure for poison especially. Very useful.
+L	game_scroll041
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] is the Shrink rune. A faerie gave this to me long 
+P	ago. He thought it was great, but I haven't found it very useful at all.
+L	game_scroll042
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 29] is called the Rune of Winds. It was developed to 
+P	dust a wizard's castle, but is used more often as a weapon.
+L	game_scroll043
+P	[SETWINDOW 28 70 277]
+P	The [FUNCTION 33 10] is from a very, very, Very, Murphy faerie. 
+P	~~~I still don't get it.
+L	game_scroll044
+P	[SETWINDOW 28 70 277]
+P	He he, gotcha. [FUNCTION 33 14] is what makes it all work.
+L	game_scroll045
+P	[SETWINDOW 28 70 277]
+P	~~~~~___________[FUNCTION 33 15]
+L	game_scroll046
+P	[SETWINDOW 28 70 277]
+P	He tried to force my wife to serve him by gathering the orbs, 
+P	but she refused. Now Rhea is dead. My time is short, and I only 
+P	regret I was not able to capture Him myself.
+L	game_scroll047
+P	[SETWINDOW 28 70 277]
+L	game_scroll048
+P	[SETWINDOW 28 70 277]
+P	Silence [FUNCTION 33 32].~This rune will quiet the target's actions.
+L	game_scroll049
+P	[SETWINDOW 28 70 277]
+P	Dis worthless rune doz nutting butt heal peoples nota hurtz 'em. 
+P	Take dis rune [FUNCTION 33 27] and get mez a new un.  And da otter 
+P	one kan only read tings.
+L	game_scroll050
+P	[SETWINDOW 28 70 277]
+P	Drake, I cannot explain what has happened.  I must leave for a 
+P	while, to pay for what I have done.  You would not understand why, 
+P	but please try.~     - Farli Mallestone.
+L	game_scroll051
+P	[SETWINDOW 28 70 277]
+P	C D E D B D Ducks
+P	~M R Not Ducks
+P	~O S M R
+P	~C D E D B D Wings
+P	~Y I B
+P	~M R Ducks
+L	game_scroll052
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 22]
+P	~Make shargas warm, when sharga bones are cold.
+L	game_scroll053
+P	[SETWINDOW 28 70 277]
+P	Gorza's Spell of Icy Bolts
+P	~__________[FUNCTION 33 25]
+P	~Power more to make target blue.
+L	game_scroll054
+P	[SETWINDOW 28 70 277]
+P	Ball meta-rune [FUNCTION 33 1]
+P	~Make spell effect larger. More mana used.
+L	game_scroll055
+P	[SETWINDOW 28 70 277]
+P	When magickal armor is needed, [FUNCTION 33 26] is desired rune.
+L	game_scroll056
+P	[SETWINDOW 28 70 277]
+P	From the Dwarf Gate, LSRLRLRR. Straight 5 times.
+L	game_scroll057
+P	[SETWINDOW 28 70 277]
+P	Use [FUNCTION 33 2] to double power of rune.  Increased mana use 
+P	expected.
+L	game_scroll058
+P	[SETWINDOW 28 70 277]
+P	This is a very powerful faerie rune of great magick only given 
+P	to close faerie friends.~[FUNCTION 33 11]
+L	game_scroll059
+P	[SETWINDOW 28 70 277]
+P	~~~~_______[FUNCTION 33 18]
+L	game_scroll060
+P	[SETWINDOW 28 70 277]
+P	Sent Trader Harick to dwarven clanhall to get replacement drain 
+P	switch cylinders.  Our old cylinders are faulty.  Harick will 
+P	examine sewer control doors after returning from the dwarves.
+L	game_scroll061
+P	[SETWINDOW 28 70 277]
+P	Councilmembers, the enchantment on the silver dragon statuette 
+P	has been finished, as per your instructions.  Passageway to the 
+P	Dwarven Realms has been secured. -Mage Icarius
+L	game_scroll062
+P	[SETWINDOW 28 70 277]
+P	With the addition of the Mana Circle to my studies, I can proceed 
+P	with my experiments into the source of magickal energies.  How 
+P	do these Circles recharge Mana?  Must research.
+L	game_scroll063
+P	[SETWINDOW 28 70 277]
+P	_____[FUNCTION 33 13]~Shrink rune.~Target is shrunk.
+L	game_scroll064
+P	[SETWINDOW 28 70 277]
+P	Send Orson payment for the Mana Circle.
+L	game_scroll065
+P	[SETWINDOW 28 70 277]
+P	Firebolt rune.~_____[FUNCTION 33 21]~Ranged fire attack.
+L	game_scroll066
+P	[SETWINDOW 28 70 277]
+P	A prophecy tells that one of Thera's line will come to the Keep of 
+P	Stone.  This foreseen One will bring a wave of darkness to his people 
+P	and be cast away.  In time, the One will rise up and bring light 
+P	to where there is none.
+L	game_scroll067
+P	[SETWINDOW 28 70 277]
+P	To those that follow in our footsteps, heed these words.  Beyond 
+P	the Portal lies the Realm of Shadows.  No true life exists there.  
+P	Continue with the utmost caution and care.
+L	game_scroll068
+P	[SETWINDOW 28 70 277]
+P	Orvig helped Rathe to repair Thera's Temple.  Discussion with Mage 
+P	Icarius has theorized that this can help Thera act in this world by 
+P	restoring Her energies.
+L	game_scroll069
+P	[SETWINDOW 28 70 277]
+P	Circleward rune.~_____[FUNCTION 33 20]
+P	~Creates magickal fire trap on floor in front of caster.
+L	game_scroll070
+P	[SETWINDOW 28 70 277]
+P	Energybolt rune.~_____[FUNCTION 33 9]
+P	~Ranged attack formed from pure magick.  Target loses strength.  
+P	Can stun target if powerful enough.
+L	game_scroll071
+P	[SETWINDOW 28 70 277]
+P	Flame rune.~_____[FUNCTION 33 7]
+P	~Magick fire attack in front of the caster.  Additional power increases 
+P	size, damage, and range.
+L	game_scroll072
+P	[SETWINDOW 28 70 277]
+P	Quickness rune.~_____[FUNCTION 33 14]~
+P	Target attacks faster.
+L	game_scroll073
+P	[SETWINDOW 28 70 277]
+P	Scare rune.~_____[FUNCTION 33 23]~
+P	Target flees.
+L	game_scroll074
+P	[SETWINDOW 28 70 277]
+P	Shield rune.~_____[FUNCTION 33 8]~
+P	Target is protected from ranged attacks.
+L	game_scroll075
+P	[SETWINDOW 28 70 277]
+P	Spoilspell rune.~_____[FUNCTION 33 28]~
+P	Can cancel magickal effects or provide magickal protection.
+L	game_scroll076
+P	[SETWINDOW 28 70 277]
+P	Stoptrack rune.~_____[FUNCTION 33 6]~
+P	Will stop a target in it's tracks.
+L	game_scroll077
+P	[SETWINDOW 28 70 277]
+P	Languages rune.~_____[FUNCTION 33 18]~
+P	Target can read and understand written languages.
+L	game_scroll078
+P	[SETWINDOW 28 70 277]
+P	Cure rune.~_____[FUNCTION 33 27]~
+P	Restores vitality to target.
+L	game_scroll079
+P	[SETWINDOW 28 70 277]
+P	Sphere rune.~_____[FUNCTION 33 30]~
+P	Magickal ranged attack.  Spheres are physical and can easily crush 
+P	lightly defended creatures.
+L	game_scroll080
+P	[SETWINDOW 28 70 277]
+P	_____.__O___o____X_____~
+P	______________.______x__.~
+P	__________X___x__.___Xo~
+P	_______o___x_____x______X~
+P	_______.____________._____~
+P	________.__________x____X~
+P	____________________.___O___o
+L	game_scroll081
+P	[SETWINDOW 28 70 277]
+P	Ever since the Devastation, no Faerie has been sighted.  Even before 
+P	this time, sightings were rare.  Faeries seldom left their own Realm, 
+P	and the Way to their Realm was often disguised with Magick.  This 
+P	Magick often took a natural form and pattern.
+L	game_scroll082
+P	[SETWINDOW 28 70 277]
+P	The green mushrooms of the underlands are known for the ability to 
+P	cure poisons and other ailments.
+L	game_scroll083
+P	[SETWINDOW 28 70 277]
+P	Tell Gorda Karn that those strange glowing things are back. They 
+P	stay in the area to the east of the Dragon, and flee whenever our 
+P	Guards approach. I think they're Faeries. Something faerielike might 
+P	open the Gate to their Realm, they would make good slaves...
+L	game_scroll084
+P	[SETWINDOW 28 70 277]
+P	~~_______TIMMY GLADENSNOOT~
+P	_______________WAS HERE!!!
+L	game_scroll085
+P	[SETWINDOW 28 70 277]
+P	May you live to be a hundred and one. And may mine be the last 
+P	voice that you hear.
+P	~~_______________Morpheus Blackstaff
+L	game_scroll086
+P	[SETWINDOW 28 70 277]
+P	Q/A let this one slide!!!~~~______________Oops!
+L	game_scroll087
+P	[SETWINDOW 28 70 277]
+P	Ice Queen, Khull-Khuum wants you to invade the Faerie Realm! 
+P	The Terrible Troll has informed Him that an 
+P	Orb has been collected and is waiting for Him there.~
+P	______The Prophecy will be turned.
+L	drake_stats1
+P	[STICKONBOOK]
+P	[ALIGNLEFT 86 20]Strength: [FUNCTION 0]
+P	[ALIGNLEFT 86 43]Agility: [FUNCTION 1]
+P	[ALIGNLEFT 86 66]Health: [FUNCTION 2]
+P	[CURSORAT 151 20][SHOWGRAPHIC drake.msp]
+P	[ALIGNLEFT 86 111]Axe: [FUNCTION 4]
+P	[ALIGNLEFT 86 129]Brawl: [FUNCTION 5]
+P	[ALIGNLEFT 86 147]Dagger: [FUNCTION 6]
+P	[ALIGNLEFT 86 165]Shield: [FUNCTION 7]
+P	[ALIGNLEFT 86 183]Missile: [FUNCTION 8]
+P	[ALIGNLEFT 196 111]Hammer: [FUNCTION 9]
+P	[ALIGNLEFT 196 129]Magick: [FUNCTION 10]
+P	[ALIGNLEFT 196 147]Polearm: [FUNCTION 11]
+P	[ALIGNLEFT 196 165]Sword: [FUNCTION 12]
+P	[ALIGNLEFT 196 183]Stealth: [FUNCTION 13]
+P	[STICKOFFBOOK]
+L	drake_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 24 218]
+P	[CENTERAT 124 24]Drake's Afflictions
+P	[CURSORAT 27 46]
+P	[FUNCTION 35 DRAKE Freeze Poison Stunned Blind Stopped Slow Weak Unconscious Drunk]
+P	[CURSORAT 94 87][SHOWGRAPHIC curlyq.msp]
+P	[SETWINDOW 27 99 218]
+P	[CENTERAT 124 99]Drake's Enchantments
+P	[CURSORAT 27 121]
+P	[FUNCTION 36 DRAKE Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	drake_stats2
+P	[STICKONBOOK]
+P	[CENTERAT 105 23]cut
+P	[CENTERAT 145 23]crush
+P	[CENTERAT 192 23]pierce
+P	[ALIGNLEFT 88 40]Defense:[FUNCTION 14 105 40][FUNCTION 15 145 40]
+P	[FUNCTION 16 192 40]
+P	[CURSORAT 36 62][SHOWGRAPHIC border.msp]
+P	[CURSORAT 112 59][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 112 123][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 97 70]Accuracy: [FUNCTION 17]%
+P	[CENTERAT 105 87]cut
+P	[CENTERAT 145 87]crush
+P	[CENTERAT 192 87]pierce
+P	[ALIGNLEFT 88 104]Offense:[FUNCTION 18 105 104][FUNCTION 19 145 104]
+P	[FUNCTION 20 192 104]
+P	[CURSORAT 36 128][SHOWGRAPHIC border.msp]
+P	[CURSORAT 97 134]Accuracy: [FUNCTION 21]%
+P	[CENTERAT 105 151]cut
+P	[CENTERAT 145 151]crush
+P	[CENTERAT 192 151]pierce
+P	[ALIGNLEFT 88 168]Offense:[FUNCTION 22 105 168][FUNCTION 23 145 168]
+P	[FUNCTION 24 192 168]
+P	[CURSORAT 58 78][FUNCTION 25]
+P	[CURSORAT 58 145][FUNCTION 26]
+P	[STICKOFFBOOK]
+L	farleigh_stats
+P	[STICKONBOOK]
+P	[CURSORAT 106 16][SHOWGRAPHIC farly.msp]
+P	[SETWINDOW 27 15 150]Farli looks 
+P	trustworthy.  
+P	[SETWINDOW 27 51 150]He seems to be [FUNCTION 27 FARLEIGH very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 FARLEIGH very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 FARLEIGH very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His skill with hammer is [FUNCTION 30 FARLEIGH untrained 
+P	poor fair good great excellent] and he 
+P	is [FUNCTION 31 FARLEIGH untrained unskilled skilled ranked a_master] 
+P	in axe and shield.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	farleigh_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Farli's Afflictions:~
+P	[FUNCTION 35 FARLI Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Farli's Enchantments:~
+P	[FUNCTION 36 FARLI Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	karzak_stats
+P	[STICKONBOOK]
+P	[CURSORAT 163 22][SHOWGRAPHIC karzak.msp]
+P	[SETWINDOW 27 15 150]Karzak looks 
+P	serious.  He seems to be [FUNCTION 27 KARZAK very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 KARZAK very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 KARZAK very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His skill with axe is [FUNCTION 30 KARZAK 
+P	untrained poor fair good great excellent] and he 
+P	is [FUNCTION 31 KARZAK untrained unskilled skilled ranked a_master] 
+P	in hammer and shield.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	karzak_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Karzak's Afflictions:~
+P	[FUNCTION 35 KARZAK Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Karzak's Enchantments:~
+P	[FUNCTION 36 KARZAK Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	dombur_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 21][SHOWGRAPHIC dombur.msp]
+P	[SETWINDOW 27 15 150]Dombur is 
+P	thinking.  He seems to be [FUNCTION 27 DOMBUR very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 DOMBUR very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 DOMBUR very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His skill with dagger is [FUNCTION 30 DOMBUR 
+P	untrained poor fair good great excellent] and he 
+P	is [FUNCTION 31 DOMBUR untrained unskilled skilled ranked a_master] 
+P	in axe and shield.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	dombur_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Dombur's Afflictions:~
+P	[FUNCTION 35 DOMBUR Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Dombur's Enchantments:~
+P	[FUNCTION 36 DOMBUR Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	skuz_stats
+P	[STICKONBOOK]
+P	[CURSORAT 155 20][SHOWGRAPHIC scuz.msp]
+P	[SETWINDOW 27 15 150]Skuz is 
+P	friendly.  He seems to be [FUNCTION 27 SKUZ very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 SKUZ very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 SKUZ very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His skill with dagger is [FUNCTION 30 SKUZ 
+P	untrained poor fair good great excellent] and he 
+P	is [FUNCTION 31 SKUZ untrained unskilled skilled ranked a_master] 
+P	in sword and polearm.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	skuz_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Skuz's Afflictions:~
+P	[FUNCTION 35 SKUZ Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Skuz's Enchantments:~
+P	[FUNCTION 36 SKUZ Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	enigma_stats
+P	[STICKONBOOK]
+P	[CURSORAT 147 18][SHOWGRAPHIC elf.msp]
+P	[SETWINDOW 27 15 150]Enigma is 
+P	quiet.  He seems to be [FUNCTION 27 ENIGMA very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 ENIGMA very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 ENIGMA very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His archery skill is [FUNCTION 30 ENIGMA 
+P	untrained poor fair good great excellent] and he 
+P	is [FUNCTION 31 ENIGMA untrained unskilled skilled ranked a_master] 
+P	in magick and lore.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	enigma_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Enigma's Afflictions:~
+P	[FUNCTION 35 ENIGMA Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Enigma's Enchantments:~
+P	[FUNCTION 36 ENIGMA Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	sparkle_stats
+P	[STICKONBOOK]
+P	[CURSORAT 137 21][SHOWGRAPHIC sparkle.msp]
+P	[SETWINDOW 27 15 150]Sparkle lives up to her name.  She 
+P	is very fast, floats in the air and is highly 
+P	magickal.
+P	[SETWINDOW 27 124 230]Her skill with magick is [FUNCTION 30 SPARKLE 
+P	untrained poor fair good great excellent] and she 
+P	is [FUNCTION 31 SPARKLE untrained unskilled skilled ranked a_master] 
+P	in Faerieness and Tea Party.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	sparkle_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Sparkle's Afflictions:~
+P	[FUNCTION 35 SPARKLE Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Sparkle's Enchantments:~
+P	[FUNCTION 36 SPARKLE Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	wahooka_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 31][SHOWGRAPHIC wahooka.msp]
+P	[SETWINDOW 27 15 170]Wahooka looks crafty.
+P	[SETWINDOW 27 33 150]He seems to be [FUNCTION 27 WAHOOKA very_frail frail 
+P	slightly_frail slighty_strong strong very_strong notably_strong 
+P	slightly_mighty mighty very_mighty], [FUNCTION 28 WAHOOKA very_clumsy 
+P	clumsy slightly_clumsy slightly_agile agile very_agile notably_agile 
+P	slightly_nimble nimble very_nimble], 
+P	and [FUNCTION 29 WAHOOKA very_fragile fragile slightly_fragile 
+P	slightly_healthy healthy very_healthy notably_healthy slightly_robust 
+P	robust very_robust].
+P	[SETWINDOW 27 124 230]His skill with magick is [FUNCTION 30 WAHOOKA 
+P	untrained poor fair good great excellent] and he 
+P	is [FUNCTION 31 WAHOOKA untrained unskilled skilled ranked a_master] 
+P	in wisdom and lore.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	wahooka_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Wahooka's Afflictions:~
+P	[FUNCTION 35 WAHOOKA Freeze Poison Stunned Blind Stoptrak Slow Weak Unconscious Drunk]
+P	[SETWINDOW 27 103 218]
+P	Wahooka's Enchantments:~
+P	[FUNCTION 36 WAHOOKA Spoilspell Armor Shield Strong Featherfall 
+P	Invisibility Quickness Silence Warming Swiftness Language Strength 
+P	Agility] 
+P	[STICKOFFBOOK]
+L	item_amm1
+P	An arrow.
+L	item_amm2
+P	A black slayer arrow.
+L	item_amm3
+P	A crossbow bolt.
+L	item_amm4
+P	A stone.
+L	item_amm5
+P	A skull.
+L	item_ankh
+P	Powerful magicks course through this ankh.
+L	item_ax01
+P	An axe of dwarven manufacture.
+L	item_ax02
+P	A battle axe.
+L	item_ax03
+P	This axe is weighted for throwing.
+L	item_ax04
+P	This axe is made from Shadow itself.
+L	item_ax05
+P	A magickal throwing axe.
+L	item_ax06
+P	A stone axe.
+L	item_bery
+P	Rowanberries.
+L	item_bg10
+P	Bag to hold throwing stones.
+L	item_bg20
+P	Bag to hold darts.
+L	item_bg40
+P	Bag to hold oil bombs.
+L	item_bg50
+P	Bolt quiver.
+L	item_bg60
+P	Arrow quiver.
+L	item_bg70
+P	Magickal black arrow quiver.
+L	item_bg80
+P	Bag to hold coins.
+L	item_bold
+P	A very large boulder.
+L	item_bomb
+P	Oil filled container.
+L	item_book
+P	A book.
+L	item_boom
+P	A boomerang.
+L	item_bow1
+P	A sharga crossbow.
+L	item_bow2
+P	A short bow.
+L	item_bow3
+P	A sling.
+L	item_cak
+P	Some faerie cake.
+L	item_cakc
+P	Fine faerie cake.
+L	item_cc__
+P	A stick of charcoal.
+L	item_cf__
+P	Magickal fire. It is cold to the touch.
+L	item_chis
+P	A chisel.
+L	item_circ
+P	Powerful magicks course through this circle.
+L	item_clvr
+P	A four-leaf clover.
+L	item_cnc1
+P	A copper coin.
+L	item_cnc2
+P	A couple copper coins.
+L	item_cncm
+P	Many copper coins.
+L	item_cng_
+P	A gold coin.
+L	item_cng1
+P	A gold coin.
+L	item_cng2
+P	A couple gold coins.
+L	item_cngm
+P	Many gold coins.
+L	item_cns1
+P	A silver coin.
+L	item_cns2
+P	A couple silver coins.
+L	item_cnsm
+P	Many silver coins.
+L	item_cres
+P	Powerful magicks course through this crescent.
+L	item_cros
+P	Powerful magicks course through this cross.
+L	item_csd1
+P	A sharga sword.
+L	item_csd2
+P	A throg sword.
+L	item_csd3
+P	This sword is made from ice.
+L	item_cyln
+P	A cylinder.
+L	item_dag1
+P	A simple dagger.
+L	item_dag2
+P	A wicked throg dagger.
+L	item_dag3
+P	This dagger is made from Shadow itself.
+L	item_dag4
+P	A very sharp dagger.
+L	item_dag5
+P	The blade is warm.
+L	item_dart
+P	A throwing dart.
+L	item_dowl
+P	A wooden dowel.
+L	item_drum
+P	A faerie drum.
+L	item_dsyf
+P	A daisy chain.
+L	item_dsyt
+P	A daisy chain.
+L	item_feth
+P	Feathers.
+L	item_fidl
+P	A fiddle.
+L	item_flnt
+P	Flint of an unusual color and texture.
+L	item_flw1
+P	Foxglove.
+L	item_flw2
+P	Gladiola.
+L	item_flw3
+P	Primrose.
+L	item_flw4
+P	St. John's Wort.
+L	item_flw5
+P	Wild Thyme.
+L	item_frot
+P	Bad smelling throg food.
+L	item_gem1
+P	A large gem.
+L	item_gem2
+P	A large black gem.
+L	item_gem3
+P	A blue gem.
+L	item_gem4
+P	A green gem.
+L	item_gem5
+P	A red gem.
+L	item_ham1
+P	A standard hammer.
+L	item_ham2
+P	A warhammer.
+L	item_ham3
+P	This hammer is made of ice.
+L	item_ham4
+P	It looks like a bonecrusher.
+L	item_ham5
+P	This hammer is made from Shadow itself.
+L	item_ham6
+P	A stone hammer.
+L	item_hed1
+P	A slightly battered helm.
+L	item_hed2
+P	A helm of dwarven manufacture.
+L	item_hed3
+P	A helm from the far east.
+L	item_hed4
+P	A jester's cap.
+L	item_hed5
+P	An ancient helmet. Feels magickal.
+L	item_horn
+P	A horn. Feels magickal.
+L	item_ky01
+P	Key of the Body.
+L	item_ky02
+P	Brass key.
+L	item_ky03
+P	Bronze key.
+L	item_ky04
+P	A key. Looks like an eagle.
+L	item_ky05
+P	Key of the Heart.
+L	item_ky06
+P	Iron key.
+L	item_ky07
+P	Ivory key.
+L	item_ky08
+P	Large gold key.
+L	item_ky09
+P	Large silver key.
+L	item_ky11
+P	Key of the Mind.
+L	item_ky12
+P	A throggish key.
+L	item_ky13
+P	A skull key.
+L	item_ky14
+P	Key of the Soul.
+L	item_ky15
+P	Steel key.
+L	item_ky16
+P	A triangle.
+L	item_ky17
+P	A key. Looks like a wolf.
+L	item_ky18
+P	A very sturdy key.
+L	item_ky19
+P	Half of a very sturdy key.
+L	item_ky20
+P	Half of a very sturdy key.
+L	item_ky21
+P	A very sturdy key.
+L	item_ky22
+P	A key with a small orb.
+L	item_ky23
+P	A throggish key.
+L	item_kyrg
+P	A key ring.
+L	item_leg1
+P	Leather leggings.
+L	item_leg2
+P	Plate leggings.
+L	item_leg3
+P	Ancient plate leggings.  Feels magickal.
+L	item_leg4
+P	A chain mail skirt.
+L	item_leg5
+P	A chain mail skirt.  Feels magickal.
+L	item_leg6
+P	A finely wrought chain mail skirt.
+L	item_leg7
+P	Dwarven plate leggings.
+L	item_leg8
+P	Rough green pants.
+L	item_meal
+P	Ahh... Smells like a home-cooked meal.
+L	item_moss
+P	Sticky moss.
+L	item_msh1
+P	A red mushroom.
+L	item_msh2
+P	A spotted mushroom.
+L	item_msh3
+P	A green mushroom.
+L	item_nck1
+P	A magickal pendant.
+L	item_nck2
+P	A medallion shaped like a horseshoe.
+L	item_nck3
+P	A throg pendant.
+L	item_merc
+P	Helion's Orb
+L	item_venu
+P	Aquila's Orb
+L	item_eart
+P	Thera's Orb
+L	item_mars
+P	Azrael's Orb
+L	item_jupi
+P	Marif's Orb
+L	item_satu
+P	Afri's Orb
+L	item_uran
+P	Safrinni's Orb
+L	item_nept
+P	Yoth-soggoth's Orb
+L	item_plut
+P	Kor-soggoth's Orb
+L	item_pik1
+P	A dwarf pick.
+L	item_pik2
+P	A poorly made pick.
+L	item_port
+P	A portrait.
+L	item_po01
+P	Decanter with a red brew.
+L	item_po02
+P	Light green potion.
+L	item_po03
+P	Small vial.
+L	item_po04
+P	Smelly throggish brew.
+L	item_po05
+P	Bubbling blue potion.
+L	item_po06
+P	Throg-holding-a-boulder vial. It reeks!
+L	item_po07
+P	Decanter with a green brew.
+L	item_po08
+P	A healthy potion.
+L	item_po09
+P	A healthy potion.
+L	item_po10
+P	Empty decanter.
+L	item_rc01
+P	A runewand.
+L	item_rc02
+P	A throg runecaster.
+L	item_rc03
+P	A runescepter.
+L	item_rc04
+P	A silver runestaff.
+L	item_rc05
+P	An elfstaff.
+L	item_rng1
+P	Ring of Ducking.
+L	item_rng2
+P	Luckstone Ring.
+L	item_rng3
+P	Magick Deflection Ring.
+L	item_rng4
+P	Ring of Poison Resistance.
+L	item_rng5
+P	Magick Armor Ring.
+L	item_rope
+P	A rope and grappling hook.
+L	item_rot1
+P	A good smelling root.
+L	item_rot2
+P	A really good smelling root.
+L	item_rot3
+P	This root smells musty.
+L	item_scr1
+P	A piece of parchment.
+L	item_scr2
+P	A piece of parchment.
+L	item_scr3
+P	A piece of parchment.
+L	item_scr4
+P	A piece of parchment.
+L	item_scr5
+P	A piece of parchment.
+L	item_shd1
+P	A small wooden shield.
+L	item_shd2
+P	A small shield made of metal.
+L	item_shd3
+P	A shield made of worked leather.
+L	item_shd4
+P	This shield feels magickal.
+L	item_shda
+P	A piece of Shadow itself.
+L	item_shdb
+P	A piece of Shadow itself.
+L	item_shit
+P	A pile of... Why did I pick this up?
+L	item_shrd
+P	A piece of a dark mirrored glass.
+L	item_sp01
+P	A large ballista bolt.
+L	item_sp02
+P	A javelin.
+L	item_sp03
+P	This spear is made from Shadow itself.
+L	item_sp04
+P	A stone spear.
+L	item_spk1
+P	A spike made from iron.
+L	item_spk2
+P	A spike made from iron.
+L	item_ss__
+P	A strange mechanimagickal device.
+L	item_ssa_
+P	A piece to a strange device.
+L	item_ssb_
+P	A piece to a strange device.
+L	item_ssc_
+P	A piece to a strange device.
+L	item_stat
+P	A marble statue.
+L	item_stf1
+P	A quarterstaff.
+L	item_stf2
+P	A staff of mithril.
+L	item_swd1
+P	A dwarf sword.
+L	item_swd2
+P	A broadsword.
+L	item_swd3
+P	A longsword.
+L	item_swd4
+P	This sword is made from Shadow itself.
+L	item_swd5
+P	The sword of the Shadowking.
+L	item_swd6
+P	A broken and useless sword.
+L	item_swd7
+P	A stone sword.
+L	item_trs1
+P	A leather breastplate.
+L	item_trs2
+P	A plate breastplate.
+L	item_trs3
+P	An ancient breastplate.  Feels magickal.
+L	item_trs4
+P	A chain mail shirt.
+L	item_trs5
+P	A chain mail shirt.  Feels magickal.
+L	item_trs6
+P	A finely wrought chain mail shirt.
+L	item_trs7
+P	Upper dwarf plate mail.
+L	item_trs8
+P	This shirt is inside out.
+L	item_wine
+P	A wineskin.
+L	item_yang
+P	A mystic symbol.
+L	item_yin
+P	A mystic symbol.
+L	item_nck2
+P	A horseshoe medallion pendant.
+L	item_nck3
+P	A throg pendant.
+L	item_boulder
+P	Boy, am I strong.
+L	item_bucket
+P	A bucket.
+L	item_rc06
+P	A broken runecaster.
+L	item_shad_orb
+P	Khull Khuum's orb.
+L	level01_y24_x14a
+P	[STICKONBOOK]
+P	This diary will record many aspects of my journey. The mystic 
+P	mirror is used to view myself and those I might travel with. 
+P	I can carry all my items by placing them on the scroll, the magick 
+P	of the scroll will turn items into simple drawings.
+P	[STICKOFFBOOK]
+L	level01_y24_x14b
+P	[STICKONBOOK]
+P	Thera was able to free herself but she was trapped by the 
+P	Shadowking. I must find Thera's Orb!
+P	[STICKOFFBOOK]
+L	level02_y04_x12a
+P	[STICKONBOOK]
+P	Wahooka said to watch out for traps.
+P	[STICKOFFBOOK]
+L	level02_y04_x12b
+P	[STICKONBOOK]
+P	Search the sewers beneath Stonekeep for the key to the Underlands.
+P	[STICKOFFBOOK]
+L	level02_y04_x12c
+P	[STICKONBOOK]
+P	To succeed in my quest, I must find all of the orbs.
+P	[STICKOFFBOOK]
+L	level03_y09_x30
+P	[STICKONBOOK]
+P	The dwarves built a drain system in the sewers beneath Stonekeep.
+P	[STICKOFFBOOK]
+L	level03_y12_x22
+P	[STICKONBOOK]
+P	The controls for the drain system are in the lower level of Stonekeep.
+P	[STICKOFFBOOK]
+L	level04b_y10_x02
+P	[STICKONBOOK]
+P	The Ettin has the key!
+P	[STICKOFFBOOK]
+L	level04b_y14_x21
+P	[STICKONBOOK]
+P	The entrance to the Throg Temple is west of the SFL.
+P	[STICKOFFBOOK]
+L	level04b_y04_x32
+P	[STICKONBOOK]
+P	The throgs use the shargas as slaves.
+P	[STICKOFFBOOK]
+L	level05a_y15_x29
+P	[STICKONBOOK]
+P	Wahooka said to keep an eye out for the god of the Throg Temple.
+P	[STICKOFFBOOK]
+L	level05a_y01_x26
+P	[STICKONBOOK]
+P	Beware the square room! R3L2L4R2R
+P	[STICKOFFBOOK]
+L	level05b_y05_x18
+P	[STICKONBOOK]
+P	Dombur said that the Throgs worship Throggi, and Throggi is 
+P	probably Khull-Khuum.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14a
+P	[STICKONBOOK]
+P	The throgs probably have a way of passing their magick glyphs.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14b
+P	[STICKONBOOK]
+P	The throgs might have a way of disarming their glyph traps.
+P	[STICKOFFBOOK]
+L	level06a_y20_x14c
+P	[STICKONBOOK]
+P	Throg Shamans can pass their glyphs. Skuz thinks it is because 
+P	of their 'hats'.
+P	[STICKOFFBOOK]
+L	level06b_y16_x21
+P	[STICKONBOOK]
+P	The throgs chained the Dragon Vermatrix with a magick lock. 
+P	The key has been broken into two parts.
+P	[STICKOFFBOOK]
+L	level08_y02_x36a
+P	[STICKONBOOK]
+P	The faeries have an Unseen Court.
+P	[STICKOFFBOOK]
+L	level08_y02_x36b
+P	[STICKONBOOK]
+P	Ice shargas are good.
+P	[STICKOFFBOOK]
+L	level08_y02_x36c
+P	[STICKONBOOK]
+P	Lament is where the trolls are.
+P	[STICKOFFBOOK]
+L	level08_y02_x36d
+P	[STICKONBOOK]
+P	Trolls hate bells.
+P	[STICKOFFBOOK]
+L	level08_y03_x31a
+P	[STICKONBOOK]
+P	Sweetie wants a daisy chain.
+P	[STICKOFFBOOK]
+L	level08_y03_x31b
+P	[STICKONBOOK]
+P	Roses down and twice around.
+P	[STICKOFFBOOK]
+L	level08_y18_x13a
+P	[STICKONBOOK]
+P	Surly wants a faerie cake.
+P	[STICKOFFBOOK]
+L	level08_y18_x13b
+P	[STICKONBOOK]
+P	The silver key will help you see the Queen.
+P	[STICKOFFBOOK]
+L	level08_y11_x17a
+P	[STICKONBOOK]
+P	I need to see the Queen.
+P	[STICKOFFBOOK]
+L	level08_y11_x17b
+P	[STICKONBOOK]
+P	Giggle needs his poem book.
+P	[STICKOFFBOOK]
+L	level08_y11_x17c
+P	[STICKONBOOK]
+P	I'll know where the gold key goes.
+P	[STICKOFFBOOK]
+L	level08_y11_x17d
+P	[STICKONBOOK]
+P	Maybe it's Unseen because it needs flowers.
+P	[STICKOFFBOOK]
+L	level08_y30_x35
+P	[STICKONBOOK]
+P	St. John's Wort is a good flower.
+P	[STICKOFFBOOK]
+L	level08_y15_x01
+P	[STICKONBOOK]
+P	Snort needs a bottle, thyme, and moss.
+P	[STICKOFFBOOK]
+L	level08_y15_x21a
+P	[STICKONBOOK]
+P	Chuckle wants some Snort's brew.
+P	[STICKOFFBOOK]
+L	level08_y15_x21b
+P	[STICKONBOOK]
+P	Need 4-leaf clover to see trolls.
+P	[STICKOFFBOOK]
+L	level08_y18_x02a
+P	[STICKONBOOK]
+P	Winkle wants the Last Tome of the Elves.
+P	[STICKOFFBOOK]
+L	level08_y18_x02b
+P	[STICKONBOOK]
+P	A driven iron spike wards off trolls.
+P	[STICKOFFBOOK]
+L	level08_y24_x17a
+P	[STICKONBOOK]
+P	Undead land through an ancient gate.
+P	[STICKOFFBOOK]
+L	level08_y24_x17b
+P	[STICKONBOOK]
+P	Magic is needed against the undead.
+P	[STICKOFFBOOK]
+L	level08_y12_x14a
+P	[STICKONBOOK]
+P	See the dragon.
+P	[STICKOFFBOOK]
+L	level08_y12_x14b
+P	[STICKONBOOK]
+P	Release the dragon.
+P	[STICKOFFBOOK]
+L	level08_y12_x08a
+P	[STICKONBOOK]
+P	Chuckle needs charcoal and parchment.
+P	[STICKOFFBOOK]
+L	level08_y12_x08b
+P	[STICKONBOOK]
+P	Take portrait to the queen.
+P	[STICKOFFBOOK]
+L	level08_y13_x04a
+P	[STICKONBOOK]
+P	Winkle wants his drum.
+P	[STICKOFFBOOK]
+L	level08_y13_x04b
+P	[STICKONBOOK]
+P	Trolls don't like bells.
+P	[STICKOFFBOOK]
+L	level08_y05_x04a
+P	[STICKONBOOK]
+P	Binkle wants his fiddle.
+P	[STICKOFFBOOK]
+L	level08_y05_x04b
+P	[STICKONBOOK]
+P	Bad troll in the west.
+P	[STICKOFFBOOK]
+L	level10a_y28_x13
+P	[STICKONBOOK]
+P	The center is the key.
+P	[STICKOFFBOOK]
+L	level10a_y07_x08
+P	[STICKONBOOK]
+P	Charged I into the stone, Til no farther I could go, Turning aside, 
+P	to no avail, Retreating I won, though I thought to fail!
+P	[STICKOFFBOOK]
+L	level10a_y15_x25
+P	[STICKONBOOK]
+P	Not all is as it seems in the center.
+P	[STICKOFFBOOK]
+L	level10a_y02_x15
+P	[STICKONBOOK]
+P	There is great magick waiting for those who are patient in the center.
+P	[STICKOFFBOOK]
+L	level10a_y18_x18
+P	[STICKONBOOK]
+P	Beware the guardian at the gate!
+P	[STICKOFFBOOK]
+L	level10b_y19_x06
+P	[STICKONBOOK]
+P	Greed closes all doors.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19a
+P	[STICKONBOOK]
+P	The Scourge has been banished to the shadows.
+P	[STICKOFFBOOK]
+L	level10b_y05_x19b
+P	[STICKONBOOK]
+P	The punishment is banished in the shadows.
+P	[STICKOFFBOOK]
+L	level12_y02_x16
+P	[STICKONBOOK]
+P	Thera said to trust those I know, but all is not what it seems. 
+P	Thera also said that the Palace of Shadows was a reflection of 
+P	what was real.
+P	[STICKOFFBOOK]
+L	level12_y29_x20
+P	[STICKONBOOK]
+P	Wahooka said to destroy the magick at the area that felt cold in the 
+P	Palace of Shadows.
+P	[STICKOFFBOOK]
+L	level12_y03_x03
+P	[STICKONBOOK]
+P	Where the reflection does not reflect, bind the shadow by 
+P	destroying the magick.
+P	[STICKOFFBOOK]
+L	level12_y03_x31
+P	[STICKONBOOK]
+P	I am he who traps without energy, none can escape my influence 
+P	easily.  I am at the center, yet, I am everywhere.  I am the 
+P	giver of life, and I am the destroyer of all.  My domain is my 
+P	own, and none shall surpass Me in My life.
+P	[STICKOFFBOOK]
+L	level12_y36_x13
+P	[STICKONBOOK]
+P	Light and darkness, formed together, form my strength, form my 
+P	shape.
+P	[STICKOFFBOOK]
+L	level12_y36_x21
+P	[STICKONBOOK]
+P	I am darkness and light, together with my twin form the weapon of 
+P	twilight, the weapon of shadow. Fear me, fear my powers, shaped as 
+P	shape can be.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13a
+P	[STICKONBOOK]
+P	Go quickly up the stairs. Do not turn from the main passage. 
+P	He waits in His hall at the top of the tower.
+P	[STICKOFFBOOK]
+L	level13a_y18_x13b
+P	[STICKONBOOK]
+P	The gatekeeper spoke of a silver light that keeps the shadows 
+P	at bay.
+P	[STICKOFFBOOK]
+L	level13a_y14_x05
+P	[STICKONBOOK]
+P	All of the orbs are required to pass through the gate to Thera's 
+P	Temple.
+P	[STICKOFFBOOK]
+L	level13a_y09_x10
+P	[STICKONBOOK]
+P	In the beginning, there was Darkness and Light.
+P	[STICKOFFBOOK]
+L	level13a_y02_x22
+P	[STICKONBOOK]
+P	And thus was balance restored in the end.
+P	[STICKOFFBOOK]
+L	level13d_y14_x05
+P	[STICKONBOOK]
+P	All of the orbs are required to pass through the gate to Thera's Temple.
+P	[STICKOFFBOOK]

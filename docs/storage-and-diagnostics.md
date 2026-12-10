@@ -52,6 +52,7 @@ tools (a folder with `SK.EXE`).
 | `CONFIG` | config | `user\config\<edition>\CONFIG` (the first write copies the release's file) |
 | `savegame\gameNN\*` | persistent | `user\saves\<edition>\savegame\gameNN\*` |
 | any other `savegame\*` (`bmap.dat`, `levelNNa.SAV`, `runes.dat`, ...) | session | `user\cache\<edition>\savegame\*` |
+| `savegame\voiceshd` while another language's text is shown | session | `user\cache\<edition>\savegame\voiceshd.<language>` (never the release's copy) |
 
 A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
 Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so

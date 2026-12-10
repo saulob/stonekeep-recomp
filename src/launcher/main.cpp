@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "common/sk_gpu.h"
+#include "common/sk_l10n.h"
 #include "common/sk_monitors.h"
 #include "core/discovery.h"
 #include "core/game_version.h"
@@ -23,6 +24,8 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/text_language.h"
+#include "core/ui_text.h"
 #include "core/version.h"
 #include "launcher/launcher_entry.h"
 #include "launcher/displays.h"
@@ -72,11 +75,14 @@ std::string FormatBytes(long long bytes) {
 
 // What the import adds beyond copying: files the installation lacks that come from the official patch or a disc image.
 std::string ReadyNote(const sk::Candidate& candidate) {
-    std::string note = "Ready to import";
-    if (candidate.check.patch_needed) note += "; the official 1.2 patch from " + PathToUtf8(candidate.patch.filename()) + " is added";
-    if (candidate.check.cd_from_image) note += "; the CD is read from " + PathToUtf8(candidate.disc.filename());
+    std::string note = sk::Tr("Ready to import");
+    if (candidate.check.patch_needed)
+        note += sk::TrFormat("; the official 1.2 patch from %s is added", PathToUtf8(candidate.patch.filename()).c_str());
+    if (candidate.check.cd_from_image) note += sk::TrFormat("; the CD is read from %s", PathToUtf8(candidate.disc.filename()).c_str());
     return note;
 }
+
+const char* TranslateForLauncher(const char* text) { return sk::IsNativeLanguageName(text) ? text : sk::Tr(text); }
 
 bool GameRunning() {
     HANDLE mutex = OpenMutexA(SYNCHRONIZE, FALSE, kGameMutex);
@@ -110,6 +116,7 @@ public:
     }
 
     Outcome Frame() {
+        sk::SetUiLanguage(sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_));
         PollInstall();
         if (play_.starting() && ImGui::GetTime() - play_started_ >= kPlayFeedbackSeconds) return Outcome::kPlay;
         ImGuiIO& io = ImGui::GetIO();
@@ -201,9 +208,9 @@ private:
             c.pages.back().icon = [this, page](int pixels) { return PageIconTexture(page, pixels); };
         }
         c.can_play = [this] {
-            if (task_.running()) return trg::PlayCheck{false, "Wait for the search or the import to finish.", 0};
-            if (!installed_.ok) return trg::PlayCheck{false, "Import the original game first: see the Play page.", 0};
-            if (GameRunning()) return trg::PlayCheck{false, "The game is running already.", 0};
+            if (task_.running()) return trg::PlayCheck{false, sk::Tr("Wait for the search or the import to finish."), 0};
+            if (!installed_.ok) return trg::PlayCheck{false, sk::Tr("Import the original game first: see the Play page."), 0};
+            if (GameRunning()) return trg::PlayCheck{false, sk::Tr("The game is running already."), 0};
             return trg::PlayCheck{};
         };
         c.on_file_drop = [this](const std::string& path) {
@@ -235,7 +242,7 @@ private:
         case sk::PageId::kGameplay:
             result.name = "Gameplay";
             result.blurb = "What the game shows over the picture.";
-            result.draw = [](trg::Ui& ui) { sk::GameplayRows(ui); };
+            result.draw = [this](trg::Ui& ui) { sk::GameplayRows(ui, {languages_, sk::kOriginalLanguage}); };
             break;
         case sk::PageId::kCheats:
             result.name = "Cheats";
@@ -260,20 +267,20 @@ private:
         sk::PlayPageView view;
         view.ready = installed_.ok;
         view.running = GameRunning();
-        view.title = installed_.ok ? "Ready to play \xC2\xB7 " + installed_.version_name : "Game files needed";
-        view.detail = installed_.ok ? Languages() + "  \xC2\xB7  " + FormatBytes(ImportBytes()) + " imported"
-                                    : (installed_.error.empty() ? "Import the game from your Stonekeep installation."
-                                                                : installed_.error);
+        view.title = installed_.ok ? sk::TrFormat("Ready to play \xC2\xB7 %s", sk::Tr(installed_.version_name).c_str())
+                                   : sk::Tr("Game files needed");
+        view.detail = installed_.ok ? sk::TrFormat("%s  \xC2\xB7  %s imported", Languages().c_str(), FormatBytes(ImportBytes()).c_str())
+                                    : (installed_.error.empty() ? sk::Tr("Import the game from your Stonekeep installation.")
+                                                                : sk::TrMessage(installed_.error));
         view.source = settings_.Get(keys::kGameSource);
         view.failure_title = failure_title_;
         view.failure_text = failure_text_;
         const int last_exit = settings_.GetInt(keys::kLastExit, 0);
         if (last_exit != 0) {
-            view.crash_lines = {"The last session ended unexpectedly",
-                                "The game exited with code " + std::to_string(last_exit) + "."};
+            view.crash_lines = {sk::Tr("The last session ended unexpectedly"), sk::TrFormat("The game exited with code %d.", last_exit)};
         }
         view.install = &task_;
-        for (const Installed& release : releases_) view.releases.push_back(release.check.version_name);
+        for (const Installed& release : releases_) view.releases.push_back(sk::Tr(release.check.version_name));
         view.selected_release = selected_;
         view.choose_release = [this](int index) { SelectRelease(index); };
         sk::PlayRows(ui, view, {[this](bool reinstall) { BrowseAndImport(reinstall); }, [] { OpenLogs(); }});
@@ -299,7 +306,7 @@ private:
         };
         actions.reset_settings = [this] {
             settings_.ResetToDefaults();
-            launcher_->SetStatus("Settings reset to defaults. Save or press Play to keep them.", 6.0);
+            launcher_->SetStatus(sk::Tr("Settings reset to defaults. Save or press Play to keep them."), 6.0);
             sk::Log().Info("settings reset to defaults (pending)");
         };
         sk::AboutRows(ui, view, actions);
@@ -311,8 +318,12 @@ private:
         return version ? version->name : installed_.edition;
     }
 
+    // The text in the language chosen in Gameplay; the voices always the release's own.
     std::string Languages() const {
-        return "Text " + installed_.text_language + ", voices " + installed_.voice_language;
+        const sk_l10n_language_t* text =
+            sk_l10n_language(sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_).c_str());
+        return sk::TrFormat("Text %s, voices %s", sk::Tr(text ? std::string(text->name) : installed_.text_language).c_str(),
+                            sk::Tr(installed_.voice_language).c_str());
     }
 
     static void OpenLogs() {
@@ -334,7 +345,7 @@ private:
     }
 
     void DrawStartingMessage() {
-        const char* text = "Settings saved. Starting game...";
+        const char* text = sk::Tr("Settings saved. Starting game...");
         ImGui::PushFont(fonts_.semibold, fonts_.size * 1.5f);
         const float size = ImGui::GetFontSize();
         const ImVec2 text_size = ImGui::CalcTextSize(text);
@@ -356,9 +367,9 @@ private:
             sk::Log().Info("settings saved to " + PathToUtf8(settings_.path()) + ", starting the game");
             break;
         case sk::PlayRequest::kFilesNotReady:
-            launcher_->SetStatus(GameRunning() ? "The game is running already." : "Import the game files first.", 6.0);
+            launcher_->SetStatus(sk::Tr(GameRunning() ? "The game is running already." : "Import the game files first."), 6.0);
             break;
-        case sk::PlayRequest::kBusy: launcher_->SetStatus("Wait for the import to finish.", 6.0); break;
+        case sk::PlayRequest::kBusy: launcher_->SetStatus(sk::Tr("Wait for the import to finish."), 6.0); break;
         case sk::PlayRequest::kSaveFailed: sk::Log().Error("could not save the settings"); break;
         }
     }
@@ -390,6 +401,16 @@ private:
         for (size_t i = 0; i < releases_.size(); ++i)
             if (releases_[i].check.version_id == wanted) selected_ = static_cast<int>(i);
         installed_ = selected_ >= 0 ? releases_[static_cast<size_t>(selected_)].check : sk::ValidateInstalled(sk::InstallDir());
+        RefreshLanguages();
+    }
+
+    void RefreshLanguages() {
+        edition_language_ = sk::EditionLanguage(installed_.version_id);
+        languages_.clear();
+        for (const std::string& choice : sk::LanguageChoices()) languages_.push_back({choice, sk::LanguageLabel(choice)});
+        const std::string saved = settings_.Get(keys::kLanguage);
+        const bool known = std::any_of(languages_.begin(), languages_.end(), [&](const trg::Option& o) { return o.value == saved; });
+        if (!saved.empty() && !known) settings_.Set(keys::kLanguage, sk::kOriginalLanguage);
     }
 
     void SelectRelease(int index) {
@@ -401,8 +422,8 @@ private:
 
     void BrowseAndImport(bool reinstall) {
         if (task_.running() || chooser_.active()) return;
-        const std::string picked = trg::BrowseForFolder(reinstall ? "Select the Stonekeep installation to reinstall from"
-                                                                  : "Select your Stonekeep installation folder");
+        const std::string picked = trg::BrowseForFolder(sk::Tr(reinstall ? "Select the Stonekeep installation to reinstall from"
+                                                                         : "Select your Stonekeep installation folder"));
         if (!picked.empty()) StartSearch(picked);
     }
 
@@ -421,12 +442,12 @@ private:
         found_ = found;
         phase_ = Phase::kSearch;
         search_folder_ = source;
-        const bool started = task_.Start("Searching for Stonekeep installations...", [source, found](trg::Task& task) -> std::string {
+        const bool started = task_.Start(sk::Tr("Searching for Stonekeep installations..."), [source, found](trg::Task& task) -> std::string {
             sk::DiscoveryOptions options;
             options.cancel = [&task] { return task.cancelled(); };
             options.progress = [&task](const sk::DiscoveryProgress& progress) {
-                task.SetLabel("Searching: " + std::to_string(progress.folders) + " folders, in " +
-                              PathToUtf8(progress.current.filename()));
+                task.SetLabel(sk::TrFormat("Searching: %d folders, in %s", static_cast<int>(progress.folders),
+                                           PathToUtf8(progress.current.filename()).c_str()));
             };
             *found = sk::DiscoverInstallations(PathFromUtf8(source), options);
             return {};
@@ -456,13 +477,15 @@ private:
         for (const sk::Candidate& candidate : result.candidates) {
             if (candidate.state == sk::CandidateState::kDemo) continue;
             sk::ChooserEntry entry;
-            entry.title = sk::CandidateTitle(candidate);
+            entry.title = sk::TrMessage(sk::CandidateTitle(candidate));
             if (candidate.check.ok) {
-                entry.languages = "Text " + candidate.check.text_language + ", voices " + candidate.check.voice_language;
-                entry.details = "Original v" + candidate.check.version_number + ", runs as v" + candidate.check.prepared_version;
+                entry.languages = sk::TrFormat("Text %s, voices %s", sk::Tr(candidate.check.text_language).c_str(),
+                                               sk::Tr(candidate.check.voice_language).c_str());
+                entry.details = sk::TrFormat("Original v%s, runs as v%s", candidate.check.version_number.c_str(),
+                                             candidate.check.prepared_version.c_str());
             }
             entry.path = PathToUtf8(candidate.root);
-            entry.state = candidate.state == sk::CandidateState::kReady ? ReadyNote(candidate) : candidate.reason;
+            entry.state = candidate.state == sk::CandidateState::kReady ? ReadyNote(candidate) : sk::TrMessage(candidate.reason);
             entry.ready = candidate.state == sk::CandidateState::kReady;
             entries.push_back(std::move(entry));
             offered_.push_back(candidate);
@@ -488,7 +511,7 @@ private:
         const std::filesystem::path cd_root = candidate.cd_root;
         const std::filesystem::path disc = candidate.disc;
         const std::filesystem::path patch = candidate.patch;
-        const bool started = task_.Start("Reading the folder...", [root, cd_root, disc, patch, destination](trg::Task& task) -> std::string {
+        const bool started = task_.Start(sk::Tr("Reading the folder..."), [root, cd_root, disc, patch, destination](trg::Task& task) -> std::string {
             sk::ImportOptions options;
             options.source = root;
             options.cd_root = cd_root;
@@ -499,7 +522,7 @@ private:
                 options,
                 [&task](long long done, long long total, const std::string& current) {
                     task.Progress(done, total);
-                    task.SetLabel("Copying " + current);
+                    task.SetLabel(sk::TrFormat("Copying %s", current.c_str()));
                 },
                 [&task]() { return task.cancelled(); });
             if (result.cancelled) return "cancelled";
@@ -521,7 +544,7 @@ private:
         phase_ = Phase::kNone;
         if (phase == Phase::kSearch) {
             if (state == trg::Task::State::kDone && found_) FinishSearch();
-            else if (state == trg::Task::State::kCancelled) launcher_->SetStatus("Search cancelled. Nothing was changed.", 6.0);
+            else if (state == trg::Task::State::kCancelled) launcher_->SetStatus(sk::Tr("Search cancelled. Nothing was changed."), 6.0);
             else Refuse("The search failed", error.empty() ? "The folder could not be searched" : error);
             found_.reset();
             return;
@@ -531,7 +554,7 @@ private:
             settings_.Set(keys::kGameVersion, importing_);
             Recheck();
             sk::Log().Info(std::string("game imported: ") + (installed_.ok ? installed_.version_name : installed_.error));
-            launcher_->SetStatus(installed_.ok ? "Game imported. Ready to play." : "The import failed its check.", 8.0);
+            launcher_->SetStatus(sk::Tr(installed_.ok ? "Game imported. Ready to play." : "The import failed its check."), 8.0);
             if (!installed_.ok) {
                 failure_title_ = "The import failed its check";
                 failure_text_ = installed_.error;
@@ -542,11 +565,11 @@ private:
             failure_title_ = "Import failed";
             failure_text_ = error;
             sk::Log().Error("import failed: " + error);
-            launcher_->SetStatus("Import failed: " + error, 8.0);
+            launcher_->SetStatus(sk::TrFormat("Import failed: %s", sk::TrMessage(error).c_str()), 8.0);
             break;
         case trg::Task::State::kCancelled:
             Recheck();
-            launcher_->SetStatus("Import cancelled. Nothing was changed.", 6.0);
+            launcher_->SetStatus(sk::Tr("Import cancelled. Nothing was changed."), 6.0);
             break;
         default: break;
         }
@@ -572,6 +595,8 @@ private:
     sk::InstallCheck installed_;
     std::vector<Installed> releases_;
     int selected_ = -1;
+    std::vector<trg::Option> languages_;
+    std::string edition_language_ = SK_L10N_ENGLISH;
     enum class Phase { kNone, kSearch, kImport };
     Phase phase_ = Phase::kNone;
     std::shared_ptr<sk::DiscoveryResult> found_;
@@ -649,6 +674,7 @@ LauncherResult RunLauncher() {
     ImGui_ImplSDL3_InitForSDLRenderer(window, renderer);
     ImGui_ImplSDLRenderer3_Init(renderer);
 
+    trg::SetTranslator(&TranslateForLauncher);
     LauncherApp app;
     app.Attach(renderer, trg::LoadSystemFonts(trg::layout::kTextBody));
 

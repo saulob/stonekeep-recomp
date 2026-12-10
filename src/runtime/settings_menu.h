@@ -26,6 +26,7 @@ typedef enum {
     SM_RESOLUTION_TITLE,
     SM_FRAME_COUNTER,
     SM_SKIP_DIALOGUE,
+    SM_VIDEO_SUBTITLES,
     SM_COMPASS,
     SM_MINIMAP,
     SM_REVEAL_MAP,
@@ -45,7 +46,7 @@ typedef struct {
     int fullscreen, stretch, vsync;
     int renderer, render_resolution; /* indexes of sk_renderers and sk_render_resolutions */
     int filter, integer, vivid, video;
-    int fps_title, resolution_title, frame_counter, skip_dialogue;
+    int fps_title, resolution_title, frame_counter, skip_dialogue, video_subtitles;
     int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
     int unlock_doors, show_enemy_health, unarmed_damage;
     int damage_multiplier; /* index of sk_damage_multipliers */
@@ -83,6 +84,10 @@ int sm_click(sm_state_t* s, sm_values_t* v, int item);
 int sm_step(sm_values_t* v, int item, int direction);
 
 const char* sm_help(void);
+
+/* Maps the English text of the rows, their values and the help to the language of the interface; none shows English. */
+typedef const char* (*sm_translate_fn)(const char* english);
+void sm_set_translate(sm_translate_fn translate);
 
 #ifdef __cplusplus
 }

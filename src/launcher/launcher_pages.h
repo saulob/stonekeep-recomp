@@ -48,7 +48,12 @@ struct DisplayPageView {
 
 void DisplayRows(trg::Ui& ui, const DisplayPageView& view);
 void GraphicsRows(trg::Ui& ui);
-void GameplayRows(trg::Ui& ui);
+struct GameplayPageView {
+    std::vector<trg::Option> languages;  // Original, then each embedded language: sk_l10n code and native name
+    std::string language;                // the choice until another is made: Original
+};
+
+void GameplayRows(trg::Ui& ui, const GameplayPageView& view);
 void CheatsRows(trg::Ui& ui);
 
 struct ControlsPageView {

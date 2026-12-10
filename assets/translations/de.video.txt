@@ -1,0 +1,167 @@
+# Stonekeep Recompiled video subtitles 1
+[END1]
+91	Gut gemacht, mein Held, du hast die\nGötter aus ihren Gefängnissen befreit.
+147	Du hast Khull-Khuum in der\nSchlacht besiegt.
+185	Ich gebe dir deinen Körper zurück\nund stelle dein Leben wieder her.
+215	
+[END2]
+91	Gut gemacht, mein Held, du hast die\nGötter aus ihren Gefängnissen befreit.
+147	Du hast uns die Kraft zurückgegeben,\nKhull-Khuum zu bekämpfen.
+185	Ich gebe dir deinen Körper zurück\nund stelle dein Leben wieder her.
+215	
+[FQUEEN1]
+1	Ich bin Iaenni, die Königin der Feen.
+30	Setz dich für eine Weile\nund genieße diese Erfrischungen.
+70	Ruh dich in meinem Hof\nin Sicherheit aus.
+100	Aber anderswo ist es gefährlich.
+130	Hüte dich vor den monströsen Gnomen, sie sind eine\nVerzerrung alles Feenhaften und Guten.
+180	Unvorbereitet können sie dir\ntödliche Feinde sein.
+215	Sie sind immer noch feenhaft,\nauch wenn sie befleckt sind.
+249	Ich kann ihnen nicht direkt entgegentreten.
+[FQUEEN11]
+1	Es gibt noch einen anderen, vor dem\ndu dich in Acht nehmen solltest.
+40	Wahooka ist nicht von dieser Welt,
+75	und er ist vor meiner Magie verborgen.
+110	Ich fürchte, er ist etwas Ursprüngliches,
+140	vielleicht gefährlicher als Khull-Khuum.
+170	Wahookas Beteiligung könnte nichts\nweiter als eine List sein.
+215	Drake: Er hat das alles aus Übermut getan?\nDas fällt mir schwer zu glauben, Lady Iaenni.
+265	Aus welchem Grund auch immer, nur er\nkönnte es dir mit Sicherheit sagen.
+310	Ich glaube, es steckt mehr in ihm, als er\ndich sehen lassen will.
+355	Wenn du deine Aufgabe erfüllst, wird sich alles,\nwas wir kennen, ändern...
+392	und genau das könnte er wollen.
+422	Lass mich für eine Weile allein, aber komm wieder.
+[FQUEEN14]
+1	Ich bin dankbar, dass du\nzurückgekehrt bist.
+27	DRAKE: Es ist freundlich von Euch,\nuns zu empfangen, Herrin.
+52	DRAKE: Habt Ihr noch eine Geschichte\nfür uns?
+75	Ja,
+86	ich habe eine letzte Geschichte.
+112	Es ist die Geschichte des letzten Elfen,
+140	der mir teuer ist.
+166	Der Dunkle wurde von vielen bekämpft,
+194	auch von den Feen und den Elfen\nmit unserer Magie.
+233	Khull-Khuum war nur verärgert,
+253	und während ich meine Kräfte nutzte, um mein\nVolk vor seinem verfluchten Blick zu verbergen,
+300	hatten die Elfen nicht so viel Glück.
+330	Alle Städte und Festungen der\nElfen wurden zerstört.
+365	Die wenigen Elfen, die überlebten, wurden\nvon seinen Monstern zu Tode gejagt.
+412	Nur einer überlebte.
+433	Denn er war mein Geliebter
+450	und blieb an meiner Seite, während\nsein Volk verwüstet wurde.
+490	Hunderte von Jahren danach
+511	hielt er seinen Kummer und sein Elend in sich.
+549	Aber sein Herz
+560	und seine Liebe zu mir wurden von seinem\nRachedurst überwältigt.
+605	Er zog los, um den Dunklen zu vernichten.
+633	Er reiste weit, und ich half ihm,\nso gut ich konnte,
+674	aber er wurde von der\nEiskönigin gefangen,
+701	einer Dienerin des Dunklen.
+725	Der Hüter meiner Liebe
+740	ist nur noch eine lebende Statue\nin ihrem Reich,
+767	gefangen im Eis,
+780	und ich kann nichts tun.
+808	Wenn du Khull-Khuum vernichten willst,
+838	suche meine Liebe und befreie ihn.
+860	Er ist ein mächtiger Krieger und kennt\ndie Schwachstellen des Dunklen.
+914	Auch wenn er sich entscheidet, nicht\nzu mir zurückzukehren,
+947	werde ich dir auf ewig dankbar sein.
+975	DRAKE: Wir müssen versuchen, ihn zu finden,\nLady Iaenni.
+1005	Dann nimm dies.
+1026	Es ist mein Anhänger,
+1045	mit all meinen magischen\nKräften darin.
+1082	Nun geht.
+1103	Ich habe dafür zu viel meiner Kraft\nverbraucht.
+[FQUEEN3]
+1	Meine Feen sagen, du hast\neine Gabe für mich.
+30	Darf ich sie sehen?
+[FQUEEN4]
+1	Das ist sehr schön,\nvielen Dank.
+30	Bitte nimm dieses Geschenk\nzum Dank an.
+[FQUEEN5]
+1	Es ist schön, und du wirst es\nwahrscheinlich brauchen.
+[FQUEEN6]
+1	Das kann ich nicht annehmen.
+[FQUEEN7]
+1	Mit meiner Magie habe ich\ndeinen Fortschritt verfolgt.
+40	Du bist eine ungeheure\nStrecke gereist.
+65	Vieles erwartet dich, bevor dein Kampf\nmit Khull-Khuum vorüber ist.
+120	Es begann vor langer Zeit, als die Welt der\nMenschen in zwei riesige Gebiete geteilt war:
+180	Atlantis und Ys.
+220	Die Herrscher dieser Reiche verachteten\nund misstrauten einander,
+260	und es gab viele Konflikte.
+290	Wahrscheinlich gab es Krieg und\nLeid unter deinem Volk,
+323	aber es gab auch Stabilität.
+354	Dann erschien eines Tages eine geheimnisvolle\nGestalt vor den Herrschern von Ys
+405	und bot eine wirksame Magie an, genug,\num ihre Feinde zu vernichten.
+450	Sie log nicht, aber sie sagte nicht\ndie ganze Wahrheit.
+498	Ys sprach das mächtige Ritual, und Atlantis\nsetzte seine stärksten Zauber ein,
+554	aber alles war verloren.
+577	Atlantis wurde zerstört,
+598	aber wie von Khull-Khuum geplant, löste der\nRückschlag eine Katastrophe aus,
+630	die beinahe die Welt zerstörte.\nEs war die Verwüstung.
+690	Alle Völker waren betroffen, nicht nur\nihr, die jungen Menschen.
+735	Beim Schutz meiner Kinder haben sich\nmeine Kräfte bis heute erschöpft.
+789	Ich muss eine Weile ruhen, komm wieder,\nwenn du von deinem Gegner hören willst.
+[FQUEEN8]
+1	Sag mir, was du über die Rolle von\nKhull-Khuum bei der Verwüstung weißt.
+40	Drake: Ich weiß wenig, Herrin.
+60	Drake: Nur dass die Götter vom Schattenkönig\ngefangen wurden, der dann die Macht ergriff.
+110	Das alles stimmt, doch gibt es\nnoch viel mehr zu lernen.
+160	Khull-Khuum hat die Unsterblichen\nnicht herausgefordert.
+192	Er hat sie verraten und die Macht der Toten,\nseiner eigenen Anhänger, genutzt,
+245	um sie in den Sphären zu fangen,\ndie du bei dir trägst.
+272	Während die anderen geschwächten Unsterblichen\neinen aussichtslosen Kampf führten
+303	gegen Khull-Khuum in den Momenten\nder Verwüstung,
+353	beschädigte Thera einen ihrer eigenen Tempel, eine\nQuelle ihrer magischen Kräfte.
+408	Sie verbarg einen Teil ihrer Kräfte
+436	und legte einen so unmöglichen Fluch, dass\nKhull-Khuum die
+486	Unsterblichen nicht zurückholen konnte.
+498	Das ließ ihr ein kleines Maß\nan Freiheit.
+532	Seitdem arbeitet Thera daran, die\nSphären in ihren Tempel zurückzubringen.
+600	Nun muss ich ruhen. Ich komme sehr bald wieder.
+[SKINTRO]
+196	Danke, Herrin.
+206	
+317	Möchtet Ihr eines?
+330	Ist es... dieses hier?
+366	Vielleicht ist es dieses hier.
+384	
+406	Danke, Herrin.
+418	
+438	Oh, ich glaube, sie mag mich!
+455	
+472	O schrecklicher Drache, ich erschlage dich\nim Namen der holden Jungfrau Elizabeth!
+520	
+700	Platz, Wolf, PLATZ!
+725	
+732	Nein!
+740	
+742	Neeeeein!
+750	
+758	Wooooolf!
+768	
+1050	Zehn Jahre später kehrt Drake zurück
+1101	
+1411	Ich bin Thera, Göttin der Erde.
+1442	
+1455	Mach dich bereit
+1472	Deine Reise erwartet dich
+1492	
+1500	Du musst hinabsteigen
+1510	
+1515	in die verlorene Stadt Stonekeep
+1536	und die neun Behälter zurückgewinnen.
+1559	
+1564	Um dich zu schützen
+1577	vor der Magie des dunklen Reiches
+1597	muss ich deinen Geist befreien
+1620	von den Grenzen deines Körpers.
+1637	
+1650	Erreiche dein Ziel,
+1663	und Stonekeep und ich werden frei sein
+1688	
+1690	Scheitere
+1710	und du wirst von den Mächten der\nFinsternis begraben
+1738	für immer.
+1750	

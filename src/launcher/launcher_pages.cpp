@@ -7,6 +7,7 @@
 
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/ui_text.h"
 #include "core/version.h"
 #include "runtime/gamepad.h"
 
@@ -63,7 +64,9 @@ constexpr char kResolutionTitleHelp[] =
     "never the size of the window.";
 constexpr char kFrameCounterHelp[] =
     "Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.";
+constexpr char kLanguageHelp[] = "Select the language used for game text and subtitles.";
 constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
+constexpr char kVideoSubtitlesHelp[] = "Shows subtitles in the chosen language over the movies, where people speak.";
 constexpr char kShowEnemyHealthHelp[] = "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
 constexpr char kUnarmedDamageHelp[] =
     "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
@@ -132,7 +135,7 @@ void MonitorCombo(trg::Ui& ui, const std::vector<sk_monitor_t>& monitors) {
 
 void GraphicsCardCombo(trg::Ui& ui, const std::vector<std::string>& cards) {
     if (cards.empty()) {
-        ImGui::TextWrapped("%s", "No Direct3D 11 graphics card was found: the game draws with WARP or GDI.");
+        ImGui::TextWrapped("%s", sk::Tr("No Direct3D 11 graphics card was found: the game draws with WARP or GDI."));
         return;
     }
     trg::SettingsStore& settings = ui.settings();
@@ -173,7 +176,7 @@ std::string BoundControl(trg::SettingsStore& settings, int action) {
 } // namespace
 
 std::string WindowSizeLabel(const sk_window_size_t& size) {
-    if (size.width <= 0) return "Auto (the last window size)";
+    if (size.width <= 0) return Tr("Auto (the last window size)");
     return Dimensions(size.width, size.height);
 }
 
@@ -186,10 +189,9 @@ bool WindowSizeFits(const sk_window_size_t& size, const sk_monitor_t& monitor) {
 }
 
 std::string MonitorLabel(int monitor, const std::vector<sk_monitor_t>& monitors) {
-    const std::string number = std::to_string(monitor);
-    if (monitor < 1 || monitor > static_cast<int>(monitors.size())) return "Display " + number + " (not connected)";
+    if (monitor < 1 || monitor > static_cast<int>(monitors.size())) return TrFormat("Display %d (not connected)", monitor);
     const sk_monitor_t& m = monitors[static_cast<size_t>(monitor - 1)];
-    std::string label = "Display " + number + (m.primary ? " (primary)" : "") + "   " +
+    std::string label = TrFormat(m.primary ? "Display %d (primary)" : "Display %d", monitor) + "   " +
                         Dimensions(m.bounds.right - m.bounds.left, m.bounds.bottom - m.bounds.top);
     if (m.name[0] && std::string(m.name) != "Generic PnP Monitor") label += std::string("   ") + m.name;
     return label;
@@ -197,8 +199,8 @@ std::string MonitorLabel(int monitor, const std::vector<sk_monitor_t>& monitors)
 
 std::string ControllersText(const std::vector<std::string>& names) {
     std::string text;
-    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + (name.empty() ? std::string("Controller") : name);
-    return text.empty() ? "None connected" : text;
+    for (const std::string& name : names) text += (text.empty() ? "" : ", ") + (name.empty() ? Tr("Controller") : name);
+    return text.empty() ? Tr("None connected") : text;
 }
 
 std::string GraphicsCardToShow(const std::vector<std::string>& cards, const std::string& saved) {
@@ -216,9 +218,9 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
     if (!view.failure_title.empty()) {
         ui.Spacer(4);
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
-        ImGui::TextUnformatted(view.failure_title.c_str());
+        ImGui::TextUnformatted(Tr(view.failure_title).c_str());
         ImGui::PopStyleColor();
-        ui.Help((view.failure_text + "\nThe installed game was not changed.").c_str());
+        ui.Help((TrMessage(view.failure_text) + "\n" + Tr("The installed game was not changed.")).c_str());
         ui.Spacer(4);
     }
     if (!view.crash_lines.empty()) {
@@ -255,7 +257,7 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
     ui.EndRows();
     ui.Help(kGameFilesHelp);
     std::string supported;
-    for (const char* name : kSupportedVersions) supported += std::string(supported.empty() ? "" : ", ") + name;
+    for (const char* name : kSupportedVersions) supported += std::string(supported.empty() ? "" : ", ") + Tr(name);
     ui.Info("Supported versions", supported.c_str());
     ui.EndRows();
     if (!view.source.empty()) {
@@ -296,12 +298,14 @@ void GraphicsRows(trg::Ui& ui) {
     ui.EndRows();
 }
 
-void GameplayRows(trg::Ui& ui) {
+void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
     ui.Help(kGameplayF10Help);
+    ui.Combo("Language", kLanguageHelp, keys::kLanguage, view.language.c_str(), view.languages);
     ui.Toggle("Frame rate in title", kFpsTitleHelp, keys::kFpsInTitle, false, "Off", "On");
     ui.Toggle("Render resolution in title", kResolutionTitleHelp, keys::kResolutionInTitle, false, "Off", "On");
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
     ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
+    ui.Toggle("Video Subtitles", kVideoSubtitlesHelp, keys::kVideoSubtitles, true, "Off", "On");
     ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
     ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
     ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");

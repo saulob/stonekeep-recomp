@@ -1,0 +1,1389 @@
+# Stonekeep Recompiled book text 1
+L	mm_die
+P	[CURSORAT 160 49][FUNCTION 32 1 Nouvelle_partie 13]
+P	[CURSORAT 160 100][FUNCTION 32 1 Charger_partie 11]
+P	[CURSORAT 160 151][FUNCTION 32 1 Quitter 14]
+L	mm_root
+P	[CURSORAT 68 33][FUNCTION 32 1 Sauver_partie 10]
+P	[CURSORAT 252 33][FUNCTION 32 1 Charger_partie 11]
+P	[CURSORAT 160 120][FUNCTION 32 1 Options 12]
+P	[CURSORAT 160 78][FUNCTION 32 1 Retour_partie 25]
+P	[CURSORAT 68 165][FUNCTION 32 1 Nouvelle_partie 13]
+P	[CURSORAT 252 165][FUNCTION 32 1 Quitter 14]
+L	mm_game_saved
+P	[CURSORAT 68 33][FUNCTION 37 1 Sauver_partie]
+P	[CURSORAT 252 33][FUNCTION 32 1 Annuler 26]
+P	[CURSORAT 160 100][FUNCTION 32 1 Partie_sauvée 12]
+L	mm_save
+P	[CURSORAT 68 33][FUNCTION 37 1 Sauver_partie]
+P	[CURSORAT 252 33][FUNCTION 32 1 Annuler 26]
+L	mm_load
+P	[CURSORAT 68 33][FUNCTION 37 1 Charger_partie]
+P	[CURSORAT 252 33][FUNCTION 32 1 Annuler 26]
+L	mm_options
+P	[CURSORAT 68 19][FUNCTION 37 1 Options]
+P	[CURSORAT 252 19][FUNCTION 32 1 Retour_partie 26]
+P	[CURSORAT 82 69][FUNCTION 34 6 Musique 20]
+P	[CURSORAT 82 104][FUNCTION 34 6 Effets_Sonores 21]
+P	[CURSORAT 82 139][FUNCTION 34 6 Sensibilité_souris 22]
+P	[CURSORAT 82 174][FUNCTION 34 6 Luminosité 23]
+L	mm_new
+P	[CURSORAT 160 73][FUNCTION 37 7 Nouvelle_partie?]
+P	[CURSORAT 79 126][FUNCTION 32 1 Oui 19]
+P	[CURSORAT 241 126][FUNCTION 32 1 Non 26]
+L	mm_quit
+P	[CURSORAT 160 73][FUNCTION 37 1 Quitter?]
+P	[CURSORAT 80 126][FUNCTION 32 1 Oui 18]
+P	[CURSORAT 240 126][FUNCTION 32 1 Non 26]
+L	game_scroll000
+P	[SETWINDOW 28 70 277]
+L	game_scroll001
+P	[SETWINDOW 28 70 277]
+P	Sorfen 28 Rakshir : Sous-Fendis Korzen, journal de bord. 
+P	Fendis Raphael est parti pour le royaume des nains. Jusqu'à 
+P	ce qu'il revienne, dans une dizaine de jours, Tartis 8 Rakshir, 
+P	c'est moi qui m'occupe des Gardes du Donjon.
+L	game_scroll002
+P	[SETWINDOW 28 70 277]
+P	Tartis 4 Rakshir : J'ai des problèmes avec certains hommes. 
+P	Ils ont entendu les rumeurs à propos de l'arrivée des ténèbres, 
+P	et sont persuadés qu'elles sont vraies. Je suis obligé de poster 
+P	davantage de gardes pour dissuader les déserteurs.
+L	game_scroll003
+P	[SETWINDOW 28 70 277]
+P	Tartis 5 Rakshir : Je viens juste d'apprendre que les tunnels du 
+P	royaume des nains sont envahis par, entr'autres, des monstres. 
+P	J'ai immédiatement châtié le messager, Genk Torus.
+L	game_scroll004
+P	[SETWINDOW 28 70 277]
+P	_et utilise la rune [FUNCTION 33 21] pour allumer le feu. 
+P	Comme cet outil magique peut être très dangereux, fais 
+P	attention de ne pas le pointer vers personne. 
+P	Puis prends ce pot avec_
+L	game_scroll005
+P	[SETWINDOW 28 70 277]
+P	Que celui qui lira ces mots prenne garde ! La chute de 
+P	Stonekeep ne date que de quelques heures. La porte d'entrée et 
+P	toutes les autres issues sont barrées avec des pierres.
+L	game_scroll006
+P	[SETWINDOW 28 70 277]
+P	J'ai failli périr dans la bataille, mais une chance de pendu m'a 
+P	gardé en vie. D'autres moins chanceux espéraient s'échapper 
+P	par les égouts. J'ai entendu leurs cris puis le silence. Je pense 
+P	qu'il y a quelque chose qui bouge en dessous.
+L	game_scroll007
+P	[SETWINDOW 28 70 277]
+P	Vi Veri Veniversum Vivus Vici. [FUNCTION 33 2] te 
+P	permettra d'avoir un plus grand pouvoir si tu l'utilises avec 
+P	une autre rune. Sinon elle ne sert à rien.
+L	game_scroll008
+P	[SETWINDOW 28 70 277]
+P	L'Ordre de la Sagesse et de la Force vous envoie cet outil 
+P	magique à votre heure de besoin. Jetez [FUNCTION 33 27] 
+P	pour soigner les douleurs.
+L	game_scroll009
+P	[SETWINDOW 28 70 277]
+P	Pureté de la vue~
+P	vu avec le bon réceptacle~
+P	transcende la vision normale,~
+P	action sans hésitation.
+L	game_scroll010
+P	[SETWINDOW 28 70 277]
+P	Je meurs. Les chiens du Temple ont attrapé mon ami Dombur, 
+P	je crains pour sa vie mais je ne peux le secourir. Sauves-le. 
+P	Le chemin est piégé ! Et il fait de plus en plus froid...
+P	~____________________DAGGADDGG
+L	game_scroll011
+P	[SETWINDOW 28 70 277]
+P	La [FUNCTION 33 8] du bouclier de Xavier enveloppe 
+P	la cible d'une sphère de protection. 
+P	permettant d'éviter certaines attaques
+L	game_scroll012
+P	[SETWINDOW 28 70 277]
+P	Les forts commandent par la force. Personne n'est plus fort que : 
+P	[FUNCTION 33 5].
+L	game_scroll013
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] 
+P	Vol de courte durée. ~
+P	A utiliser pour monter sur les hauteurs.
+L	game_scroll014
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] 
+P	Plus grande transformation magique. ~
+P	Des démons invisibles n'infligeront aux porteurs 
+P	de sorts que des dégâts mineurs.
+L	game_scroll015
+P	[SETWINDOW 28 70 277]
+P	Guerrier, grâce à une lumière d'arzent, non, d'argent, 
+P	triomphe des ténèbres.
+L	game_scroll016
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 31]
+L	game_scroll017
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 12] est l'enchantement qui permet de flotter.
+L	game_scroll018
+P	[SETWINDOW 28 70 277]
+P	Les ténèbres arrivent. Cette rune [FUNCTION 33 23] les apportent à 
+P	ceux qui brisent les clôtures. Aies peur.
+L	game_scroll019
+P	[SETWINDOW 28 70 277]
+P	Tu peux soigner des blessures légères en utilisant cette rune 
+P	[FUNCTION 33 27].  Cette rune salvatrice ne guérit pas les 
+P	maladies, ni les empoisonnements, et ne ressuscite pas. 
+P	Les guérisseurs aident tout le monde.
+L	game_scroll020
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 19] est la vie. [FUNCTION 33 19] est la 
+P	vitesse. La vitesse est la vie. Les torches qui brûlent par les 
+P	deux bouts brûlent deux fois plus vite mais éclairent deux fois plus.
+L	game_scroll021
+P	[SETWINDOW 28 70 277]
+P	Charger les pierres. Pointer vers la cible. 
+P	Appuyer sur la gâchette et répéter si nécessaire.
+L	game_scroll022
+P	[SETWINDOW 28 70 277]
+P	Liste de Dombur : Travailler sur le projet secret. 
+P	Terminer la conception d'un autre donjon en pierres. 
+P	Manger. Dormir. Prendre une douche.
+L	game_scroll023
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 18] ~langages écrits seulement. ~utiliser sur lecteur.
+L	game_scroll024
+P	[SETWINDOW 28 70 277]
+P	Les jeunes dieux. Hélion, né du feu. Aquila, fille de la vie. 
+P	Thera, mère de la terre. Azrael, le combattant. 
+P	Khull-Khumm, son frère.
+L	game_scroll025
+P	[SETWINDOW 28 70 277]
+P	Marif, le plus fort de tous. Afri, le chercheur d'apparitions. 
+P	Safrinni, qui vole naturellement. Yoth-soggoth, maître magicien. 
+P	Kor-soggoth, frère de la magie.
+L	game_scroll026
+P	[SETWINDOW 28 70 277]
+P	On a la preuve que les Anciens d'Atlantis et d'Ys ont été détruits il 
+P	y a environ 1000 ans. Continues à chercher dans cette voie.
+L	game_scroll027
+P	[SETWINDOW 28 70 277]
+P	Etudier la théorie de la contre-magie pour dévier les énergies 
+P	paralysantes. Possibilité d'explication en rapport avec 
+P	la Dévastation.
+L	game_scroll028
+P	[SETWINDOW 28 70 277]
+P	Cette [FUNCTION 33 16] magique nécessite la présence d'un point  
+P	préalablement inscrit pour achever le cercle magique vers la base.
+L	game_scroll029
+P	[SETWINDOW 28 70 277]
+P	Maille à plaques 10 or, Maille 6 or, Heaume 3 or, Bouclier en cuir 4 
+P	or, Bouclier métallique 4 or, Hache de combat 4 or, Dague 2 or, 
+P	Boisson soignante 1 or
+L	game_scroll030
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de durée [FUNCTION 33 0] ~Les effets d'une rune 
+P	durent plus longtemps.
+L	game_scroll031
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de Puissance 2 [FUNCTION 33 2] ~ Augmenter le pouvoir d'une rune.
+L	game_scroll032
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de puissance III [FUNCTION 33 3] ~ Elle accroît 
+P	considérablement le pouvoir d'une rune.
+L	game_scroll033
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de la boule  [FUNCTION 33 1] ~Effet local.
+L	game_scroll034
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de puissance  [FUNCTION 33 4] ~La résistance magique 
+P	de la cible est amoindrie.
+L	game_scroll035
+P	[SETWINDOW 28 70 277]
+P	Drake, je ne peux pas expliquer ce qui s'est passé. 
+P	Je dois partir et payer pour me racheter. Tu ne 
+P	comprendras pas, mais fais un effort. -Farli Mallestone.
+L	game_scroll036
+P	[SETWINDOW 28 70 277]
+P	Envoies une garde d'escadron à Fort Thunder. Les Throgs 
+P	sont en activité à nouveau.
+P	~-Korzen
+L	game_scroll037
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 17] est nécessaire pour changer de lieu. 
+P	Pour achever le cercle utilisez la rune du Foyer.
+L	game_scroll038
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 26]  de l'armure ~ Cette rune permet de créer un 
+P	champ protecteur autour de la cible. Ce champ créé par la rune 
+P	est imparfait. Il a des failles qui ne permettent pas une 
+P	protection complète.
+L	game_scroll039
+P	[SETWINDOW 28 70 277]
+P	Utilise cette [FUNCTION 33 0] méta-rune pour avoir 
+P	plus de temps.
+L	game_scroll040
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 24] guérit les blessures et la plupart des maux. 
+P	Elle est particulièrement efficace pour guérir les empoisonnements.
+L	game_scroll041
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 13] est la rune de l'Analyste. Un mage me l'a 
+P	donnée il y a bien longtemps. Il pensait qu'elle était très utile, mais 
+P	je ne l'ai pas trouvée utile du tout.
+L	game_scroll042
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 29] est appelée la rune des Vents. Elle a été 
+P	inventée pour nettoyer le château d'un magicien, mais on s'en sert 
+P	plutôt comme d'une arme.
+L	game_scroll043
+P	[SETWINDOW 28 70 277]
+P	La [FUNCTION 33 10] est très, très, Très, Fée Murphy. 
+P	~~~Je ne comprends toujours pas.
+L	game_scroll044
+P	[SETWINDOW 28 70 277]
+P	Ha, ha, tu l'as. [FUNCTION 33 14] c'est ce qui fait tout marcher.
+L	game_scroll045
+P	[SETWINDOW 28 70 277]
+P	~~~~~___________[FUNCTION 33 15]
+L	game_scroll046
+P	[SETWINDOW 28 70 277]
+P	Il a essayé de contraindre ma femme à le servir en réunissant les 
+P	sphères, mais elle a refusé. Maintenant Rhea est morte. J'ai peu 
+P	de temps devant moi, et je regrette seulement de ne pas avoir pu 
+P	Le capturer moi-même.
+L	game_scroll047
+P	[SETWINDOW 28 70 277]
+L	game_scroll048
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 32] Silence. ~Diminues le bruit. Cette rune va 
+P	apaiser les cibles.
+L	game_scroll049
+P	[SETWINDOW 28 70 277]
+P	Zette rune inutile zoigne seulement elle va pas leur faire mal. 
+P	Prenez zette rune  [FUNCTION 33 27] et donnez-en moi une autre. 
+P	Une qui lit les zhoses.
+L	game_scroll050
+P	[SETWINDOW 28 70 277]
+P	Drake, je ne peux pas expliquer ce qui s'est passé. Je dois 
+P	partir pour un moment et payer pour me racheter. Tu ne 
+P	comprendras pas pourquoi, mais fais un effort. 
+P	-Farli Mallestone.
+L	game_scroll051
+P	[SETWINDOW 28 70 277]
+P	C D E D B D Ducks
+P	~M R Not Ducks
+P	~O S M R
+P	~C D E D B D Wings
+P	~Y I B
+P	~M R Ducks
+L	game_scroll052
+P	[SETWINDOW 28 70 277]
+P	[FUNCTION 33 22]
+P	~Cette rune réchauffe les Shargas quand leurs os sont froids.
+L	game_scroll053
+P	[SETWINDOW 28 70 277]
+P	Le sort Gorza des éclairs de glace.
+P	~[FUNCTION 33 25]
+P	~D'avantage de puissance rend la cible bleue.
+L	game_scroll054
+P	[SETWINDOW 28 70 277]
+P	Méta-rune de la boule [FUNCTION 33 1]
+P	~Agrandit l'effet du sort. Plus de mana est utilisée.
+L	game_scroll055
+P	[SETWINDOW 28 70 277]
+P	Quand on a besoin de plus d'armure magique, [FUNCTION 33 26] est désirée.
+L	game_scroll056
+P	[SETWINDOW 28 70 277]
+P	A partir de la Porte du Nain, GADGDGDD. Avancer 5 fois.
+L	game_scroll057
+P	[SETWINDOW 28 70 277]
+P	Utiliser [FUNCTION 33 2] pour doubler la puissance de la rune. 
+P	S'attendre à une plus grande utilisation de mana.
+L	game_scroll058
+P	[SETWINDOW 28 70 277]
+P	Ceci est une rune magique vraiment très puissante. On ne la donne 
+P	qu'aux très proches amis des fées.~[FUNCTION 33 11]
+L	game_scroll059
+P	[SETWINDOW 28 70 277]
+P	~~~~_______[FUNCTION 33 18]
+L	game_scroll060
+P	[SETWINDOW 28 70 277]
+P	Envoyé Trader Harick au Royaume des Nains pour remplacer les 
+P	cylindres de contrôle d'écoulement. Harick examinera les 
+P	bouches de contrôle des égouts après son retour de chez les nains.
+L	game_scroll061
+P	[SETWINDOW 28 70 277]
+P	Conseillers, conformément à vos instructions l'enchantement de 
+P	la statuette du dragon d'argent a été interrompu. Une voie de 
+P	passage vers le royaume des nains a été gardé. 
+P	- Mage Icarius.
+L	game_scroll062
+P	[SETWINDOW 28 70 277]
+P	En ajoutant à mon étude le Cercle de Mana, je peux effectuer mes 
+P	expériences sur la source des énergies magiques. Comment ces 
+P	Cercles s'approvisionnent-ils en Mana ? A rechercher.
+L	game_scroll063
+P	[SETWINDOW 28 70 277]
+P	_____[FUNCTION 33 13]~rune de l'analyste.~Cible est analysée.
+L	game_scroll064
+P	[SETWINDOW 28 70 277]
+P	Envoyer à Orson le paiement pour le cercle de Mana.
+L	game_scroll065
+P	[SETWINDOW 28 70 277]
+P	Rune de l'éclair de feu.~_____[FUNCTION 33 21]~ Attaque de feu rangée.
+L	game_scroll066
+P	[SETWINDOW 28 56 277]
+P	Une prophétie déclare que l'un des descendants de Thera viendra au 
+P	 Château  de Pierre. Celui annoncé apportera une vague 
+P	d'ombre à son peuple et en sera rejeté. A son heure, celui-là se 
+P	dressera et apportera la lumière là où il n'y en a pas.
+L	game_scroll067
+P	[SETWINDOW 28 70 277]
+P	Ecoutez ces mots vous qui suivez nos traces. Au-delà de ce seuil 
+P	s'étend le Royaume des Ombres. Il n'existe pas de vraie vie ici. 
+P	Continuez avec la plus grande prudence.
+L	game_scroll068
+P	[SETWINDOW 28 70 277]
+P	Orvig a aidé Rathe a réparer le Temple de Thera. La 
+P	discussion avec le Mage Icarius suggère que ceci pourrait aider 
+P	Thera à agir dans ce monde pour reconstituer ses énergies.
+L	game_scroll069
+P	[SETWINDOW 28 70 277]
+P	Rune en spirale.~[FUNCTION 33 20]
+P	~Crée sur le sol un piège à feu devant le jeteur.
+L	game_scroll070
+P	[SETWINDOW 28 70 277]
+P	Rune de l'éclair d'énergie .~_____[FUNCTION 33 9]
+P	~Attaque rangée faite de pure magie. La cible perd sa force. 
+P	Peut immobiliser la cible si elle est assez puissante.
+L	game_scroll071
+P	[SETWINDOW 28 70 277]
+P	Rune de la flamme.~_____[FUNCTION 33 7]
+P	~Attaque de feu magique devant le jeteur. Toute puissance supplémentaire 
+P	augmente la taille, les dégâts et la portée.
+L	game_scroll072
+P	[SETWINDOW 28 70 277]
+P	Rune de rapidité.~_____[FUNCTION 33 14]~
+P	L'utilisateur attaque plus vite.
+L	game_scroll073
+P	[SETWINDOW 28 70 277]
+P	Rune de frayeur.~_____[FUNCTION 33 23]~
+P	La cible s'enfuit.
+L	game_scroll074
+P	[SETWINDOW 28 70 277]
+P	Rune de protection.~_____[FUNCTION 33 8]~
+P	Le bénéficiaire est protégé en cas d'attaques rangées.
+L	game_scroll075
+P	[SETWINDOW 28 70 277]
+P	Rune de démolition du sort.~_____[FUNCTION 33 28]~
+P	Peut annuler des enchantements ou fournir une protection 
+P	magique.
+L	game_scroll076
+P	[SETWINDOW 28 70 277]
+P	Rune de blocage.~_____[FUNCTION 33 6]~
+P	Bloque la cible dans son mouvement.
+L	game_scroll077
+P	[SETWINDOW 28 70 277]
+P	Rune des langues.~_____[FUNCTION 33 18]~
+P	Le bénéficiaire peut lire et comprendre les langues écrites.
+L	game_scroll078
+P	[SETWINDOW 28 70 277]
+P	Rune curative.~_____[FUNCTION 33 27]~
+P	Redonne la vitalité au bénéficiaire.
+L	game_scroll079
+P	[SETWINDOW 28 70 277]
+P	Rune de la sphère.~_____[FUNCTION 33 30]~
+P	Attaque rangée magique. Les sphères sont dures et peuvent 
+P	facilement écraser des créatures peu défendues.
+L	game_scroll080
+P	[SETWINDOW 28 70 277]
+P	_____.__O___o____X_____~
+P	______________.______x__.~
+P	__________X___x__.___Xo~
+P	_______o___x_____x______X~
+P	_______.____________._____~
+P	________.__________x____X~
+P	____________________.___O___o
+L	game_scroll081
+P	[SETWINDOW 28 70 277]
+P	Depuis la Dévastation, aucune fées n'a été aperçu. Avant cette époque 
+P	ces observations étaient également rares. Les fées ne quittaient leur 
+P	Royaume que rarement et l'accès à celui-ci était dissimulé par une 
+P	magie qui prenait souvent des aspects naturels.
+L	game_scroll082
+P	[SETWINDOW 28 70 277]
+P	Les champignons verts des territoires souterrains sont connus pour 
+P	leur capacité à soigner les poisons et autres maladies alimentaires.
+L	game_scroll083
+P	[SETWINDOW 28 56 277]
+P	Dis à Gorda Karn que les objets étranges et brillants sont là. 
+P	Ils sont dans la zone à l'est du dragon, s'enfuient à l'approche 
+P	de nos gardes. Je pense que ce sont des fées. Une chose féérique 
+P	pourrait ouvrir leur royaume. Elles feraient de bonnes esclaves.
+L	game_scroll084
+P	[SETWINDOW 28 70 277]
+P	~~_______DAVID -LAZWIK- HENDEE~
+P	_______________EST PASSE PAR ICI!!!
+L	game_scroll085
+P	[SETWINDOW 28 70 277]
+P	Puisses-tu vivre cent un an. Et que ma voix soit la dernière 
+P	que tu entendes.
+P	~~_______________Morpheus Blackstaff
+L	game_scroll086
+P	[SETWINDOW 28 70 277]
+P	Trois guerriers courageux, 
+P	ont bravé les labyrinthes de ce jeu, 
+P	Mais l'ombre que rompt notre santé, 
+P	Comme un fou Jarl a tout fait sauté, 
+P	Et moi je suis bien embêté.
+P	 ~Marvic Ambata le Barde
+L	game_scroll087
+P	[SETWINDOW 28 70 277]
+P	La Reine des Glaces, Khull-Khuum te font envahir le 
+P	Royaume des Fées ! Le Terrible Troll L'a informé qu'une 
+P	Sphère a été recueillie et l'attend là-bas. ~ 
+P	______La Prophétie ne se réalisera pas.
+L	drake_stats1
+P	[STICKONBOOK]
+P	[ALIGNLEFT 86 20]Force: [FUNCTION 0]
+P	[ALIGNLEFT 86 43]Agilité: [FUNCTION 1]
+P	[ALIGNLEFT 86 66]Santé: [FUNCTION 2]
+P	[CURSORAT 151 20][SHOWGRAPHIC drake.msp]
+P	[ALIGNLEFT 86 111]Hache: [FUNCTION 4]
+P	[ALIGNLEFT 86 129]Bagarre: [FUNCTION 5]
+P	[ALIGNLEFT 86 147]Dague: [FUNCTION 6]
+P	[ALIGNLEFT 86 165]Bouclier: [FUNCTION 7]
+P	[ALIGNLEFT 86 183]Missile: [FUNCTION 8]
+P	[ALIGNLEFT 196 111]Marteau: [FUNCTION 9]
+P	[ALIGNLEFT 196 129]Magie: [FUNCTION 10]
+P	[ALIGNLEFT 196 147]Epieu: [FUNCTION 11]
+P	[ALIGNLEFT 196 165]Epée: [FUNCTION 12]
+P	[ALIGNLEFT 196 183]Ruse: [FUNCTION 13]
+P	[STICKOFFBOOK]
+L	drake_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 24 218]
+P	[CENTERAT 124 24]Malheurs de Drake
+P	[CURSORAT 27 46]
+P	[FUNCTION 35 DRAKE Gelé Poison Assommé Aveugle Arrêté Lent Faible Ivre 
+P	Inconscient]
+P	[CURSORAT 94 87][SHOWGRAPHIC curlyq.msp]
+P	[SETWINDOW 27 99 218]
+P	[CENTERAT 124 99]Enchantements de Drake
+P	[CURSORAT 27 121]
+P	[FUNCTION 36 DRAKE Démolition_du_sort Armure Bouclier 
+P	Fort Pluie_de_plumes 
+P	Invisibilité Vitesse Silence Réchauffement Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	drake_stats2
+P	[STICKONBOOK]
+P	[CENTERAT 105 23]couper
+P	[CENTERAT 145 23]écraser
+P	[CENTERAT 192 23]percer
+P	[ALIGNLEFT 88 40]Défense:[FUNCTION 14 105 40][FUNCTION 15 145 40]
+P	[FUNCTION 16 192 40]
+P	[CURSORAT 36 62][SHOWGRAPHIC border.msp]
+P	[CURSORAT 112 59][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 112 123][SHOWGRAPHIC curlyq.msp]
+P	[CURSORAT 97 70]Précision: [FUNCTION 17]%
+P	[CENTERAT 105 87]couper
+P	[CENTERAT 145 87]écraser
+P	[CENTERAT 192 87]percer
+P	[ALIGNLEFT 88 104]Attaque:[FUNCTION 18 105 104][FUNCTION 19 145 104]
+P	[FUNCTION 20 192 104]
+P	[CURSORAT 36 128][SHOWGRAPHIC border.msp]
+P	[CURSORAT 97 134]Précision: [FUNCTION 21]%
+P	[CENTERAT 105 151]couper
+P	[CENTERAT 145 151]écraser
+P	[CENTERAT 192 151]percer
+P	[ALIGNLEFT 88 168]Attaque:[FUNCTION 22 105 168][FUNCTION 23 145 168]
+P	[FUNCTION 24 192 168]
+P	[CURSORAT 58 78][FUNCTION 25]
+P	[CURSORAT 58 145][FUNCTION 26]
+P	[STICKOFFBOOK]
+L	farleigh_stats
+P	[STICKONBOOK]
+P	[CURSORAT 106 16][SHOWGRAPHIC farly.msp]
+P	[SETWINDOW 27 15 150] 
+P	Farli semble fiable. 
+P	[SETWINDOW 27 51 150] 
+P	Il semble être 
+P	[FUNCTION 27 FARLEIGH 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 FARLEIGH 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 FARLEIGH 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence au marteau est 
+P	[FUNCTION 30 FARLEIGH 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 FARLEIGH 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	à la hache et au bouclier.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	farleigh_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Farli:~
+P	[FUNCTION 35 FARLEIGH Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Farli:~
+P	[FUNCTION 36 FARLEIGH Démolition_du_sort Armure 
+P	Bouclier Fort Pluie_de_plumes 
+P	Invisibilité Vitesse Silence Réchauffement Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	karzak_stats
+P	[STICKONBOOK]
+P	[CURSORAT 163 22][SHOWGRAPHIC karzak.msp]
+P	[SETWINDOW 27 15 150] 
+P	Karzak paraît sérieux. 
+P	[SETWINDOW 27 51 150] 
+P	Il semble être 
+P	[FUNCTION 27 KARZAK 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 KARZAK 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 KARZAK 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence à la hache est 
+P	[FUNCTION 30 KARZAK 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 KARZAK 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	au marteau et au bouclier.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	karzak_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Karzak:~
+P	[FUNCTION 35 KARZAK Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Karzak:~
+P	[FUNCTION 36 KARZAK Démolition_du_sort Armure 
+P	Bouclier Fort Pluie_de_plumes 
+P	Invisibilité Vitesse Silence Réchauffement Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	dombur_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 21][SHOWGRAPHIC dombur.msp]
+P	[SETWINDOW 27 15 180]
+P	Dombur est un penseur.
+P	[SETWINDOW 30 32 150]
+P	Il semble être 
+P	[FUNCTION 27 DOMBUR 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 DOMBUR 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 DOMBUR 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence à la dague est 
+P	[FUNCTION 30 DOMBUR 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 DOMBUR 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	à la hache et au bouclier.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	dombur_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Dombur:~
+P	[FUNCTION 35 DOMBUR Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Dombur:~
+P	[FUNCTION 36 DOMBUR Démolition_du_sort Armure Bouclier Fort 
+P	Pluie_de_plumes Invisibilité Vitesse Silence Réchauffement 
+P	Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	skuz_stats
+P	[STICKONBOOK]
+P	[CURSORAT 155 20][SHOWGRAPHIC scuz.msp]
+P	[SETWINDOW 27 15 150] 
+P	Skuz est aimable. 
+P	[SETWINDOW 27 51 150] 
+P	Il semble être 
+P	[FUNCTION 27 SKUZ 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort  fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 SKUZ 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 SKUZ 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence à la dague est 
+P	[FUNCTION 30 SKUZ 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 SKUZ 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	à l'épée et au fléau d'arme.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	skuz_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Skuz:~
+P	[FUNCTION 35 SKUZ Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Skuz:~
+P	[FUNCTION 36 SKUZ Démolition_du_sort Armure Bouclier Fort Pluie_de_plumes 
+P	Invisibilité Vitesse Silence Réchauffement Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	enigma_stats
+P	[STICKONBOOK]
+P	[CURSORAT 147 18][SHOWGRAPHIC elf.msp]
+P	[SETWINDOW 27 15 150] 
+P	Enigma est calme. 
+P	[SETWINDOW 27 51 150] 
+P	Il semble être 
+P	[FUNCTION 27 ENIGMA 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 ENIGMA 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 ENIGMA 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence au tir à l'arc est 
+P	[FUNCTION 30 ENIGMA 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 ENIGMA 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	en magie et traditions féeriques.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	enigma_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Enigma:~
+P	[FUNCTION 35 ENIGMA Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Enigma:~
+P	[FUNCTION 36 ENIGMA Démolition_du_sort Armure Bouclier Fort 
+P	Pluie_de_plumes 
+P	Invisibilité Vitesse Silence Réchauffement Rapidité 
+P	Langue Force Agilité] 
+P	[STICKOFFBOOK]
+L	sparkle_stats
+P	[STICKONBOOK]
+P	[CURSORAT 137 21][SHOWGRAPHIC sparkle.msp]
+P	[SETWINDOW 27 27 150]
+P	Sparkle mérite bien
+P	son nom d'étin- celle.
+P	Elle est très rapide, flotte dans les airs et 
+P	[SETWINDOW 27 116 230]
+P	elle est tout à fait magique. 
+P	Sa compétence en magie est 
+P	[FUNCTION 30 SPARKLE 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 SPARKLE 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	en Féerie et Thé mondain. 
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	sparkle_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Sparkle:~
+P	[FUNCTION 35 SPARKLE Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Sparkle:~
+P	[FUNCTION 36 SPARKLE Démolition_du_sort Armure Bouclier Fort 
+P	Pluie_de_plumes Invisibilité Vitesse Silence 
+P	Réchauffement Rapidité Langue Force Agilité] 
+P	[STICKOFFBOOK]
+L	wahooka_stats
+P	[STICKONBOOK]
+P	[CURSORAT 150 31][SHOWGRAPHIC wahooka.msp]
+P	[SETWINDOW 27 15 180] 
+P	Wahooka a l'air adroit. 
+P	[SETWINDOW 27 32 150] 
+P	Il semble être 
+P	[FUNCTION 27 WAHOOKA 
+P	très_frêle frêle légèrement_frêle 
+P	légèrement_fort fort très_fort 
+P	nettement_fort légèrement_puissant 
+P	puissant très_puissant], 
+P	[FUNCTION 28 WAHOOKA 
+P	très_maladroit maladroit légèrement_maladroit 
+P	légèrement_agile agile très_agile 
+P	nettement_agile légèrement_alerte 
+P	alerte très_alerte], et 
+P	[FUNCTION 29 WAHOOKA 
+P	très_fragile fragile légèrement_fragile 
+P	légèrement_sain sain très_sain 
+P	nettement_sain légèrement_robuste 
+P	robuste très_robuste]. 
+P	[SETWINDOW 27 124 230] 
+P	Sa compétence en magie est 
+P	[FUNCTION 30 WAHOOKA 
+P	débutant faible honnête 
+P	bonne grande excellente] et est 
+P	[FUNCTION 31 WAHOOKA 
+P	non_formé non_doué 
+P	rang_de_maître] 
+P	sagesse et traditions féeriques.
+P	[NOWINDOW]
+P	[STICKOFFBOOK]
+L	wahooka_magic
+P	[STICKONBOOK]
+P	[SETWINDOW 27 28 218]
+P	Malheurs de Wahooka:~
+P	[FUNCTION 35 WAHOOKA Gelé Poison Assommé Aveugle Bloqué Lent Faible Ivre 
+P	Inconscient]
+P	[SETWINDOW 27 103 218]
+P	Enchantements de Wahooka:~
+P	[FUNCTION 36 WAHOOKA Démolition_du_sort Armure Bouclier Fort 
+P	Pluie_de_plumes Invisibilité Vitesse Silence 
+P	Réchauffement Rapidité Langue 
+P	Force Agilité] 
+P	[STICKOFFBOOK]
+L	item_amm1
+P	Une flèche.
+L	item_amm2
+P	Une flèche de tueur.
+L	item_amm3
+P	Un carreau d'arbalète.
+L	item_amm4
+P	Une pierre.
+L	item_amm5
+P	Un crâne.
+L	item_ankh
+P	Des sorts puissants à travers la croix ansée.
+L	item_ax01
+P	Une hache fabriquée par les nains.
+L	item_ax02
+P	Une hache de combat.
+L	item_ax03
+P	Cette hache est alourdie pour le jet.
+L	item_ax04
+P	La hache de l'Ombre.
+L	item_ax05
+P	Une magique hache à lancer.
+L	item_ax06
+P	Une hache de pierre.
+L	item_bery
+P	Sorbes.
+L	item_bg10
+P	Sac pour les pierres à lancer.
+L	item_bg20
+P	Sac pour les fléchettes.
+L	item_bg40
+P	Sac pour les bombes à huile.
+L	item_bg50
+P	Carquois de carreaux.
+L	item_bg60
+P	Carquois de flèches.
+L	item_bg70
+P	Carquois de flèches noires magiques.
+L	item_bg80
+P	Sac de pièces.
+L	item_bold
+P	Un très gros galet.
+L	item_bomb
+P	Récipient plein d'huile.
+L	item_book
+P	Un livre.
+L	item_boom
+P	Un boomerang.
+L	item_bow1
+P	Une arbalète sharga.
+L	item_bow2
+P	Un petit arc.
+L	item_bow3
+P	Une fronde.
+L	item_cak
+P	Du gâteau de fée.
+L	item_cakc
+P	Du bon gâteau de fée.
+L	item_cc__
+P	Un fusain.
+L	item_cf__
+P	Feu magique. Froid au toucher.
+L	item_chis
+P	Un ciseau.
+L	item_circ
+P	Des sorts puissants traversent ce cercle.
+L	item_clvr
+P	Un trèfle à quatre feuilles.
+L	item_cnc1
+P	Une pièce de cuivre.
+L	item_cnc2
+P	Quelques pièces de cuivre.
+L	item_cncm
+P	De nombreuses pièces de cuivre.
+L	item_cng_
+P	Une pièce d'or.
+L	item_cng1
+P	Une pièce d'or.
+L	item_cng2
+P	Quelques pièces d'or.
+L	item_cngm
+P	De nombreuses pièces d'or.
+L	item_cns1
+P	Une pièce d'argent.
+L	item_cns2
+P	Quelques pièces d'argent.
+L	item_cnsm
+P	De nombreuses pièces d'argent.
+L	item_cres
+P	Des sorts puissants traversent ce croissant.
+L	item_cros
+P	Des sorts puissants traversent cette croix.
+L	item_csd1
+P	Une épée sharga.
+L	item_csd2
+P	Une épée throg.
+L	item_csd3
+P	Cette épée est en glace.
+L	item_cyln
+P	Un cylindre.
+L	item_dag1
+P	Une simple dague.
+L	item_dag2
+P	Une dague vicieuse de throg.
+L	item_dag3
+P	Cette dague est faite d'Ombre.
+L	item_dag4
+P	Une dague très aiguisée.
+L	item_dag5
+P	La lame est chaude.
+L	item_dart
+P	Une fléchette à lancer.
+L	item_dowl
+P	Une cheville en bois.
+L	item_drum
+P	Un tambour de fée.
+L	item_dsyf
+P	Un collier de marguerites.
+L	item_dsyt
+P	Un collier de marguerites.
+L	item_feth
+P	Des plumes.
+L	item_fidl
+P	Un violon.
+L	item_flnt
+P	Silex de couleur et texture étranges.
+L	item_flw1
+P	Digitale.
+L	item_flw2
+P	Glaïeul.
+L	item_flw3
+P	Primevère.
+L	item_flw4
+P	St. John's Wort.
+L	item_flw5
+P	Thym sauvage.
+L	item_frot
+P	Nourriture throg malodorante.
+L	item_gem1
+P	Une grosse pierre précieuse.
+L	item_gem2
+P	Une grosse pierre précieuse noire.
+L	item_gem3
+P	Une pierre précieuse bleue.
+L	item_gem4
+P	Une pierre précieuse verte.
+L	item_gem5
+P	Une pierre précieuse verte.
+L	item_ham1
+P	Un marteau ordinaire.
+L	item_ham2
+P	Un marteau d'arme.
+L	item_ham3
+P	Ce marteau est en glace.
+L	item_ham4
+P	Ca ressemble à un casse-os.
+L	item_ham5
+P	Ce marteau est fait d'Ombre.
+L	item_ham6
+P	Un marteau en pierre.
+L	item_hed1
+P	Un heaume légèrement martelé.
+L	item_hed2
+P	Un heaume fabriqué par des nains.
+L	item_hed3
+P	Un heaume asiatique.
+L	item_hed4
+P	Un bonnet de bouffon.
+L	item_hed5
+P	Un casque ancien. Semble magique.
+L	item_horn
+P	Un cor. Semble magique.
+L	item_ky01
+P	Clé du Corps.
+L	item_ky02
+P	Clé de cuivre.
+L	item_ky03
+P	Clé de bronze.
+L	item_ky04
+P	Une clé. Ressemble à un aigle.
+L	item_ky05
+P	La Clé du Coeur.
+L	item_ky06
+P	Clé de fer.
+L	item_ky07
+P	Clé d'ivoire.
+L	item_ky08
+P	Grande clé d'or.
+L	item_ky09
+P	Grande clé d'argent.
+L	item_ky11
+P	Clé de l'Esprit.
+L	item_ky12
+P	Clé throg.
+L	item_ky13
+P	Une clé de crâne.
+L	item_ky14
+P	Clé de l'Ame.
+L	item_ky15
+P	Clé d'acier.
+L	item_ky16
+P	Un triangle.
+L	item_ky17
+P	Une clé. Ressemble à un loup.
+L	item_ky18
+P	Une clé très solide.
+L	item_ky19
+P	Moitié d'une clé très solide.
+L	item_ky20
+P	Moitié d'une clé très solide.
+L	item_ky21
+P	Une clé très solide.
+L	item_ky22
+P	Une clé avec une petite sphère.
+L	item_ky23
+P	Une clé throg.
+L	item_kyrg
+P	Un anneau de clé.
+L	item_leg1
+P	Jambières en cuir.
+L	item_leg2
+P	Jambières métalliques.
+L	item_leg3
+P	Jambières métalliques anciennes. Magiques.
+L	item_leg4
+P	Une jupe en cotte de mailles.
+L	item_leg5
+P	Une jupe en cotte de mailles. Magique.
+L	item_leg6
+P	Une jupe en cotte de mailles finement tissées.
+L	item_leg7
+P	Jambières métalliques pour nains.
+L	item_leg8
+P	Pantalons verts grossiers.
+L	item_meal
+P	Ahh...,ça sent la cuisine de maman.
+L	item_moss
+P	Mousse collante.
+L	item_msh1
+P	Un champignon rouge.
+L	item_msh2
+P	Un champignon tavelé.
+L	item_msh3
+P	Un champignon vert.
+L	item_nck1
+P	Un pendentif magique.
+L	item_nck2
+P	Un médaillon en forme de fer à cheval.
+L	item_nck3
+P	Un pendentif throg.
+L	item_merc
+P	Sphère d'Hélion.
+L	item_venu
+P	Sphère d'Aquila.
+L	item_eart
+P	Sphère de Thera.
+L	item_mars
+P	Sphère d'Azrael.
+L	item_jupi
+P	Sphère de Marif.
+L	item_satu
+P	Sphère d'Afri.
+L	item_uran
+P	Sphère de Safrinni.
+L	item_nept
+P	Sphère de Yoth-soggoth.
+L	item_plut
+P	Sphère de Kor-soggoth.
+L	item_pik1
+P	Une pioche de nain.
+L	item_pik2
+P	Une pioche mal faite.
+L	item_port
+P	Un portrait.
+L	item_po01
+P	Décanteur avec un breuvage rouge.
+L	item_po02
+P	Potion verte légère.
+L	item_po03
+P	Petite fiole.
+L	item_po04
+P	Breuvage throg odorant.
+L	item_po05
+P	Potion bleue pétillante.
+L	item_po06
+P	Throg portant une fiole de pierre, ça pue !
+L	item_po07
+P	Décanteur avec un breuvage vert.
+L	item_po08
+P	Une potion saine.
+L	item_po09
+P	Une potion saine.
+L	item_po10
+P	Décanteur vide.
+L	item_rc01
+P	Une baguette magique de rune.
+L	item_rc02
+P	Un jeteur de rune throg.
+L	item_rc03
+P	Un sceptre de rune.
+L	item_rc04
+P	Un bâton de rune en argent.
+L	item_rc05
+P	Un bâton d'elfe.
+L	item_rng1
+P	Anneau de canard.
+L	item_rng2
+P	Anneau en pierre de chance.
+L	item_rng3
+P	Anneau de déflexion magique.
+L	item_rng4
+P	Anneau de résistance au poison.
+L	item_rng5
+P	Anneau d'armure magique.
+L	item_rope
+P	Une corde et un crochet.
+L	item_rot1
+P	Une racine qui sent bon.
+L	item_rot2
+P	Une racine qui sent vraiment bon.
+L	item_rot3
+P	Une racine qui sent vraiment bon.
+L	item_scr1
+P	Un morceau de parchemin.
+L	item_scr2
+P	Un morceau de parchemin.
+L	item_scr3
+P	Un morceau de parchemin.
+L	item_scr4
+P	Un morceau de parchemin.
+L	item_scr5
+P	Un morceau de parchemin.
+L	item_shd1
+P	Un petit bouclier en bois.
+L	item_shd2
+P	Un petit bouclier en métal.
+L	item_shd3
+P	Un petit bouclier en cuir travaillé.
+L	item_shd4
+P	Ce bouclier semble magique.
+L	item_shda
+P	Un morceau de l'Ombre elle-même.
+L	item_shdb
+P	Un morceau de l'Ombre elle-même.
+L	item_shit
+P	Une pile de_ pourquoi l'ai-je pris?
+L	item_shrd
+P	Un morceau de miroir sombre.
+L	item_sp01
+P	Un grand carreau en baliste.
+L	item_sp02
+P	Un javelot.
+L	item_sp03
+P	Cet épieu est fait de l'Ombre elle-même.
+L	item_sp04
+P	Un épieu en pierre.
+L	item_spk1
+P	Une pique en fer.
+L	item_spk2
+P	Une pique en fer.
+L	item_ss__
+P	Une pique en fer.
+L	item_ssa_
+P	Un morceau d'un dispositif bizarre.
+L	item_ssb_
+P	Un morceau d'un dispositif bizarre.
+L	item_ssc_
+P	Un morceau d'un dispositif bizarre.
+L	item_stat
+P	Une statue en marbre.
+L	item_stf1
+P	Un bâton de combat.
+L	item_stf2
+P	Un bateau en mithril.
+L	item_swd1
+P	Une épée de nain.
+L	item_swd2
+P	Une latte.
+L	item_swd3
+P	Une rapière.
+L	item_swd4
+P	Epée faite de l'Ombre elle-même.
+L	item_swd5
+P	L'épée du Shadowking.
+L	item_swd6
+P	Une épée cassée et inutilisable.
+L	item_swd7
+P	Une épée en pierre.
+L	item_trs1
+P	Un plastron en cuir,
+L	item_trs2
+P	Un plastron en argent.
+L	item_trs3
+P	Un plastron ancien . Magique.
+L	item_trs4
+P	Une jupe en cotte de maille.
+L	item_trs5
+P	Une jupe en cotte de maille. Magique.
+L	item_trs6
+P	Une jupe en cotte de maille finement tissée.
+L	item_trs7
+P	Haut de maille en plaques pour nain.
+L	item_trs8
+P	Cette jupe est à l'envers.
+L	item_wine
+P	Outre à vin.
+L	item_yang
+P	Un symbole mystique.
+L	item_yin
+P	Un symbole mystique.
+L	item_nck2
+P	Un pendentif en fer à cheval.
+L	item_nck3
+P	Un pendentif throg.
+L	item_boulder
+P	Oh, je suis fort.
+L	item_bucket
+P	Un sceau.
+L	item_rc06
+P	Un jeteur de rune cassé.
+L	item_shad_orb
+P	Sphère de Khull Khuum.
+L	level01_y24_x14a
+P	Ce journal enregistrera le déroulement de mon voyage. Le miroir 
+P	mystique sert à me voir et à voir ceux qui voyagent avec moi. 
+P	Je peux porter tous mes articles en les plaçant sur le parchemin, 
+P	sa magie les transformera en simples dessins.
+L	level01_y24_x14b
+P	Thera a pu se libérer mais elle fut piégée par le 
+P	Shadowking. Je dois trouver la Sphère de Thera !
+L	level02_y04_x12a
+P	Wahooka a dit de faire attention aux pièges.
+L	level02_y04_x12b
+P	Fouillez les égouts sous Stonekeep pour trouver 
+P	la clé des Territoires souterrains.
+L	level02_y04_x12c
+P	Pour réussir dans ma quête, je dois trouver toutes les sphères.
+L	level03_y09_x30
+P	Les nains ont construit un système d'écoulement dans les égouts 
+P	sous Stonekeep.
+L	level03_y12_x22
+P	Les contrôles du système d'écoulement sont au niveau plus bas 
+P	de Stonekeep.
+L	level04b_y10_x02
+P	Ettin a la clé.
+L	level04b_y14_x21
+P	L'entrée du Temple Throg est à l'ouest du SFL.
+L	level04b_y04_x32
+P	Les throgs utilisent les shargas comme esclaves.
+L	level05a_y15_x29
+P	Wahooka a dit de garder l'oeil sur le dieu du temple Throg.
+L	level05a_y01_x26
+P	Attention à la pièce carrée ! D3G2G4D2D
+L	level05b_y05_x18
+P	Dombur a dit que les Throgs adoraient Throggi et Throggi est 
+P	probablement Khull-Khuum.
+L	level06a_y20_x14a
+P	Les throgs ont probablement une manière de passer 
+P	leurs glyphes magiques.
+L	level06a_y20_x14b
+P	Les throgs ont peut-être une manière de désarmer 
+P	leurs pièges à glyphes.
+L	level06a_y20_x14c
+P	Les prêtres throgs peuvent passer leur glyphes. Skuz pense que 
+P	c'est à cause de leurs 'chapeaux'.
+L	level06b_y16_x21
+P	Les throgs ont enchaîné le Dragon Vermatrix avec une serrure 
+P	magique. La clé a été cassée en deux morceaux.
+L	level08_y02_x36a
+P	Les fées ont une Cour Invisible.
+L	level08_y02_x36b
+P	Les Ice shargas sont bons.
+L	level08_y02_x36c
+P	Lament se trouve là où sont les trolls.
+L	level08_y02_x36d
+P	Les trolls haïssent les cloches.
+L	level08_y03_x31a
+P	Sweetie veut un collier de marguerites.
+L	level08_y03_x31b
+P	Roses vers le bas et tourner deux fois.
+L	level08_y18_x13a
+P	Surly veut un gâteau de fée.
+L	level08_y18_x13b
+P	La clé d'argent vous aidera à voir la Reine.
+L	level08_y11_x17a
+P	Je dois voir la Reine.
+L	level08_y11_x17b
+P	Giggle a besoin de son livre de poèmes.
+L	level08_y11_x17c
+P	Je saurai où va la clé en or.
+L	level08_y11_x17d
+P	C'est peut-être Invisible car il a besoin de fleurs.
+L	level08_y30_x35
+P	Le millepertuis est une bonne fleur.
+L	level08_y15_x01
+P	Faut à Snort bouteille, thym et mousse.
+L	level08_y15_x21a
+P	Chuckle veut du breuvage de Snort.
+L	level08_y15_x21b
+P	Besoin d'un trèfle à quatre feuilles pour voir les trolls.
+L	level08_y18_x02a
+P	Winkle veut le Dernier Livre des Elfes.
+L	level08_y18_x02b
+P	Une pique en fer écarte les trolls.
+L	level08_y24_x17a
+P	Terre des morts-vivants par une porte ancienne.
+L	level08_y24_x17b
+P	Besoin de magie contre les morts-vivants.
+L	level08_y12_x14a
+P	Regardez le dragon.
+L	level08_y12_x14b
+P	Délivrez le dragon.
+L	level08_y12_x08a
+P	Chuckle a besoin de charbon et de parchemin.
+L	level08_y12_x08b
+P	Portez le portrait à la reine.
+L	level08_y13_x04a
+P	Winkle veut son tambour.
+L	level08_y13_x04b
+P	Les trolls n'aiment pas les cloches.
+L	level08_y05_x04a
+P	Binkle veut son violon.
+L	level08_y05_x04b
+P	Méchant troll à l'ouest.
+L	level10a_y28_x13
+P	Le centre est la clé.
+L	level10a_y07_x08
+P	J'ai foncé dans la pierre, jusqu'à ne pouvoir plus loin  aller, 
+P	me détourner ne fit rien, revenant en arrière j'ai gagné 
+P	quand je pensais échouer.
+L	level10a_y15_x25
+P	Tout n'est pas comme il paraît dans le centre.
+L	level10a_y02_x15
+P	Une grande magie attend ceux qui sont patients dans le centre.
+L	level10a_y18_x18
+P	Attention au gardien à la porte !
+L	level10b_y19_x06
+P	L'avarice ferme toutes les portes.
+L	level10b_y05_x19a
+P	Le Scourge a été banni et exilé vers les ombres.
+L	level10b_y05_x19b
+P	La punition est bannie dans les ombres.
+L	level12_y02_x16
+P	Thera a dit de faire confiance à ceux que je connais, mais rien 
+P	n'est comme il paraît. Thera a aussi dit que le Palais des Ombres 
+P	était une réflexion du réel.
+L	level12_y29_x20
+P	Wahooka a dit de détruire la magie là où il faisait froid 
+P	dans le Palais des Ombres.
+L	level12_y03_x03
+P	Où la réflexion ne reflète pas, fixe l'ombre en 
+P	détruisant la magie.
+L	level12_y03_x31
+P	Je suis celui qui piège sans énergie, personne n'échappe 
+P	 facilement à mon influence. Je suis au centre, et partout. Je 
+P	suis le donneur de vie, et le destructeur de tout. Mon domaine 
+P	est à moi, et personne ne me surpassera,  moi et ma vie.
+L	level12_y36_x13
+P	Lumière et ombre, ensembles, forment ma force, 
+P	forment ma forme.
+L	level12_y36_x21
+P	Je suis ombre et lumière, avec mon jumeau, je forme l'arme du 
+P	crépuscule et de  l'ombre. Craignez-moi, craignez mes pouvoirs, 
+P	formés comme toute forme peut l'être.
+L	level13a_y18_x13a
+P	Allez vite en-haut des marches. Ne quittez pas le passage principal. 
+P	Il attend dans sa salle au sommet de la tour.
+L	level13a_y18_x13b
+P	Le gardien parlait d'une lumière d'argent qui éloigne les 
+P	ombres.
+L	level13a_y14_x05
+P	Il faut avoir toutes les sphères pour franchir la porte 
+P	du temple de Thera.
+L	level13a_y09_x10
+P	Au commencement était l'Ombre et la Lumière.
+L	level13a_y02_x22
+P	C'est ainsi que l'équilibre fut rétabli à la fin.
+L	level13d_y14_x05
+P	Il faut avoir toutes les sphères pour franchir 
+P	la porte du temple de Thera.

@@ -37,7 +37,20 @@ else()
     set(STONEKEEP_WARNINGS -Wall -Wextra)
 endif()
 
+file(GLOB STONEKEEP_TRANSLATIONS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/assets/translations/*.txt")
+list(SORT STONEKEEP_TRANSLATIONS)
+set(STONEKEEP_TRANSLATION_LIST "${CMAKE_BINARY_DIR}/generated/translations.txt")
+file(CONFIGURE OUTPUT "${STONEKEEP_TRANSLATION_LIST}" CONTENT "${STONEKEEP_TRANSLATIONS}")
+set(STONEKEEP_TRANSLATION_SOURCE "${CMAKE_BINARY_DIR}/generated/translation_data.cpp")
+add_custom_command(OUTPUT "${STONEKEEP_TRANSLATION_SOURCE}"
+    COMMAND ${CMAKE_COMMAND} -DINPUT_LIST=${STONEKEEP_TRANSLATION_LIST} -DOUTPUT=${STONEKEEP_TRANSLATION_SOURCE}
+            -DSYMBOL=kTranslationFiles -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+    DEPENDS "${STONEKEEP_TRANSLATION_LIST}" ${STONEKEEP_TRANSLATIONS} "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+    COMMENT "Embedding the translated text")
+
 add_library(stonekeep_core STATIC
+    "${STONEKEEP_TRANSLATION_SOURCE}"
+    src/common/sk_l10n.c
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
@@ -54,10 +67,15 @@ add_library(stonekeep_core STATIC
     src/core/settings.cpp
     src/core/sha256.cpp
     src/core/source_files.cpp
+    src/core/text_language.cpp
+    src/core/game_text.cpp
+    src/core/ui_text.cpp
+    src/core/video_text.cpp
     src/core/zip_reader.cpp)
 target_include_directories(stonekeep_core PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_BINARY_DIR}/generated")
+target_include_directories(stonekeep_core PRIVATE "${CMAKE_SOURCE_DIR}/src/launcher")
 target_compile_definitions(stonekeep_core PRIVATE _CRT_SECURE_NO_WARNINGS)
 if(WIN32)
     target_link_libraries(stonekeep_core PUBLIC shell32 ole32)
@@ -210,6 +228,8 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/infinite_health.c
         src/runtime/damage_multiplier.c
         src/runtime/door_unlock.c
+        src/runtime/exit_text.c
+        src/runtime/movie_clock.c
         src/runtime/sprite_code.c
         src/runtime/sprite_host.c
         src/runtime/host_calls.c
@@ -297,6 +317,10 @@ endif()
 add_executable(stonekeep_validate EXCLUDE_FROM_ALL tools/validate.cpp)
 target_link_libraries(stonekeep_validate PRIVATE stonekeep_core)
 
+add_executable(stonekeep_translation_pack EXCLUDE_FROM_ALL tools/translation_pack.cpp)
+target_link_libraries(stonekeep_translation_pack PRIVATE stonekeep_core)
+target_compile_options(stonekeep_translation_pack PRIVATE ${STONEKEEP_WARNINGS})
+
 if(STONEKEEP_BUILD_TESTS)
     enable_testing()
     add_executable(stonekeep_core_tests tests/core_tests.cpp)
@@ -322,6 +346,11 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_retail_tests PRIVATE stonekeep_core)
     target_compile_options(stonekeep_retail_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME retail COMMAND stonekeep_retail_tests)
+
+    add_executable(stonekeep_l10n_tests tests/l10n_tests.cpp)
+    target_link_libraries(stonekeep_l10n_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_l10n_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME l10n COMMAND stonekeep_l10n_tests)
 
     # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (the Direct3D 11 and Win32
     # code included) and tested headless; nothing opens a window, a device or a controller.
@@ -381,6 +410,8 @@ if(STONEKEEP_BUILD_TESTS)
                  tests.test_gates.PalaceTransitionTests.test_azrael_comes_from_the_red_eye
                  tests.test_gates.PalaceTransitionTests.test_palace_key_turns_only_the_matching_lock)
         add_test(NAME campaign_finale_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.FinaleTransitionTests)
+        add_test(NAME localization_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_localization)
+        set_tests_properties(localization_unicorn PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
         set_tests_properties(campaign_transitions_unicorn campaign_early_unicorn campaign_palace_unicorn campaign_finale_unicorn
                              campaign_prerequisites_unicorn campaign_portcullis_unicorn campaign_palace_returns_unicorn
                              PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 30)
@@ -515,6 +546,20 @@ if(STONEKEEP_BUILD_TESTS)
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_compile_options(stonekeep_door_unlock_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME door_unlock COMMAND stonekeep_door_unlock_tests)
+
+    add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c)
+    target_include_directories(stonekeep_exit_text_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_exit_text_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_exit_text_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME exit_text COMMAND stonekeep_exit_text_tests)
+
+    add_executable(stonekeep_movie_clock_tests tests/movie_clock_tests.cpp src/runtime/movie_clock.c)
+    target_include_directories(stonekeep_movie_clock_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_movie_clock_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_movie_clock_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME movie_clock COMMAND stonekeep_movie_clock_tests)
 
     add_executable(stonekeep_levels_tests tests/levels_tests.cpp src/runtime/sk_levels.c
                    src/runtime/present/pointer_follow.c)

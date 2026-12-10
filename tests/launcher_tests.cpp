@@ -135,7 +135,9 @@ public:
         config.pages.push_back({"Play", "", [this](trg::Ui& ui) { sk::PlayRows(ui, play, PlayCalls()); }, nullptr, nullptr});
         config.pages.push_back({"Display", "", [this](trg::Ui& ui) { sk::DisplayRows(ui, display); }, nullptr, nullptr});
         config.pages.push_back({"Graphics", "", [](trg::Ui& ui) { sk::GraphicsRows(ui); }, nullptr, nullptr});
-        config.pages.push_back({"Gameplay", "", [](trg::Ui& ui) { sk::GameplayRows(ui); }, nullptr, nullptr});
+        config.pages.push_back({"Gameplay", "", [](trg::Ui& ui) {
+            sk::GameplayRows(ui, {{{"en", "English"}, {"pt-BR", "Portugu\xC3\xAAs (Brasil)"}}, "en"});
+        }, nullptr, nullptr});
         config.pages.push_back({"Controls", "", [this](trg::Ui& ui) { sk::ControlsRows(ui, controls); }, nullptr, nullptr});
         config.pages.push_back({"About", "", [this](trg::Ui& ui) { sk::AboutRows(ui, about, AboutCalls()); }, nullptr, nullptr});
         launcher_ = std::make_unique<trg::Launcher>(std::move(config));
@@ -314,9 +316,15 @@ void TestGameplayPageFollowsTheAlienationOne() {
     const std::string gameplay_rows = pages.substr(gameplay, pages.find("void CheatsRows") - gameplay);
     Check(graphics_rows.find("Frame rate") == std::string::npos, "Graphics no longer holds the frame rate");
     size_t at = 0;
+    const size_t language = gameplay_rows.find("ui.Combo(\"Language\", kLanguageHelp, keys::kLanguage");
+    Check(language != std::string::npos && language < gameplay_rows.find("ui.Toggle("), "Language is Gameplay's first row");
+    Check(language > gameplay_rows.find("ui.Help(kGameplayF10Help)"), "the in-game menu hint stays above the rows");
+    Check(pages.find("kLanguageHelp[] = \"Select the language used for game text and subtitles.\"") != std::string::npos,
+          "Language's help text");
+    Check(std::string(sk::settings::kLanguage) == "gameplay.language", "Language's settings.ini key");
     Check(gameplay_rows.find("\"Frame rate\"") == std::string::npos && gameplay_rows.find("kFpsLimit") == std::string::npos,
           "there is no frame rate choice: the window follows the monitor");
-    for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"",
+    for (const char* row : {"\"Frame rate in title\"", "\"Render resolution in title\"", "\"Frame counter\"", "\"Skip Dialogue\"", "\"Video Subtitles\"",
                             "\"Enable Compass\"", "\"Enable Minimap\"", "\"Reveal Full Map\"", "\"Enable Waypoints\"",
                             "\"Show Waypoint Route\"", "\"Show Objective Text\"", "\"Show Enemy Health\""}) {
         const size_t found = gameplay_rows.find(row, at);
@@ -327,6 +335,10 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(gameplay_rows.find("keys::kSkipDialogue, false, \"Off\", \"On\"") != std::string::npos, "Skip Dialogue is Off or On, Off by default");
     Check(pages.find("\"Press A or Space to advance dialogue pages or skip videos.\"") != std::string::npos,
           "Skip Dialogue says it also skips videos");
+    Check(gameplay_rows.find("keys::kVideoSubtitles, true, \"Off\", \"On\"") != std::string::npos, "Video Subtitles is Off or On, On by default");
+    Check(std::string(sk::settings::kVideoSubtitles) == "gameplay.video_subtitles", "Video Subtitles' settings.ini key");
+    Check(pages.find("\"Shows subtitles in the chosen language over the movies, where people speak.\"") != std::string::npos,
+          "Video Subtitles' help text");
     Check(gameplay_rows.find("Infinite Health") == std::string::npos && gameplay_rows.find("Unlock All Doors") == std::string::npos &&
               gameplay_rows.find("Damage Multiplier") == std::string::npos && gameplay_rows.find("Unarmed Damage") == std::string::npos,
           "the cheats are not repeated in Gameplay");
@@ -497,7 +509,7 @@ void TestLauncherSourcesAreNotDoubleEncoded() {
         for (const std::string& mark : marks) Check(text.find(mark) == std::string::npos, "no double-encoded UTF-8 in the sources");
     }
     const std::string main = ReadSource("src/launcher/main.cpp");
-    Check(main.find(R"(\xC2\xB7  " + FormatBytes)") != std::string::npos, "the Ready to play detail separates with a middle dot");
+    Check(main.find(R"(%s  \xC2\xB7  %s imported)") != std::string::npos, "the Ready to play detail separates with a middle dot");
 }
 
 } // namespace

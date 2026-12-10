@@ -1,0 +1,374 @@
+# Stonekeep Recompiled interface text 1
+Play	Spielen
+Display	Anzeige
+Graphics	Grafik
+Gameplay	Spielverhalten
+Cheats	Cheats
+Controls	Steuerung
+About	Info
+Import your original Stonekeep installation and start the game.	Importiere deine originale Stonekeep-Installation und starte das Spiel.
+Window, monitor, graphics card and presentation.	Fenster, Monitor, Grafikkarte und Darstellung.
+Filters, integer scaling, color and frame rate.	Filter, ganzzahlige Skalierung, Farbe und Bildrate.
+What the game shows over the picture.	Was das Spiel über dem Bild anzeigt.
+Optional advantages. Everything is Off by default.	Optionale Vorteile. Alles ist standardmäßig ausgeschaltet.
+Keyboard, mouse and gamepad.	Tastatur, Maus und Gamepad.
+This port, and where your files and settings live.	Dieser Port und der Ort deiner Dateien und Einstellungen.
+RECOMPILED   ·   	REKOMPILIERT   ·   
+BY SAULOB	VON SAULOB
+Sponsor on GitHub	Auf GitHub unterstützen
+Play applies the changes. Save keeps them without starting.	Spielen übernimmt die Änderungen. Speichern behält sie, ohne zu starten.
+Enter  Play     Alt+F4  Quit     Ctrl+S  Save	Eingabe  Spielen     Alt+F4  Beenden     Ctrl+S  Speichern
+PLAY	SPIELEN
+Quit	Beenden
+Save	Speichern
+Cancel	Abbrechen
+All files	Alle Dateien
+Select the Stonekeep installation to reinstall from	Wähle die Stonekeep-Installation für die Neuinstallation
+Select your Stonekeep installation folder	Wähle den Ordner deiner Stonekeep-Installation
+Ready to play · %s	Bereit zum Spielen · %s
+Game files needed	Spieldateien erforderlich
+%s  ·  %s imported	%s  ·  %s importiert
+Text %s, voices %s	Text: %s, Stimmen: %s
+Import the game from your Stonekeep installation.	Importiere das Spiel aus deiner Stonekeep-Installation.
+The game is running	Das Spiel läuft
+Close it before starting it again.	Schließe es, bevor du es erneut startest.
+The installed game was not changed.	Das installierte Spiel wurde nicht verändert.
+The last session ended unexpectedly	Die letzte Sitzung wurde unerwartet beendet
+The game exited with code %d.	Das Spiel wurde mit dem Code %d beendet.
+Session log	Sitzungsprotokoll
+The previous session's log stays in the logs folder.	Das Protokoll der vorherigen Sitzung bleibt im Protokollordner.
+Open logs folder	Protokollordner öffnen
+Game version	Spielversion
+Each imported release keeps its own files and saves. Play starts the one chosen here.	Jede importierte Version behält ihre eigenen Dateien und Spielstände. Spielen startet die hier gewählte.
+Game files	Spieldateien
+Import or Reinstall Game...	Spiel importieren oder neu installieren...
+Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.	Importiere deine originale Stonekeep-Installation und leg los. Eine Neuinstallation behält deine Spielstände und Einstellungen.
+Supported versions	Unterstützte Versionen
+GOG - English	GOG - Englisch
+GOG - French	GOG - Französisch
+GOG - German	GOG - Deutsch
+GOG - Brazilian Portuguese	GOG - brasilianisches Portugiesisch
+Original CD-ROM - English	Original-CD-ROM - Englisch
+Last imported from	Zuletzt importiert aus
+GOG.com English	GOG.com Englisch
+GOG.com French	GOG.com Französisch
+GOG.com German	GOG.com Deutsch
+GOG.com Brazilian Portuguese	GOG.com brasilianisches Portugiesisch
+Retail CD-ROM English	Handels-CD-ROM Englisch
+GOG.com French (French executable)	GOG.com Französisch (französische EXE)
+GOG.com German (German executable)	GOG.com Deutsch (deutsche EXE)
+GOG.com Brazilian Portuguese (Portuguese executable)	GOG.com brasilianisches Portugiesisch (portugiesische EXE)
+English	Englisch
+French	Französisch
+German	Deutsch
+Brazilian Portuguese	brasilianisches Portugiesisch
+Display mode	Anzeigemodus
+Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.	Randloser Vollbildmodus füllt den Monitor. F11 oder Alt+Eingabe wechselt während des Spiels.
+Windowed	Fenster
+Borderless Fullscreen	Randloser Vollbildmodus
+Window size	Fenstergröße
+The game window's size in pixels in Windowed mode. Auto opens the window where and as large as it was last left. This is only the output size: the game still draws its original 320x200 picture (640x480 for movies) and it is scaled to the window.	Die Größe des Spielfensters in Pixeln im Fenstermodus. Auto öffnet das Fenster dort und in der Größe, in der es zuletzt verlassen wurde. Das ist nur die Ausgabegröße: Das Spiel zeichnet weiterhin sein Originalbild mit 320x200 (640x480 für Videos), das auf das Fenster skaliert wird.
+Auto (the last window size)	Auto (die zuletzt verwendete Fenstergröße)
+Monitor	Monitor
+The display the game opens on.	Der Monitor, auf dem sich das Spiel öffnet.
+Display %d	Monitor %d
+Display %d (primary)	Monitor %d (primär)
+Display %d (not connected)	Monitor %d (nicht verbunden)
+Graphics card	Grafikkarte
+Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.	Wählt die Grafikkarte, die das Spiel darstellt. Ist die gewählte Karte nicht mehr verfügbar, wird die erste verfügbare Karte verwendet.
+No Direct3D 11 graphics card was found: the game draws with WARP or GDI.	Es wurde keine Direct3D-11-Grafikkarte gefunden: Das Spiel zeichnet mit WARP oder GDI.
+VSync	VSync
+On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.	Ein verhindert Bildreißen. Aus erlaubt es, für die niedrigste Latenz und G-Sync/FreeSync.
+Presentation	Darstellung
+How the picture fits a window or display of another shape. Letterbox keeps the original 4:3 shape (movies their own) with black bars; Stretch fills the window.	Wie das Bild in ein Fenster oder einen Monitor anderer Form passt. Letterbox behält das originale 4:3-Format (Videos ihr eigenes) mit schwarzen Balken; Strecken füllt das Fenster.
+Letterbox	Letterbox
+Stretch	Strecken
+Off	Aus
+On	Ein
+Hidden	Verborgen
+Shown	Angezeigt
+Renderer	Renderer
+Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.	Original zeigt das Bild, das das Spiel mit 320 x 200 zeichnet. Erweitert setzt das Verlies aus den eigenen dekomprimierten Sprites des Spiels auf der GPU in der Renderauflösung zusammen, sodass skalierte Sprites die Details behalten, die das 320-x-200-Bild verliert; die Oberfläche und alles andere wird so gezeigt, wie das Spiel es zeichnet. Benötigt Direct3D 11; Original wird verwendet, wenn es nicht läuft.
+Original	Original
+Enhanced	Erweitert
+Render resolution	Renderauflösung
+The size the Enhanced renderer composes the picture at, always 4:3. The 1920 x 1080, 2560 x 1440 and 3840 x 2160 choices compose the 4:3 picture at that monitor height (1440 x 1080, 1920 x 1440, 2880 x 2160). The Filter then scales it to the window.	Die Größe, in der der erweiterte Renderer das Bild zusammensetzt, immer 4:3. Die Auswahl 1920 x 1080, 2560 x 1440 und 3840 x 2160 setzt das 4:3-Bild in dieser Monitorhöhe zusammen (1440 x 1080, 1920 x 1440, 2880 x 2160). Der Filter skaliert es dann auf das Fenster.
+1920 x 1080 (4:3 picture)	1920 x 1080 (4:3-Bild)
+2560 x 1440 (4:3 picture)	2560 x 1440 (4:3-Bild)
+3840 x 2160 (4:3 picture)	3840 x 2160 (4:3-Bild)
+Filter	Filter
+How the picture is scaled. Nearest Neighbor shows the original pixels, hard-edged. Bilinear is a plain smooth scale with no sharpening. Sharp is the best quality: the interface and text stay crisp (sharp-bilinear) and, with the Enhanced renderer, sprites are enlarged once with Catmull-Rom and FidelityFX CAS. F12 switches while playing.	Wie das Bild skaliert wird. Nächster Nachbar zeigt die Originalpixel mit harten Kanten. Bilinear ist eine einfache, weiche Skalierung ohne Schärfung. Scharf bietet die beste Qualität: Oberfläche und Text bleiben klar (Sharp-Bilinear) und beim erweiterten Renderer werden Sprites einmal mit Catmull-Rom und FidelityFX CAS vergrößert. F12 wechselt während des Spiels.
+Nearest Neighbor	Nächster Nachbar
+Bilinear	Bilinear
+Sharp	Scharf
+Integer scaling	Ganzzahlige Skalierung
+Scales the picture by whole multiples of its pixels, so every pixel is the same size, with black borders around it. Square pixels: the picture is a little wider than its original 4:3 shape.	Skaliert das Bild in ganzzahligen Vielfachen seiner Pixel, sodass jedes Pixel gleich groß ist, mit schwarzen Rändern darum. Quadratische Pixel: Das Bild ist etwas breiter als sein ursprüngliches 4:3-Format.
+Vivid color	Lebendige Farben
+More saturated colors and a little more contrast. F9 switches while playing.	Gesättigtere Farben und etwas mehr Kontrast. F9 wechselt während des Spiels.
+Video enhancements	Videoverbesserung
+Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.	Videos werden einmal aus dem vom Spiel dekodierten Bild (432 x 320) skaliert, nicht aus dem auf 576 x 320 verbreiterten Bild: Die 8-x-8-Blockkanten des Codecs werden dort geglättet, wo das Bild glatt ist, das Dithering der Palette wird geglättet und die Skalierung ist Catmull-Rom. Aus zeigt das Bild des Players selbst durch den Filter. Benötigt Direct3D 11.
+Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.	Drücke im Spiel F10, um das Einstellungsmenü zu öffnen. Kompatible Optionen lassen sich dort während des Spielens ändern.
+Language	Sprache
+Select the language used for game text and subtitles.	Wähle die Sprache für Spieltexte und Untertitel.
+Frame rate in title	Bildrate im Titel
+Shows the frame rate the window presents in its title: Stonekeep Recompiled | FPS: 60.00	Zeigt die vom Fenster dargestellte Bildrate im Titel an: Stonekeep Recompiled | FPS: 60.00
+Render resolution in title	Renderauflösung im Titel
+Shows the resolution the picture is drawn at in the window title: Stonekeep Recompiled | 1440x1080. It is the Enhanced renderer's composition size, or the game's own framebuffer (320x200, 640x480 in movies) with the Original renderer; never the size of the window.	Zeigt die Auflösung, in der das Bild gezeichnet wird, im Fenstertitel an: Stonekeep Recompiled | 1440x1080. Es ist die Kompositionsgröße des erweiterten Renderers oder der eigene Framebuffer des Spiels (320x200, 640x480 in Videos) beim Original-Renderer; nie die Fenstergröße.
+Frame counter	Bildzähler
+Shows the presented frame rate and frame time in a corner of the game. F6 shows or hides it while playing.	Zeigt die dargestellte Bildrate und Bildzeit in einer Ecke des Spiels an. F6 blendet es während des Spiels ein oder aus.
+Skip Dialogue	Dialoge überspringen
+Press A or Space to advance dialogue pages or skip videos.	Drücke A oder die Leertaste, um Dialogseiten weiterzuschalten oder Videos zu überspringen.
+Video Subtitles	Video-Untertitel
+Shows subtitles in the chosen language over the movies, where people speak.	Zeigt Untertitel in der gewählten Sprache über den Videos, in denen gesprochen wird.
+Enable Compass	Kompass aktivieren
+Shows a compass at the top of the game picture that turns with the party.	Zeigt oben im Spielbild einen Kompass, der sich mit der Gruppe dreht.
+Enable Minimap	Minikarte aktivieren
+Shows a minimap of the explored dungeon in the bottom left corner of the game picture, turning with the party.	Zeigt unten links im Spielbild eine Minikarte des erkundeten Verlieses, die sich mit der Gruppe dreht.
+Reveal Full Map	Ganze Karte aufdecken
+Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.	Deckt unerkundete Bereiche auf der Minikarte auf, ohne deinen Spielstand oder den Erkundungsfortschritt im Spiel zu ändern.
+Enable Waypoints	Wegpunkte aktivieren
+Marks the current objective on the compass and the minimap, with its distance in steps under the compass. The game sets the objectives itself; F1 (View on the controller) shows the Map & Objectives panel at any time.	Markiert das aktuelle Ziel auf Kompass und Minikarte, mit seiner Entfernung in Schritten unter dem Kompass. Das Spiel legt die Ziele selbst fest; F1 (Ansicht am Controller) zeigt jederzeit das Panel Karte und Ziele.
+Show Waypoint Route	Wegpunktroute anzeigen
+Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.	Zeichnet den Weg zum aktuellen Ziel auf der Minikarte und zeigt, in welche Richtung der nächste Schritt geht. Erfordert Wegpunkte aktivieren.
+Show Objective Text	Zieltext anzeigen
+Shows the current objective under the compass, hidden while a character speaks.	Zeigt das aktuelle Ziel unter dem Kompass an, verborgen, während eine Figur spricht.
+Show Enemy Health	Gegnergesundheit anzeigen
+Shows the health of the enemies in reach as a bar. Display only: the game is not changed.	Zeigt die Gesundheit der Gegner in Reichweite als Balken an. Nur Anzeige: Das Spiel wird nicht verändert.
+Infinite Health	Unendliche Gesundheit
+Prevents the player from losing health or dying from damage.	Verhindert, dass der Spieler Gesundheit verliert oder durch Schaden stirbt.
+Unlock All Doors	Alle Türen entsperren
+Allows locked doors to be opened without keys while preserving essential story events.	Erlaubt es, verschlossene Türen ohne Schlüssel zu öffnen, und bewahrt dabei die wesentlichen Story-Ereignisse.
+Unarmed Damage	Schaden ohne Waffe
+Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Lässt unbewaffnete Angriffe auch gegen gepanzerte Gegner Schaden verursachen. Funktioniert mit dem Schadensmultiplikator.
+Damage Multiplier	Schadensmultiplikator
+Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multipliziert den Schaden, den Drake Gegnern nach Abzug der Rüstung zufügt. Treffer ohne Schaden bleiben bei null. 1x ist das Originalspiel.
+Gamepad	Gamepad
+Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox-Controller (XInput) funktionieren ohne Einrichtung, gleichzeitig mit Tastatur und Maus, und können jederzeit verbunden oder getrennt werden.
+Connected controller	Verbundener Controller
+Controller	Controller
+None connected	Keiner verbunden
+Off ignores the controller.	Aus ignoriert den Controller.
+Cursor speed	Cursorgeschwindigkeit
+How fast the right stick moves the mouse cursor, in percent of the default speed.	Wie schnell der rechte Stick den Mauszeiger bewegt, in Prozent der Standardgeschwindigkeit.
+Stick deadzone	Stick-Totzone
+How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.	Wie weit sich ein Stick bewegen muss, bevor er zählt. Erhöhe den Wert, wenn Cursor oder Gruppe bei ruhendem Stick abdriften.
+Trigger threshold	Trigger-Schwelle
+How far LT and RT are pressed before they click.	Wie weit LT und RT gedrückt werden müssen, bevor sie auslösen.
+Gamepad controls	Gamepad-Steuerung
+Left stick	Linker Stick
+Step forward and back, turn left and right (the arrow keys)	Vor- und zurücktreten, nach links und rechts drehen (die Pfeiltasten)
+D-pad	Steuerkreuz
+The arrow keys, as the left stick	Die Pfeiltasten, wie der linke Stick
+Right stick	Rechter Stick
+Mouse cursor	Mauszeiger
+F10 menu	F10-Menü
+D-pad or left stick, A change, B close	Steuerkreuz oder linker Stick, A ändern, B schließen
+Left mouse button	Linke Maustaste
+Right mouse button	Rechte Maustaste
+Space (skip speech and movies)	Leertaste (Sprache und Videos überspringen)
+Esc (game menu)	Esc (Spielmenü)
+Enter (pause speech)	Eingabe (Sprache anhalten)
+Not bound	Nicht belegt
+View (Back)	Ansicht (Zurück)
+Menu (Start)	Menü (Start)
+Left stick click	Linker Stick gedrückt
+Right stick click	Rechter Stick gedrückt
+Gamepad bindings	Gamepad-Belegung
+Choosing a button another action uses gives that action this one's button. The sticks and the d-pad are fixed.	Wählst du eine Taste, die eine andere Aktion nutzt, erhält diese die Taste der aktuellen. Die Sticks und das Steuerkreuz sind fest.
+Gamepad defaults	Gamepad-Standardwerte
+Puts the gamepad buttons and settings back to their defaults.	Setzt die Gamepad-Tasten und -Einstellungen auf ihre Standardwerte zurück.
+Reset to defaults	Auf Standard zurücksetzen
+Put every gamepad setting back to its default?	Alle Gamepad-Einstellungen auf Standard zurücksetzen?
+Reset	Zurücksetzen
+Gamepad settings reset to defaults.	Gamepad-Einstellungen auf Standard zurückgesetzt.
+Keyboard & Mouse	Tastatur und Maus
+The game's own keyboard and mouse controls. They keep working while a controller is connected. Mouse speed is the game's own Mouse Sensitivity in its Options menu.	Die eigenen Tastatur- und Maussteuerungen des Spiels. Sie funktionieren weiter, während ein Controller verbunden ist. Die Mausgeschwindigkeit ist die spieleigene Mausempfindlichkeit in seinem Optionsmenü.
+Port hotkeys	Port-Tastenkürzel
+Map & Objectives	Karte und Ziele
+Settings menu	Einstellungsmenü
+Windowed / Borderless Fullscreen	Fenster / Randloser Vollbildmodus
+F11 or Alt+Enter	F11 oder Alt+Eingabe
+Next filter	Nächster Filter
+Exit	Beenden
+Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. PC-Port auf Basis statischer Rekompilierung: Das DOS-Spiel von 1995 läuft als nativer x64-Code unter modernem Windows und wird mit Direct3D 11 dargestellt. Es sind keine Spieldateien enthalten; das Spiel läuft von der eigenen Installation des Spielers. Port von saulob, rekompiliert mit pcrecomp von sp00nz. Originalspiel von Interplay.
+Not installed	Nicht installiert
+Port version	Port-Version
+Game edition	Spielausgabe
+Text language	Textsprache
+Voice language	Sprachausgabe
+Platform	Plattform
+Direct3D 11 (the original 320x200 picture, scaled)	Direct3D 11 (das Originalbild mit 320x200, skaliert)
+Windows x64	Windows x64
+This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.	Dieser Open-Source-PC-Port wird in meiner Freizeit gepflegt und entwickelt. Wenn dir das Projekt gefällt und du die Weiterentwicklung unterstützen möchtest, kannst du meine Arbeit auf GitHub sponsern.
+Support is completely optional and helps support ongoing improvements and future projects.	Die Unterstützung ist völlig freiwillig und trägt zu laufenden Verbesserungen und künftigen Projekten bei.
+The original files the installer prepared. The game never writes here.	Die vom Installer vorbereiteten Originaldateien. Das Spiel schreibt hier nie.
+Open game folder	Spielordner öffnen
+Saves and settings	Spielstände und Einstellungen
+Saved games, the game's own configuration and the settings file.	Gespeicherte Spiele, die eigene Konfiguration des Spiels und die Einstellungsdatei.
+Open saves and settings folder	Ordner mit Spielständen und Einstellungen öffnen
+Settings file	Einstellungsdatei
+Launcher choices stored as plain text.	Die Auswahl des Launchers, als reiner Text gespeichert.
+Show settings file	Einstellungsdatei anzeigen
+Reset settings	Einstellungen zurücksetzen
+Put the launcher and display settings back to their defaults. Saves and the imported game are kept.	Setzt die Einstellungen von Launcher und Anzeige auf die Standardwerte zurück. Spielstände und das importierte Spiel bleiben erhalten.
+Reset all settings	Alle Einstellungen zurücksetzen
+Put every setting back to its default?	Alle Einstellungen auf Standard zurücksetzen?
+Diagnostics	Diagnose
+Detailed logging	Detaillierte Protokollierung
+Keeps logs for normal sessions. A session that ends with an error, or has a crash report or a capture, keeps its log.	Behält Protokolle auch für normale Sitzungen. Eine Sitzung, die mit einem Fehler endet oder einen Absturzbericht oder eine Aufnahme hat, behält ihr Protokoll.
+Logs folder	Protokollordner
+Session logs, crash reports, minidumps and Alt+F8 captures.	Sitzungsprotokolle, Absturzberichte, Minidumps und Alt+F8-Aufnahmen.
+Libraries	Bibliotheken
+Wait for the search or the import to finish.	Warte, bis die Suche oder der Import abgeschlossen ist.
+Import the original game first: see the Play page.	Importiere zuerst das Originalspiel: siehe Seite Spielen.
+The game is running already.	Das Spiel läuft bereits.
+Settings saved. Starting game...	Einstellungen gespeichert. Spiel wird gestartet...
+Settings reset to defaults. Save or press Play to keep them.	Einstellungen auf Standard zurückgesetzt. Speichere oder drücke Spielen, um sie zu behalten.
+Import the game files first.	Importiere zuerst die Spieldateien.
+Wait for the import to finish.	Warte, bis der Import abgeschlossen ist.
+Searching for Stonekeep installations...	Suche nach Stonekeep-Installationen...
+Searching: %d folders, in %s	Suche: %d Ordner, in %s
+Reading the folder...	Ordner wird gelesen...
+Copying %s	Kopiere %s
+Search cancelled. Nothing was changed.	Suche abgebrochen. Es wurde nichts geändert.
+Game imported. Ready to play.	Spiel importiert. Bereit zum Spielen.
+The import failed its check.	Der Import hat die Prüfung nicht bestanden.
+The import failed its check	Der Import hat die Prüfung nicht bestanden
+Import failed	Import fehlgeschlagen
+Import failed: %s	Import fehlgeschlagen: %s
+Import cancelled. Nothing was changed.	Import abgebrochen. Es wurde nichts geändert.
+No installation can be imported	Keine Installation kann importiert werden
+The folder cannot be imported	Der Ordner kann nicht importiert werden
+It is not a supported Stonekeep installation	Das ist keine unterstützte Stonekeep-Installation
+The search failed	Die Suche ist fehlgeschlagen
+The folder could not be searched	Der Ordner konnte nicht durchsucht werden
+cancelled	abgebrochen
+Several Stonekeep installations were found	Es wurden mehrere Stonekeep-Installationen gefunden
+Choose the one to import. Only one is imported; the others stay where they are.	Wähle die zu importierende. Nur eine wird importiert; die anderen bleiben, wo sie sind.
+Import	Importieren
+Enter or double click imports the highlighted one. Controller: D-pad to move, A to import, B to cancel.	Eingabe oder Doppelklick importiert den markierten Eintrag. Controller: Steuerkreuz zum Bewegen, A zum Importieren, B zum Abbrechen.
+Original v%s, runs as v%s	Original v%s, läuft als v%s
+Ready to import	Bereit zum Import
+; the official 1.2 patch from %s is added	; der offizielle Patch 1.2 aus %s wird hinzugefügt
+; the CD is read from %s	; die CD wird aus %s gelesen
+Close	Schließen
+Settings	Einstellungen
+Enemy	Gegner
+Up/Down choose, Left/Right or Enter change, Esc or F10 close.	Hoch/Runter wählen, Links/Rechts oder Eingabe ändern, Esc oder F10 schließen.
+Borderless Fullscreen fills the monitor.	Der randlose Vollbildmodus füllt den Monitor.
+Letterbox keeps the original shape. Stretch fills the window.	Letterbox behält das Originalformat. Strecken füllt das Fenster.
+On prevents tearing.	Ein verhindert Bildreißen.
+Enhanced composes the dungeon from its sprites on the GPU.	Erweitert setzt das Verlies auf der GPU aus seinen Sprites zusammen.
+The size Enhanced composes at, 4:3.	Die Größe, in der Erweitert zusammensetzt, 4:3.
+How the original pixels are scaled. The hotkey steps to the next filter.	Wie die Originalpixel skaliert werden. Das Tastenkürzel wechselt zum nächsten Filter.
+Whole multiples of the original pixels, with black borders.	Ganzzahlige Vielfache der Originalpixel, mit schwarzen Rändern.
+More saturated colors.	Gesättigtere Farben.
+Movies: block edges softened, one smooth scale.	Videos: Blockkanten geglättet, eine weiche Skalierung.
+The presented frame rate in the window title.	Die dargestellte Bildrate im Fenstertitel.
+The resolution the picture is drawn at, in the window title.	Die Auflösung, in der das Bild gezeichnet wird, im Fenstertitel.
+The presented frame rate in the corner.	Die dargestellte Bildrate in der Ecke.
+A compass at the top of the game picture that turns with the party.	Ein Kompass oben im Spielbild, der sich mit der Gruppe dreht.
+A minimap of the explored dungeon in the bottom left corner, turning with the party.	Eine Minikarte des erkundeten Verlieses unten links, die sich mit der Gruppe dreht.
+The current objective's marker on the compass and minimap, with its distance in steps.	Die Markierung des aktuellen Ziels auf Kompass und Minikarte, mit der Entfernung in Schritten.
+The way to the objective on the minimap and the next step under the compass. Needs Enable Waypoints.	Der Weg zum Ziel auf der Minikarte und der nächste Schritt unter dem Kompass. Erfordert Wegpunkte aktivieren.
+The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.	Das aktuelle Ziel unter dem Kompass. F1 oder Ansicht zeigt jederzeit das Panel Karte und Ziele.
+Multiplies the damage Drake deals to enemies after armor. Zero damage stays zero. 1x is the original game.	Multipliziert den Schaden, den Drake Gegnern nach Abzug der Rüstung zufügt. Null Schaden bleibt null. 1x ist das Originalspiel.
+Compass::N	N
+Compass::NE	NO
+Compass::E	O
+Compass::SE	SO
+Compass::S	S
+Compass::SW	SW
+Compass::W	W
+Compass::NW	NW
+Thera will try and keep the Shadows at bay until you return.	Thera wird versuchen, die Schatten bis zum nächsten Mal fernzuhalten.
+The Shadowking awaits your next attempt...	Der Schattenkönig erwartet Deine Rückkehr...
+Even the bravest of heroes must rest sometime.	Auch die tapfersten Helden müssen manchmal ausruhen.
+Your soul is chilled at the thought of facing more creatures of Shadow.	Deine Seele zittert beim Gedanken an die Schattenkreaturen.
+If you don't return to Stonekeep, Thera will never be freed!	Wenn Du nicht zu Stonekeep zurückkehrst, wird Thera nie frei sein!
+And thus ends this part of the Stonekeep legend.	Und so endet dieser Teil der Stonekeep-Legende.
+The Shadowking has been banished, and the restoration of Stonekeep	Der Schattenkönig wurde verbannt, und der Aufbau von Stonekeep
+begins.  It will not be an easy road, and there are still other	beginnt.  Es wird kein einfacher Weg sein, aber es gibt noch andere
+stories to be told.  The Stonekeep tale is not yet done...	Geschichten, und die Stonekeep Geschichte ist noch nicht zu Ende...
+Thank you for playing!	Danke, daß Sie das STONEKEEP gespielt haben.
+ERROR:  Cannot find CONFIG file.  Please run SETUP.	FEHLER: CONFIG-Datei nicht gefunden. Bitte SETUP starten.
+Error in writing %s	Fehler beim Schreiben von %s
+Error in reading %s	Fehler beim Lesen von %s
+Cannot locate %s on the CD.  Retry? (Y/N)	%s wurde auf der CD nicht gefunden. Wiederholen? (J/N)
+Error writing %s.  Retry? (Y/N)	Fehler beim Schreiben von %s. Wiederholen? (J/N)
+Error reading %s.  Retry? (Y/N)	Fehler beim Lesen von %s. Wiederholen? (J/N)
+Too many open files.	Zu viele geöffnete Dateien.
+Can't determine CDROM location.	CD-ROM-Laufwerk nicht gefunden.
+ERROR:  Could not read font file	FEHLER: Schriftdatei kann nicht gelesen werden
+ERROR:  Cannot open file %s.  Retry? (Y/N)	FEHLER: %s kann nicht geöffnet werden. Wiederholen? (J/N)
+ERROR:  Cannot read from file.  Retry? (Y/N)	FEHLER: Datei kann nicht gelesen werden. Wiederholen? (J/N)
+Unable to save game.	Spiel kann nicht gespeichert werden.
+ERROR:  Cannot write to file.  Retry? (Y/N)	FEHLER: Datei kann nicht geschrieben werden. Wiederholen? (J/N)
+Error during digital audio initialization.	Fehler bei der Initialisierung des digitalen Audios.
+Stonekeep DPMI memory error %d.	Stonekeep DPMI-Speicherfehler %d.
+Stonekeep requires a VGA or Super VGA card.	Stonekeep benötigt eine VGA- oder Super-VGA-Karte.
+Stonekeep internal error.	Interner Fehler in Stonekeep.
+Stonekeep requires an additional %ld bytes of hard disk space.	Stonekeep benötigt zusätzlich %ld Bytes Festplattenspeicher.
+OUT OF MEMORY allocating: %s (%d bytes)	ZU WENIG SPEICHER bei Zuweisung: %s (%d Bytes)
+Error in movie allocation	Fehler bei der Filmzuweisung
+Movie %s unavailable	Film %s nicht verfügbar
+Error in soundcard initialization.  Aborting...	Fehler bei der Initialisierung der Soundkarte. Abbruch...
+Stonekeep requires a mouse.	Stonekeep benötigt eine Maus.
+Sound heap initialization failure	Initialisierung des Soundspeichers fehlgeschlagen
+HMI midi system failure	Fehler im HMI-MIDI-System
+Unable to load instrument data for FM music.	Instrumentendaten für die FM-Musik können nicht geladen werden.
+Unable to load drum data for FM music.	Schlagzeugdaten für die FM-Musik können nicht geladen werden.
+Internal error allocating low memory	Interner Fehler bei der Zuweisung von konventionellem Speicher
+Phrase::A Stonekeep demo or sample, not the full game.	Eine Stonekeep-Demo oder -Probe, nicht das Vollspiel.
+Phrase::Executable found, but no supported release uses it: 	Programmdatei gefunden, aber keine unterstützte Version verwendet sie: 
+Phrase::The official 1.2 patch files are missing: 	Die Dateien des offiziellen Patches 1.2 fehlen: 
+Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Lege Interplays SK_P12.ZIP in den gewählten Ordner und wähle ihn erneut, oder importiere die GOG.com-Version.
+Phrase::. The CD data was not found in 	. Die CD-Daten wurden nicht gefunden in 
+Phrase::, and none of the 	, und keines der 
+Phrase:: disc image(s) in the selection holds this edition's CD	 Datenträgerabbilder in der Auswahl enthält die CD dieser Ausgabe
+Phrase::: the DOSBox configuration mounts the CD as 	: Die DOSBox-Konfiguration bindet die CD ein als 
+Phrase::, which is not in the folder	, was nicht im Ordner liegt
+Phrase::Found 	Gefunden: 
+Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 außerhalb eines PATCH-Ordners innerhalb der Auswahl. Wähle den Ordner, der PATCH, DATA und CD enthält.
+Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Spieldateien ohne Stonekeep-Programmdatei (SK.EXE oder PATCH\\SK_V12.EXE).
+Phrase::Patch missing	Patch fehlt
+Phrase::Not supported	Nicht unterstützt
+Phrase::No executable	Keine Programmdatei
+Phrase::Stonekeep demo or sample	Stonekeep-Demo oder -Probe
+Phrase::Stonekeep files without an executable	Stonekeep-Dateien ohne Programmdatei
+Phrase::Unrecognised Stonekeep executable	Nicht erkannte Stonekeep-Programmdatei
+Phrase::Unidentified Stonekeep installation	Nicht identifizierte Stonekeep-Installation
+Phrase::The selected folder does not exist.	Der gewählte Ordner existiert nicht.
+Phrase::The search was cancelled.	Die Suche wurde abgebrochen.
+Phrase::No Stonekeep executable (SK.EXE or SK_V12.EXE) was found in 	Es wurde keine Stonekeep-Programmdatei (SK.EXE oder SK_V12.EXE) gefunden in 
+Phrase:: or its subfolders (	 oder seinen Unterordnern (
+Phrase:: folders searched, up to 	 Ordner durchsucht, bis zu 
+Phrase:: levels deep).	 Ebenen tief).
+Phrase:: more folders with Stonekeep files.	 weitere Ordner mit Stonekeep-Dateien.
+Phrase:: folder(s) could not be read (access denied), so they were not searched.	 Ordner konnten nicht gelesen werden (Zugriff verweigert) und wurden deshalb nicht durchsucht.
+Phrase::The search stops 	Die Suche endet 
+Phrase:: levels below the selected folder; deeper folders were not searched.	 Ebenen unter dem gewählten Ordner; tiefere Ordner wurden nicht durchsucht.
+Phrase::The search stopped after 	Die Suche wurde beendet nach 
+Phrase:: folders. Select a folder closer to the game.	 Ordnern. Wähle einen Ordner näher am Spiel.
+Phrase:: link(s) leaving the selected folder were not followed.	 Verknüpfung(en) aus dem gewählten Ordner heraus wurden nicht verfolgt.
+Phrase::cannot create 	kann nicht erstellen: 
+Phrase::cannot copy 	kann nicht kopieren: 
+Phrase::cannot write 	kann nicht schreiben: 
+Phrase::cannot read 	kann nicht lesen: 
+Phrase::cannot finish 	kann nicht abschließen: 
+Phrase::cannot preserve 	kann nicht bewahren: 
+Phrase::the installation is incomplete	die Installation ist unvollständig
+Phrase::the selected installation is missing 	der gewählten Installation fehlt 
+Phrase::invalid import destination	ungültiges Importziel
+Phrase::the imported files failed validation: 	die importierten Dateien haben die Prüfung nicht bestanden: 
+Phrase::refusing to replace an unsafe backup path	das Ersetzen eines unsicheren Sicherungspfads wird abgelehnt
+Phrase::cannot replace the existing installation: 	die vorhandene Installation kann nicht ersetzt werden: 
+Phrase::cannot commit the installation: 	die Installation kann nicht abgeschlossen werden: 
+Phrase::unsupported Stonekeep executable (SHA-256 	nicht unterstützte Stonekeep-Programmdatei (SHA-256 
+Phrase::the selected folder does not exist	der gewählte Ordner existiert nicht
+Phrase::different from the release: 	abweichend von der Version: 
+Phrase::a required file does not match the release: 	eine erforderliche Datei passt nicht zur Version: 
+Phrase::the installation is incomplete: 	die Installation ist unvollständig: 
+Phrase::executable is supported, but the data matches none of the releases that use it (	Programmdatei wird unterstützt, aber die Daten passen zu keiner der Versionen, die sie verwenden (
+Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	keine Stonekeep-Programmdatei (SK.EXE oder PATCH\\SK_V12.EXE) in 
+Phrase::the installed version does not match its manifest	die installierte Version passt nicht zu ihrem Manifest

@@ -74,11 +74,26 @@ OVERRIDES = {
     0x422D69: "sk_option_adjusted",
     0x422D9F: "sk_option_adjusted",
     0x422E2F: "sk_option_adjusted",
+    0x41AF20: "sk_message_error",
+    0x41B000: "sk_message_prompt",
+    0x4AEFC0: "sk_movie_run",
 }
 # A host function run right after the call instruction at the address returns, with the guest registers it left: the
-# door routine's authorisation answer (Unlock All Doors).
+# door routine's authorisation answer (Unlock All Doors), and the movie player's step that presented a frame (the subtitle
+# clock, src/runtime/movie_clock.h).
 CALL_HOOKS = {
     0x41CEC2: "sk_door_authorize",
+    0x4AEFEA: "sk_movie_frame",
+}
+# A host function run right after the instruction at the address, with the guest registers it left: the five lines of the
+# farewell text (src/runtime/exit_text.h).
+INSTRUCTION_HOOKS = {
+    0x434821: "sk_exit_text_death",
+    0x43482C: "sk_exit_text_ending",
+    0x434836: "sk_exit_text_ending",
+    0x434840: "sk_exit_text_ending",
+    0x43484A: "sk_exit_text_ending",
+    0x434854: "sk_exit_text_ending",
 }
 
 
@@ -102,6 +117,22 @@ def apply_call_hooks(body, applied):
         end = body.find("\n", flags)
         if flags < 0 or end < 0 or body.find("\nL_", at, end) >= 0:
             raise RuntimeError("call hook 0x%08X: no call result to hook" % addr)
+        body = ("void %s(void);\n" % host + body[:end + 1] +
+                "    RECOMP_REGS_OUT(); %s(); RECOMP_REGS_IN();\n" % host + body[end + 1:])
+        applied.add(addr)
+    return body
+
+
+def apply_instruction_hooks(body, applied):
+    """Run each INSTRUCTION_HOOKS host after the lifted lines of its instruction."""
+    for addr, host in INSTRUCTION_HOOKS.items():
+        marker = "/* 0x%08X: " % addr
+        at = body.find(marker)
+        if at < 0:
+            continue
+        end = body.find("\n", at)
+        if end < 0 or body.find(marker, end) >= 0:
+            raise RuntimeError("instruction hook 0x%08X: the instruction is lifted over more than one line" % addr)
         body = ("void %s(void);\n" % host + body[:end + 1] +
                 "    RECOMP_REGS_OUT(); %s(); RECOMP_REGS_IN();\n" % host + body[end + 1:])
         applied.add(addr)
@@ -320,7 +351,8 @@ def main():
             if not insns:
                 raise RuntimeError("no instructions")
             body = lift_function_linear(lifter, name, insns, leaders, address)
-            chunk.append((apply_call_hooks(apply_override(body, address, name), hooked), address, name))
+            chunk.append((apply_instruction_hooks(apply_call_hooks(apply_override(body, address, name), hooked), hooked),
+                          address, name))
         except Exception as exc:  # noqa: BLE001
             errors += 1
             body = ('void %s(void) { fprintf(stderr, "stonekeep: unlifted function 0x%08X: %s\\n"); abort(); }\n'
@@ -365,9 +397,9 @@ def main():
           % (len(entries), file_index, errors, time.time() - started))
     if errors:
         sys.exit("run_lift: %d functions could not be lifted; refusing to produce a silent build" % errors)
-    missing = sorted(set(CALL_HOOKS) - hooked)
+    missing = sorted((set(CALL_HOOKS) | set(INSTRUCTION_HOOKS)) - hooked)
     if missing:
-        sys.exit("run_lift: call hooks not applied at %s" % ", ".join("0x%08X" % a for a in missing))
+        sys.exit("run_lift: hooks not applied at %s" % ", ".join("0x%08X" % a for a in missing))
 
 
 if __name__ == "__main__":

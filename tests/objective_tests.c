@@ -1170,6 +1170,10 @@ static void test_texts(void) {
     CHECK(ob_language("en-US") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr-FR") == OB_LANG_FR &&
               ob_language("de-DE") == OB_LANG_DE && ob_language("es-ES") == OB_LANG_EN && ob_language(NULL) == OB_LANG_EN,
           "the languages of the game versions");
+    CHECK(ob_language("en") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr") == OB_LANG_FR &&
+              ob_language("de") == OB_LANG_DE && ob_language("ru") == OB_LANG_EN && ob_language("es") == OB_LANG_EN &&
+              ob_language("it") == OB_LANG_EN,
+          "the objectives follow the text language setting (gameplay.language codes)");
     for (int l = 0; l < OB_LANG_COUNT; l++) {
         for (int t = 0; t < OB_TEXT_COUNT; t++)
             CHECK(ob_text((ob_text_t)t, (ob_lang_t)l)[0] && utf8_valid(ob_text((ob_text_t)t, (ob_lang_t)l)), "text %d in %d", t, l);

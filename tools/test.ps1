@@ -9,7 +9,8 @@
 param(
     [string]$BootGamePath,
     [string]$BootExecutable,
-    [switch]$NavigationOnly
+    [switch]$NavigationOnly,
+    [switch]$LocalizationOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -25,6 +26,20 @@ $log = Join-Path $logDir ('test_{0:D3}.log' -f $index)
 Start-Transcript -Path $log | Out-Null
 
 try {
+    if ($LocalizationOnly) {
+        Write-Host '== Localization =='
+        & cmake --preset windows-clang64-tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_l10n_tests stonekeep_exit_text_tests stonekeep_movie_clock_tests stonekeep_objective_tests stonekeep_present_tests stonekeep_launcher_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 -R '^(l10n|exit_text|movie_clock|present|launcher|objectives|localization_unicorn)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Localization tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Localization tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
     if ($NavigationOnly) {
         Write-Host '== Campaign GPS =='
         & cmake --preset windows-clang64-tests
