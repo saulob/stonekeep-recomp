@@ -141,6 +141,8 @@ Unarmed Damage	Schaden ohne Waffe
 Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Lässt unbewaffnete Angriffe auch gegen gepanzerte Gegner Schaden verursachen. Funktioniert mit dem Schadensmultiplikator.
 Damage Multiplier	Schadensmultiplikator
 Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multipliziert den Schaden, den Drake Gegnern nach Abzug der Rüstung zufügt. Treffer ohne Schaden bleiben bei null. 1x ist das Originalspiel.
+No Clip	No Clip
+Walk through walls, closed doors and solid obstacles.	Gehe durch Wände, geschlossene Türen und feste Hindernisse.
 Gamepad	Gamepad
 Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox-Controller (XInput) funktionieren ohne Einrichtung, gleichzeitig mit Tastatur und Maus, und können jederzeit verbunden oder getrennt werden.
 Connected controller	Verbundener Controller

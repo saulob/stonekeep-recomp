@@ -77,13 +77,22 @@ OVERRIDES = {
     0x41AF20: "sk_message_error",
     0x41B000: "sk_message_prompt",
     0x4AEFC0: "sk_movie_run",
+    0x4039CB: "sk_noclip_viewed",
+    0x403646: "sk_noclip_arrived",
 }
 # A host function run right after the call instruction at the address returns, with the guest registers it left: the
-# door routine's authorisation answer (Unlock All Doors), and the movie player's step that presented a frame (the subtitle
-# clock, src/runtime/movie_clock.h).
+# door routine's authorisation answer (Unlock All Doors), the movie player's step that presented a frame (the subtitle
+# clock, src/runtime/movie_clock.h), and No Clip's two tests of the party's steps: the wall byte of the cell the forward
+# and the backward step leave, the answer of the object check of each side, and the forward key just before it opens the
+# door ahead (src/runtime/noclip.h).
 CALL_HOOKS = {
     0x41CEC2: "sk_door_authorize",
     0x4AEFEA: "sk_movie_frame",
+    0x472714: "sk_noclip_wall_ahead",
+    0x472A3A: "sk_noclip_wall_behind",
+    0x472C9A: "sk_noclip_objects_ahead",
+    0x472E27: "sk_noclip_objects_behind",
+    0x421770: "sk_noclip_door_gate",
 }
 # A host function run right after the instruction at the address, with the guest registers it left: the five lines of the
 # farewell text (src/runtime/exit_text.h).

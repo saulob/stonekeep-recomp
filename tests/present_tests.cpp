@@ -484,13 +484,13 @@ void TestSettingsMenu() {
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
     }
     {
-        // Show Enemy Health ends Gameplay; Cheats follows with Infinite Health, Unlock All Doors, Unarmed Damage and Damage Multiplier; the
+        // Show Enemy Health ends Gameplay; Cheats follows with Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip; the
         // Controls section and its Controller row are gone.
         CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
         CHECK(sm_click(&s, &v, SM_UNLOCK_DOORS) == SM_CHANGED && v.unlock_doors == 1 && v.infinite_health == 1);
         CHECK(sm_click(&s, &v, SM_SHOW_ENEMY_HEALTH) == SM_CHANGED && v.show_enemy_health == 1 && v.unlock_doors == 1);
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
-        int health = -1, doors = -1, unarmed = -1, multiplier = -1, objective = -1, enemy = -1, close = -1, cheats = -1, sections = 0;
+        int health = -1, doors = -1, unarmed = -1, multiplier = -1, no_clip = -1, objective = -1, enemy = -1, close = -1, cheats = -1, sections = 0;
         for (int i = 0; i < count; ++i) {
             if (rows[i].kind == SM_ROW_SECTION) {
                 ++sections;
@@ -502,18 +502,28 @@ void TestSettingsMenu() {
             if (rows[i].item == SM_UNLOCK_DOORS) doors = i;
             if (rows[i].item == SM_UNARMED_DAMAGE) unarmed = i;
             if (rows[i].item == SM_DAMAGE_MULTIPLIER) multiplier = i;
+            if (rows[i].item == SM_NO_CLIP) no_clip = i;
             if (rows[i].item == SM_OBJECTIVE_TEXT) objective = i;
             if (rows[i].item == SM_SHOW_ENEMY_HEALTH) enemy = i;
             if (rows[i].item == SM_CLOSE) close = i;
         }
         CHECK(sections == 4 && enemy == objective + 1 && cheats == enemy + 1 && health == cheats + 1 && doors == health + 1 &&
-              unarmed == doors + 1 && multiplier == unarmed + 1 && close == multiplier + 1);
+              unarmed == doors + 1 && multiplier == unarmed + 1 && no_clip == multiplier + 1 && close == no_clip + 1);
         CHECK(count <= SM_ROWS_MAX && count == SM_ITEM_COUNT + sections);
         CHECK(std::strcmp(rows[enemy].text, "Show Enemy Health") == 0 && std::strcmp(rows[enemy].value, "On") == 0 && rows[enemy].lit);
         CHECK(std::strcmp(rows[health].text, "Infinite Health") == 0 && std::strcmp(rows[health].value, "On") == 0 && rows[health].lit);
         CHECK(std::strcmp(rows[doors].text, "Unlock All Doors") == 0 && std::strcmp(rows[doors].value, "On") == 0 && rows[doors].lit);
         CHECK(std::strcmp(rows[unarmed].text, "Unarmed Damage") == 0 && std::strcmp(rows[unarmed].value, "Off") == 0 && !rows[unarmed].lit);
         CHECK(std::strcmp(rows[multiplier].text, "Damage Multiplier") == 0 && std::strcmp(rows[multiplier].value, "1x") == 0 && !rows[multiplier].lit);
+        CHECK(std::strcmp(rows[no_clip].text, "No Clip") == 0 && std::strcmp(rows[no_clip].value, "Off") == 0 && !rows[no_clip].lit && rows[no_clip].enabled);
+        // No Clip is Off until chosen, toggles with a click, Enter and Left or Right, and nothing else changes with it.
+        CHECK(sm_click(&s, &v, SM_NO_CLIP) == SM_CHANGED && v.no_clip == 1 && v.unarmed_damage == 0 && v.unlock_doors == 1);
+        sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        CHECK(std::strcmp(rows[no_clip].value, "On") == 0 && rows[no_clip].lit);
+        s.cursor = SM_NO_CLIP;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.no_clip == 0);
+        CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.no_clip == 1);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.no_clip == 0 && v.infinite_health == 1);
         // Unarmed Damage toggles with a click, Enter and Left or Right, and nothing else changes with it.
         CHECK(sm_click(&s, &v, SM_UNARMED_DAMAGE) == SM_CHANGED && v.unarmed_damage == 1 && v.damage_multiplier == 0);
         sm_rows(&s, &v, rows, SM_ROWS_MAX);
@@ -553,7 +563,7 @@ void TestSettingsMenu() {
                          {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_VIDEO_SUBTITLES, "Video Subtitles"},
                          {SM_INFINITE_HEALTH, "Infinite Health"},
                          {SM_UNLOCK_DOORS, "Unlock All Doors"},              {SM_UNARMED_DAMAGE, "Unarmed Damage"},
-                         {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},
+                         {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},        {SM_NO_CLIP, "No Clip"},
                          {SM_SHOW_ENEMY_HEALTH, "Show Enemy Health"}};
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         for (const auto& expected : kExpected)

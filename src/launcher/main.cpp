@@ -430,6 +430,7 @@ private:
         if (settings_.GetBool(keys::kInfiniteHealth, false)) add_cheat("Infinite Health");
         if (settings_.GetBool(keys::kUnlockAllDoors, false)) add_cheat("Unlock All Doors");
         if (settings_.GetBool(keys::kUnarmedDamage, false)) add_cheat("Unarmed Damage");
+        if (settings_.GetBool(keys::kNoClip, false)) add_cheat("No Clip");
         const std::string damage = settings_.Get(keys::kDamageMultiplier, keys::kDefaultDamageMultiplier);
         if (damage != "1") add_cheat(("Damage Multiplier " + damage + "x").c_str());
         facts.cheats = cheats.empty() ? "None" : cheats;

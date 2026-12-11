@@ -652,6 +652,15 @@ stairway and warp tables. They can require different arrivals, live mechanisms o
 | 21 | `level13e` | 12×13 | 17 |
 | 22 | `end_game` | 17×17 | — |
 
+### No Clip
+
+The forward and backward steps (`0x4726E3`, `0x472A0F`) test only the wall bit of the cell they leave, read at `0x472714` and
+`0x472A3A`; `0x4028E0` (call sites `0x472C9A`, `0x472E27`) refuses object-blocked sides. No Clip hooks these four calls and
+completes the move after `0x4039CB` / `0x403646`. The forward step's slide animation (`0x40343A`) needs the wall distance of
+`0x40338B` to be 1 or more (or -1); No Clip stores the -1 state before it, and the forward key's door gate (`0x421770`) is
+hooked so a door ahead is crossed. Details, limits and the proving test: `docs/combat-and-cheats.md`,
+`tests/test_noclip.py`.
+
 ## Tests
 
 ```powershell

@@ -229,6 +229,8 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/infinite_health.c
         src/runtime/damage_multiplier.c
         src/runtime/door_unlock.c
+        src/runtime/noclip.c
+        src/runtime/noclip_policy.c
         src/runtime/exit_text.c
         src/runtime/movie_clock.c
         src/runtime/sprite_code.c
@@ -587,6 +589,12 @@ if(STONEKEEP_BUILD_TESTS)
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_compile_options(stonekeep_door_unlock_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME door_unlock COMMAND stonekeep_door_unlock_tests)
+
+    add_executable(stonekeep_noclip_tests tests/noclip_tests.cpp src/runtime/noclip.c src/runtime/noclip_policy.c)
+    target_include_directories(stonekeep_noclip_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_compile_options(stonekeep_noclip_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME noclip COMMAND stonekeep_noclip_tests)
 
     add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c)
     target_include_directories(stonekeep_exit_text_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"

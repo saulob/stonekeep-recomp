@@ -255,6 +255,7 @@ void TestSettingsMigration() {
     assert(std::string(keys::kDamageMultiplier) == "gameplay.damage_multiplier");
     assert(std::string(keys::kUnarmedDamage) == "gameplay.unarmed_damage");
     assert(std::string(keys::kShowEnemyHealth) == "gameplay.show_enemy_health");
+    assert(!ini.Has("gameplay", "no_clip") && std::string(keys::kNoClip) == "gameplay.no_clip");
     assert(std::string(keys::kDefaultDamageMultiplier) == "1");
 
     // The Cheats page keeps the keys earlier builds wrote under [gameplay]: a user's values are never moved or reset.
@@ -264,6 +265,14 @@ void TestSettingsMigration() {
     assert(cheats.Get("gameplay", "infinite_health") == "1" && cheats.Get("gameplay", "unlock_all_doors") == "1");
     assert(cheats.Get("gameplay", "skip_dialogue") == "1" && !cheats.Has("cheats", "infinite_health"));
     assert(!cheats.Has("gameplay", "damage_multiplier") && !cheats.Has("gameplay", "show_enemy_health") && !cheats.Has("gameplay", "unarmed_damage"));
+    sk::IniFile no_clip;
+    assert(no_clip.LoadText("[gameplay]\nno_clip = 1\ninfinite_health = 1\n"));
+    keys::Migrate(no_clip);
+    assert(no_clip.Get("gameplay", "no_clip") == "1" && no_clip.Get("gameplay", "infinite_health") == "1"); // read and kept as written
+    no_clip.Set("gameplay", "no_clip", "0");
+    assert(no_clip.Get("gameplay", "no_clip") == "0" && no_clip.Get("gameplay", "infinite_health") == "1");
+    keys::ResetToDefaults(no_clip);
+    assert(!no_clip.Has("gameplay", "no_clip")); // the default (Off) is no key at all
     for (int i = 0; i < SK_COUNT_OF(sk_damage_multipliers); ++i)
         assert(keys::ChoiceIndex(keys::kDamageMultipliers, sk_damage_multipliers[i].key, keys::kDefaultDamageMultiplier) == i);
     assert(keys::ChoiceIndex(keys::kDamageMultipliers, "7", keys::kDefaultDamageMultiplier) == 0);

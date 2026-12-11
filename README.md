@@ -52,6 +52,14 @@ Implemented:
 - Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay, Cheats,
   Save Editor, Controls, Bug Report and About, Sponsor on GitHub, one settings.ini for the launcher, the
   game and its F10 menu.
+- Cheats (launcher Cheats page and F10 menu, Off by default): Infinite Health, Unlock All Doors, Unarmed Damage,
+  Damage Multiplier and **No Clip**. No Clip lets Drake and the party cross walls, closed or locked doors, secret walls
+  and solid obstacles with the normal controls, on every floor, without editing the save or the map. The party never
+  stops inside solid rock or outside the floor: a blocked step continues to the first walkable cell (at most 8 solid cells
+  deep). Doors are stepped through without being opened. Creatures, projectiles and the scripts of pushed walls, warps and
+  scripted barriers still act as in the game.
+  Turning it off needs no teleport: a party that a save left on an invalid cell can only walk toward valid ones.
+  Needs the lifted code regenerated with `tools/run_lift.py`; details in `docs/combat-and-cheats.md`.
 - The lifted code reaches the intro movie and renders it at 640x480.
 - The transition out of the intro, the first playable area (Thera's tutorial
   in the dungeon), movement, mouse interaction with the scenery and the

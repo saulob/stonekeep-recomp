@@ -835,6 +835,43 @@ static void test_real_captures(void) {
            found - other, other, routes, shortest, revealed);
 }
 
+/* No Clip never reaches the GPS: the route starts where the party really stands and keeps to the game's own edges, whatever the
+ * party crossed to get there, and a party on a cell outside the maze or in a pocket the walls close has no route, not a wrong one. */
+static void test_party_through_walls(void) {
+    static nav_snapshot_t s;
+    wp_why_t why;
+    loop_floor(&s, 1);
+    edge(&s, 5, 1, NAV_EAST, 1);
+    route_goals_t g = one_goal(&s, 9, 1, NAV_NORTH);
+    wp_reset(&g_wp);
+    CHECK(wp_aim(&g_wp, &s, &g, 9, 0), "the goal is aimed");
+    place(&s, 5, 1, NAV_EAST);
+    wp_update(&g_wp, &s, &why);
+    CHECK(wp_status(&g_wp, &s) == WP_STATUS_ROUTE && g_wp.route.steps == 4 + 4 + 9 + 4 + 1 && route_legal(&s, &g_wp.route),
+          "walled off from the goal: the long way round, through no wall (%d)", g_wp.route.steps);
+    place(&s, 6, 1, NAV_EAST);
+    CHECK(wp_update(&g_wp, &s, &why) == WP_EVENT_SEARCHED && why == WP_WHY_MOVED && g_wp.route.x[0] == 6 && g_wp.route.y[0] == 1 &&
+              g_wp.route.steps == 3 && route_legal(&s, &g_wp.route),
+          "the party stands beyond the wall: the route starts at its real cell (%d)", g_wp.route.steps);
+    edge(&s, 6, 1, NAV_EAST, 1);
+    edge(&s, 7, 1, NAV_EAST, 1);
+    place(&s, 7, 1, NAV_EAST);
+    wp_update(&g_wp, &s, &why);
+    CHECK(wp_status(&g_wp, &s) == WP_STATUS_NO_ROUTE && !g_wp.route.found && wp_next_turn(&g_wp, &s) == -1,
+          "in a pocket the walls close: no route, no turn");
+    place(&s, 2, 5, NAV_EAST);
+    wp_update(&g_wp, &s, &why);
+    CHECK(wp_status(&g_wp, &s) == WP_STATUS_ROUTE && g_wp.route.steps == 8 + 4 + 1 && route_legal(&s, &g_wp.route),
+          "back in the corridors the route is found again (%d)", g_wp.route.steps);
+    s.cells[5 * s.width + 2].flags = NAV_CELL_VOID;
+    s.cells_serial++;
+    wp_update(&g_wp, &s, &why);
+    CHECK(wp_status(&g_wp, &s) == WP_STATUS_NO_ROUTE && g_wp.route.count == 0 && route_first_direction(&g_wp.route) == -1 &&
+              wp_next_turn(&g_wp, &s) == -1,
+          "on a cell outside the maze: no route and no turn, nothing read beyond the floor");
+    CHECK(!route_find(&s, 2, 5, 9, 1, 1, &g_wp.doors, &g_scratch, &g_route) && g_route.count == 0, "the single-goal search agrees");
+}
+
 int main(void) {
     test_routes();
     test_doors();
@@ -843,6 +880,7 @@ int main(void) {
     test_fog();
     test_goals();
     test_waypoint_state();
+    test_party_through_walls();
     test_floors();
     test_settings();
     test_markers();

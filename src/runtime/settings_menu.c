@@ -61,6 +61,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_INFINITE_HEALTH: v->infinite_health ^= 1; return 1;
     case SM_UNLOCK_DOORS: v->unlock_doors ^= 1; return 1;
     case SM_UNARMED_DAMAGE: v->unarmed_damage ^= 1; return 1;
+    case SM_NO_CLIP: v->no_clip ^= 1; return 1;
     case SM_DAMAGE_MULTIPLIER:
         v->damage_multiplier = wrap(v->damage_multiplier, direction, SK_COUNT_OF(sk_damage_multipliers));
         return 1;
@@ -145,6 +146,7 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     item(s, rows, &n, max, SM_UNARMED_DAMAGE, "Unarmed Damage", k_off_on[v->unarmed_damage != 0], v->unarmed_damage != 0);
     item(s, rows, &n, max, SM_DAMAGE_MULTIPLIER, "Damage Multiplier",
          label(sk_damage_multipliers, SK_COUNT_OF(sk_damage_multipliers), v->damage_multiplier), v->damage_multiplier > 0);
+    item(s, rows, &n, max, SM_NO_CLIP, "No Clip", k_off_on[v->no_clip != 0], v->no_clip != 0);
     item(s, rows, &n, max, SM_CLOSE, "Close", "", 0);
     return n;
 }

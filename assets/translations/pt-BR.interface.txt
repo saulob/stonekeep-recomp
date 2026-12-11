@@ -141,6 +141,8 @@ Unarmed Damage	Dano desarmado
 Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Faz ataques desarmados causarem dano mesmo contra inimigos de armadura. Funciona com o multiplicador de dano.
 Damage Multiplier	Multiplicador de dano
 Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multiplica o dano que Drake causa aos inimigos após a armadura. Golpes que não causam dano continuam em zero. 1x é o jogo original.
+No Clip	No Clip
+Walk through walls, closed doors and solid obstacles.	Atravesse paredes, portas fechadas e obstáculos sólidos.
 Gamepad	Controle
 Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Controles Xbox (XInput) funcionam sem configuração, ao mesmo tempo que o teclado e o mouse, e podem ser conectados ou desconectados a qualquer momento.
 Connected controller	Controle conectado

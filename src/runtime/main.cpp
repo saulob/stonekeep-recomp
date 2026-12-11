@@ -59,6 +59,8 @@ extern "C" {
 #include "enemy_health.h"
 #include "exit_text.h"
 #include "movie_clock.h"
+#include "noclip.h"
+#include "noclip_policy.h"
 #include "infinite_health.h"
 #include "host_calls.h"
 #include "midi_out.h"
@@ -605,6 +607,15 @@ void LogDoor(const char* line) { sk::Log().Info(line); }
 
 void LogCombat(const char* line) { sk::Log().Info(line); }
 
+void LogNoClip(const char* line) { sk::Log().Info(line); }
+
+std::string NoClipTotals() {
+    const nc_stats_t n = nc_stats();
+    return std::to_string(n.walls) + " step(s) through walls, " + std::to_string(n.solids) + " across solid cells, " +
+           std::to_string(n.limits) + " refused by the floor's limits, " + std::to_string(n.recoveries) +
+           " out of an invalid cell, " + std::to_string(n.stuck) + " refused inside one so far";
+}
+
 void LogCombatSummary() {
     const sk_combat_stats_t c = sk_combat_stats();
     if (!c.attacks && !c.hits && !c.protected_hits) return;
@@ -769,6 +780,7 @@ void LoadPresentSettings() {
     sk_infinite_health_set(SettingBool(keys::kInfiniteHealth, false) ? 1 : 0);
     door_unlock_set(SettingBool(keys::kUnlockAllDoors, false) ? 1 : 0);
     sk_unarmed_damage_set(SettingBool(keys::kUnarmedDamage, false) ? 1 : 0);
+    nc_set(SettingBool(keys::kNoClip, false) ? 1 : 0);
     sk_damage_multiplier_set(sk_damage_multiplier_parse(Setting(keys::kDamageMultiplier, keys::kDefaultDamageMultiplier).c_str()));
     sk_enemy_health_set(SettingBool(keys::kShowEnemyHealth, false) ? 1 : 0);
 
@@ -815,6 +827,7 @@ void StorePresentSettings() {
     SetSetting(keys::kInfiniteHealth, sk_infinite_health_enabled() ? "1" : "0");
     SetSetting(keys::kUnlockAllDoors, door_unlock_enabled() ? "1" : "0");
     SetSetting(keys::kUnarmedDamage, sk_unarmed_damage_enabled() ? "1" : "0");
+    SetSetting(keys::kNoClip, nc_enabled() ? "1" : "0");
     SetSetting(keys::kDamageMultiplier, std::to_string(sk_damage_multiplier()));
     SetSetting(keys::kShowEnemyHealth, sk_enemy_health_enabled() ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
@@ -853,6 +866,7 @@ sm_values_t MenuValues() {
     v.unlock_doors = door_unlock_enabled();
     v.show_enemy_health = sk_enemy_health_enabled();
     v.unarmed_damage = sk_unarmed_damage_enabled();
+    v.no_clip = nc_enabled();
     v.damage_multiplier = keys::ChoiceIndex(keys::kDamageMultipliers, std::to_string(sk_damage_multiplier()), keys::kDefaultDamageMultiplier);
     return v;
 }
@@ -915,6 +929,11 @@ void ApplyMenuValues(const sm_values_t& v) {
         sk_unarmed_damage_set(v.unarmed_damage);
         sk::Log().Info(std::string("gameplay: Unarmed Damage ") + (v.unarmed_damage ? "on" : "off") + ", " +
                        std::to_string(sk_combat_stats().punches_benefited) + " punch(es) benefited so far");
+    }
+    if ((v.no_clip != 0) != (nc_enabled() != 0)) {
+        nc_set(v.no_clip);
+        sk_noclip_reset();
+        sk::Log().Info(std::string("gameplay: No Clip ") + (v.no_clip ? "on" : "off") + ", " + NoClipTotals());
     }
     const int factor = sk_damage_multiplier_parse(keys::kDamageMultipliers[std::clamp(v.damage_multiplier, 0, SK_COUNT_OF(sk_damage_multipliers) - 1)].key);
     if (factor != sk_damage_multiplier()) {
@@ -2407,6 +2426,9 @@ int main() {
                    std::to_string(sk_damage_multiplier()) + "x, Show Enemy Health " + (sk_enemy_health_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off") + ", " +
                    std::to_string(door_lock_code_count()) + " lock scripts proven");
+    sk::Log().Info(std::string("gameplay: No Clip ") + (nc_enabled() ? "on" : "off"));
+    sk_noclip_reset();
+    sk_noclip_set_log(LogNoClip, g_detailed_log ? 1 : 0);
     if (g_detailed_log) sk_door_set_log(LogDoor);
     if (g_detailed_log) sk_combat_set_log(LogCombat);
     sk::Log().Info(std::string("gameplay: Skip Dialogue ") + (sk_skip_enabled() ? "on" : "off") + ", Video Subtitles " +
@@ -2508,6 +2530,7 @@ int main() {
         sk::Log().Info("gameplay: Infinite Health absorbed " + std::to_string(sk_infinite_health_blocked()) + " hit(s)");
     LogDoorSummary();
     LogCombatSummary();
+    if (nc_enabled()) sk::Log().Info("gameplay: No Clip " + NoClipTotals());
     dos32_quit = 1;
     for (int i = 0; i < 250 && g_game_exit.load() < 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
     sk_sos_shutdown();

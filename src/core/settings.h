@@ -38,6 +38,7 @@ inline constexpr char kInfiniteHealth[] = "gameplay.infinite_health";
 inline constexpr char kUnlockAllDoors[] = "gameplay.unlock_all_doors";
 inline constexpr char kUnarmedDamage[] = "gameplay.unarmed_damage";
 inline constexpr char kDamageMultiplier[] = "gameplay.damage_multiplier";
+inline constexpr char kNoClip[] = "gameplay.no_clip";
 inline constexpr char kShowEnemyHealth[] = "gameplay.show_enemy_health";
 inline constexpr char kCompass[] = "gameplay.compass";
 inline constexpr char kMinimap[] = "gameplay.minimap";

@@ -582,8 +582,14 @@ void TestGameplayPageFollowsTheAlienationOne() {
     const size_t doors_row = cheats_rows.find("ui.Toggle(\"Unlock All Doors\"");
     const size_t unarmed_row = cheats_rows.find("ui.Toggle(\"Unarmed Damage\"");
     const size_t multiplier_row = cheats_rows.find("ui.Combo(\"Damage Multiplier\"");
-    Check(health_row != std::string::npos && doors_row > health_row && unarmed_row > doors_row && multiplier_row > unarmed_row,
-          "Cheats holds Infinite Health, Unlock All Doors, Unarmed Damage and Damage Multiplier, in that order");
+    const size_t no_clip_row = cheats_rows.find("ui.Toggle(\"No Clip\"");
+    Check(health_row != std::string::npos && doors_row > health_row && unarmed_row > doors_row && multiplier_row > unarmed_row &&
+              no_clip_row > multiplier_row,
+          "Cheats holds Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, in that order");
+    Check(cheats_rows.find("keys::kNoClip, false, \"Off\", \"On\"") != std::string::npos, "No Clip is Off or On, Off by default");
+    Check(pages.find("\"Walk through walls, closed doors and solid obstacles.\"") != std::string::npos, "No Clip says what it does");
+    Check(std::string(sk::settings::kNoClip) == "gameplay.no_clip", "No Clip's settings.ini key");
+    Check(gameplay_rows.find("No Clip") == std::string::npos, "No Clip is not repeated in Gameplay");
     Check(cheats_rows.find("keys::kUnarmedDamage, false, \"Off\", \"On\"") != std::string::npos, "Unarmed Damage is Off or On, Off by default");
     Check(pages.find("\"Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.\"") != std::string::npos,
           "Unarmed Damage says what it does");

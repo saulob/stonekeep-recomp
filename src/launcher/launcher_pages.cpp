@@ -72,6 +72,7 @@ constexpr char kUnarmedDamageHelp[] =
     "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
 constexpr char kDamageMultiplierHelp[] =
     "Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.";
+constexpr char kNoClipHelp[] = "Walk through walls, closed doors and solid obstacles.";
 constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
 constexpr char kUnlockAllDoorsHelp[] = "Allows locked doors to be opened without keys while preserving essential story events.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
@@ -326,6 +327,7 @@ void CheatsRows(trg::Ui& ui) {
     ui.Toggle("Unarmed Damage", kUnarmedDamageHelp, keys::kUnarmedDamage, false, "Off", "On");
     ui.Combo("Damage Multiplier", kDamageMultiplierHelp, keys::kDamageMultiplier, keys::kDefaultDamageMultiplier,
              Options(sk_damage_multipliers, SK_COUNT_OF(sk_damage_multipliers)));
+    ui.Toggle("No Clip", kNoClipHelp, keys::kNoClip, false, "Off", "On");
     ui.EndRows();
 }
 

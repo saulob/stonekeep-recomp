@@ -5,10 +5,10 @@ with Unicorn on a capture; "hypothesis" is stated as such.
 
 ## Settings
 
-The Cheats page and the F10 Cheats section hold Infinite Health, Unlock All Doors, Unarmed Damage and Damage Multiplier, in that
-order. The keys did not move: `gameplay.infinite_health`, `gameplay.unlock_all_doors`, the new `gameplay.unarmed_damage` (0 or 1,
+The Cheats page and the F10 Cheats section hold Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip,
+in that order. The keys did not move: `gameplay.infinite_health`, `gameplay.unlock_all_doors`, the new `gameplay.unarmed_damage` (0 or 1,
 Off by default; it has no hotkey) and the new `gameplay.damage_multiplier` (1, 2, 4, 6, 10 or 100; anything
-else reads as 1) and `gameplay.show_enemy_health`. A user's values therefore need no migration. Show Enemy Health stays in Gameplay.
+else reads as 1), `gameplay.no_clip` (0 or 1, Off by default, no hotkey) and `gameplay.show_enemy_health`. A user's values therefore need no migration. Show Enemy Health stays in Gameplay.
 
 ## How the game hurts a creature (proven)
 
@@ -112,14 +112,71 @@ The Sharga that carries the orb (class 38, 65 health, start cell x=14 y=13) hold
 When the objective's item is on no floor cell, the objectives code now follows the living creature that carries it; the table's
 place stays as before when none is found. Nothing is given or completed.
 
+## No Clip
+
+Proven in SK.EXE (`tests/test_noclip.py`, headless, on the installed game's bytes):
+
+- The party has forward and backward steps and turns, no strafing. The only routines that add or subtract a step from the party's
+  x/y words (0x69C69A, 0x69C698) are `0x4726E3` (forward, called only from the key handler at 0x421815) and `0x472A0F`
+  (backward, only from 0x4218C6). Keys, mouse and controller all arrive there.
+- Each step refuses by one test: the wall bit of the cell it leaves, read with `0x42C14D` (`0x472714` forward, mask table
+  `0x4EE97E`; `0x472A3A` backward, `0x4EE982`). The cell it enters is never tested. Before each step `0x472C8B` / `0x472E27`
+  ask `0x4028E0` (objects that block a side), then creature and projectile markers; the cell script (callback phase 3, `[0x699DF4]`)
+  can refuse as well (pushed walls, warps).
+- After the position update the step runs `0x4039CB` (view build), the backward one `0x403646` first.
+- View state: `0x40338B` (the step's first call, and the final frame's `0x40343A` with dx 0xFF) stores the distance to the first
+  wall ahead within five cells, `[0x69C5C2]` (0..4, or -1), the limit `[0x69C3FA]` (0x3E8 when none), the slide index
+  `[0x69C5C8]` (distance times eight) and the door mark of that wall `[0x69C4E4]`. The forward step's seven animation frames
+  (`0x40343A`) run only for distances other than -1 and read their tables (`bwallNN.tbj`, 33 entries of 8 bytes at `0x6527E8`,
+  and the backdrop records at `0x6758D8`) at the slide index minus the frame. The step is entered only with a distance of one
+  or more, so the indices stay in 1..39; a wall in the party's own cell is distance 0 and the index goes below the table, where
+  the blit parameters come from other data (proven by `tests/test_noclip.py` under Unicorn with the real tables).
+- The forward key (`0x421770`) calls `0x41CE8B` to open the door ahead, and never steps, when `[0x69C4E4]` is not 0 and the
+  distance is 0.
+- Cell byte 0 bit 0x10 is solid/outside; the loader makes the last row and column solid. Rock between walkable cells is usually 1 to
+  9 cells thick, rarely about 30. All 22 floors' entrance cells are walkable.
+
+Design (`src/runtime/noclip.c`, policy in `noclip_policy.c`, guest access only through the hooks below):
+
+- Steps the game allows are never touched. When it refuses because of a wall bit or a blocked object side, the hook asks the policy
+  for the first valid cell (inside the floor, bit 0x10 clear) along the step, at most 8 solid cells away. The game makes its own
+  one-cell step; the override of `0x4039CB`/`0x403646` then completes the move to the target, only if the party is exactly on the
+  expected one-cell position of the same floor. The party never occupies rock, padding or a cell outside the floor, so saves,
+  the minimap and the GPS need nothing: `route.c` already gives no route from a non-walkable cell.
+- Crash of session 028 (level13e, (8, 3) facing west, two rock cells): the wall in the party's own cell made the first step of
+  No Clip start the slide animation at distance 0, which the game never does (proven: its table reads fall before the tables).
+  The crash itself is `0x411337` writing through creature 3's sprite pointer `[0x67757F]`, which held `0xE4E7EAF5`, four
+  bytes that look like pixel data; that a blit driven by the out-of-table values wrote them there is inferred from the sequence in the log
+  (the first generated-sprite run, then the fault) and from the bytes, not reproduced, since the data before the tables is
+  only in a running game. The position words and the displacement are not involved. Fix: before the animation of a step through a
+  wall the view is the one `0x40338B` leaves when no wall is near ([0x69C5C2] -1, [0x69C3FA] 0x3E8, [0x69C5C8] -8,
+  [0x69C4E4] 0), which the game itself shows in every corridor of five cells; the animation is skipped and the final frame's
+  `0x40338B` rebuilds the real state at the cell reached. Not reproduced here: the writes of the blits themselves, which depend
+  on the data the running game holds before its tables.
+- Doors: with No Clip on, a door ahead that has a cell to stand on beyond it is stepped through; the door routine does not run,
+  so the door stays as it was and a locked door needs no key. Without such a cell the door is opened as the game does.
+- Not bypassed: creatures, projectiles, and the phase-3 and phase-2 callbacks (a scripted refusal stays a refusal, pushed walls
+  and warps keep working). Rock deeper than 8 cells, and edges of the floor, are refused as in the game.
+- Recovery: a party found on an invalid cell (an old save) may step toward any valid cell, with the cheat on or off, even through an
+  open wall; a direction with no valid cell is refused. Nothing is teleported, nothing is written to the map or the save.
+- If the floor state is not the layout the hooks know (grid pointer, width, height, row table = y*width, facing, step tables) they do
+  nothing and the game's own tests stand. A floor change drops any pending move.
+- Hooks (run_lift.py; a re-lift is needed): CALL_HOOKS at `0x472714`, `0x472A3A` (wall), `0x472C9A`, `0x472E27` (objects) and
+  `0x421770` (the door ahead); OVERRIDES of `0x403646` (`sk_noclip_arrived`) and `0x4039CB` (`sk_noclip_viewed`). Log lines (always): refusals, recovery, stuck, unreadable state; with detailed logging also
+  each opened step. No per-frame lines.
+
 ## Manual test
 
-1. Cheats page: four rows, Off, Off, Off, 1x. Existing Infinite Health and Unlock All Doors values are kept. Gameplay has Show Enemy
+1. Cheats page: five rows, Off, Off, Off, 1x, Off (No Clip last). Existing Infinite Health and Unlock All Doors values are kept. Gameplay has Show Enemy
    Health and no cheat rows.
-2. F10: a Cheats section with the four rows (Unarmed Damage before Damage Multiplier); Show Enemy Health in Gameplay; with a small window every row is reachable (the
+2. F10: a Cheats section with the five rows (Unarmed Damage before Damage Multiplier); Show Enemy Health in Gameplay; with a small window every row is reachable (the
    selected row scrolls into view) at 100%, 150% and 225%.
 3. Level 1, walk to the Shargas, Show Enemy Health on: a bar and "HP" appear for creatures in the cell or ahead and disappear
    behind a wall, on death, in dialogue, in the Map & Objectives panel and in the F10 menu.
 4. Damage Multiplier 1x, then 10x, with a weapon: compare the HP drop of the same enemy. Bare hands stay at zero. Then Unarmed
    Damage on, hands empty, in front of a Sharga: each punch takes at least 1 HP, both hands, and the bar shows it at once.
 5. Detailed logging on: `combat:` lines and, at exit, the `combat:` summary.
+6. No Clip (needs a re-lift and a build): Cheats page row Off by default, toggled in F10 and in the launcher with the same state;
+   walk into a wall, a closed door, a locked door and a rock span: the party arrives on the first walkable cell, the view,
+   minimap and GPS follow it; map edge and 9+ cell rock refuse; creatures still block; turning it off beside a wall blocks again; save
+   and load while crossing; floor changes and stairs unchanged.

@@ -141,6 +141,8 @@ Unarmed Damage	Dégâts à mains nues
 Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Fait que les attaques à mains nues infligent des dégâts même contre les ennemis en armure. Fonctionne avec le multiplicateur de dégâts.
 Damage Multiplier	Multiplicateur de dégâts
 Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multiplie les dégâts que Drake inflige aux ennemis après l'armure. Les coups qui n'infligent aucun dégât restent à zéro. 1x correspond au jeu d'origine.
+No Clip	No Clip
+Walk through walls, closed doors and solid obstacles.	Traversez les murs, les portes fermées et les obstacles solides.
 Gamepad	Manette
 Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Les manettes Xbox (XInput) fonctionnent sans configuration, en même temps que le clavier et la souris, et peuvent être branchées ou débranchées à tout moment.
 Connected controller	Manette connectée

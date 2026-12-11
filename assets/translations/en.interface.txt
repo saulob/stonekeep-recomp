@@ -141,6 +141,8 @@ Unarmed Damage	Unarmed Damage
 Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.	Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.
 Damage Multiplier	Damage Multiplier
 Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.	Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.
+No Clip	No Clip
+Walk through walls, closed doors and solid obstacles.	Walk through walls, closed doors and solid obstacles.
 Gamepad	Gamepad
 Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.
 Connected controller	Connected controller

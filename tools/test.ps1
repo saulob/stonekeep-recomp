@@ -6,6 +6,7 @@
   With -NavigationOnly it runs the campaign GPS checks through CTest.
   With -BugReportOnly it runs the Bug Report launcher checks and the Worker tests.
   With -SaveEditorOnly it runs the Save Editor checks, the launcher pages that hold it and the floor entrances it uses.
+  With -NoClipOnly it runs the No Clip checks, the settings, F10 menu and launcher rows that carry it and the GPS checks.
 #>
 [CmdletBinding()]
 param(
@@ -14,7 +15,8 @@ param(
     [switch]$NavigationOnly,
     [switch]$LocalizationOnly,
     [switch]$BugReportOnly,
-    [switch]$SaveEditorOnly
+    [switch]$SaveEditorOnly,
+    [switch]$NoClipOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +54,24 @@ try {
         git -C $root diff --check
         if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
         Write-Host "Localization tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
+    if ($NoClipOnly) {
+        Write-Host '== No Clip =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_noclip_tests stonekeep_core_tests stonekeep_present_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_waypoint_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(noclip|core|present|launcher|l10n|waypoints)$'
+        if ($LASTEXITCODE -ne 0) { throw 'No Clip tests failed' }
+        $python = Get-Command py -ErrorAction SilentlyContinue
+        if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+        else { $pythonExe = 'python'; $pythonArgs = @() }
+        & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_noclip.py' -v
+        if ($LASTEXITCODE -ne 0) { throw 'No Clip Python tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "No Clip tests passed. Log: $log" -ForegroundColor Green
         return
     }
 
