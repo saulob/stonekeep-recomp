@@ -3,8 +3,8 @@
 The canonical navigation icon set for the launchers. Filenames are semantic, so the folder can be copied to another
 project as it is.
 
-**Copy `SOURCES.md` with the icons.** `display.svg` and `bug-report.svg` require attribution, and that attribution has to
-go wherever the icon goes.
+**Copy `SOURCES.md` with the icons.** `display.svg`, `bug-report.svg` and `editor.svg` require attribution, and that
+attribution has to go wherever the icon goes.
 
 ## Attribution required
 
@@ -12,6 +12,7 @@ go wherever the icon goes.
 |---|---|---|---|---|---|
 | `display.svg` | Display Television Tv Screen Gadget | nickylimyeanfen | Inc Device Icons | https://www.svgrepo.com/svg/381247/display-television-tv-screen-gadget | CC Attribution License |
 | `bug-report.svg` | Bug File | Vectopus | Atlas Variety Line Icons | https://www.svgrepo.com/svg/456346/bug-file | MIT License |
+| `editor.svg` | Edit 4 | Software Mansion | Software Mansion Duotone Icons | https://www.svgrepo.com/svg/505875/edit-4 | MIT License |
 
 `display.svg` is not CC0 and not public domain. License: https://creativecommons.org/licenses/by/
 
@@ -21,6 +22,10 @@ sidebar's colours. The file's contents are unchanged.
 `bug-report.svg` is under the MIT License; its notice is in `packaging/licenses/THIRD-PARTY-NOTICES.txt`. Adapted for the
 launcher: renamed from `bug-file-svgrepo-com.svg` and drawn scaled, in the sidebar's colours. The file's contents are
 unchanged.
+
+`editor.svg` (the Save Editor page) is under the MIT License; its notice is in
+`packaging/licenses/THIRD-PARTY-NOTICES.txt`. Adapted for the launcher: renamed from `edit-4-svgrepo-com.svg` and drawn
+scaled, in the sidebar's colours. The file's contents are unchanged.
 
 ## CC0
 

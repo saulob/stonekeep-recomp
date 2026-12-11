@@ -309,6 +309,89 @@ volume, so the menu's half-volume fade is kept and a change in Options is heard 
 Sensitivity scales the moves of the OS pointer in frame pixels (`1 / table[sens]`, 50% to 200%); the setting 5 is today's
 absolute pointer. The controller's cursor speed is separate.
 
+## Saved party (gameinfo.sav)
+
+The launcher's Save Editor (`src/launcher/save_game.cpp`) writes only what this section proves. Offsets are file offsets,
+little-endian words. The writer is `0x44D252`/`0x44B81C` and the reader `0x44CE28`/`0x44CDC5`.
+
+| What | Where |
+|---|---|
+| Header | word type 1 at 0 (else "BAD TYPE"), `"1.05\0"` at 2 (else "BAD MAZE VERSION"); no checksum; the tail after the party (creatures, items, the variable level data from `0x46CD56`) makes the length vary |
+| Position | x 7 (`0x69C69A`), y 9, facing 11 (0 N, 1 W, 2 S, 3 E), floor index 13 (level name table `0x4E5D44`, `ob_floor_file`) |
+| Party | 4 records of `0x4CF` bytes from 15 (memory `0x69A1E0`); word +0 is -1 empty, 7 Drake, 8 Farli, 9 Karzak, 10 Dombur, 11 Skuz, 12 Enigma, 13 Sparkle, 14 Wahooka |
+| Attributes | Strength, Agility, Health at record +0x121, +0x12D, +0x139 (Drake: 304, 316, 328): word level, progress, threshold (-1 = no more training), saved base level, dword effect time (non-zero while a potion or spell holds it) |
+| HP | current +0x145 (340), maximum +0x147 (342); 0 ends the game for Drake (`0x422C1D`); the HUD prints at most three digits (`0x477B5C`) |
+| Skills | from +0x149 (344), 6 bytes each: Missile, Axe, Brawl, Dagger, Hammer, Polearm, Sword, Shield, Stealth, Magick; word level, progress, threshold |
+| Companion values | +0x275 and +0x277, recomputed from the skills by `0x416082` after a companion's skill level-up (Farli Hammer, Shield + Axe; Karzak Axe, Shield + Hammer; Dombur Dagger, Axe + Shield; Skuz Dagger, Polearm + Sword; Enigma Missile, Shield + Magick; Sparkle Magick, Sword + Shield; Wahooka Magick, Shield + Sword) |
+
+Training (`0x415F67`) adds to the progress and, at the threshold, raises the level, clears the progress and asks `0x415BEA`
+for the next threshold. Strength and Agility use type 1 (`0x4E47F8`: 1, 40, 100, 200, 350, 500, 700, 900, 1100, 1400, -1),
+the weapon skills and Shield type 2 (`0x4E480E`: 20, 100, 220, 450, 1000, -1), Stealth and Magick type 6 (`0x4E4826`: 40,
+150, 300, 600, 1500, -1). Health is raised by `0x415EFA` on every even Strength or Agility level while it is below 10, with
+20 current and maximum HP. The game's own attribute setter `0x45ADxx` refuses levels outside 1..10. So the editor offers
+attributes 1..10, skills 0..5 and HP 1..999. It writes a new level with no progress and that level's threshold, and moves
+HP by 20 per Health level.
+
+### Floor and position in a save
+
+The Save Editor moves a save to another floor by writing the header's four words (x 7, y 9, facing 11, floor 13) and nothing
+else. A save holds the current floor in `<level>.SAV` like any other visited floor: `0x44D252` first writes it through
+`0x44D378`/`0x44D731` (grid, objects, creatures `0x6771F8` records 0 to 0x5F), then `gameinfo.sav` (the party, the party
+actors 0x60 to 0x67, the global words `0x44C5F2` and the item table `0x46CD56`), then copies every `savegame\<level>.SAV`
+into the slot. The load (`0x44CE28`) copies them back and runs `0x434EB0` for the floor in the header: the MAZ loader
+(`0x402260`, `0x4024F0`), the floor's init (`0x4EF10E[floor]`), the cell lists rebuilt by `0x4932BD`, and the floor's own
+`.SAV` over the MAZ when the slot holds one (`0x44D2F1`). A normal floor change (`0x44DC10`) does the same after saving the old
+floor with `0x44D378`; its other writes (removing the party actors from their cells with `0x4933AB`, `0x45C7E5`,
+`0x467630`, `0x46CC05`, `0x4603F0`) were not found in the part of the load that was read; whether a load needs them is not
+proven. The item table is global, so the items of the floor left behind stay live and the floor's own `.SAV` still points to
+them.
+
+Version 1 of the Stonekeep Save Editor (Save Editors, 2016; .NET 4.5, `Stonekeep - Save Game Editor.exe`, SHA-256
+`b74faf087c2444f10418d2429d20506cdb168287ca0d5abedbf5504452143642`) was read statically, never run. It opens the chosen
+`GAMEINFO.SAV` with `FileMode.Open`, reads one byte at 7 (x), 9 (y), 13 (floor), 340 (HP), 304, 316, 328 (Strength, Agility,
+Health) and the ten skill levels from 344 in steps of 6, and on Update writes the same bytes back in place with `WriteByte`
+(HP to both 340 and 342), only when every field is 0 to 255. It writes no other file, no `levelNN.SAV`, no facing and no
+backup, and checks nothing else.
+
+Arrivals are the first proven arrival into a floor from the floor before it in the campaign: the stairway callbacks (`0x42CFEE`
+with the cell and the facing in `ecx`, run with the party on the cell, phase 2, under Unicorn for all but level01 to level02,
+level04b to level05a and level05b to level06a, whose callback reaches a DOS service and whose constants were read from the lifted
+call sites `0x44F081`, `0x4418BE`, `0x443A55`), the proven warps of `gates.c`, and a new game for level01a (`0x49A33F`: floor
+15, x 3, y 16, facing south). The table is `src/runtime/floor_entry.c`; `tests/objective_tests.c` checks each against the
+stairway and warp tables, and `tests/objectives_retail.py` the entrance and its view against the MAZ grids.
+
+A stairway's arrival is a one-cell stairwell on most floors: the MAZ closes the cell on all four sides, the only way out is
+the marked door on the side the arrival faces (`walls & 0x0F` plus the same bit in `walls & 0xF0`, the same edge marked on
+the next cell, which is the stairway's own cell), and a stairs object (`SS__`, `SSA_`, `SSB_`, `SSC_` in `OBJTYPE.DEF`) fills
+the cell. The party arrives facing that door (`0x492BA6` stores x, y and the facing it is given in `0x69C404`, `0x69C406` and
+`0x69C414`, and `0x44DC10` copies them to `0x69C69A`, `0x69C698`, `0x69C6AE` with no turn or step), so the view is a door and
+a staircase at distance zero. Loading a moved save shows the same, which is what the first in-game tests reported on level02 and level13e. The entrance is therefore the cell
+behind the door, facing on, where the stairway's own cell is open ahead; level07's arrival has an open north side and is only
+turned to it, and level13c's stairway cell has stairs on its north and south sides and is left by its open east side. Arrivals
+that are open cells (level03, level04a, level08, level09, level10b, level01a, level12, level13a, end_game) are kept. Each
+entrance is checked on the MAZ and again, when the slot holds the floor's `levelNN.SAV`, on the saved grid (cell flags at
+byte 0, walls at byte 2): the entrance is used only while the cell is not rock and nothing is walled or rock ahead, and the
+arrival cell is used when only that is still open.
+
+| Floor | File | Entrance (x, y, facing) | Arrival | Floor | File | Entrance (x, y, facing) | Arrival |
+|---|---|---|---|---|---|---|---|
+| 15 | level01a | 3, 16 S (new game) | same | 12 | level09 | 17, 11 S | same |
+| 1 | level01 | 3, 2 N | 3, 3 N | 13 | level10a | 13, 31 N | 13, 32 N |
+| 2 | level02 | 2, 6 N | 2, 7 N | 14 | level10b | 9, 11 S (pits) | same |
+| 3 | level03 | 23, 17 E | same | 16 | level12 | 17, 12 N (palace portal) | same |
+| 4 | level04a | 32, 19 N | same | 17 | level13a | 13, 19 N | same |
+| 5 | level04b | 16, 19 N | 16, 20 N | 18 | level13b | 2, 13 E | 1, 13 E |
+| 6 | level05a | 32, 5 S | 32, 4 S | 19 | level13c | 5, 6 E | 5, 7 N |
+| 7 | level05b | 2, 7 S | 2, 6 S | 20 | level13d | 5, 2 N | 5, 3 N |
+| 8 | level06a | 27, 13 W | 28, 13 W | 21 | level13e | 8, 2 S | 8, 1 S |
+| 9 | level06b | 5, 17 E | 4, 17 E | 22 | end_game | 8, 9 N | same |
+| 10 | level07 | 8, 4 N | 8, 4 S | 11 | level08 | 39, 1 S (faerie portal) | same |
+
+level00 has no stairway or portal into it and is not offered. Floors with more than one arrival (level03, level06b, level13b and
+others) use the first stairway listed in `objective_policy.c`. Changing the floor writes no objective, quest flag or story state, so the on-screen objective stays the one the save already had. Not proven by running the game: that the game loads a save moved this
+way without a fault on every floor, the entrances of the floors the in-game test did not reach, and the floors whose first-visit scripts (the Ankh on level13a, the palace's mirrors) expect
+the party to have come by their own stairs.
+
 ## Doors
 
 | What | Where |

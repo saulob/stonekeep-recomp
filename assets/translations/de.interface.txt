@@ -501,3 +501,116 @@ Status updated	Status aktualisiert
 Loading...	Laden...
 Close details	Details schließen
 Launcher version	Launcher-Version
+Save Editor	Spielstand-Editor
+Attributes, skills and HP of Drake and the companions in your saves.	Attribute, Fertigkeiten und LP von Drake und seinen Gefährten in deinen Spielständen.
+Edits the original save files while the game is closed. Changes stay here until Apply Changes, and the whole slot is backed up before anything is written.	Bearbeitet die originalen Spielstanddateien, während das Spiel geschlossen ist. Änderungen bleiben hier bis Änderungen übernehmen, und der ganze Speicherplatz wird gesichert, bevor etwas geschrieben wird.
+Levels 1 to 10. Each Health level also adds or removes 20 current and maximum HP, as in the game.	Stufen 1 bis 10. Jede Stufe Gesundheit gibt oder nimmt außerdem 20 aktuelle und maximale LP, wie im Spiel.
+Levels 0 to 5, the range the game trains.	Stufen 0 bis 5, der Bereich, den das Spiel trainiert.
+Current HP from 1 to the maximum; maximum HP up to 999.	Aktuelle LP von 1 bis zum Maximum; maximale LP bis 999.
+This edition's game has not been verified to use the same save format, so its saves are shown read-only.	Für das Spiel dieser Edition ist dasselbe Spielstandformat nicht bestätigt, daher werden seine Spielstände nur angezeigt.
+The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.	Der Spielstand-Editor hat nicht übernommene Änderungen. Wähle zuerst Änderungen übernehmen oder Änderungen verwerfen auf seiner Seite.
+A potion or spell is changing this attribute. Edit it after the effect ends in the game.	Ein Trank oder Zauber verändert dieses Attribut. Bearbeite es, wenn die Wirkung im Spiel vorbei ist.
+The saved value is outside the range the game uses, so it is shown but not changed.	Der gespeicherte Wert liegt außerhalb des Bereichs, den das Spiel nutzt; er wird angezeigt, aber nicht geändert.
+This character has no HP left. The Save Editor does not bring characters back to life.	Diese Figur hat keine LP mehr. Der Editor erweckt keine Figuren wieder zum Leben.
+This companion's combat values do not match its skills, so its skills are shown but not changed.	Die Kampfwerte dieses Gefährten passen nicht zu seinen Fertigkeiten; diese werden angezeigt, aber nicht geändert.
+Slot %d	Platz %d
+Current HP	Aktuelle LP
+Max HP	Max. LP
+Before an edit	Vor einer Bearbeitung
+Before a restore	Vor einer Wiederherstellung
+Backup	Sicherung
+Changes applied. The slot was backed up first.	Änderungen übernommen. Der Speicherplatz wurde vorher gesichert.
+Close the game before applying changes.	Schließe das Spiel, bevor du Änderungen übernimmst.
+The current HP cannot be higher than the maximum HP.	Die aktuellen LP dürfen die maximalen LP nicht übersteigen.
+The changes are not valid and were not saved.	Die Änderungen sind ungültig und wurden nicht gespeichert.
+The save changed on disk since the Save Editor loaded it, so the changes were not written. The Save Editor reloaded the save.	Der Spielstand hat sich auf dem Datenträger geändert, seit der Editor ihn geladen hat; die Änderungen wurden nicht geschrieben. Der Editor hat den Spielstand neu geladen.
+There is not enough free disk space for a backup; the save was not changed.	Nicht genug freier Speicherplatz für eine Sicherung; der Spielstand wurde nicht geändert.
+Could not create a backup; the save was not changed.	Sicherung konnte nicht erstellt werden; der Spielstand wurde nicht geändert.
+Could not write the save. The slot was backed up first; use Restore Backup if the game cannot load it.	Der Spielstand konnte nicht geschrieben werden. Der Speicherplatz wurde vorher gesichert; nutze Sicherung wiederherstellen, falls das Spiel ihn nicht laden kann.
+Changes discarded.	Änderungen verworfen.
+Close the game before restoring a backup.	Schließe das Spiel, bevor du eine Sicherung wiederherstellst.
+Could not restore the backup. The log has the reason.	Die Sicherung konnte nicht wiederhergestellt werden. Das Protokoll nennt den Grund.
+Backup restored. The slot was backed up first.	Sicherung wiederhergestellt. Der Speicherplatz wurde vorher gesichert.
+Close Stonekeep to apply changes or restore a backup.	Schließe Stonekeep, um Änderungen zu übernehmen oder eine Sicherung wiederherzustellen.
+No game imported	Kein Spiel importiert
+Import the game on the Play page. Its saves appear here after you save in the game.	Importiere das Spiel auf der Seite Spielen. Seine Spielstände erscheinen hier, nachdem du im Spiel speicherst.
+No saves yet	Noch keine Spielstände
+Save a game in Stonekeep, then come back to edit it.	Speichere ein Spiel in Stonekeep und komm dann zum Bearbeiten zurück.
+This save cannot be edited	Dieser Spielstand kann nicht bearbeitet werden
+The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	Die Datei ist kein Spielstand, den der Editor erkennt; nichts kann geändert werden. Sicherung wiederherstellen bleibt verfügbar.
+You have unsaved changes. Apply them, discard them, or cancel.	Du hast ungespeicherte Änderungen. Übernimm sie, verwirf sie oder brich ab.
+Apply Changes	Änderungen übernehmen
+Discard Changes	Änderungen verwerfen
+Each edition keeps its own saves; they are never mixed.	Jede Edition behält ihre eigenen Spielstände; sie werden nie vermischt.
+Save slot	Speicherplatz
+Character	Figur
+Drake and the companions in the saved party. The party itself is never changed.	Drake und die Gefährten der gespeicherten Gruppe. Die Gruppe selbst wird nie geändert.
+Unsaved changes	Ungespeicherte Änderungen
+Changes	Änderungen
+Nothing is written until Apply Changes, which lists every change and asks first.	Nichts wird geschrieben, bevor Änderungen übernehmen jede Änderung auflistet und nachfragt.
+Apply Changes...	Änderungen übernehmen...
+Save slot files	Dateien des Speicherplatzes
+Reload Save reads the slot again. Restore Backup puts back an earlier copy of this slot.	Neu laden liest den Speicherplatz erneut. Sicherung wiederherstellen setzt eine frühere Kopie dieses Speicherplatzes zurück.
+Reload Save	Neu laden
+Save reloaded.	Spielstand neu geladen.
+Restore Backup...	Sicherung wiederherstellen...
+Saved game	Spielstand
+Save name	Name des Spielstands
+Slot	Platz
+Saved	Gespeichert
+Party	Gruppe
+Backups	Sicherungen
+None	Keine
+Attributes	Attribute
+Skills	Fertigkeiten
+Apply these changes to the save?	Diese Änderungen in den Spielstand übernehmen?
+The whole slot is backed up first. Keep the game closed.	Der ganze Speicherplatz wird vorher gesichert. Lass das Spiel geschlossen.
+Restore a backup of this save slot	Eine Sicherung dieses Speicherplatzes wiederherstellen
+No backups of this slot yet. The Save Editor makes one before every change it writes.	Noch keine Sicherungen dieses Speicherplatzes. Der Editor legt vor jeder geschriebenen Änderung eine an.
+Damaged backup	Beschädigte Sicherung
+Replace this save slot with the selected backup? The current slot is backed up first.	Diesen Speicherplatz durch die gewählte Sicherung ersetzen? Der aktuelle Speicherplatz wird vorher gesichert.
+Restore	Wiederherstellen
+Strength	Stärke
+Agility	Lebenskraft
+Health	Gesundheit
+Axe	Axt
+Brawl	Faustkampf
+Dagger	Dolch
+Hammer	Hammer
+Magick	Magie
+Missile	Rakete
+Polearm	Streitprügel
+Shield	Schild
+Sword	Schwert
+Stealth	List
+Floor	Ebene
+Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.	Setzt die Gruppe beim Laden des Spielstands am Haupteingang einer anderen Ebene ab. Gruppe, Attribute, Fähigkeiten, LP und Gegenstände bleiben unverändert.
+Changing the floor can skip story events or affect progression. The slot is backed up first, and Restore Backup returns to the previous floor.	Ein Ebenenwechsel kann Story-Ereignisse überspringen oder den Fortschritt beeinflussen. Der Slot wird zuerst gesichert, und Backup wiederherstellen kehrt zur vorherigen Ebene zurück.
+The saved floor is not one the game has, so it is shown but not changed.	Die gespeicherte Ebene gibt es im Spiel nicht; sie wird angezeigt, aber nicht geändert.
+The chosen floor is not valid and was not saved.	Die gewählte Ebene ist ungültig und wurde nicht gespeichert.
+current	aktuell
+visited	besucht
+not visited	nicht besucht
+Entrance	Eingang
+Ruins	Ruinen
+Lower Keep	Untere Festung
+Sewers	Kanalisation
+Mines	Minen
+Lower Mines	Untere Minen
+Temple Entrance	Tempeleingang
+Throggi Temple	Throggi-Tempel
+Feeding Grounds	Futterplätze
+Upper Feeding Grounds	Obere Futterplätze
+Clan Hall	Sippenhalle
+Faerie Realm	Feenreich
+Ice Caves	Eishöhlen
+Gate of the Ancients	Tor der Uralten
+Pits	Gruben
+Palace	Palast
+Tower 1	Turm 1
+Tower 2	Turm 2
+Tower 3	Turm 3
+Tower 4	Turm 4
+Tower Nook	Turmnische
+End Game	Spielende
+Changing floors does not update story progression or quest objectives.	Ein Ebenenwechsel aktualisiert weder den Story-Fortschritt noch die Questziele.

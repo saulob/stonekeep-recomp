@@ -501,3 +501,116 @@ Status updated	Status atualizado
 Loading...	Carregando...
 Close details	Fechar detalhes
 Launcher version	Versão do launcher
+Save Editor	Editor de saves
+Attributes, skills and HP of Drake and the companions in your saves.	Atributos, habilidades e PV de Drake e dos companheiros nos seus saves.
+Edits the original save files while the game is closed. Changes stay here until Apply Changes, and the whole slot is backed up before anything is written.	Edita os arquivos de save originais com o jogo fechado. As alterações ficam aqui até Aplicar alterações, e o slot inteiro recebe um backup antes de qualquer gravação.
+Levels 1 to 10. Each Health level also adds or removes 20 current and maximum HP, as in the game.	Níveis 1 a 10. Cada nível de Saúde também soma ou subtrai 20 PV atuais e máximos, como no jogo.
+Levels 0 to 5, the range the game trains.	Níveis 0 a 5, a faixa que o jogo treina.
+Current HP from 1 to the maximum; maximum HP up to 999.	PV atuais de 1 até o máximo; PV máximos até 999.
+This edition's game has not been verified to use the same save format, so its saves are shown read-only.	O jogo desta edição não foi verificado com o mesmo formato de save, por isso seus saves são somente leitura.
+The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.	O Editor de saves tem alterações não aplicadas. Use antes Aplicar alterações ou Descartar alterações na página do editor.
+A potion or spell is changing this attribute. Edit it after the effect ends in the game.	Uma poção ou magia está alterando este atributo. Edite-o depois que o efeito acabar no jogo.
+The saved value is outside the range the game uses, so it is shown but not changed.	O valor salvo está fora da faixa que o jogo usa, por isso é mostrado, mas não alterado.
+This character has no HP left. The Save Editor does not bring characters back to life.	Este personagem não tem mais PV. O editor não traz personagens de volta à vida.
+This companion's combat values do not match its skills, so its skills are shown but not changed.	Os valores de combate deste companheiro não batem com as habilidades, por isso elas são mostradas, mas não alteradas.
+Slot %d	Slot %d
+Current HP	PV atuais
+Max HP	PV máximos
+Before an edit	Antes de uma edição
+Before a restore	Antes de uma restauração
+Backup	Backup
+Changes applied. The slot was backed up first.	Alterações aplicadas. O slot recebeu um backup antes.
+Close the game before applying changes.	Feche o jogo antes de aplicar as alterações.
+The current HP cannot be higher than the maximum HP.	Os PV atuais não podem ser maiores que os PV máximos.
+The changes are not valid and were not saved.	As alterações não são válidas e não foram salvas.
+The save changed on disk since the Save Editor loaded it, so the changes were not written. The Save Editor reloaded the save.	O save mudou no disco desde que o editor o carregou, por isso as alterações não foram gravadas. O editor recarregou o save.
+There is not enough free disk space for a backup; the save was not changed.	Não há espaço livre em disco para um backup; o save não foi alterado.
+Could not create a backup; the save was not changed.	Não foi possível criar um backup; o save não foi alterado.
+Could not write the save. The slot was backed up first; use Restore Backup if the game cannot load it.	Não foi possível gravar o save. O slot recebeu um backup antes; use Restaurar backup se o jogo não conseguir carregá-lo.
+Changes discarded.	Alterações descartadas.
+Close the game before restoring a backup.	Feche o jogo antes de restaurar um backup.
+Could not restore the backup. The log has the reason.	Não foi possível restaurar o backup. O log informa o motivo.
+Backup restored. The slot was backed up first.	Backup restaurado. O slot recebeu um backup antes.
+Close Stonekeep to apply changes or restore a backup.	Feche o Stonekeep para aplicar alterações ou restaurar um backup.
+No game imported	Nenhum jogo importado
+Import the game on the Play page. Its saves appear here after you save in the game.	Importe o jogo na página Jogar. Os saves aparecem aqui depois que você salvar no jogo.
+No saves yet	Nenhum save ainda
+Save a game in Stonekeep, then come back to edit it.	Salve um jogo no Stonekeep e volte para editá-lo.
+This save cannot be edited	Este save não pode ser editado
+The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	O arquivo não é um save que o editor reconhece, por isso nada pode ser alterado. Restaurar backup continua disponível.
+You have unsaved changes. Apply them, discard them, or cancel.	Você tem alterações não salvas. Aplique, descarte ou cancele.
+Apply Changes	Aplicar alterações
+Discard Changes	Descartar alterações
+Each edition keeps its own saves; they are never mixed.	Cada edição mantém seus próprios saves; eles nunca se misturam.
+Save slot	Slot de save
+Character	Personagem
+Drake and the companions in the saved party. The party itself is never changed.	Drake e os companheiros do grupo salvo. O grupo em si nunca é alterado.
+Unsaved changes	Alterações não salvas
+Changes	Alterações
+Nothing is written until Apply Changes, which lists every change and asks first.	Nada é gravado até Aplicar alterações, que lista cada alteração e pede confirmação.
+Apply Changes...	Aplicar alterações...
+Save slot files	Arquivos do slot
+Reload Save reads the slot again. Restore Backup puts back an earlier copy of this slot.	Recarregar save lê o slot de novo. Restaurar backup devolve uma cópia anterior deste slot.
+Reload Save	Recarregar save
+Save reloaded.	Save recarregado.
+Restore Backup...	Restaurar backup...
+Saved game	Jogo salvo
+Save name	Nome do save
+Slot	Slot
+Saved	Salvo em
+Party	Grupo
+Backups	Backups
+None	Nenhum
+Attributes	Atributos
+Skills	Habilidades
+Apply these changes to the save?	Aplicar estas alterações ao save?
+The whole slot is backed up first. Keep the game closed.	O slot inteiro recebe um backup antes. Mantenha o jogo fechado.
+Restore a backup of this save slot	Restaurar um backup deste slot
+No backups of this slot yet. The Save Editor makes one before every change it writes.	Ainda não há backups deste slot. O editor faz um antes de cada alteração que grava.
+Damaged backup	Backup danificado
+Replace this save slot with the selected backup? The current slot is backed up first.	Substituir este slot pelo backup selecionado? O slot atual recebe um backup antes.
+Restore	Restaurar
+Strength	Força
+Agility	Agilidade
+Health	Saúde
+Axe	Machado
+Brawl	Luta
+Dagger	Adaga
+Hammer	Martelo
+Magick	Magicka
+Missile	Míssil
+Polearm	Bastão
+Shield	Escudo
+Sword	Espada
+Stealth	Invisibilidade
+Floor	Andar
+Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.	Leva o grupo à entrada principal de outro andar quando o save é carregado. O grupo, os atributos, as habilidades, os PV e os itens continuam como estão.
+Changing the floor can skip story events or affect progression. The slot is backed up first, and Restore Backup returns to the previous floor.	Mudar de andar pode ignorar eventos da história ou afetar a progressão. O slot recebe um backup antes, e Restaurar backup volta ao andar anterior.
+The saved floor is not one the game has, so it is shown but not changed.	O andar salvo não existe no jogo, por isso é mostrado, mas não alterado.
+The chosen floor is not valid and was not saved.	O andar escolhido não é válido e não foi salvo.
+current	atual
+visited	visitado
+not visited	não visitado
+Entrance	Entrada
+Ruins	Ruínas
+Lower Keep	Fortaleza inferior
+Sewers	Esgotos
+Mines	Minas
+Lower Mines	Minas inferiores
+Temple Entrance	Entrada do templo
+Throggi Temple	Templo dos Throggi
+Feeding Grounds	Campos de alimentação
+Upper Feeding Grounds	Campos de alimentação superiores
+Clan Hall	Salão do clã
+Faerie Realm	Reino das fadas
+Ice Caves	Cavernas de gelo
+Gate of the Ancients	Portão dos Anciãos
+Pits	Poços
+Palace	Palácio
+Tower 1	Torre 1
+Tower 2	Torre 2
+Tower 3	Torre 3
+Tower 4	Torre 4
+Tower Nook	Recanto da torre
+End Game	Fim do jogo
+Changing floors does not update story progression or quest objectives.	Mudar de andar não atualiza a progressão da história nem os objetivos das missões.

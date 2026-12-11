@@ -91,6 +91,7 @@ add_library(stonekeep_common STATIC
     src/common/sk_gpu.c
     src/common/sk_monitors.c
     src/runtime/dialogue_skip.c
+    src/runtime/floor_entry.c
     src/runtime/gamepad.c)
 target_include_directories(stonekeep_common PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(stonekeep_common PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -324,6 +325,10 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         src/launcher/my_reports_page.cpp
         src/launcher/page_icons.cpp
         src/launcher/report_history.cpp
+        src/launcher/save_backup.cpp
+        src/launcher/save_edit.cpp
+        src/launcher/save_editor_page.cpp
+        src/launcher/save_game.cpp
         src/launcher/settings_store.cpp
         "${STONEKEEP_PAGE_ICON_SOURCE}"
         "${STONEKEEP_HEADER_ART_SOURCE}")
@@ -344,6 +349,8 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
                                 src/launcher/bug_report.cpp src/launcher/bug_report_client.cpp src/launcher/bug_report_facts.cpp
                                 src/launcher/bug_report_page.cpp src/launcher/http_post.cpp src/launcher/json_lite.cpp
                                 src/launcher/log_scrubber.cpp src/launcher/my_reports_page.cpp src/launcher/report_history.cpp
+                                src/launcher/save_backup.cpp src/launcher/save_edit.cpp src/launcher/save_editor_page.cpp
+                                src/launcher/save_game.cpp
                                 PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 
@@ -614,4 +621,11 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_bug_report_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_bug_report_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME bug_report COMMAND stonekeep_bug_report_tests)
+
+    # The Save Editor's format, slot discovery, edits, backups and restores on synthetic saves in private temporary folders.
+    add_executable(stonekeep_save_editor_tests tests/save_editor_tests.cpp)
+    target_link_libraries(stonekeep_save_editor_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_save_editor_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_save_editor_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME save_editor COMMAND stonekeep_save_editor_tests)
 endif()

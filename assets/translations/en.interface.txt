@@ -501,3 +501,116 @@ Status updated	Status updated
 Loading...	Loading...
 Close details	Close details
 Launcher version	Launcher version
+Save Editor	Save Editor
+Attributes, skills and HP of Drake and the companions in your saves.	Attributes, skills and HP of Drake and the companions in your saves.
+Edits the original save files while the game is closed. Changes stay here until Apply Changes, and the whole slot is backed up before anything is written.	Edits the original save files while the game is closed. Changes stay here until Apply Changes, and the whole slot is backed up before anything is written.
+Levels 1 to 10. Each Health level also adds or removes 20 current and maximum HP, as in the game.	Levels 1 to 10. Each Health level also adds or removes 20 current and maximum HP, as in the game.
+Levels 0 to 5, the range the game trains.	Levels 0 to 5, the range the game trains.
+Current HP from 1 to the maximum; maximum HP up to 999.	Current HP from 1 to the maximum; maximum HP up to 999.
+This edition's game has not been verified to use the same save format, so its saves are shown read-only.	This edition's game has not been verified to use the same save format, so its saves are shown read-only.
+The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.	The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.
+A potion or spell is changing this attribute. Edit it after the effect ends in the game.	A potion or spell is changing this attribute. Edit it after the effect ends in the game.
+The saved value is outside the range the game uses, so it is shown but not changed.	The saved value is outside the range the game uses, so it is shown but not changed.
+This character has no HP left. The Save Editor does not bring characters back to life.	This character has no HP left. The Save Editor does not bring characters back to life.
+This companion's combat values do not match its skills, so its skills are shown but not changed.	This companion's combat values do not match its skills, so its skills are shown but not changed.
+Slot %d	Slot %d
+Current HP	Current HP
+Max HP	Max HP
+Before an edit	Before an edit
+Before a restore	Before a restore
+Backup	Backup
+Changes applied. The slot was backed up first.	Changes applied. The slot was backed up first.
+Close the game before applying changes.	Close the game before applying changes.
+The current HP cannot be higher than the maximum HP.	The current HP cannot be higher than the maximum HP.
+The changes are not valid and were not saved.	The changes are not valid and were not saved.
+The save changed on disk since the Save Editor loaded it, so the changes were not written. The Save Editor reloaded the save.	The save changed on disk since the Save Editor loaded it, so the changes were not written. The Save Editor reloaded the save.
+There is not enough free disk space for a backup; the save was not changed.	There is not enough free disk space for a backup; the save was not changed.
+Could not create a backup; the save was not changed.	Could not create a backup; the save was not changed.
+Could not write the save. The slot was backed up first; use Restore Backup if the game cannot load it.	Could not write the save. The slot was backed up first; use Restore Backup if the game cannot load it.
+Changes discarded.	Changes discarded.
+Close the game before restoring a backup.	Close the game before restoring a backup.
+Could not restore the backup. The log has the reason.	Could not restore the backup. The log has the reason.
+Backup restored. The slot was backed up first.	Backup restored. The slot was backed up first.
+Close Stonekeep to apply changes or restore a backup.	Close Stonekeep to apply changes or restore a backup.
+No game imported	No game imported
+Import the game on the Play page. Its saves appear here after you save in the game.	Import the game on the Play page. Its saves appear here after you save in the game.
+No saves yet	No saves yet
+Save a game in Stonekeep, then come back to edit it.	Save a game in Stonekeep, then come back to edit it.
+This save cannot be edited	This save cannot be edited
+The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.
+You have unsaved changes. Apply them, discard them, or cancel.	You have unsaved changes. Apply them, discard them, or cancel.
+Apply Changes	Apply Changes
+Discard Changes	Discard Changes
+Each edition keeps its own saves; they are never mixed.	Each edition keeps its own saves; they are never mixed.
+Save slot	Save slot
+Character	Character
+Drake and the companions in the saved party. The party itself is never changed.	Drake and the companions in the saved party. The party itself is never changed.
+Unsaved changes	Unsaved changes
+Changes	Changes
+Nothing is written until Apply Changes, which lists every change and asks first.	Nothing is written until Apply Changes, which lists every change and asks first.
+Apply Changes...	Apply Changes...
+Save slot files	Save slot files
+Reload Save reads the slot again. Restore Backup puts back an earlier copy of this slot.	Reload Save reads the slot again. Restore Backup puts back an earlier copy of this slot.
+Reload Save	Reload Save
+Save reloaded.	Save reloaded.
+Restore Backup...	Restore Backup...
+Saved game	Saved game
+Save name	Save name
+Slot	Slot
+Saved	Saved
+Party	Party
+Backups	Backups
+None	None
+Attributes	Attributes
+Skills	Skills
+Apply these changes to the save?	Apply these changes to the save?
+The whole slot is backed up first. Keep the game closed.	The whole slot is backed up first. Keep the game closed.
+Restore a backup of this save slot	Restore a backup of this save slot
+No backups of this slot yet. The Save Editor makes one before every change it writes.	No backups of this slot yet. The Save Editor makes one before every change it writes.
+Damaged backup	Damaged backup
+Replace this save slot with the selected backup? The current slot is backed up first.	Replace this save slot with the selected backup? The current slot is backed up first.
+Restore	Restore
+Strength	Strength
+Agility	Agility
+Health	Health
+Axe	Axe
+Brawl	Brawl
+Dagger	Dagger
+Hammer	Hammer
+Magick	Magick
+Missile	Missile
+Polearm	Polearm
+Shield	Shield
+Sword	Sword
+Stealth	Stealth
+Floor	Floor
+Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.	Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.
+Changing the floor can skip story events or affect progression. The slot is backed up first, and Restore Backup returns to the previous floor.	Changing the floor can skip story events or affect progression. The slot is backed up first, and Restore Backup returns to the previous floor.
+The saved floor is not one the game has, so it is shown but not changed.	The saved floor is not one the game has, so it is shown but not changed.
+The chosen floor is not valid and was not saved.	The chosen floor is not valid and was not saved.
+current	current
+visited	visited
+not visited	not visited
+Entrance	Entrance
+Ruins	Ruins
+Lower Keep	Lower Keep
+Sewers	Sewers
+Mines	Mines
+Lower Mines	Lower Mines
+Temple Entrance	Temple Entrance
+Throggi Temple	Throggi Temple
+Feeding Grounds	Feeding Grounds
+Upper Feeding Grounds	Upper Feeding Grounds
+Clan Hall	Clan Hall
+Faerie Realm	Faerie Realm
+Ice Caves	Ice Caves
+Gate of the Ancients	Gate of the Ancients
+Pits	Pits
+Palace	Palace
+Tower 1	Tower 1
+Tower 2	Tower 2
+Tower 3	Tower 3
+Tower 4	Tower 4
+Tower Nook	Tower Nook
+End Game	End Game
+Changing floors does not update story progression or quest objectives.	Changing floors does not update story progression or quest objectives.

@@ -37,6 +37,7 @@
 #include "launcher/launcher_quit.h"
 #include "launcher/page_icons.h"
 #include "launcher/play_gate.h"
+#include "launcher/save_editor_page.h"
 #include "launcher/settings_store.h"
 #include "trg/headers.h"
 #include "trg/launcher.h"
@@ -125,6 +126,10 @@ public:
             header_art_aspect_ = float(header_art_image_.width) / float(header_art_image_.height);
         else
             sk::Log().Warn("launcher header art unavailable");
+        save_editor_ = std::make_unique<sk::SaveEditorPage>(sk::SaveEditorPage::Places{
+            [](const std::string& id) { return sk::SavesDirFor(id); }, [](const std::string& id) { return sk::InstallDirFor(id); },
+            sk::UserDataDir() / "backups" / "saves", [this] { return settings_.Get(keys::kGameVersion); }, [] { return GameRunning(); },
+            [](const std::string& line) { sk::Log().Info(line); }, sk::save::HasRoomFor});
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
@@ -153,8 +158,14 @@ public:
         switch (result) {
         case trg::Result::kPlay: RequestPlay(); break;
         case trg::Result::kQuit:
-            if (!play_.starting() && sk::LauncherQuitAllowed(ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
+            if (!play_.starting() && sk::LauncherQuitAllowed(ImGui::IsKeyPressed(ImGuiKey_Escape, false))) {
+                if (save_editor_ && save_editor_->dirty()) {
+                    launcher_->SetStatus(save_editor_->DirtyReason(), 6.0);
+                    launcher_->GoToPage(PageIndex(sk::PageId::kSaveEditor));
+                    break;
+                }
                 return Outcome::kQuit;
+            }
             break;
         case trg::Result::kNone: break;
         }
@@ -167,6 +178,7 @@ public:
             task_.Finish();
         }
         launcher_.reset();
+        save_editor_.reset();
         for (auto& icon : page_icons_) DestroyTexture(icon.second);
         DestroyTexture(sponsor_icon_);
         DestroyTexture(header_art_);
@@ -245,6 +257,8 @@ private:
             if (task_.running()) return trg::PlayCheck{false, sk::Tr("Wait for the search or the import to finish."), 0};
             if (!installed_.ok) return trg::PlayCheck{false, sk::Tr("Import the original game first: see the Play page."), 0};
             if (GameRunning()) return trg::PlayCheck{false, sk::Tr("The game is running already."), 0};
+            if (save_editor_ && save_editor_->dirty())
+                return trg::PlayCheck{false, save_editor_->DirtyReason(), PageIndex(sk::PageId::kSaveEditor)};
             return trg::PlayCheck{};
         };
         c.on_file_drop = [this](const std::string& path) {
@@ -252,6 +266,11 @@ private:
             if (std::filesystem::is_directory(PathFromUtf8(path), ec)) StartSearch(path);
         };
         return c;
+    }
+
+    static int PageIndex(sk::PageId page) {
+        const auto found = std::find(std::begin(sk::kPageOrder), std::end(sk::kPageOrder), page);
+        return static_cast<int>(found - std::begin(sk::kPageOrder));
     }
 
     trg::Page MakePage(sk::PageId page) {
@@ -282,6 +301,14 @@ private:
             result.name = "Cheats";
             result.blurb = "Optional advantages. Everything is Off by default.";
             result.draw = [](trg::Ui& ui) { sk::CheatsRows(ui); };
+            break;
+        case sk::PageId::kSaveEditor:
+            result.name = "Save Editor";
+            result.blurb = "Attributes, skills and HP of Drake and the companions in your saves.";
+            result.draw = [this](trg::Ui& ui) {
+                if (save_editor_) save_editor_->Draw(ui);
+            };
+            result.needs_attention = [this] { return save_editor_ && save_editor_->dirty(); };
             break;
         case sk::PageId::kControls:
             result.name = "Controls";
@@ -719,6 +746,7 @@ private:
     std::vector<std::string> graphics_cards_;
     std::unique_ptr<trg::Launcher> launcher_;
     std::unique_ptr<sk::BugReportPage> bug_report_;
+    std::unique_ptr<sk::SaveEditorPage> save_editor_;
     sk::SystemSummary system_summary_;
     bool system_summary_ready_ = false;
     float display_scale_ = 1.0f;

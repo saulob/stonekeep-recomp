@@ -24,6 +24,7 @@ renderer is not implemented and none of it has been run on Linux.
     stonekeep.ini            the port's settings (launcher, game and F10 menu share it); controller.ini
     config\<edition>\CONFIG  the game's own configuration, kept apart so the prepared folder stays original
     saves\<edition>\savegame\gameNN\...   the save slots
+    backups\saves\<edition>\gameNN\<date-time>\   the Save Editor's whole-slot backups, never deleted automatically
     cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
     cache\staging\           an import in progress
     bug_reports.json         the reports sent from this PC, shown in My reports

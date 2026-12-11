@@ -1,7 +1,8 @@
 """The objective table (src/runtime/objective_policy.c) against the installed game: every item type by its name in
 OBJTYPE.DEF, every item an objective asks for where and as the floor's MAZ places it (FLOOR on the floor, CHEST in a
 container, CARRIER carried by a creature starting there) with an open cell beside it to stand on, every stairway's cells
-open on both floors, and the floor file names as SK.EXE's own table holds them. Reads the game's files only; skipped when
+open on both floors, every floor entrance of the Save Editor on an open cell with a free view, and the floor file names as
+SK.EXE's own table holds them. Reads the game's files only; skipped when
 the game is not installed.
     python -B tests/objectives_retail.py"""
 import os
@@ -14,6 +15,8 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "third_party", "
 import sk_maps  # noqa: E402
 
 SOURCE = os.path.join(ROOT, "src", "runtime", "objective_policy.c")
+ENTRIES = os.path.join(ROOT, "src", "runtime", "floor_entry.c")
+GATES = os.path.join(ROOT, "src", "runtime", "gates.c")
 LEVEL_NAME_TABLE, LEVEL_NAME_STRIDE = 0x4E5D44, 9
 DIRECTIONS = {"N": 0, "W": 1, "S": 2, "E": 3}
 OPPOSITE = (2, 3, 0, 1)
@@ -50,6 +53,41 @@ def table():
                  re.findall(r"\{ (\d+), (\d+), (\d+), ([NWSE]), (\d+), (-?\d+), (-?\d+), (OB_\w+) \}", text)]
     files = re.search(r"k_floor_files\[NAV_LEVELS\] = \{(.*?)\};", text, re.S).group(1)
     return types, objectives, stairways, re.findall(r'"([a-z0-9_]+)"', files)
+
+
+def floor_entries():
+    """[(file, x, y, facing, arrive_x, arrive_y, arrive_facing)] of src/runtime/floor_entry.c, in floor index order; x is -1
+    where a floor has no entrance."""
+    with open(ENTRIES, encoding="utf-8") as stream:
+        text = stream.read().replace("NO_ENTRY", "-1")
+    return [(name, int(x), int(y), DIRECTIONS[d], int(ax), int(ay), DIRECTIONS[ad]) for name, x, y, d, ax, ay, ad in
+            re.findall(r'\{ "([a-z0-9_]+)", (-?\d+), (-?\d+), ([NWSE]), (-?\d+), (-?\d+), ([NWSE]) \}', text)]
+
+
+def warp_triggers():
+    """{(level, x, y, facing)} of every proven warp of src/runtime/gates.c."""
+    with open(GATES, encoding="utf-8") as stream:
+        text = stream.read()
+    body = text[text.index("k_warps[] = {"):]
+    body = body[:body.index("\n};")]
+    return {(int(a), int(x), int(y), DIRECTIONS[d]) for a, x, y, d in
+            re.findall(r"\{ (\d+), (\d+), (\d+), ([NWSE]), \{[^}]*\}, \d+, \d+, \d+, [NWSE] \}", body)}
+
+
+def reachable(cells, start):
+    """The cells walked to from `start` a step at a time, through doors, as the original forward move allows."""
+    seen, stack = {start}, [start]
+    while stack:
+        x, y = stack.pop()
+        for d in range(4):
+            wall = cells[y][x]["walls"]
+            if wall & sk_maps.WALL_BIT[d] and not wall & sk_maps.MARK_BIT[d]:
+                continue
+            step = (x + sk_maps.DX[d], y + sk_maps.DY[d])
+            if step not in seen and walkable(cells, *step):
+                seen.add(step)
+                stack.append(step)
+    return seen
 
 
 def placed(maze):
@@ -159,6 +197,46 @@ def main():
         if ax >= 0:
             _, there, _ = maze(to)
             check(walkable(there, ax, ay), "stairway %d -> %d: arrives on an open cell (%d, %d)" % (source, to, ax, ay))
+
+    entries = floor_entries()
+    check(len(entries) == len(files) and [e[0] for e in entries] == files, "the floor entrances name every floor file in the game's order")
+    triggers = {(a, x, y, d) for a, x, y, d, *_ in stairways} | warp_triggers()
+    for level, (name, x, y, facing, ax, ay, arrive_facing) in enumerate(entries):
+        if x < 0:
+            continue
+        label = "floor %d (%s)" % (level, name)
+        data, there, _ = maze(level)
+        check(walkable(there, x, y), "%s: the entrance (%d, %d) is an open cell" % (label, x, y))
+        check(not there[y][x]["flags"] & sk_maps.BOUNDARY, "%s: the entrance is not solid rock" % label)
+        ahead = (x + sk_maps.DX[facing], y + sk_maps.DY[facing])
+        free = (0 <= ahead[0] < len(there[0]) and 0 <= ahead[1] < len(there) and walkable(there, *ahead) and
+                not there[y][x]["walls"] & sk_maps.WALL_BIT[facing])
+        check(free, "%s: the entrance faces an open cell with no wall or closed door between" % label)
+        check((level, x, y, facing) not in triggers, "%s: the first step ahead is not a stairway or portal" % label)
+        check(walkable(there, ax, ay) and (ax, ay) in reachable(there, (x, y)) and (x, y) in reachable(there, (ax, ay)),
+              "%s: the entrance and the arrival (%d, %d) are one walk apart, doors included" % (label, ax, ay))
+        door = (ax + sk_maps.DX[arrive_facing], ay + sk_maps.DY[arrive_facing])
+        check((x, y) == (ax, ay) or ((x, y) == door and there[ay][ax]["walls"] & sk_maps.WALL_BIT[arrive_facing]),
+              "%s: the entrance is the arrival cell, or the cell past the door the arrival faces" % label)
+        if (x, y) == door and (x, y) != (ax, ay):
+            check(facing == arrive_facing or (there[ay][ax]["walls"] & 0xF0) and not there[y][x]["walls"] & sk_maps.WALL_BIT[facing],
+                  "%s: past the door the party faces on, or toward the cell's open side" % label)
+        shown = {(x, y), ahead}
+        check(not any(o["creatures"] for o in data["objects"] if (o["x"], o["y"]) in shown) and
+              not any(m.get("x") is not None and (m["x"], m["y"]) in shown for m in data["monsters"]),
+              "%s: no creature starts on the entrance or the cell in front of it" % label)
+        if (x, y) != (ax, ay):
+            check(not any((o["x"], o["y"]) in shown for o in data["objects"]),
+                  "%s: no object stands in the stairwell's far cell or in front of it" % label)
+        if (x, y) == (ax, ay) and facing != arrive_facing:
+            check(there[ay][ax]["walls"] & sk_maps.WALL_BIT[arrive_facing] and there[ay][ax]["walls"] & sk_maps.MARK_BIT[arrive_facing],
+                  "%s: only a door ahead of the arrival turns the party around" % label)
+    flagged = {level for level, e in enumerate(entries) if e[1] >= 0 and (e[1], e[2]) != (e[4], e[5])}
+    turned = {level for level, e in enumerate(entries) if e[1] >= 0 and (e[1], e[2]) == (e[4], e[5]) and e[3] != e[6]}
+    check(flagged == {1, 2, 5, 6, 7, 8, 9, 13, 18, 19, 20, 21} and turned == {10},
+          "the floors whose stairwell was closed are the ones the entrance differs on (%s, turned %s)" % (sorted(flagged), sorted(turned)))
+    check(entries[22][1:] == (8, 9, 0, 8, 9, 0) and entries[15][1:] == (3, 16, 2, 3, 16, 2),
+          "end_game and level01a keep the entrances proven in play and by a new game")
 
     check(files == [n.lower() for n in sk_maps.LEVEL_NAMES], "the floor files are sk_maps' level names")
     names = level_names_in_exe(game)

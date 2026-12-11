@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "floor_entry.h"
+#include "gates.h"
 #include "nav_dump.h"
 #include "navigation.h"
 #include "objective_policy.h"
@@ -270,6 +272,96 @@ static void save(files_t* f, int level) {
     for (int i = 0; i < f->count; i++)
         if (f->names[i] == names[level]) return;
     f->names[f->count++] = names[level];
+}
+
+/* The Save Editor moves a save to a floor's entrance: each one is an arrival the campaign's own tables prove. */
+static const int k_step_dx[4] = { 0, -1, 0, 1 };
+static const int k_step_dy[4] = { -1, 0, 1, 0 };
+
+static void test_floor_entries(void) {
+    CHECK(fe_progression_count() == FE_FLOORS - 1, "every floor but level00 is on the campaign's way");
+    for (int floor = 0; floor < FE_FLOORS; floor++) {
+        const char* file = fe_file(floor);
+        CHECK(file && ob_floor_file(floor) && !strcmp(file, ob_floor_file(floor)), "floor %d keeps the game's file name", floor);
+        fe_entry_t entry, arrival;
+        if (!fe_entry(floor, &entry)) {
+            CHECK(floor == 0 && !fe_arrival(floor, &arrival), "floor %d has an entrance", floor);
+            continue;
+        }
+        CHECK(fe_arrival(floor, &arrival), "floor %d has an arrival", floor);
+        CHECK(entry.facing >= 0 && entry.facing <= 3 && arrival.facing >= 0 && arrival.facing <= 3, "floor %d: the entrance faces a direction", floor);
+        const int same_cell = entry.x == arrival.x && entry.y == arrival.y;
+        const int through_door = entry.x == arrival.x + k_step_dx[arrival.facing] && entry.y == arrival.y + k_step_dy[arrival.facing];
+        CHECK(same_cell || through_door, "floor %d: the entrance is the arrival cell or the one ahead of it", floor);
+        CHECK(!through_door || entry.facing == arrival.facing || floor == 19, "floor %d: past the door the party keeps walking the same way", floor);
+        if (floor == 15) {
+            CHECK(entry.x == 3 && entry.y == 16 && entry.facing == 2 && same_cell && entry.facing == arrival.facing,
+                  "level01a is entered at (3, 16) facing south, as a new game does");
+            continue;
+        }
+        int proven = 0;
+        for (int i = 0; i < ob_stairway_count(); i++) {
+            const ob_stairway_t* s = ob_stairway_at(i);
+            proven |= s->to == floor && s->arrive_x == arrival.x && s->arrive_y == arrival.y;
+        }
+        for (int i = 0; i < gt_warp_count(); i++) {
+            const gt_warp_t* w = gt_warp_at(i);
+            proven |= w->to_level == floor && w->to_x == arrival.x && w->to_y == arrival.y && w->to_dir == arrival.facing;
+        }
+        CHECK(proven, "floor %d: the arrival (%d, %d) is that of a proven stairway or portal", floor, arrival.x, arrival.y);
+        CHECK(floor != 22 || (same_cell && entry.facing == arrival.facing && entry.x == 8 && entry.y == 9 && entry.facing == 0),
+              "the end game's entrance is the one that was proven in play");
+    }
+    int seen[FE_FLOORS] = { 0 };
+    for (int i = 0; i < fe_progression_count(); i++) {
+        const int floor = fe_progression_at(i);
+        CHECK(floor > 0 && floor < FE_FLOORS && !seen[floor], "the campaign order lists floor %d once", floor);
+        if (floor > 0 && floor < FE_FLOORS) seen[floor] = 1;
+    }
+}
+
+#define GRID_SIDE 40
+#define GRID_CELL 21
+
+static void grid_cell(unsigned char* cells, int x, int y, int flags, int walls) {
+    unsigned char* cell = cells + ((size_t)y * GRID_SIDE + (size_t)x) * GRID_CELL;
+    cell[0] = (unsigned char)flags;
+    cell[2] = (unsigned char)walls;
+}
+
+static void test_floor_entry_in_grid(void) {
+    static unsigned char cells[GRID_SIDE * GRID_SIDE * GRID_CELL];
+    const fe_grid_t grid = { GRID_SIDE, GRID_SIDE, cells };
+    for (int floor = 0; floor < FE_FLOORS; floor++) {
+        fe_entry_t entry, arrival, got;
+        memset(cells, 0, sizeof cells);
+        if (!fe_entry(floor, &entry)) {
+            CHECK(!fe_entry_in(floor, &grid, &got) && !fe_entry_in(floor, NULL, &got), "floor %d: no entrance on a saved floor either", floor);
+            continue;
+        }
+        fe_arrival(floor, &arrival);
+        CHECK(fe_entry_in(floor, NULL, &got) && got.x == entry.x && got.y == entry.y && got.facing == entry.facing,
+              "floor %d: the original map's entrance is the table's", floor);
+        CHECK(fe_entry_in(floor, &grid, &got) && got.x == entry.x && got.y == entry.y && got.facing == entry.facing,
+              "floor %d: open cells keep the entrance", floor);
+
+        const int wall[4] = { 0x08, 0x02, 0x04, 0x01 };
+        grid_cell(cells, entry.x, entry.y, 0, wall[entry.facing]);
+        CHECK(fe_entry_in(floor, &grid, &got) && got.x == arrival.x && got.y == arrival.y && got.facing == arrival.facing,
+              "floor %d: a wall ahead of the entrance sends the party to the arrival", floor);
+
+        grid_cell(cells, entry.x, entry.y, 0, 0);
+        grid_cell(cells, entry.x + k_step_dx[entry.facing], entry.y + k_step_dy[entry.facing], 0x10, 0);
+        CHECK(fe_entry_in(floor, &grid, &got) && (got.x == arrival.x && got.y == arrival.y && got.facing == arrival.facing),
+              "floor %d: solid rock ahead of the entrance does the same", floor);
+
+        grid_cell(cells, entry.x, entry.y, 0x10, 0);
+        grid_cell(cells, arrival.x, arrival.y, 0x10, 0);
+        CHECK(!fe_entry_in(floor, &grid, &got), "floor %d: no open cell, no entrance", floor);
+    }
+    const fe_grid_t tiny = { 2, 2, cells };
+    fe_entry_t got;
+    CHECK(!fe_entry_in(1, &tiny, &got), "an entrance outside the saved grid is none");
 }
 
 static void test_floors(void) {
@@ -1793,6 +1885,8 @@ static void test_nook_and_scroll_recovery(void) {
 int main(void) {
     test_party_has();
     test_party_has_retail();
+    test_floor_entries();
+    test_floor_entry_in_grid();
     test_floors();
     test_table();
     test_select();

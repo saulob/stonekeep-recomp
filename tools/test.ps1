@@ -5,6 +5,7 @@
   copy of the game files, using an already built stonekeep.exe.
   With -NavigationOnly it runs the campaign GPS checks through CTest.
   With -BugReportOnly it runs the Bug Report launcher checks and the Worker tests.
+  With -SaveEditorOnly it runs the Save Editor checks, the launcher pages that hold it and the floor entrances it uses.
 #>
 [CmdletBinding()]
 param(
@@ -12,7 +13,8 @@ param(
     [string]$BootExecutable,
     [switch]$NavigationOnly,
     [switch]$LocalizationOnly,
-    [switch]$BugReportOnly
+    [switch]$BugReportOnly,
+    [switch]$SaveEditorOnly
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,13 +45,26 @@ try {
     if ($LocalizationOnly) {
         Write-Host '== Localization =='
         Initialize-TestBuild
-        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_l10n_tests stonekeep_exit_text_tests stonekeep_movie_clock_tests stonekeep_objective_tests stonekeep_present_tests stonekeep_launcher_tests
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_l10n_tests stonekeep_exit_text_tests stonekeep_movie_clock_tests stonekeep_objective_tests stonekeep_present_tests stonekeep_launcher_tests stonekeep_save_editor_tests
         if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
-        & ctest --preset windows-clang64-tests --parallel 1 -R '^(l10n|exit_text|movie_clock|present|launcher|objectives|localization_unicorn)$'
+        & ctest --preset windows-clang64-tests --parallel 1 -R '^(l10n|exit_text|movie_clock|present|launcher|save_editor|objectives|localization_unicorn)$'
         if ($LASTEXITCODE -ne 0) { throw 'Localization tests failed' }
         git -C $root diff --check
         if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
         Write-Host "Localization tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
+    if ($SaveEditorOnly) {
+        Write-Host '== Save Editor =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_objective_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(save_editor|launcher|l10n|objectives|objectives_retail)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Save Editor tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Save Editor tests passed. Log: $log" -ForegroundColor Green
         return
     }
 

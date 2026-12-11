@@ -50,7 +50,7 @@ Implemented:
   Windows' own key messages for the controller are dropped, so touching it never
   ends a movie.
 - Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay, Cheats,
-  Controls and About, Sponsor on GitHub, one settings.ini for the launcher, the
+  Save Editor, Controls, Bug Report and About, Sponsor on GitHub, one settings.ini for the launcher, the
   game and its F10 menu.
 - The lifted code reaches the intro movie and renders it at 640x480.
 - The transition out of the intro, the first playable area (Thera's tutorial
@@ -185,6 +185,58 @@ a `stonekeep_NNN.dmp` beside its log; the page marks that log **Crash detected**
 offers **Attach crash report**, on by default. A crash dump can contain process memory
 used for diagnostics and is not filtered like the log, so untick it if you would rather
 not send it. The details are in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
+
+### Save Editor
+
+The launcher's **Save Editor** page, between Cheats and Controls, edits the saves the game wrote in
+`user\saves\<edition>\savegame\gameNN`. Close the game first: while it runs, nothing can be applied or restored.
+
+- Editions: GOG.com English, French, German and Brazilian Portuguese, and the original CD-ROM English. All of them run
+  the same 1.2 executable and share one save format. Each edition's saves are listed on their own and never mixed: choose
+  the edition, then the slot and the character. A slot shows its name, date, party and backups.
+- Editable fields: Strength, Agility and Health (1 to 10); current and maximum HP (1 to 999, the current never above the
+  maximum); and the Axe, Brawl, Dagger, Hammer, Magick, Missile, Polearm, Shield, Sword and Stealth skills (0 to 5). These
+  are the ranges the game trains. A new level is written the way the game writes one, with no progress toward the next.
+  Each Health level adds or removes 20 current and maximum HP, as in the game. A companion's two combat values follow its
+  skills.
+- **Floor**: a dropdown of the 22 floors the campaign reaches, in the order it reaches them, each with the game's own
+  number and file name (`level01a`, `level04b`, `level13e`, ...), its area and whether the slot already holds it. Choosing
+  one moves the party to that floor's main entrance, where the stairway or portal the campaign normally uses brings it
+  (level01a is where a new game starts). Where that arrival is a closed stairwell facing its door, the party is placed in
+  the cell past the door, facing on, instead of against it. Only the floor, the cell and the facing in `gameinfo.sav` change; the party,
+  attributes, skills, HP and items stay as they are. A floor the slot already holds is loaded by the game from its own
+  `levelNN.SAV`, so its saved state is kept; any other floor is loaded from the game's original map, as the game does the
+  first time the party arrives. Skipping floors skips the story events in between, and the game was not designed for it:
+  changing floors does not update story progression or quest objectives, so the objective shown stays the one the save
+  already had. Keep the backup the editor makes first, and use **Restore Backup** to return to the previous floor.
+- Characters: Drake and the companions in the saved party. Companions are never added, removed or brought back.
+- Locked values: some values are shown but not offered for editing: one held by a potion or spell, one outside the game's
+  range, and every value of a character with no HP left.
+- Applying: edits stay in the launcher until **Apply Changes**, which lists every change and asks first. Switching edition
+  or slot asks whether to apply, discard or cancel. Play and Quit stop while changes are unapplied, and the launcher's Save,
+  Play and Quit never apply them.
+- Backups: before anything is written, the whole slot is copied to `user\backups\saves\<edition>\gameNN\<date-time>`, and
+  every file is checked. Only the changed fields of `gameinfo.sav` are then written, through a checked temporary file that
+  replaces the save in one step and is read back. If the save changed on disk after it was loaded, it is reloaded instead
+  of overwritten. Backups are never deleted automatically.
+- **Restore Backup** puts the slot back exactly as a backup holds it, after backing up the current slot.
+
+Limitations: inventory, items, equipment, quests, map state and the party's exact position are not edited or shown, and
+no floor file (`levelNN.SAV`) is ever created, changed or removed. Floors are always entered by their main entrance; some
+floors have several, and the editor offers the one the normal progression uses. Only the editions above, on the 1.2
+executable, are supported. The automated checks use synthetic saves, so load an edited slot in the game to confirm it.
+
+The integrated Save Editor was inspired by the classic Universal Game Editor (UGE) by Jack Hartman, the Stonekeep module
+preserved by Diego (Kartones), and the Stonekeep Save Editor published by Save Editors.
+
+- https://blog.kartones.net/post/uge-universal-game-editor-plus-stonekeep-module/
+- https://saveeditors.wordpress.com/2016/08/17/stonekeep/
+
+The format was read from the game's own save and load code. The Stonekeep module (created by David Melanson with UGE 1.0)
+lists the same `gameinfo.sav` offsets and served only as a cross-check. The Save Editors tool, which sets the floor, X and Y
+bytes of `gameinfo.sav` directly, was the evidence that moving a save to another floor works for the GOG game; this editor
+writes a floor's own entrance instead of free coordinates, and backs up first. No code from UGE, its module or the Save
+Editors tool is included. The backup and apply flow is adapted from the author's own Dragon's Crown Pro launcher.
 
 ## Analysis
 

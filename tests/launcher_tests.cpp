@@ -28,11 +28,13 @@
 #include "launcher/install_chooser.h"
 #include "launcher/launcher_pages.h"
 #include "launcher/page_icons.h"
+#include "launcher/save_editor_page.h"
 #include "launcher/settings_store.h"
 #include "launcher/window_scale.h"
 #include "runtime/gamepad.h"
 #include "trg/launcher.h"
 #include "trg/layout.h"
+#include "save_fixture.h"
 
 namespace {
 
@@ -90,11 +92,15 @@ void TestWindowScaleAt100150And225() {
 }
 
 void TestPagesAndIcons() {
-    const sk::PageId expected[] = {sk::PageId::kPlay, sk::PageId::kDisplay, sk::PageId::kGraphics,
-                                   sk::PageId::kGameplay, sk::PageId::kCheats, sk::PageId::kControls,
-                                   sk::PageId::kBugReport, sk::PageId::kAbout};
+    const sk::PageId expected[] = {sk::PageId::kPlay,     sk::PageId::kDisplay, sk::PageId::kGraphics,
+                                   sk::PageId::kGameplay, sk::PageId::kCheats,  sk::PageId::kSaveEditor,
+                                   sk::PageId::kControls, sk::PageId::kBugReport, sk::PageId::kAbout};
     Check(std::size(sk::kPageOrder) == std::size(expected),
-          "Play, Display, Graphics, Gameplay, Cheats, Controls, Bug Report and About");
+          "Play, Display, Graphics, Gameplay, Cheats, Save Editor, Controls, Bug Report and About");
+    const sk::PageIconAsset* editor_icon = sk::FindPageIcon(sk::PageId::kSaveEditor);
+    Check(editor_icon && std::string(editor_icon->file) == "editor.svg", "the Save Editor page uses editor.svg, the other ports' icon");
+    Check(ReadSource("assets/launcher/icons/SOURCES.md").find("`editor.svg` | Edit 4 | Software Mansion") != std::string::npos,
+          "the Save Editor icon's attribution is kept with it");
     const sk::PageIconAsset* cheats_icon = sk::FindPageIcon(sk::PageId::kCheats);
     Check(cheats_icon && std::string(cheats_icon->file) == "cheats.svg", "the Cheats page uses cheats.svg, the other ports' icon");
     const sk::PageIconAsset* report_icon = sk::FindPageIcon(sk::PageId::kBugReport);
@@ -150,6 +156,11 @@ public:
             sk::GameplayRows(ui, {{{"en", "English"}, {"pt-BR", "Portugu\xC3\xAAs (Brasil)"}}, "en"});
         }, nullptr, nullptr});
         config.pages.push_back({"Cheats", "", [](trg::Ui& ui) { sk::CheatsRows(ui); }, nullptr, nullptr});
+        const std::filesystem::path root = file.parent_path();
+        save_editor = std::make_unique<sk::SaveEditorPage>(sk::SaveEditorPage::Places{
+            [root](const std::string& id) { return root / "saves" / id; }, [root](const std::string& id) { return root / "prepared" / id; },
+            root / "backups", [] { return std::string("gog-en"); }, [] { return false; }, nullptr, sk::save::HasRoomFor});
+        config.pages.push_back({"Save Editor", "", [this](trg::Ui& ui) { save_editor->Draw(ui); }, nullptr, nullptr});
         config.pages.push_back({"Controls", "", [this](trg::Ui& ui) { sk::ControlsRows(ui, controls); }, nullptr, nullptr});
         config.pages.push_back({"Bug Report", "", [this](trg::Ui& ui) {
             ++bug_report_draws;
@@ -161,6 +172,7 @@ public:
     }
     ~HeadlessPages() {
         launcher_.reset();
+        save_editor.reset();
         ImGui::DestroyContext(context_);
     }
     HeadlessPages(const HeadlessPages&) = delete;
@@ -171,6 +183,7 @@ public:
     sk::ControlsPageView controls;
     sk::AboutPageView about;
     std::map<std::string, int> calls;
+    std::unique_ptr<sk::SaveEditorPage> save_editor;
     int bug_report_draws = 0;
     static constexpr ImTextureID kHeaderArtTexture = 7;
     bool header_art = true;
@@ -236,6 +249,8 @@ void TestPagesDrawAt100150And225() {
             std::ofstream file(folder.path() / "settings.ini");
             file << "[display]\nfullscreen = 1\nscale = smooth\n[audio]\nmute = 1\nmaster_volume = 0\n";
         }
+        fixture::WriteSlot(folder.path() / "saves" / "gog-en" / "savegame" / "game00", "A long save name before the gate",
+                           fixture::GameInfo({7, 8, 13, 14}));
         HeadlessPages pages(scale, folder.path() / "settings.ini");
         pages.play.ready = true;
         pages.play.title = "Ready to play";
@@ -503,7 +518,8 @@ void TestPagesOfferNoAudioTrophiesOrOnline() {
 void TestBugReportPageIsReachedByItsName() {
     TempFolder folder;
     HeadlessPages pages(1.0f, folder.path() / "settings.ini");
-    Check(pages.FindPage("Bug Report") == 6, "Bug Report sits between Controls and About");
+    Check(pages.FindPage("Bug Report") == 7, "Bug Report sits between Controls and About");
+    Check(pages.FindPage("Save Editor") == 5, "the Save Editor sits between Cheats and Controls");
     pages.GoTo(pages.FindPage("Bug Report"));
     Check(pages.bug_report_draws > 0, "navigation reaches the Bug Report page");
 }

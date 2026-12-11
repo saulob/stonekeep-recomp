@@ -501,3 +501,116 @@ Status updated	État mis à jour
 Loading...	Chargement...
 Close details	Fermer les détails
 Launcher version	Version du lanceur
+Save Editor	Éditeur de sauvegardes
+Attributes, skills and HP of Drake and the companions in your saves.	Attributs, compétences et PV de Drake et de ses compagnons dans vos sauvegardes.
+Edits the original save files while the game is closed. Changes stay here until Apply Changes, and the whole slot is backed up before anything is written.	Modifie les fichiers de sauvegarde originaux pendant que le jeu est fermé. Les modifications restent ici jusqu'à Appliquer les modifications, et tout l'emplacement est copié avant toute écriture.
+Levels 1 to 10. Each Health level also adds or removes 20 current and maximum HP, as in the game.	Niveaux 1 à 10. Chaque niveau de Santé ajoute ou retire aussi 20 PV actuels et maximum, comme dans le jeu.
+Levels 0 to 5, the range the game trains.	Niveaux 0 à 5, la plage que le jeu entraîne.
+Current HP from 1 to the maximum; maximum HP up to 999.	PV actuels de 1 au maximum ; PV maximum jusqu'à 999.
+This edition's game has not been verified to use the same save format, so its saves are shown read-only.	Le jeu de cette édition n'a pas été vérifié pour le même format de sauvegarde, ses sauvegardes sont donc en lecture seule.
+The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.	L'éditeur de sauvegardes a des modifications non appliquées. Utilisez d'abord Appliquer les modifications ou Annuler les modifications sur sa page.
+A potion or spell is changing this attribute. Edit it after the effect ends in the game.	Une potion ou un sort modifie cet attribut. Modifiez-le quand l'effet aura pris fin dans le jeu.
+The saved value is outside the range the game uses, so it is shown but not changed.	La valeur enregistrée est hors de la plage du jeu : elle est affichée mais pas modifiée.
+This character has no HP left. The Save Editor does not bring characters back to life.	Ce personnage n'a plus de PV. L'éditeur ne ramène pas les personnages à la vie.
+This companion's combat values do not match its skills, so its skills are shown but not changed.	Les valeurs de combat de ce compagnon ne correspondent pas à ses compétences : elles sont affichées mais pas modifiées.
+Slot %d	Emplacement %d
+Current HP	PV actuels
+Max HP	PV max
+Before an edit	Avant une modification
+Before a restore	Avant une restauration
+Backup	Copie de secours
+Changes applied. The slot was backed up first.	Modifications appliquées. L'emplacement a d'abord été copié.
+Close the game before applying changes.	Fermez le jeu avant d'appliquer les modifications.
+The current HP cannot be higher than the maximum HP.	Les PV actuels ne peuvent pas dépasser les PV maximum.
+The changes are not valid and were not saved.	Les modifications ne sont pas valides et n'ont pas été enregistrées.
+The save changed on disk since the Save Editor loaded it, so the changes were not written. The Save Editor reloaded the save.	La sauvegarde a changé sur le disque depuis son chargement par l'éditeur : les modifications n'ont pas été écrites. L'éditeur a rechargé la sauvegarde.
+There is not enough free disk space for a backup; the save was not changed.	Pas assez d'espace disque libre pour une copie de secours ; la sauvegarde n'a pas été modifiée.
+Could not create a backup; the save was not changed.	Impossible de créer une copie de secours ; la sauvegarde n'a pas été modifiée.
+Could not write the save. The slot was backed up first; use Restore Backup if the game cannot load it.	Impossible d'écrire la sauvegarde. L'emplacement avait été copié : utilisez Restaurer une copie si le jeu ne peut pas la charger.
+Changes discarded.	Modifications annulées.
+Close the game before restoring a backup.	Fermez le jeu avant de restaurer une copie de secours.
+Could not restore the backup. The log has the reason.	Impossible de restaurer la copie de secours. Le journal en donne la raison.
+Backup restored. The slot was backed up first.	Copie de secours restaurée. L'emplacement a d'abord été copié.
+Close Stonekeep to apply changes or restore a backup.	Fermez Stonekeep pour appliquer les modifications ou restaurer une copie de secours.
+No game imported	Aucun jeu importé
+Import the game on the Play page. Its saves appear here after you save in the game.	Importez le jeu sur la page Jouer. Ses sauvegardes apparaissent ici après un enregistrement en jeu.
+No saves yet	Aucune sauvegarde
+Save a game in Stonekeep, then come back to edit it.	Enregistrez une partie dans Stonekeep, puis revenez la modifier.
+This save cannot be edited	Cette sauvegarde ne peut pas être modifiée
+The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	Le fichier n'est pas une sauvegarde reconnue par l'éditeur : rien ne peut être modifié. Restaurer une copie reste disponible.
+You have unsaved changes. Apply them, discard them, or cancel.	Vous avez des modifications non enregistrées. Appliquez-les, annulez-les ou abandonnez.
+Apply Changes	Appliquer les modifications
+Discard Changes	Annuler les modifications
+Each edition keeps its own saves; they are never mixed.	Chaque édition garde ses propres sauvegardes ; elles ne sont jamais mélangées.
+Save slot	Emplacement
+Character	Personnage
+Drake and the companions in the saved party. The party itself is never changed.	Drake et les compagnons du groupe sauvegardé. Le groupe lui-même n'est jamais modifié.
+Unsaved changes	Modifications non enregistrées
+Changes	Modifications
+Nothing is written until Apply Changes, which lists every change and asks first.	Rien n'est écrit avant Appliquer les modifications, qui liste chaque modification et demande d'abord.
+Apply Changes...	Appliquer les modifications...
+Save slot files	Fichiers de l'emplacement
+Reload Save reads the slot again. Restore Backup puts back an earlier copy of this slot.	Recharger relit l'emplacement. Restaurer une copie remet une copie antérieure de cet emplacement.
+Reload Save	Recharger
+Save reloaded.	Sauvegarde rechargée.
+Restore Backup...	Restaurer une copie...
+Saved game	Partie sauvegardée
+Save name	Nom de la sauvegarde
+Slot	Emplacement
+Saved	Enregistrée le
+Party	Groupe
+Backups	Copies de secours
+None	Aucune
+Attributes	Attributs
+Skills	Compétences
+Apply these changes to the save?	Appliquer ces modifications à la sauvegarde ?
+The whole slot is backed up first. Keep the game closed.	Tout l'emplacement est d'abord copié. Gardez le jeu fermé.
+Restore a backup of this save slot	Restaurer une copie de cet emplacement
+No backups of this slot yet. The Save Editor makes one before every change it writes.	Aucune copie de secours de cet emplacement. L'éditeur en fait une avant chaque modification qu'il écrit.
+Damaged backup	Copie endommagée
+Replace this save slot with the selected backup? The current slot is backed up first.	Remplacer cet emplacement par la copie choisie ? L'emplacement actuel est d'abord copié.
+Restore	Restaurer
+Strength	Force
+Agility	Agilité
+Health	Santé
+Axe	Hache
+Brawl	Bagarre
+Dagger	Dague
+Hammer	Marteau
+Magick	Magie
+Missile	Missile
+Polearm	Epieu
+Shield	Bouclier
+Sword	Epée
+Stealth	Ruse
+Floor	Étage
+Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.	Place le groupe à l'entrée principale d'un autre étage au chargement de la sauvegarde. Le groupe, les attributs, les compétences, les PV et les objets restent inchangés.
+Changing the floor can skip story events or affect progression. The slot is backed up first, and Restore Backup returns to the previous floor.	Changer d'étage peut faire sauter des événements de l'histoire ou affecter la progression. L'emplacement est sauvegardé d'abord, et Restaurer une sauvegarde ramène à l'étage précédent.
+The saved floor is not one the game has, so it is shown but not changed.	L'étage enregistré n'existe pas dans le jeu ; il est affiché mais pas modifié.
+The chosen floor is not valid and was not saved.	L'étage choisi n'est pas valide et n'a pas été enregistré.
+current	actuel
+visited	visité
+not visited	non visité
+Entrance	Entrée
+Ruins	Ruines
+Lower Keep	Donjon inférieur
+Sewers	Égouts
+Mines	Mines
+Lower Mines	Mines inférieures
+Temple Entrance	Entrée du temple
+Throggi Temple	Temple des Throggi
+Feeding Grounds	Terrains de nourrissage
+Upper Feeding Grounds	Terrains de nourrissage supérieurs
+Clan Hall	Salle du clan
+Faerie Realm	Royaume des fées
+Ice Caves	Grottes de glace
+Gate of the Ancients	Porte des Anciens
+Pits	Fosses
+Palace	Palais
+Tower 1	Tour 1
+Tower 2	Tour 2
+Tower 3	Tour 3
+Tower 4	Tour 4
+Tower Nook	Recoin de la tour
+End Game	Fin du jeu
+Changing floors does not update story progression or quest objectives.	Changer d'étage ne met pas à jour la progression de l'histoire ni les objectifs de quête.
