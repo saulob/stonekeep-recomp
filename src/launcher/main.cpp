@@ -31,6 +31,7 @@
 #include "launcher/bug_report_page.h"
 #include "launcher/launcher_entry.h"
 #include "launcher/displays.h"
+#include "launcher/header_art.h"
 #include "launcher/install_chooser.h"
 #include "launcher/launcher_pages.h"
 #include "launcher/launcher_quit.h"
@@ -120,6 +121,10 @@ public:
         sk::Log().Info(std::to_string(monitors_.size()) + " monitor(s), " + std::to_string(graphics_cards_.size()) +
                        " graphics card(s)");
         sponsor_icon_ = Texture(sk::RenderSponsorHeart(64), 64);
+        if (sk::LoadHeaderArt(header_art_image_))
+            header_art_aspect_ = float(header_art_image_.width) / float(header_art_image_.height);
+        else
+            sk::Log().Warn("launcher header art unavailable");
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
@@ -164,6 +169,7 @@ public:
         launcher_.reset();
         for (auto& icon : page_icons_) DestroyTexture(icon.second);
         DestroyTexture(sponsor_icon_);
+        DestroyTexture(header_art_);
         page_icons_.clear();
     }
 
@@ -171,11 +177,13 @@ public:
     std::filesystem::path game_dir() const { return SelectedDir(); }
 
 private:
-    ImTextureID Texture(const std::vector<uint8_t>& rgba, int pixels) {
+    ImTextureID Texture(const std::vector<uint8_t>& rgba, int pixels) { return Texture(rgba, pixels, pixels); }
+
+    ImTextureID Texture(const std::vector<uint8_t>& rgba, int width, int height) {
         if (rgba.empty() || !renderer_) return ImTextureID{};
-        SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, pixels, pixels);
+        SDL_Texture* texture = SDL_CreateTexture(renderer_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, width, height);
         if (!texture) return ImTextureID{};
-        if (!SDL_UpdateTexture(texture, nullptr, rgba.data(), pixels * 4)) {
+        if (!SDL_UpdateTexture(texture, nullptr, rgba.data(), width * 4)) {
             SDL_DestroyTexture(texture);
             return ImTextureID{};
         }
@@ -198,6 +206,18 @@ private:
         return icon->second;
     }
 
+    ImTextureID HeaderArtTexture(int width, int height) {
+        if (width != header_art_width_ || height != header_art_height_) {
+            header_art_width_ = width;
+            header_art_height_ = height;
+            DestroyTexture(header_art_);
+            header_art_ = Texture(sk::ScaleArtRgba(header_art_image_.rgba.data(), header_art_image_.width,
+                                                   header_art_image_.height, width, height),
+                                  width, height);
+        }
+        return header_art_;
+    }
+
     trg::LauncherConfig MakeConfig() {
         trg::LauncherConfig c;
         c.settings = &settings_;
@@ -213,8 +233,8 @@ private:
             {"v" STONEKEEP_VERSION "   \xC2\xB7   ", ""},
             {"BY SAULOB", sk::kAuthorUrl},
         };
-        c.branding.background = trg::headers::Gradient(IM_COL32(26, 14, 8, 255), IM_COL32(74, 38, 14, 255),
-                                                       IM_COL32(40, 21, 10, 255), IM_COL32(12, 8, 5, 255));
+        c.branding.background = sk::LauncherHeader([this](int width, int height) { return HeaderArtTexture(width, height); },
+                                                   header_art_aspect_);
         c.sponsor = {sk::kSponsorLabel, sk::kSponsorUrl, sponsor_icon_};
         c.note = sk::kFooterNote;
         for (const sk::PageId page : sk::kPageOrder) {
@@ -689,6 +709,11 @@ private:
     SDL_Renderer* renderer_ = nullptr;
     trg::Fonts fonts_;
     ImTextureID sponsor_icon_{};
+    sk::HeaderArtImage header_art_image_;
+    ImTextureID header_art_{};
+    int header_art_width_ = 0;
+    int header_art_height_ = 0;
+    float header_art_aspect_ = sk::kHeaderArtAspect;
     std::map<std::pair<sk::PageId, int>, ImTextureID> page_icons_;
     std::vector<sk_monitor_t> monitors_;
     std::vector<std::string> graphics_cards_;

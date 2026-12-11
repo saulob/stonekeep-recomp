@@ -3,7 +3,10 @@
 #include <imgui.h>
 #include <imgui_internal.h>
 
+#include <algorithm>
 #include <cfloat>
+#include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -21,6 +24,7 @@
 #include "core/game_version.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "launcher/header_art.h"
 #include "launcher/install_chooser.h"
 #include "launcher/launcher_pages.h"
 #include "launcher/page_icons.h"
@@ -28,6 +32,7 @@
 #include "launcher/window_scale.h"
 #include "runtime/gamepad.h"
 #include "trg/launcher.h"
+#include "trg/layout.h"
 
 namespace {
 
@@ -137,6 +142,7 @@ public:
         config.sponsor = {sk::kSponsorLabel, sk::kSponsorUrl, ImTextureID{}};
         config.note = sk::kFooterNote;
         config.hints = sk::kFooterHints;
+        config.branding.background = sk::LauncherHeader([this](int width, int height) { return HeaderArt(width, height); }, sk::kHeaderArtAspect);
         config.pages.push_back({"Play", "", [this](trg::Ui& ui) { sk::PlayRows(ui, play, PlayCalls()); }, nullptr, nullptr});
         config.pages.push_back({"Display", "", [this](trg::Ui& ui) { sk::DisplayRows(ui, display); }, nullptr, nullptr});
         config.pages.push_back({"Graphics", "", [](trg::Ui& ui) { sk::GraphicsRows(ui); }, nullptr, nullptr});
@@ -166,6 +172,9 @@ public:
     sk::AboutPageView about;
     std::map<std::string, int> calls;
     int bug_report_draws = 0;
+    static constexpr ImTextureID kHeaderArtTexture = 7;
+    bool header_art = true;
+    int header_art_requests = 0, header_art_width = 0, header_art_height = 0;
 
     void Frames(int count = 1) {
         for (int i = 0; i < count; ++i) {
@@ -182,6 +191,12 @@ public:
     }
     int FindPage(const std::string& name) const { return launcher_->FindPage(name); }
     sk::IniSettingsStore& settings() { return settings_; }
+    float BodyTop() const {
+        for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
+            if (window->Active && std::strstr(window->Name, "##page_body")) return window->Pos.y;
+        }
+        return -1.0f;
+    }
     // 1 when the page body holds its widest row, 0 when a row runs past it, -1 when no page body was drawn.
     int BodyFits() const {
         for (ImGuiWindow* window : ImGui::GetCurrentContext()->Windows) {
@@ -192,6 +207,12 @@ public:
     }
 
 private:
+    ImTextureID HeaderArt(int width, int height) {
+        ++header_art_requests;
+        header_art_width = width;
+        header_art_height = height;
+        return header_art ? kHeaderArtTexture : ImTextureID{};
+    }
     sk::PlayPageActions PlayCalls() {
         return {[this](bool reinstall) { ++calls[reinstall ? "reinstall" : "import"]; }, [this] { ++calls["logs"]; },
                 [this] { ++calls["report"]; }};
@@ -231,6 +252,174 @@ void TestPagesDrawAt100150And225() {
         Check(pages.settings().Get("audio.mute").empty() && pages.settings().Get("audio.master_volume").empty(),
               "an old mute or volume can never silence the game");
         Check(pages.calls.empty(), "drawing the pages runs no action");
+    }
+}
+
+void TestHeaderArtIsEmbeddedAndPrepared() {
+    sk::HeaderArtImage art;
+    Check(sk::LoadHeaderArt(art) && art.width == 3840 && art.height == 432 && art.rgba.size() == size_t(3840) * 432 * 4,
+          "the compiled-in header art decodes as 3840x432 RGBA");
+    if (art.width == 3840 && art.height == 432) {
+        const auto alpha = [&art](int x, int y) { return art.rgba[(size_t(y) * 3840 + size_t(x)) * 4 + 3]; };
+        const int fade_x = int(sk::kHeaderArtFadeStart * 3840.0f);
+        bool clear = true, rising = true;
+        for (int y = 0; y < 432; ++y)
+            for (int x = 0; x <= fade_x; ++x) clear = clear && alpha(x, y) == 0;
+        for (int x = 1; x < 3840; ++x) rising = rising && alpha(x, 200) >= alpha(x - 1, 200);
+        Check(clear && rising, "the art is transparent up to the fade and then rises");
+        Check(alpha(int(0.59f * 3840), 200) > 40 && alpha(int(0.59f * 3840), 200) < 215 && alpha(int(0.72f * 3840), 200) == 255,
+              "the fade ends in opaque art");
+        Check(alpha(3500, 0) == 255 && alpha(3500, 431) == 255 && alpha(3839, 200) == 255, "the portal side has no other fade");
+    }
+    const std::filesystem::path source(STONEKEEP_SOURCE_DIR);
+    Check(std::filesystem::exists(source / "assets" / "launcher" / "header-art.png"), "the header art is in assets/launcher");
+    Check(!std::filesystem::exists(source / "assets" / "launcher" / "Portal Azul no Corredor de Pedra.png"),
+          "the painting is not kept beside the header art");
+    const std::string script = ReadSource("tools/make-header-art.ps1");
+    Check(script.find("assets\\launcher\\header-art.png") != std::string::npos &&
+              script.find("[double]$FadeStart = 0.48,") != std::string::npos && sk::kHeaderArtFadeStart == 0.48f,
+          "the script that makes the art matches the fade the launcher assumes");
+    const std::string cmake = ReadSource("CMakeLists.txt");
+    Check(cmake.find("assets/launcher/header-art.png") != std::string::npos &&
+              cmake.find("-DSYMBOL=kHeaderArtFiles") != std::string::npos && cmake.find("src/launcher/header_art.cpp") != std::string::npos,
+          "the art is compiled into the launcher by embed_files.cmake");
+}
+
+void TestHeaderArtFitsEveryWindow() {
+    struct Case {
+        float width, height, scale;
+    };
+    bool single_quad_overflows = false;
+    for (const Case& window : {Case{980, 640, 1.0f}, Case{1280, 720, 1.0f}, Case{1689, 840, 1.5f}, Case{1920, 1080, 1.5f},
+                               Case{2560, 1440, 1.0f}, Case{2880, 1620, 2.25f}, Case{3840, 2160, 3.0f}, Case{900, 560, 1.0f},
+                               Case{1350, 840, 1.5f}, Case{2025, 1260, 2.25f}}) {
+        const float header = trg::layout::HeaderHeight(window.height, window.scale);
+        const sk::HeaderArtRect art = sk::PlaceHeaderArt(0.0f, window.width, header, sk::kHeaderArtAspect);
+        const float art_w = art.max_x - art.min_x, art_h = art.max_y - art.min_y;
+        Check(art.max_x == window.width && art.min_y == 0.0f && art.max_y >= header && art_h - header < 1.0f,
+              "the art is flush with the header's top and right and as tall as the header");
+        Check(std::abs(art_w / art_h - sk::kHeaderArtAspect) < 0.01f && art_w == std::floor(art_w) && art_h == std::floor(art_h),
+              "the art keeps its aspect in whole pixels");
+        const float title = std::clamp(header * 0.34f, 30.0f * window.scale, 44.0f * window.scale);
+        Check(art.min_x + art_w * sk::kHeaderArtFadeStart > 24.0f * window.scale + title * 9.5f,
+              "the art stays transparent behind the title");
+
+        float next = art.min_x;
+        const std::vector<sk::HeaderArtStrip> strips = sk::SplitHeaderArt(art);
+        Check(strips.size() > 1 && strips.size() == size_t(std::ceil(art_w / float(sk::kHeaderArtStripWidth))), "the art is split in strips");
+        for (const sk::HeaderArtStrip& strip : strips) {
+            Check(strip.min_x == next && strip.max_x > strip.min_x && strip.max_u <= 1.0f, "strips follow one another");
+            Check(strip.max_x - strip.min_x <= float(sk::kHeaderArtStripWidth) && strip.max_x <= window.width, "no strip is too wide");
+            next = strip.max_x;
+            const int64_t area = int64_t((strip.max_x - strip.min_x) * 2.0f) * int64_t(art_h * 2.0f);
+            Check(int64_t(art_w) * area <= INT32_MAX && int64_t(art_h) * area <= INT32_MAX, "a strip fits the software renderer's blit");
+        }
+        Check(next == art.max_x, "the strips end at the window's right edge");
+        const int64_t whole = int64_t(art_w * 2.0f) * int64_t(art_h * 2.0f);
+        single_quad_overflows = single_quad_overflows || int64_t(art_w) * whole > INT32_MAX;
+    }
+    Check(single_quad_overflows, "the strips are what keeps the largest windows drawable");
+}
+
+void TestHeaderArtFallbackAndScaling() {
+    sk::HeaderArtImage broken;
+    const uint8_t corrupt[] = {0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0};
+    Check(!sk::DecodeHeaderArt(corrupt, sizeof corrupt, broken) && broken.rgba.empty() && broken.width == 0, "a corrupt PNG leaves no image");
+    Check(!sk::DecodeHeaderArt(nullptr, 0, broken), "no bytes leave no image");
+    Check(sk::ScaleArtRgba(broken.rgba.data(), broken.width, broken.height, 1200, 135).empty(), "no image gives no texture");
+
+    std::vector<uint8_t> flat(16 * 8 * 4, 200);
+    Check(!sk::ScaleArtRgba(flat.data(), 16, 8, 8, 4).empty() && sk::ScaleArtRgba(flat.data(), 16, 8, 0, 4).empty(), "bad sizes give no texture");
+    const std::vector<uint8_t> half = sk::ScaleArtRgba(flat.data(), 16, 8, 8, 4);
+    bool same = half.size() == size_t(8) * 4 * 4;
+    for (size_t i = 0; same && i < half.size(); ++i) same = half[i] == 200;
+    Check(same, "a flat image stays flat");
+
+    std::vector<uint8_t> edge(4 * 1 * 4, 0);
+    for (size_t x = 2; x < 4; ++x) {
+        edge[x * 4] = 255;
+        edge[x * 4 + 3] = 255;
+    }
+    const std::vector<uint8_t> merged = sk::ScaleArtRgba(edge.data(), 4, 1, 2, 1);
+    Check(merged.size() == 8 && merged[3] == 0 && merged[4] == 255 && merged[7] == 255, "transparent texels add no colour to the faded edge");
+}
+
+int HeaderArtQuads(ImTextureID texture, ImVec2& min, ImVec2& max) {
+    int quads = 0;
+    min = ImVec2(FLT_MAX, FLT_MAX);
+    max = ImVec2(-FLT_MAX, -FLT_MAX);
+    for (const ImDrawList* list : ImGui::GetDrawData()->CmdLists) {
+        for (const ImDrawCmd& command : list->CmdBuffer) {
+            if (command.GetTexID() != texture) continue;
+            quads += int(command.ElemCount / 6);
+            for (unsigned i = command.IdxOffset; i < command.IdxOffset + command.ElemCount; ++i) {
+                const ImVec2 at = list->VtxBuffer[list->IdxBuffer[i] + command.VtxOffset].pos;
+                min = ImVec2(std::min(min.x, at.x), std::min(min.y, at.y));
+                max = ImVec2(std::max(max.x, at.x), std::max(max.y, at.y));
+            }
+        }
+    }
+    return quads;
+}
+
+void TestHeaderArtIsBehindEveryPageAndKeepsTheLayout() {
+    for (float scale : {1.0f, 1.5f, 2.25f}) {
+        TempFolder folder;
+        HeadlessPages pages(scale, folder.path() / "settings.ini");
+        pages.about = sk::StonekeepAboutView(true, sk::InstallDir(), "GOG.com English", "1.2", "English", "English", "SDL  ImGui  TRG");
+        pages.play.ready = true;
+        pages.play.title = "Ready to play";
+        pages.header_art = false;
+        std::vector<float> body_top;
+        for (int page = 0; page < int(std::size(sk::kPageOrder)); ++page) {
+            pages.GoTo(page);
+            body_top.push_back(pages.BodyTop());
+        }
+        pages.header_art = true;
+        int requests = pages.header_art_requests;
+        for (int page = 0; page < int(std::size(sk::kPageOrder)); ++page) {
+            pages.GoTo(page);
+            ImVec2 min, max;
+            Check(HeaderArtQuads(HeadlessPages::kHeaderArtTexture, min, max) > 1, "the header art is drawn in strips on every page");
+            Check(min.y == 0.0f && max.x == ImGui::GetIO().DisplaySize.x, "the art is flush with the window's top and right");
+            Check(std::abs((max.x - min.x) / (max.y - min.y) - sk::kHeaderArtAspect) < 0.02f, "the art keeps its aspect");
+            Check(max.y >= 88.0f * scale - 1.5f && max.y <= 140.0f * scale + 1.5f, "the art is as tall as the original header");
+            Check(pages.BodyTop() == body_top[size_t(page)], "the art does not move the page body");
+            Check(pages.BodyFits() == 1, "the page body holds its rows with the art");
+        }
+        Check(pages.header_art_requests > requests && pages.header_art_width > 0 && pages.header_art_height > 0, "the painter asks for the art");
+        Check(std::abs(float(pages.header_art_width) / float(pages.header_art_height) - sk::kHeaderArtAspect) < 0.02f,
+              "the art is asked for at its aspect");
+        pages.header_art = false;
+        pages.GoTo(0);
+        ImVec2 min, max;
+        Check(HeaderArtQuads(HeadlessPages::kHeaderArtTexture, min, max) == 0 && pages.BodyFits() == 1,
+              "without the art the header is only its gradient");
+    }
+}
+
+void TestHeaderArtIsPaintedByTheLauncherHeader() {
+    const std::string launcher = ReadSource("src/launcher/main.cpp");
+    Check(launcher.find("c.branding.background = sk::LauncherHeader(") != std::string::npos &&
+              launcher.find("HeaderArtTexture(width, height)") != std::string::npos,
+          "the header art is the branding background");
+    const size_t texture_at = launcher.find("ImTextureID HeaderArtTexture(int width, int height) {");
+    const size_t rebuild = launcher.find("if (width != header_art_width_ || height != header_art_height_) {", texture_at);
+    Check(texture_at != std::string::npos && rebuild != std::string::npos, "the art texture is rebuilt only when its size changes");
+    Check(launcher.find("DestroyTexture(header_art_);", rebuild) < launcher.find("return header_art_;", rebuild),
+          "the old texture is destroyed before the new one is made");
+    Check(launcher.find("DestroyTexture(header_art_);") != launcher.rfind("DestroyTexture(header_art_);"), "the art texture is destroyed on close");
+    Check(launcher.find("sk::ScaleArtRgba(header_art_image_.rgba.data()") != std::string::npos, "the art is scaled to the pixels it is shown at");
+    const std::string painter = ReadSource("src/launcher/header_art.cpp");
+    const size_t strip_loop = painter.find("for (const HeaderArtStrip& strip : SplitHeaderArt(rect))");
+    Check(strip_loop != std::string::npos && painter.find("AddImage(") > strip_loop && painter.find("AddImage(") == painter.rfind("AddImage("),
+          "the art is drawn in strips and never as one quad");
+    Check(painter.find("PlaceHeaderArt(c.min.y, c.max.x, c.max.y, art_aspect)") != std::string::npos &&
+              painter.find("DisplayFramebufferScale") != std::string::npos,
+          "the art is placed in the header's rectangle at the framebuffer's scale");
+    for (const char* file : {"src/launcher/launcher_pages.cpp", "src/launcher/launcher_pages.h"}) {
+        const std::string pages = ReadSource(file);
+        Check(pages.find("anner") == std::string::npos && pages.find("HeaderArt") == std::string::npos, "the pages carry no banner card");
     }
 }
 
@@ -546,6 +735,11 @@ int main() {
     TestPagesAndIcons();
     TestIncompleteFolderIsNotASupportedInstallation();
     TestPagesDrawAt100150And225();
+    TestHeaderArtIsEmbeddedAndPrepared();
+    TestHeaderArtFitsEveryWindow();
+    TestHeaderArtFallbackAndScaling();
+    TestHeaderArtIsBehindEveryPageAndKeepsTheLayout();
+    TestHeaderArtIsPaintedByTheLauncherHeader();
     TestAboutButtonsUseStonekeepsFolders();
     TestLabelsAndChoices();
     TestResetKeepsTheGameAndSaves();

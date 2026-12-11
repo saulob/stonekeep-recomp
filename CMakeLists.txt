@@ -273,6 +273,16 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         DEPENDS "${STONEKEEP_PAGE_ICON_LIST}" ${STONEKEEP_PAGE_ICONS} "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
         COMMENT "Embedding the page icons")
 
+    set(STONEKEEP_HEADER_ART "${CMAKE_SOURCE_DIR}/assets/launcher/header-art.png")
+    set(STONEKEEP_HEADER_ART_LIST "${CMAKE_BINARY_DIR}/generated/header_art.txt")
+    file(CONFIGURE OUTPUT "${STONEKEEP_HEADER_ART_LIST}" CONTENT "${STONEKEEP_HEADER_ART}")
+    set(STONEKEEP_HEADER_ART_SOURCE "${CMAKE_BINARY_DIR}/generated/header_art_data.cpp")
+    add_custom_command(OUTPUT "${STONEKEEP_HEADER_ART_SOURCE}"
+        COMMAND ${CMAKE_COMMAND} -DINPUT_LIST=${STONEKEEP_HEADER_ART_LIST} -DOUTPUT=${STONEKEEP_HEADER_ART_SOURCE}
+                -DSYMBOL=kHeaderArtFiles -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+        DEPENDS "${STONEKEEP_HEADER_ART_LIST}" "${STONEKEEP_HEADER_ART}" "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+        COMMENT "Embedding the header art")
+
     find_package(SDL3 CONFIG REQUIRED)
 
     add_library(stonekeep_imgui STATIC
@@ -305,6 +315,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         src/launcher/bug_report_client.cpp
         src/launcher/bug_report_facts.cpp
         src/launcher/bug_report_page.cpp
+        src/launcher/header_art.cpp
         src/launcher/http_post.cpp
         src/launcher/install_chooser.cpp
         src/launcher/json_lite.cpp
@@ -314,7 +325,8 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         src/launcher/page_icons.cpp
         src/launcher/report_history.cpp
         src/launcher/settings_store.cpp
-        "${STONEKEEP_PAGE_ICON_SOURCE}")
+        "${STONEKEEP_PAGE_ICON_SOURCE}"
+        "${STONEKEEP_HEADER_ART_SOURCE}")
     target_include_directories(stonekeep_launcher_pages PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
                                "${CMAKE_SOURCE_DIR}/third_party")
     target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg)
@@ -328,7 +340,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         endif()
     endif()
     target_compile_definitions(stonekeep_launcher_pages PRIVATE _CRT_SECURE_NO_WARNINGS)
-    set_source_files_properties(src/launcher/install_chooser.cpp src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp
+    set_source_files_properties(src/launcher/header_art.cpp src/launcher/install_chooser.cpp src/launcher/launcher_pages.cpp src/launcher/settings_store.cpp
                                 src/launcher/bug_report.cpp src/launcher/bug_report_client.cpp src/launcher/bug_report_facts.cpp
                                 src/launcher/bug_report_page.cpp src/launcher/http_post.cpp src/launcher/json_lite.cpp
                                 src/launcher/log_scrubber.cpp src/launcher/my_reports_page.cpp src/launcher/report_history.cpp
