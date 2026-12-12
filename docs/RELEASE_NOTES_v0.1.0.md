@@ -1,18 +1,18 @@
-# Stonekeep Recompiled v0.1.0
+# Stonekeep PC v0.1.0
 
 **The first public release.** *Stonekeep* (Interplay, 1995) running as native code through static recompilation: the
 DOS/4GW executable is translated to C ahead of time and compiled into a native program. No DOSBox, no CPU emulator, and
 on Linux no Wine or Proton.
 
 **No game files are included.** You need your own copy of Stonekeep: GOG.com English, French, German or Brazilian
-Portuguese, or the retail CD-ROM with Interplay's official patch 1.2 (`SK_P12.ZIP`). The launcher imports it beside the
-program and never changes the original.
+Portuguese, or the retail CD-ROM (installed or as an ISO or BIN/CUE image) with Interplay's official patch 1.2
+(`SK_P12.ZIP`). The launcher imports it beside the program and never changes the original.
 
 ## Downloads
 
 | File | Platform | Size | SHA-256 |
 | --- | --- | --- | --- |
-| `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` | Windows 10/11 x64 | 42.5 MiB (44,563,691 bytes) | `2d1a5f02b9ea34157bebf55f11b8331643d6e33cf21bfeceb0b456394782550c` |
+| `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` | Windows 10/11 x64 | 42.4 MiB (44,464,982 bytes) | `841420b6a62e61d19a9be3b486880267926f62e48576464f74ada41f205a3085` |
 | `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` | Linux x86_64 (glibc 2.31 or newer, Vulkan) and Steam Deck, **experimental** | 44.1 MiB (46,274,880 bytes) | `eeb574db964450db62ca73c24dbc837b054c4e3602fa32f56688269da9309339` |
 
 Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` inside the ZIP; the Linux program is
@@ -27,7 +27,7 @@ Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` insi
   (`APPIMAGE_EXTRACT_AND_RUN=1` forces that).
 - **Steam Deck (experimental)**: in Desktop Mode, make the AppImage executable and add it with **Games > Add a Non-Steam
   Game to My Library**; no Proton is needed. In Gaming Mode the launcher has its own folder browser, and **View + Menu**
-  opens the in-game settings menu. See [LINUX.md](LINUX.md).
+  opens the in-game settings menu. See [LINUX.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX.md).
 
 ## Platform at a glance
 
@@ -39,31 +39,47 @@ Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` insi
 | Sound and music | SDL3 + FluidSynth + GeneralUser GS | Same |
 | Controller | XInput | SDL3 gamepads (Steam Deck controls included) |
 | Folder picker | Windows dialog | zenity/kdialog, or the launcher's own in Gaming Mode |
+| Automatic updates | `trg-updater.exe` replaces the program files | The AppImage is replaced in its folder (needs `curl`) |
 | Crash report | Text report and minidump | Text report only |
 | State | In testing | **Experimental: not yet run on Linux hardware or a Steam Deck** |
 
 ## Highlights
 
-- **Native static recompilation** of the 1.2 executable shared by every supported release.
-- **Launcher** with import of GOG and retail CD installs (ISO or BIN/CUE plus the official patch), several editions side
-  by side, Display, Graphics, Gameplay, Cheats, Save Editor, Controls, Bug Report and About pages.
+- **Native Windows x64** and **native Linux x86_64** programs, with **experimental Steam Deck support**, from the static
+  recompilation of the 1.2 executable shared by every supported release.
+- **Every supported GOG edition** (English, French, German, Brazilian Portuguese) and the **retail CD-ROM** (installed,
+  ISO or BIN/CUE with the official patch), several editions side by side.
+- **Enhanced Renderer** (optional): the dungeon composed on the GPU at up to the 4:3 picture of 4K.
 - **Picture**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, Letterbox or Stretch, Nearest
-  Neighbor, Bilinear, Catmull-Rom, Sharp and CRT filters, Integer scaling, Vivid color, a frame limit, and the optional
-  **Enhanced renderer** that composes the dungeon at up to the 4:3 picture of 4K.
-- **Movies** with softened codec blocks, smoothed dither and subtitles in four languages.
-- **Text languages**: English, Português (Brasil), Français and Deutsch for the game text and the program, with any
-  imported release.
-- **Campaign GPS**: compass, minimap and a Map & Objectives panel (F1) that point to the next action across the campaign.
+  Neighbor, Bilinear and Sharp filters, Integer scaling and Vivid color.
+- **Enhanced video playback**: softened codec blocks, smoothed dither and subtitles in four languages.
+- **Modern audio**: SDL3 mixing with a peak limiter, and the game's music through FluidSynth.
+- **Controller support** with rebindable buttons, on Windows and Linux.
+- **Quality of life**: the F10 menu in game, Skip Dialogue, enemy health bars, frame counter, and portable `game/`,
+  `user/` and `logs/` beside the program.
 - **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, Off by default.
+- **Campaign GPS**: compass, minimap, waypoints and a Map & Objectives panel (F1) that point to the next action.
 - **Save Editor** for attributes, skills, HP and the floor, with a full backup of the slot before every change.
-- **Automatic updates** for the Windows package and the Linux AppImage: the launcher checks this repository's releases,
-  shows the release notes, downloads only when you ask, verifies the SHA-256, rolls back a failed installation and never
-  touches your game copy, saves, settings or logs. SHA-256 checks integrity; it is not an independent signature.
-- **F10 menu** in game, with the launcher's settings; on a controller, **View + Menu** opens it.
-- **Bug Report** page: one privacy-filtered log per report, a preview of everything sent, nothing sent before you press
+- **Localization**: English, Português (Brasil), Français and Deutsch for the game text and the program, with any
+  imported release.
+- **Bug reporting**: one privacy-filtered log per report, a preview of everything sent, nothing sent before you press
   Send.
-- **Portable**: `game/`, `user/` and `logs/` beside the program (on Linux beside the AppImage, or
-  `~/.local/share/stonekeep-recompiled` when that folder is read-only).
+- **Automatic Updates** (see below).
+
+## Automatic Updates
+
+Built in from this first release, for the Windows package and the Linux AppImage.
+
+- The launcher checks this repository's latest release each time it opens; **About > Updates** has **Check for updates**.
+- A new version is announced with its release notes. Nothing is downloaded until you press **UPDATE NOW**; the download
+  has a progress bar and **Cancel**.
+- The package is accepted only when its size and SHA-256 match the release. SHA-256 checks integrity; it is not an
+  independent signature.
+- **RESTART TO UPDATE** installs it and opens the launcher again. A failed installation is rolled back.
+- Imported GOG and retail copies, saves, settings, backups and logs are never touched.
+- It needs a folder of your own that is writable, never administrator rights; Linux also needs `curl`.
+
+This release has no newer release to update to: the first real update will be to the version that follows it.
 
 ## Validation
 
@@ -73,7 +89,10 @@ Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` insi
 | Ubuntu 20.04 (glibc 2.31, WSL) | Headless suite: 53 C++ suites (Vulkan on Lavapipe), 277 Python tests, Bug Report Worker tests | Pass (67 Python tests skipped: they need PowerShell, Windows or gameplay captures) |
 | Windows and Linux | Import of the six supported sources (4 GOG, retail ISO, retail BIN/CUE with `SK_P12.ZIP`) | Pass: 6/6 on each platform, 13 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
 | Windows and Linux | An update and a rolled-back update over each of the six imported editions, with synthetic releases | Pass: 6/6 on each platform, every imported file unchanged |
+| Windows 11 x64 | Updater in the launcher, by hand: development build, simulated 0.1.1 served locally (check, download, verification, helper, restart) | Pass |
 | Ubuntu 20.04 (WSL) | Final AppImage started from the command line in every start mode, without FUSE | Pass: extracted AppRun, extract-and-run, the file itself without FUSE, data beside the AppImage, `STONEKEEP_PORTABLE_DIR`, XDG fallback |
+| Windows | An update from a published GitHub release | Not done: it needs a release after this one |
+| Linux desktop, Steam Deck | The updater in the launcher | Pending manual validation |
 | Windows, Linux desktop, Steam Deck | The running game, picture, sound and controllers | Pending manual validation |
 
 The automated tests run without a window, a sound device or a controller. The game itself is played by hand.
@@ -82,30 +101,24 @@ The automated tests run without a window, a sound device or a controller. The ga
 
 - The original FM (OPL3) music is not implemented; music is the game's HMP songs through FluidSynth.
 - Inventory and much of the interface have not been played through end to end.
+- The Save Editor does not edit inventory, quests or the exact position.
 - The Linux build and the Steam Deck support are **experimental**. Their state, feature by feature, is in
-  [LINUX_PARITY.md](LINUX_PARITY.md); nothing there is marked verified without a recorded run.
+  [LINUX_PARITY.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX_PARITY.md); nothing there is marked verified without a recorded run.
 - On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.
 - Linux writes no minidump; crash reports are text only.
-- The Windows executable is not code-signed.
+- The Windows executables are not code-signed.
+- **Antivirus detection on Linux**: Microsoft's engine reports `Trojan:Script/Wacatac.B!ml`, a machine-learning
+  detection, on the Linux program. It was the only engine to do so when the release was scanned. The cause has not been
+  confirmed.
 
 ## Checksums
 
 ```
-2d1a5f02b9ea34157bebf55f11b8331643d6e33cf21bfeceb0b456394782550c  Stonekeep-Recompiled-v0.1.0-windows-x64.zip
+841420b6a62e61d19a9be3b486880267926f62e48576464f74ada41f205a3085  Stonekeep-Recompiled-v0.1.0-windows-x64.zip
 eeb574db964450db62ca73c24dbc837b054c4e3602fa32f56688269da9309339  Stonekeep-Recompiled-v0.1.0-x86_64.AppImage
 ```
 
-## Security and VirusTotal
+Verify the SHA-256 before running a file, and download only from this repository's Releases page.
 
-| File | SHA-256 | VirusTotal |
-| --- | --- | --- |
-| `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` | `2d1a5f02b9ea34157bebf55f11b8331643d6e33cf21bfeceb0b456394782550c` | PENDING |
-| `stonekeep.exe` (inside the ZIP) | `9ea0b390401dc2837e44a5684ecf8da71ede2dd6e5d22f9a041d55e640ffaf4d` | PENDING |
-| `trg-updater.exe` (inside the ZIP) | `50d41f807c0cc8a9ddeca147c88f7ad0732d9e4ff6f9dac1e8053ee61a02bd19` | PENDING |
-| `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` | `eeb574db964450db62ca73c24dbc837b054c4e3602fa32f56688269da9309339` | PENDING |
-
-A clean scan is an additional check, not a guarantee of safety: verify the SHA-256 before running a file, and download
-only from this repository's Releases page.
-
-See [README.md](../README.md), [LINUX.md](LINUX.md), [BUG_REPORTS.md](BUG_REPORTS.md) and
-[storage-and-diagnostics.md](storage-and-diagnostics.md).
+See [README.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/README.md), [LINUX.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX.md), [BUG_REPORTS.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/BUG_REPORTS.md) and
+[storage-and-diagnostics.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/storage-and-diagnostics.md).

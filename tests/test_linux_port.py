@@ -234,6 +234,15 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("max_glibc=2.31", linux)
         self.assertIn("objcopy --only-keep-debug", linux)
 
+    def test_both_packages_keep_debug_information_outside(self):
+        linux = read("tools", "package-linux.sh")
+        windows = read("tools", "package.ps1")
+        self.assertIn('objcopy --strip-debug', linux)
+        self.assertIn("& $objcopy --strip-debug $binary", windows)
+        self.assertIn("$builtBinaries = $release.program, 'libfluidsynth-3.dll'", windows)
+        self.assertIn('$symbols = Join-Path $dist "$name-symbols"', windows)
+        self.assertIn("$text.Contains('.debug_info')", windows)
+
     def test_the_appimage_tools_are_pinned(self):
         baseline = read("patches", "appimage-runtime", "baseline.env")
         self.assertIn("RUNTIME_COMMIT=dd6cebedcbddde9c82f89b011e8e1d40b6e43868", baseline)

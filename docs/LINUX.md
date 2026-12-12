@@ -28,7 +28,7 @@ states, per platform:
   languages (en, pt-BR, fr, de), movie subtitles and the Bug Report page on the same service.
 - Sound: SDL3 output (PipeWire, PulseAudio or ALSA) with FluidSynth and the bundled GeneralUser GS SoundFont.
 - Picture: the presenter and the Enhanced renderer are the D3D11 shaders ported to Vulkan through SDL3's GPU API, with the
-  same filters, scaling, Vivid color, frame limit and video enhancements. Without Vulkan the picture falls back to an
+  same filters, scaling, Vivid color, VSync and video enhancements. Without Vulkan the picture falls back to an
   SDL renderer, as Windows falls back to GDI.
 - Controller: any gamepad SDL3 knows, mapped by position (south button = A). **View + Menu** pressed together opens and
   closes the F10 menu, which matters on a Steam Deck without a keyboard.

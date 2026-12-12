@@ -6,7 +6,8 @@
   The names come from config\release.json and the version from VERSION. Builds with tools\build.ps1 -Configuration Release
   unless -SkipBuild, then copies the staged build\stage-release (stonekeep.exe, the MSYS2 runtime DLLs it loads, FluidSynth,
   the SoundFont and the licences) with README.txt. Nothing of the player or of the game is packaged: the staged folder and
-  the ZIP are checked against packaging\README.md's list before the .sha256 is written.
+  the ZIP are checked against packaging\README.md's list before the .sha256 is written. The unstripped program and
+  FluidSynth are kept in dist\<name>-symbols, which is never packaged.
 .PARAMETER SkipBuild
   Packages the existing build\stage-release.
 .PARAMETER Clean
@@ -36,6 +37,8 @@ $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 $sha = "$zip.sha256"
+$symbols = Join-Path $dist "$name-symbols"
+$builtBinaries = $release.program, 'libfluidsynth-3.dll'
 
 # Names and extensions that belong to the player, the game or the developer (packaging\README.md).
 $forbiddenNames = '^(game|user|logs|cache|build|prepared|savegame|config|staging|scene_capture_\d+|sk\.exe|voices|master|\.git|\.claude|__pycache__|research-venv)$'
@@ -57,6 +60,7 @@ function Test-Package([string]$Folder) {
             foreach ($needle in $localNeedles) {
                 if ($text.Contains($needle)) { $problems.Add("local path '$($needle.Replace("`0", ''))' in $relative"); break }
             }
+            if ($item.Name -in $builtBinaries -and $text.Contains('.debug_info')) { $problems.Add("debug information in $relative") }
         }
     }
     foreach ($leaf in $release.program, 'trg-updater.exe', 'README.txt', 'soundfonts\GeneralUser-GS.sf2', 'licenses\THIRD-PARTY-NOTICES.txt',
@@ -80,7 +84,7 @@ if ((Get-Item -LiteralPath $program).LastWriteTime -lt (Get-Item -LiteralPath (J
 }
 
 Write-Step "Staging $name"
-foreach ($old in $stage, $zip, $sha) {
+foreach ($old in $stage, $zip, $sha, $symbols) {
     if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force }
 }
 New-Item -ItemType Directory -Force -Path $stage | Out-Null
@@ -97,6 +101,17 @@ foreach ($component in @(@('Dear-ImGui', 'third_party\imgui\LICENSE.txt'), @('na
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { Stop-Tool "Missing licence file: $source" }
     New-Item -ItemType Directory -Force -Path (Join-Path $stage "licenses\$($component[0])") | Out-Null
     Copy-Item -LiteralPath $source -Destination (Join-Path $stage "licenses\$($component[0])")
+}
+
+Write-Step 'Moving the debug information out of the package'
+$objcopy = Join-Path (Get-Msys2Root) 'clang64\bin\llvm-objcopy.exe'
+if (-not (Test-Path -LiteralPath $objcopy -PathType Leaf)) { Stop-Tool "Missing $objcopy" }
+New-Item -ItemType Directory -Force -Path $symbols | Out-Null
+foreach ($leaf in $builtBinaries) {
+    $binary = Join-Path $stage $leaf
+    Copy-Item -LiteralPath $binary -Destination $symbols
+    & $objcopy --strip-debug $binary
+    if ($LASTEXITCODE -ne 0) { Stop-Tool "llvm-objcopy failed for $leaf" }
 }
 
 Write-Step 'Checking the staged folder'

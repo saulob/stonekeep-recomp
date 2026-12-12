@@ -211,7 +211,7 @@
   },
   {
    "id": "presenter",
-   "name": "Presenter: window, Windowed/Borderless Fullscreen (F11, Alt+Enter), monitor, VSync, Letterbox/Stretch, filters (F12), integer scaling, Vivid (F9), frame limit",
+   "name": "Presenter: window, Windowed/Borderless Fullscreen (F11, Alt+Enter), monitor, VSync, Letterbox/Stretch, filters (F12), integer scaling, Vivid (F9)",
    "scope": "global",
    "shared": [],
    "windows": {
