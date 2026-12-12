@@ -2,62 +2,58 @@
 
 # Stonekeep - PC Port
 
-### Native recompilation of the 1995 DOS game, with modern Windows support, experimental native Linux and Steam Deck support, an enhanced renderer, a campaign GPS, four text languages, cheats, a Save Editor and the TRG launcher
+### Interplay's 1995 DOS dungeon crawler running natively on Windows, and experimentally on Linux and Steam Deck, with an enhanced renderer and the TRG launcher
 
-[![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&color=b08a4a&labelColor=1b1714&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/saulob/stonekeep-recomp/total?style=for-the-badge&color=b08a4a&labelColor=1b1714&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases)
-![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental-5a7a46?style=for-the-badge&labelColor=1b1714)
-[![License](https://img.shields.io/badge/license-MIT-b08a4a?style=for-the-badge&labelColor=1b1714)](LICENSE)
-[![GitHub Sponsors](https://img.shields.io/badge/GitHub%20Sponsors-Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/saulob)
+[![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&color=ed8c33&labelColor=1b1714&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/saulob/stonekeep-recomp/total?style=for-the-badge&color=ed8c33&labelColor=1b1714&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental-00acc1?style=for-the-badge&labelColor=1b1714)
 
-<sub>The game's DOS/4GW machine code is translated to C once, ahead of time, and compiled into a native program. <b>It is not an emulator</b>: no DOSBox, no CPU emulation, and on Linux <b>no Wine and no Proton</b>. <b>No game files are included</b>: bring your own copy of Stonekeep.</sub>
+<sub>The game's DOS/4GW machine code is translated to C ahead of time and compiled into a native program. It is not an emulator. <b>No game files are included</b>: bring your own legally obtained copy of Stonekeep.</sub>
 
 </div>
 
-*Stonekeep* was released for DOS by Interplay in 1995. This project is a static recompilation of the game's 1.2
-executable: the dungeon, the party, the combat, the magick, the movies and the voices run as native code on a modern
-host, with a modern presenter, display modes, navigation aids, controller support and a launcher around it.
+## Status
 
-**Version 0.1.0 is the first public release.** Windows is the primary platform. The native Linux build, which also
-targets the Steam Deck, is **experimental**. The game is playable and still in testing, not a final remaster.
-
-## Download
-
-Get the files from the [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest):
-
-| Platform | File | Checksum |
-| --- | --- | --- |
-| Windows 10 / 11 x64 | [Stonekeep-Recompiled-v0.1.0-windows-x64.zip](https://github.com/saulob/stonekeep-recomp/releases/download/v0.1.0/Stonekeep-Recompiled-v0.1.0-windows-x64.zip) | [.sha256](https://github.com/saulob/stonekeep-recomp/releases/download/v0.1.0/Stonekeep-Recompiled-v0.1.0-windows-x64.zip.sha256) |
-| Linux x86_64 / Steam Deck (experimental) | [Stonekeep-Recompiled-v0.1.0-x86_64.AppImage](https://github.com/saulob/stonekeep-recomp/releases/download/v0.1.0/Stonekeep-Recompiled-v0.1.0-x86_64.AppImage) | [.sha256](https://github.com/saulob/stonekeep-recomp/releases/download/v0.1.0/Stonekeep-Recompiled-v0.1.0-x86_64.AppImage.sha256) |
-
-See the [release notes](docs/RELEASE_NOTES_v0.1.0.md) for sizes and SHA-256 checksums.
+- **v0.1.0 is the first public release**, as a Windows ZIP and a Linux AppImage. See the
+  [release notes](docs/RELEASE_NOTES_v0.1.0.md)
+- **Windows is the primary platform.** The game is playable and still in testing, not a final remaster
+- **Linux and Steam Deck are experimental**: the Linux build passes its headless tests, but the game has not been run on
+  a Linux desktop or on Steam Deck hardware
 
 ## Features
 
-- **Native static recompilation**: the original executable is lifted to C and compiled for Windows x64 and Linux
-  x86_64. No DOSBox, no CPU emulator, no Wine, no Proton
-- **Modern picture**: Direct3D 11 on Windows, Vulkan on Linux, Windowed or Borderless Fullscreen, Letterbox or Stretch,
-  Integer scaling, three filters and Vivid color
+- **Native static recompilation** of the game's 1.2 executable: no DOSBox, no CPU emulator, and on Linux no Wine and no
+  Proton
 - **Enhanced renderer** (optional): the dungeon is composed on the GPU from the game's own sprites, at up to the 4:3
-  picture of 4K
+  picture of 4K. See [Graphics and display](#graphics-and-display)
+- **Modern picture**: Direct3D 11 on Windows, Vulkan on Linux, Windowed or Borderless Fullscreen, Integer scaling, three
+  filters and Vivid color
 - **Enhanced video playback**: softened codec blocks, smoothed dither and subtitles in four languages
 - **Modern audio**: SDL3 mixing with a peak limiter, and the game's music through FluidSynth with a bundled SoundFont
-- **Controller support**: XInput on Windows, SDL3 gamepads on Linux and the Steam Deck, with rebindable buttons
-- **Campaign GPS**: compass, minimap, waypoints and a Map & Objectives panel, none of which existed in 1995
-- **Quality of life**: an in-game settings menu (F10), Skip Dialogue, video subtitles, enemy health bars and a frame
-  counter
-- **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, all Off by default
-- **Save Editor**: attributes, skills, HP and the floor, with a full backup of the slot before every change
-- **Four text languages**: English, Brazilian Portuguese, French and German, with any imported release
-- **TRG launcher** that imports GOG and retail CD installations, keeps several editions side by side and holds every
-  setting
-- **Automatic updates** from this repository's releases, on Windows and in the Linux AppImage
-- **Bug Report** page with a preview of exactly what is sent
+- **Controller support**: XInput on Windows, SDL3 gamepads on Linux and the Steam Deck, with rebindable buttons. See
+  [Controls](#controls)
+- **Campaign GPS** and **Minimap**: compass, waypoints and a Map & Objectives panel. See [Campaign GPS](#campaign-gps)
+  and [Minimap](#minimap)
+- **Cheats**, including **No Clip**, all Off by default. See [Cheats](#cheats)
+- **Save Editor** with a full backup of the slot before every change. See [Save Editor](#save-editor)
+- **Quality of life**: an in-game settings menu (F10), Skip Dialogue, enemy health bars and a frame counter
+- **Four text languages**: English, Brazilian Portuguese, French and German. See
+  [Supported languages](#supported-languages)
+- **Every GOG.com edition and the retail CD-ROM**, kept side by side by the **TRG launcher**
+- **Automatic updates** on Windows and in the Linux AppImage. See [Automatic updates](#automatic-updates)
+- **Bug Report** in the launcher, with a preview of exactly what is sent. See [Bug Report](#bug-report)
 - **Portable**: the game copy, saves, settings and logs stay beside the program
 
-## Supported game versions
+## What you need
 
-Bring your own copy of **Stonekeep**, one of:
+| | Windows | Linux / Steam Deck (experimental) |
+| --- | --- | --- |
+| System | Windows 10 or 11, 64-bit | x86_64 with glibc 2.31 or newer (Ubuntu 20.04 and later, SteamOS 3), X11 or Wayland |
+| Graphics | Direct3D 11 (WARP or GDI are used without it) | Vulkan driver (the SDL renderer is used without it) |
+| Disk | your Stonekeep installation is copied beside the program | the same |
+| Updates | built in | `curl`, and a writable folder of your own |
+
+- **Your own legally obtained copy of Stonekeep**, one of:
 
 | Release | What the launcher needs | Windows | Linux |
 | --- | --- | --- | --- |
@@ -74,6 +70,45 @@ Every supported release runs the same 1.2 executable (SHA-256 `5517ddeb...cdbddd
 it from their `PATCH` folder, as their GOG menu's 1.2 option does; their older executables are recognised and refused
 with the reason.
 
+## Installing
+
+### Windows
+
+1. Download **Stonekeep-Recompiled-v0.1.0-windows-x64.zip** from the
+   [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
+2. Unpack it to a folder you can write to (not `Program Files`).
+3. Start `stonekeep.exe`. The launcher opens.
+4. On the **Play** page, choose the folder of your Stonekeep installation, or a folder that holds it. Subfolders are
+   searched up to five levels down; with several installations you choose which one to import.
+5. When the Play page says the game is ready, press **Play**.
+
+The import copies the game into `game\prepared\<edition>` beside the program. The original installation is never
+modified, and importing another edition keeps the ones already imported.
+
+### Linux and Steam Deck
+
+**Experimental.** A native x86_64 program in one AppImage; Wine and Proton are not needed.
+
+1. Download **Stonekeep-Recompiled-v0.1.0-x86_64.AppImage** from the
+   [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
+2. `chmod +x Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` (or Properties > Permissions) and start it.
+3. Import your installation from the **Play** page, as on Windows.
+
+Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
+forces that).
+
+**Steam Deck**: copy the AppImage to the Deck, add it with **Games > Add a Non-Steam Game to My Library** in Desktop
+Mode, and start it from Gaming Mode. The launcher has its own folder browser there, usable with the controller, and
+**View + Menu** opens the in-game settings menu. Steam Deck support is experimental: it has **not yet been run on
+Steam Deck hardware**, and it is not Deck Verified. Details in [docs/LINUX.md](docs/LINUX.md) and
+[docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
+
+### Windows SmartScreen
+
+Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
+this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.0.md#checksums).
+
 ## Supported languages
 
 **Gameplay > Language** chooses the text of the game and the program, independently of the release that is played. The
@@ -89,56 +124,7 @@ voices, lip-sync and movies stay the release's own. Original, the default, shows
 Game text covers dialogue, menus, items, spells, journal, books, fonts and word pictures. Spanish, Italian and Russian
 are not available. Details in [docs/localization.md](docs/localization.md).
 
-## System requirements
-
-| | Windows | Linux / Steam Deck (experimental) |
-| --- | --- | --- |
-| System | Windows 10 or 11, 64-bit | x86_64 with glibc 2.31 or newer (Ubuntu 20.04 and later, SteamOS 3), X11 or Wayland |
-| Graphics | Direct3D 11 (WARP or GDI are used without it) | Vulkan driver (the SDL renderer is used without it) |
-| Disk | your Stonekeep installation is copied beside the program | the same |
-| Updates | built in | `curl`, and a writable folder of your own |
-
-## Installing
-
-### Windows
-
-1. Download `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` and check it against its `.sha256`.
-2. Unpack it to a folder you can write to (not `Program Files`).
-3. Start `stonekeep.exe`. The launcher opens.
-4. On the **Play** page, choose the folder of your Stonekeep installation, or a folder that holds it. Subfolders are
-   searched up to five levels down; with several installations you choose which one to import.
-5. When the Play page says the game is ready, press **Play**.
-
-The import copies the game into `game\prepared\<edition>` beside the program. The original installation is never
-modified, and importing another edition keeps the ones already imported.
-
-The Windows executable is not code-signed, so SmartScreen may warn on the first start; choose **More info**, then
-**Run anyway** if you downloaded it from this repository's releases.
-
-### Linux and Steam Deck
-
-**Experimental.** A native x86_64 program in one AppImage; Wine and Proton are not needed.
-
-1. Download `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` (or Properties > Permissions) and start it.
-3. Import your installation from the **Play** page, as on Windows.
-
-Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
-forces that).
-
-**Steam Deck**: copy the AppImage to the Deck, add it with **Games > Add a Non-Steam Game to My Library** in Desktop
-Mode, and start it from Gaming Mode. The launcher has its own folder browser there, usable with the controller, and
-**View + Menu** opens the in-game settings menu. Steam Deck support is experimental: it has **not yet been run on
-Steam Deck hardware**, and it is not Deck Verified. Details in [docs/LINUX.md](docs/LINUX.md) and
-[docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
-
-## Screenshots
-
-<p align="center"><img src="assets/launcher/header-art.png" alt="Stonekeep PC Port launcher header art" width="100%"></p>
-
-The launcher's header art. Gameplay screenshots will be added later.
-
-## Graphics
+## Graphics and display
 
 - **Display**: Windowed (with a window size) or Borderless Fullscreen (**F11** or **Alt+Enter**), monitor and graphics
   card selection and VSync.
@@ -281,7 +267,7 @@ by hand. On Linux, `curl` must be installed. While an update is downloaded and i
 The SHA-256 shows that a download arrived as it was published. It is not an independent signature: it comes from the
 same GitHub release as the package.
 
-## Bug reports
+## Bug Report
 
 The launcher's **Bug Report** page sends one report with one game log. Describe the problem, choose the session's log
 (a crashed session is selected first), open the preview to see exactly what goes out, and press **Send report**. You
@@ -292,10 +278,10 @@ and passwords are removed from the log. On Windows a crashed session also writes
 report**; it can contain process memory and is not filtered, so untick it if you prefer. Linux writes a text crash
 report only. Details in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
 
+## Reporting problems
+
 You can also open an [issue](https://github.com/saulob/stonekeep-recomp/issues) with the newest log from `logs`. For
 Linux add your distribution, GPU and driver, and on a Steam Deck whether you used Desktop or Gaming Mode.
-
-### Troubleshooting
 
 - **The launcher refuses my installation**: it names the reason. The localized GOG releases need their `PATCH` folder,
   and the retail CD needs its ISO or BIN/CUE image and `SK_P12.ZIP` in the same folder tree.
@@ -314,12 +300,6 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 - **The game crashed**: the launcher says so when it opens, and the Bug Report page selects that session's log and
   marks it **Crash detected**.
 
-## Security
-
-The SHA-256 of every release file is published beside it (`.sha256`) and in the
-[release notes](docs/RELEASE_NOTES_v0.1.0.md#checksums). Verify it before running a file, and download only from this
-repository's Releases page. The Windows programs are not code-signed.
-
 ## Known limitations
 
 - The original FM (OPL3) music is not implemented; the music is the game's own HMP songs played by FluidSynth with the
@@ -337,7 +317,7 @@ repository's Releases page. The Windows programs are not code-signed.
   detection, on the Linux program. It was the only engine to do so when the release was scanned. The cause has not been
   confirmed.
 
-## Building from source
+## Building it yourself
 
 Players do not need this: download the release instead. The build needs your own `SK.EXE` (or `PATCH\SK_V12.EXE`): the
 recompiled C is generated from it on your machine, written to `src/recomp/gen/` and never committed.
@@ -358,6 +338,8 @@ py -3 -m pip install -r tools\requirements.txt
 on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The known executable is identified by SHA-256; an unknown one is
 refused instead of being lifted on assumptions. The lift and the analysis tools are described in
 [docs/reverse-engineering.md](docs/reverse-engineering.md) and [docs/bringup.md](docs/bringup.md).
+
+## Repository layout
 
 | Path | Purpose |
 | --- | --- |
@@ -399,8 +381,6 @@ AI tools were used to assist with code analysis, development, debugging and docu
 
 The project's own code is under the MIT License ([LICENSE](LICENSE), [NOTICE](NOTICE)). Third-party components keep
 their own licences ([THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOTICES.txt)).
-
-## Legal disclaimer
 
 Stonekeep is a trademark of its respective owner. This project is not affiliated with, endorsed by or sponsored by
 Interplay Entertainment or any rights holder. It does not include and does not distribute the original game's data
