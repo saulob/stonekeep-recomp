@@ -1897,6 +1897,7 @@ size_t dos32_describe_context(char* out, size_t size) {
 #ifdef _WIN32
 static uint32_t brk_va;
 static HANDLE brk_thread;
+static DWORD guest_thread_id;
 static DWORD WINAPI set_watchpoint(LPVOID p) {
     (void)p;
     CONTEXT ctx = { 0 };
@@ -1921,6 +1922,9 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
         code != EXCEPTION_ILLEGAL_INSTRUCTION && code != EXCEPTION_STACK_OVERFLOW &&
         code != EXCEPTION_INT_OVERFLOW)
         return EXCEPTION_CONTINUE_SEARCH;
+    /* Other threads keep their own handlers (drivers, overlays); the host's unhandled-exception filter reports what
+       none of them takes. */
+    if (GetCurrentThreadId() != guest_thread_id) return EXCEPTION_CONTINUE_SEARCH;
     char what[16];
     int av = code == EXCEPTION_ACCESS_VIOLATION;
     if (dos32_on_fault) dos32_on_fault(ep);
@@ -1934,6 +1938,7 @@ static LONG CALLBACK on_fault(EXCEPTION_POINTERS* ep) {
 /* On the guest thread, before it runs anything. */
 static void watch_faults(void) {
     timeBeginPeriod(1);
+    guest_thread_id = GetCurrentThreadId();
     AddVectoredExceptionHandler(1, on_fault);
     if (getenv("DOS32_BREAK")) {
         brk_va = strtoul(getenv("DOS32_BREAK"), NULL, 16);

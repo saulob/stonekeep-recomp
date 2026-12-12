@@ -588,7 +588,7 @@ void SaveEditorPage::DrawRestore(trg::Ui& ui) {
         for (int i = 0; i < int(backups_.size()); ++i) {
             const save::SlotBackup& backup = backups_[size_t(i)];
             const std::string label = backup.valid ? backup.when() + kDot + Tr(ReasonText(backup.reason))
-                                                   : backup.folder.filename().string() + kDot + Tr("Damaged backup");
+                                                   : sk::PathToUtf8(backup.folder.filename()) + kDot + Tr("Damaged backup");
             ImGui::PushID(i);
             ImGui::BeginDisabled(!backup.valid);
             if (ImGui::Selectable(label.c_str(), i == backup_)) backup_ = i;

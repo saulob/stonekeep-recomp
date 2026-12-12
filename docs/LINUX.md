@@ -6,9 +6,19 @@ and runs on glibc 2.31 or newer (Ubuntu 20.04 and later, SteamOS 3).
 
 **State:** the port builds without warnings on Ubuntu 20.04 (glibc 2.31) and its headless test suites pass, including the
 import of every supported edition (GOG English, French, German, Brazilian Portuguese and the retail CD), which is
-byte-identical to the Windows import. It has not yet been run on a desktop, on GPU hardware or on a Steam Deck.
-What has been checked, and how, is listed feature by feature in [LINUX_PARITY.md](LINUX_PARITY.md), which is generated from
-`tests/feature_contract.json`. Treat Linux and the Steam Deck as experimental until those rows are RUNTIME VERIFIED.
+byte-identical to the Windows import. It has not yet been run on a desktop, on GPU hardware or on a Steam Deck, and it is
+not Deck Verified. Treat Linux and the Steam Deck as experimental until the rows of
+[LINUX_PARITY.md](LINUX_PARITY.md) are RUNTIME VERIFIED.
+
+[LINUX_PARITY.md](LINUX_PARITY.md) is generated from `tests/feature_contract.json` and gives each feature one of these
+states, per platform:
+
+| State | Meaning |
+| --- | --- |
+| IMPLEMENTED | the code and its tests are in the tree, but they were not run in this state |
+| HEADLESS PASS | its automated suites passed without a window, a sound device or a controller |
+| RUNTIME VERIFIED | checked in the running game by a person |
+| PENDING MANUAL VALIDATION | implemented, waiting for a run on a real desktop, GPU or Steam Deck that tests cannot replace (`PENDING` in the table) |
 
 ## What is the same as on Windows
 
@@ -38,20 +48,78 @@ What has been checked, and how, is listed feature by feature in [LINUX_PARITY.md
 The Windows-only evidence tools (scene capture comparison, navigation evidence) are not built on Linux; their results do
 not depend on the platform.
 
+## Requirements
+
+- x86_64 Linux with glibc 2.31 or newer: Ubuntu 20.04 and later, Debian 11 and later, Fedora, Arch, SteamOS 3.
+- A Vulkan driver (Mesa RADV, ANV, NVK or the NVIDIA driver). Without one the picture falls back to the SDL renderer.
+- X11 or Wayland. SDL3 is inside the AppImage; nothing else needs to be installed.
+- FUSE lets the AppImage mount itself; without it the AppImage extracts itself instead.
+- Optional: `zenity` or `kdialog` for the system folder picker.
+
 ## Playing
 
-1. `chmod +x Stonekeep-Recompiled-v<version>-x86_64.AppImage` and start it.
+1. `chmod +x Stonekeep-Recompiled-v<version>-x86_64.AppImage` (or Properties > Permissions > Allow executing) and start
+   it.
 2. On the Play page, choose the folder of your Stonekeep installation, or a folder that holds it.
 3. Press Play.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there; nothing needs to be installed.
+`APPIMAGE_EXTRACT_AND_RUN=1` forces that mode, and `--appimage-extract` unpacks the AppImage into `squashfs-root` for a
+look inside. Wine and Proton are not needed and should not be used: the AppImage is a native Linux program.
+
+### Folders
+
+`game/`, `user/` and `logs/` are created beside the AppImage file when that folder is writable, never inside the
+AppImage. Otherwise they go to `$XDG_DATA_HOME/stonekeep-recompiled` (`~/.local/share/stonekeep-recompiled`).
+`STONEKEEP_PORTABLE_DIR=/some/folder` chooses the folder explicitly. Details in
+[storage-and-diagnostics.md](storage-and-diagnostics.md).
+
+### Updates
+
+The launcher checks GitHub for a newer release when it opens, and **About > Updates** checks on request. Nothing is
+downloaded until you choose **Update now**; **Restart to update** then replaces the AppImage you started and opens the
+new one.
+
+- The AppImage file is replaced in one step, keeps its name and stays executable, so desktop shortcuts and Steam entries
+  keep working. The read-only mount is never written to. If the new file cannot take its place or cannot be started, the
+  previous AppImage is restored.
+- The download is accepted only when its size and SHA-256 match the release and it is an x86_64 AppImage.
+- `game/`, `user/` and `logs/` are not touched, wherever they are.
+- The AppImage and its folder must belong to you and be writable only by you; a shared folder such as `/tmp` or a
+  read-only one is refused with the reason. Started through a symbolic link, the file the link points to is updated.
+- `curl` must be installed (it is on SteamOS and most distributions). Without FUSE, updates work the same way.
+
+On a Steam Deck the update panel is used with the controller in Desktop and Gaming Mode, without a keyboard. Like the
+rest of the Linux port, it has not yet been tried on a Deck.
+
+### Logs and crash reports
+
+Every session writes `logs/stonekeep_NNN.log` (the launcher `logs/launcher_NNN.log`). A crash adds a report block to the
+log and writes `logs/stonekeep_NNN.crash.txt`; there is no minidump on Linux. The launcher's Bug Report page sends one log
+with a preview of everything that goes out ([BUG_REPORTS.md](BUG_REPORTS.md)).
 
 ### Steam Deck
 
-Copy the AppImage to a folder on the Deck (for example `~/Games/Stonekeep`), add it to Steam as a non-Steam game and
-start it from Gaming Mode. The launcher uses its own folder browser there: move with the d-pad, A opens a folder, and
-**Choose this folder** imports it. Removable cards are under `/run/media`. In game, the right stick moves the cursor and
-View + Menu opens the F10 menu. None of this has been tried on a Deck yet.
+Desktop Mode:
+
+1. Copy the AppImage to a folder of its own on the Deck, for example `~/Games/Stonekeep`: the program
+   creates its folders beside it.
+2. Right-click the AppImage > Properties > Permissions > Is executable (or `chmod +x` in Konsole).
+3. Start it once from Desktop Mode and import the game: the system folder picker is used there.
+4. In Steam, **Games > Add a Non-Steam Game to My Library**, browse to the AppImage and add it. No compatibility tool
+   (Proton) is needed; leave "Force the use of a specific Steam Play compatibility tool" off.
+
+Gaming Mode:
+
+1. Start Stonekeep Recompiled from the library. The launcher opens.
+2. Without a desktop folder picker the launcher uses its own folder browser: move with the d-pad, A opens a folder, and
+   **Choose this folder** imports it. Removable cards are under `/run/media`.
+3. In game, the left stick and the d-pad move and turn, the right stick moves the cursor, X and A are the mouse buttons,
+   and **View + Menu** opens the F10 menu.
+
+The Deck's screen is 1280x800 (16:10). The 4:3 game picture is pillarboxed at full height (about 1067x800); with Integer
+scaling it fills the screen exactly as four times 320x200, which is how the original DOS picture was shown. Movies are
+letterboxed. None of this has been tried on a Deck yet.
 
 ## Building
 
@@ -113,3 +181,23 @@ every AppImage start mode, and checks where its data goes. It opens no window an
 `packaging/linux/smoke-test.sh <AppImage>` starts the launcher on a virtual display and checks that it stays open and
 writes beside the AppImage. It opens a window on that display, so it is run by hand, in a container of the distribution to
 check.
+
+## Troubleshooting
+
+- **Nothing happens when the AppImage is started**: start it from a terminal to see its messages. Make sure it is
+  executable. If FUSE is missing, it extracts itself; `APPIMAGE_EXTRACT_AND_RUN=1` forces that.
+- **The update check or download fails**: install `curl` if it is missing; `logs/launcher_NNN.log` holds the reason.
+- **There is no Update now button**: the panel says why. The usual reason is a shared or read-only folder: move the
+  AppImage to a folder of your own.
+- **The picture uses the SDL renderer**: the log says why Vulkan did not start. Check the driver with `vulkaninfo`, and
+  on a hybrid laptop choose the card in Graphics.
+- **No folder dialog**: install `zenity` or `kdialog`, or set `STONEKEEP_FILE_CHOOSER=builtin`.
+- **The window opens on the wrong monitor**: on Wayland the compositor places windows; use Borderless Fullscreen with the
+  monitor setting.
+- **No sound**: SDL3 picks PipeWire, PulseAudio or ALSA by itself; `SDL_AUDIO_DRIVER=pulseaudio` (or `alsa`) chooses
+  one.
+- **The data is not beside the AppImage**: its folder was read-only, so `~/.local/share/stonekeep-recompiled` is used. Move
+  the AppImage to a writable folder, or set `STONEKEEP_PORTABLE_DIR`.
+
+When reporting a Linux problem, add the distribution, the GPU and driver, and on a Steam Deck whether Desktop or Gaming
+Mode was used.

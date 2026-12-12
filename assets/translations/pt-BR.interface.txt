@@ -76,6 +76,7 @@ Display %d (not connected)	Monitor %d (desconectado)
 Graphics card	Placa de vídeo
 Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.	Seleciona a placa de vídeo que apresenta o jogo. Se a placa escolhida não estiver mais disponível, a primeira disponível será usada.
 No Direct3D 11 graphics card was found: the game draws with WARP or GDI.	Nenhuma placa de vídeo Direct3D 11 foi encontrada: o jogo desenha com WARP ou GDI.
+No Vulkan graphics card was found: the game draws with the SDL renderer.	Nenhuma placa de vídeo Vulkan foi encontrada: o jogo desenha com o renderizador do SDL.
 VSync	VSync
 On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.	Ativado evita o rasgo de imagem. Desativado o permite, para a menor latência e G-Sync/FreeSync.
 Presentation	Apresentação
@@ -88,6 +89,7 @@ Hidden	Oculto
 Shown	Exibido
 Renderer	Renderizador
 Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.	Original mostra a imagem que o jogo desenha em 320 x 200. Aprimorado compõe a masmorra a partir dos sprites descompactados do próprio jogo na GPU, na resolução de renderização, de modo que sprites ampliados mantêm o detalhe que a imagem de 320 x 200 perde; a interface e todo o resto são mostrados como o jogo os desenha. Requer Direct3D 11; Original é usado quando ele não pode ser executado.
+Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Vulkan; Original is used when it cannot run.	Original mostra a imagem que o jogo desenha em 320 x 200. Aprimorado compõe a masmorra a partir dos sprites descompactados do próprio jogo na GPU, na resolução de renderização, de modo que sprites ampliados mantêm o detalhe que a imagem de 320 x 200 perde; a interface e todo o resto são mostrados como o jogo os desenha. Requer Vulkan; Original é usado quando ele não pode ser executado.
 Original	Original
 Enhanced	Aprimorado
 Render resolution	Resolução de renderização
@@ -106,6 +108,7 @@ Vivid color	Cores vivas
 More saturated colors and a little more contrast. F9 switches while playing.	Cores mais saturadas e um pouco mais de contraste. F9 alterna durante o jogo.
 Video enhancements	Melhoria dos vídeos
 Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.	Os vídeos são ajustados uma única vez a partir do quadro que o jogo decodifica (432 x 320), não da imagem que ele alarga para 576 x 320: as bordas dos blocos 8 x 8 do codec são suavizadas onde a imagem é lisa, o pontilhado da paleta é suavizado e a escala é Catmull-Rom. Desativado mostra a imagem do próprio player através do filtro. Requer Direct3D 11.
+Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Vulkan.	Os vídeos são ajustados uma única vez a partir do quadro que o jogo decodifica (432 x 320), não da imagem que ele alarga para 576 x 320: as bordas dos blocos 8 x 8 do codec são suavizadas onde a imagem é lisa, o pontilhado da paleta é suavizado e a escala é Catmull-Rom. Desativado mostra a imagem do próprio player através do filtro. Requer Vulkan.
 Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.	Pressione F10 durante o jogo para abrir o menu de configurações. As opções compatíveis podem ser alteradas ali enquanto você joga.
 Language	Idioma
 Select the language used for game text and subtitles.	Selecione o idioma usado nos textos e legendas do jogo.
@@ -192,6 +195,7 @@ F11 or Alt+Enter	F11 ou Alt+Enter
 Next filter	Próximo filtro
 Exit	Sair
 Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. Port para PC baseado em recompilação estática: o jogo de DOS de 1995 roda como código x64 nativo no Windows moderno, apresentado com Direct3D 11. Nenhum arquivo do jogo está incluído; o jogo roda a partir da instalação do próprio jogador. Port por saulob, recompilado com pcrecomp por sp00nz. Jogo original da Interplay.
+Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x86_64 code on Linux, presented with Vulkan through SDL3. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. Port para PC baseado em recompilação estática: o jogo de DOS de 1995 roda como código x86_64 nativo no Linux, apresentado com Vulkan por meio do SDL3. Nenhum arquivo do jogo está incluído; o jogo roda a partir da instalação do próprio jogador. Port por saulob, recompilado com pcrecomp por sp00nz. Jogo original da Interplay.
 Not installed	Não instalado
 Port version	Versão do port
 Game edition	Edição do jogo
@@ -199,6 +203,7 @@ Text language	Idioma do texto
 Voice language	Idioma das vozes
 Platform	Plataforma
 Direct3D 11 (the original 320x200 picture, scaled)	Direct3D 11 (a imagem original de 320x200, ajustada)
+Vulkan through SDL3 (the original 320x200 picture, scaled)	Vulkan por meio do SDL3 (a imagem original de 320x200, ajustada)
 Windows x64	Windows x64
 This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.	Este port para PC de código aberto é mantido e desenvolvido no meu tempo livre. Se você gosta do projeto e quer apoiar seu desenvolvimento contínuo, pode patrocinar meu trabalho no GitHub.
 Support is completely optional and helps support ongoing improvements and future projects.	O apoio é totalmente opcional e ajuda a manter as melhorias contínuas e os projetos futuros.
@@ -320,6 +325,34 @@ HMI midi system failure	Falha no sistema MIDI HMI
 Unable to load instrument data for FM music.	Não foi possível carregar os dados de instrumentos da música FM.
 Unable to load drum data for FM music.	Não foi possível carregar os dados de bateria da música FM.
 Internal error allocating low memory	Erro interno ao alocar a memória baixa
+Checking for updates	Procurando atualizações
+Update available	Atualização disponível
+Downloading update	Baixando atualização
+Verifying update	Verificando a atualização
+Update ready	Atualização pronta
+Update check failed	Falha ao procurar atualizações
+Update failed	Falha na atualização
+Release notes	Notas da versão
+Contacting GitHub...	Contatando o GitHub...
+UPDATE NOW	ATUALIZAR AGORA
+Checking the download and preparing the files.	Conferindo o download e preparando os arquivos.
+RESTART TO UPDATE	REINICIAR PARA ATUALIZAR
+RETRY	TENTAR DE NOVO
+Check your connection and try again.	Verifique sua conexão e tente novamente.
+Updates	Atualizações
+Installed version	Versão instalada
+Update status	Situação da atualização
+No release has been published yet.	Nenhuma versão foi publicada ainda.
+You have the latest version.	Você tem a versão mais recente.
+Check for updates	Procurar atualizações
+Update now	Atualizar agora
+Restart to update	Reiniciar para atualizar
+Retry	Tentar de novo
+Not checked yet.	Ainda não verificado.
+Version %s is available	Versão %s disponível
+You are using %s	Você está usando a %s
+Downloading update %d%%	Baixando atualização %d%%
+Version %s is ready. The launcher will restart.	Versão %s pronta. O launcher será reiniciado.
 Phrase::A Stonekeep demo or sample, not the full game.	Uma demo ou amostra do Stonekeep, não o jogo completo.
 Phrase::Executable found, but no supported release uses it: 	Executável encontrado, mas nenhuma versão suportada o usa: 
 Phrase::The official 1.2 patch files are missing: 	Os arquivos do patch oficial 1.2 estão faltando: 
@@ -630,3 +663,111 @@ Choose this folder	Escolher esta pasta
 Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Abra a pasta e escolha-a. Controle: direcional para mover, A para abrir, B para cancelar.
 No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	Nenhum seletor de arquivos foi encontrado. Instale o zenity ou o kdialog, ou defina STONEKEEP_FILE_CHOOSER=builtin.
 View + Menu together	View + Menu juntos
+Phrase::Automatic installation is not available.	A instalação automática não está disponível.
+Phrase::Automatic installation is not available in this build.	A instalação automática não está disponível nesta compilação.
+Phrase::Automatic updates are only available in the Linux AppImage build.	As atualizações automáticas só estão disponíveis no AppImage do Linux.
+Phrase::This development build is not updated automatically. Use a release package.	Esta compilação de desenvolvimento não é atualizada automaticamente. Use um pacote publicado.
+Phrase::This build is not updated automatically: automatic updates replace the release AppImage.	Esta compilação não é atualizada automaticamente: as atualizações substituem o AppImage publicado.
+Phrase::The update helper is missing from this installation. Reinstall this release to enable automatic updates.	O auxiliar de atualização não está nesta instalação. Reinstale esta versão para ativar as atualizações automáticas.
+Phrase::The update helper is missing from this installation.	O auxiliar de atualização não está nesta instalação.
+Phrase::The update helper is only used on Windows.	O auxiliar de atualização só é usado no Windows.
+Phrase::The update check failed.	A procura por atualizações falhou.
+Phrase::The update check could not start.	Não foi possível iniciar a procura por atualizações.
+Phrase::The update download failed.	O download da atualização falhou.
+Phrase::The update download could not start.	Não foi possível iniciar o download da atualização.
+Phrase::The update download is incomplete.	O download da atualização está incompleto.
+Phrase::The downloaded update does not match its SHA-256 checksum.	A atualização baixada não confere com a soma SHA-256.
+Phrase::The release does not provide a trusted SHA-256 checksum.	A versão publicada não traz uma soma SHA-256 confiável.
+Phrase::The published checksum file does not match its own digest.	O arquivo de soma publicado não confere com o próprio resumo.
+Phrase::The published checksum file is not valid.	O arquivo de soma publicado não é válido.
+Phrase::The update package address is not secure.	O endereço do pacote de atualização não é seguro.
+Phrase::The update address is not secure.	O endereço de atualização não é seguro.
+Phrase::The checksum address is not secure.	O endereço da soma de verificação não é seguro.
+Phrase::The update package has an invalid size.	O pacote de atualização tem tamanho inválido.
+Phrase::The latest release does not include	A versão mais recente não inclui
+Phrase::The updater has no package name for this build.	O atualizador não tem nome de pacote para esta compilação.
+Phrase::This build's version could not be read.	Não foi possível ler a versão deste programa.
+Phrase::The update response could not be read.	Não foi possível ler a resposta da atualização.
+Phrase::The update test checksum is not valid.	A soma de teste da atualização não é válida.
+Phrase::The release response has an invalid	A resposta da versão tem um valor inválido:
+Phrase::The release response is missing	Falta na resposta da versão:
+Phrase::The release response has an asset with an invalid size.	A resposta da versão tem um arquivo com tamanho inválido.
+Phrase::The release response has an asset without a size.	A resposta da versão tem um arquivo sem tamanho.
+Phrase::The release response is not a JSON object.	A resposta da versão não é um objeto JSON.
+Phrase::The release response is too large.	A resposta da versão é grande demais.
+Phrase::The release tag is not a semantic version:	A tag da versão não é uma versão semântica:
+Phrase::Cannot create the update staging folder.	Não foi possível criar a pasta de preparação da atualização.
+Phrase::Cannot create the update workspace.	Não foi possível criar a pasta de trabalho da atualização.
+Phrase::Cannot find a free temporary folder for the update.	Nenhuma pasta temporária livre para a atualização.
+Phrase::Cannot find a temporary folder for the update.	Nenhuma pasta temporária para a atualização.
+Phrase::The update workspace cannot be inside the installation.	A pasta de trabalho da atualização não pode ficar dentro da instalação.
+Phrase::Cannot write the update manifest.	Não foi possível gravar a lista da atualização.
+Phrase::Cannot read the downloaded update.	Não foi possível ler a atualização baixada.
+Phrase::Cannot read the update staging folder.	Não foi possível ler a pasta de preparação da atualização.
+Phrase::The downloaded update is too large.	A atualização baixada é grande demais.
+Phrase::The downloaded update is not a valid ZIP archive.	A atualização baixada não é um arquivo ZIP válido.
+Phrase::The update archive is empty.	O arquivo de atualização está vazio.
+Phrase::The update archive is damaged.	O arquivo de atualização está danificado.
+Phrase::The update archive holds too many files.	O arquivo de atualização contém arquivos demais.
+Phrase::The update archive holds an entry without a name.	O arquivo de atualização tem uma entrada sem nome.
+Phrase::The update archive is too large when unpacked.	O arquivo de atualização fica grande demais descompactado.
+Phrase::The update archive uses an unsupported entry.	O arquivo de atualização usa uma entrada não suportada.
+Phrase::The update archive contains a path outside the staging folder.	O arquivo de atualização contém um caminho fora da pasta de preparação.
+Phrase::The update archive contains a protected path:	O arquivo de atualização contém um caminho protegido:
+Phrase::The update archive contains a symbolic link:	O arquivo de atualização contém um link simbólico:
+Phrase::The update archive contains an unsafe path (	O arquivo de atualização contém um caminho inseguro (
+Phrase::The update archive contains the same path twice:	O arquivo de atualização contém o mesmo caminho duas vezes:
+Phrase::The update staging folder contains a protected path:	A pasta de preparação contém um caminho protegido:
+Phrase::The update staging folder contains a symbolic link.	A pasta de preparação contém um link simbólico.
+Phrase::The update staging folder contains an unsafe path (	A pasta de preparação contém um caminho inseguro (
+Phrase::The update staging folder contains an unsafe path.	A pasta de preparação contém um caminho inseguro.
+Phrase::The update staging folder contains an unsupported file.	A pasta de preparação contém um arquivo não suportado.
+Phrase::The update staging folder is missing.	A pasta de preparação da atualização não existe.
+Phrase::The update staging folder is too large.	A pasta de preparação da atualização é grande demais.
+Phrase::The update does not contain	A atualização não contém
+Phrase::The update is missing	Falta na atualização:
+Phrase::The updater requires an invalid file:	O atualizador exige um arquivo inválido:
+Phrase::The AppImage belongs to another user, so it is not updated automatically.	O AppImage pertence a outro usuário e por isso não é atualizado automaticamente.
+Phrase::The AppImage or its folder cannot be read.	Não foi possível ler o AppImage ou a pasta dele.
+Phrase::The AppImage to update is not a regular file at a resolved path.	O AppImage a atualizar não é um arquivo comum em um caminho resolvido.
+Phrase::The AppImage's folder is not writable, so the AppImage cannot be replaced.	A pasta do AppImage não permite gravação, por isso ele não pode ser substituído.
+Phrase::The AppImage's folder is shared with other users. Move the AppImage to a folder of your own to update it.	A pasta do AppImage é compartilhada com outros usuários. Mova o AppImage para uma pasta sua para atualizá-lo.
+Phrase::The AppImage's own read-only mount cannot be updated.	A montagem somente leitura do AppImage não pode ser atualizada.
+Phrase::The downloaded update is not an AppImage.	A atualização baixada não é um AppImage.
+Phrase::The update was downloaded over the installed AppImage.	A atualização foi baixada por cima do AppImage instalado.
+Phrase::Another update of this AppImage is already running.	Outra atualização deste AppImage já está em andamento.
+Phrase::No AppImage update is in progress.	Nenhuma atualização de AppImage está em andamento.
+Phrase::There is not enough free space next to the AppImage for the update.	Não há espaço livre suficiente junto ao AppImage para a atualização.
+Phrase::Cannot back up the installed AppImage.	Não foi possível fazer backup do AppImage instalado.
+Phrase::Cannot find a free temporary name next to the installed AppImage.	Nenhum nome temporário livre junto ao AppImage instalado.
+Phrase::Cannot open the AppImage's folder.	Não foi possível abrir a pasta do AppImage.
+Phrase::Cannot replace the installed AppImage.	Não foi possível substituir o AppImage instalado.
+Phrase::Cannot write the update journal next to the AppImage.	Não foi possível gravar o diário da atualização junto ao AppImage.
+Phrase::Cannot write the updated AppImage next to the installed one.	Não foi possível gravar o novo AppImage junto ao instalado.
+Phrase::The updated AppImage could not be verified.	Não foi possível verificar o AppImage atualizado.
+Phrase::The previous AppImage could not be restored from	Não foi possível restaurar o AppImage anterior a partir de
+Phrase::The previous AppImage could not be restored; it is kept as	Não foi possível restaurar o AppImage anterior; ele foi mantido como
+Phrase::The update journal next to the AppImage is not valid; nothing was changed.	O diário da atualização junto ao AppImage não é válido; nada foi alterado.
+Phrase::Could not prepare the program environment.	Não foi possível preparar o ambiente do programa.
+Phrase::Could not start the program (	Não foi possível iniciar o programa (
+Phrase::Could not start the download.	Não foi possível iniciar o download.
+Phrase::Could not reach the server. Check your internet connection and try again.	Não foi possível acessar o servidor. Verifique sua conexão com a internet e tente novamente.
+Phrase::The server answered	O servidor respondeu
+Phrase::The server redirected in a loop.	O servidor redirecionou em círculo.
+Phrase::The server redirected to an insecure address.	O servidor redirecionou para um endereço inseguro.
+Phrase::The server redirected to an unsupported address.	O servidor redirecionou para um endereço não suportado.
+Phrase::The server redirected too many times.	O servidor redirecionou vezes demais.
+Phrase::The server sent an invalid response.	O servidor enviou uma resposta inválida.
+Phrase::The server sent more data than expected.	O servidor enviou mais dados do que o esperado.
+Phrase::The server took too long to answer.	O servidor demorou demais para responder.
+Phrase::The download address is not allowed.	O endereço de download não é permitido.
+Phrase::The download could not be saved.	Não foi possível salvar o download.
+Phrase::The download limits are not valid.	Os limites do download não são válidos.
+Phrase::The download was interrupted.	O download foi interrompido.
+Phrase::Another download is already writing this file.	Outro download já está gravando este arquivo.
+Phrase::Cannot write the update file	Não foi possível gravar o arquivo da atualização:
+Phrase::Not a valid web address.	Endereço da web inválido.
+Phrase::The request could not be prepared.	Não foi possível preparar a solicitação.
+Phrase::The request headers are not valid.	Os cabeçalhos da solicitação não são válidos.
+Phrase::The request is not valid.	A solicitação não é válida.
+Phrase::curl is needed to download. Install it with your package manager.	O curl é necessário para baixar. Instale-o com o gerenciador de pacotes.

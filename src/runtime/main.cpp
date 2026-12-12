@@ -2192,6 +2192,9 @@ std::string Hex8(uint32_t value) {
 // Without Detailed logging, a session that ended cleanly and left nothing else behind (no capture, no crash report) leaves
 // no log.
 void MarkSessionOpen(bool open) {
+    // g_settings is saved whole on later changes; it must carry the marker too or that save drops it.
+    if (open) g_settings.SetInt("session", "last_exit", -1);
+    else g_settings.Remove("session", "last_exit");
     sk::IniFile ini;
     ini.Load(g_settings_path);
     if (open) ini.SetInt("session", "last_exit", -1);
@@ -2404,6 +2407,11 @@ int main(int argc, char** argv) {
     for (const std::string& line : migrated) sk::Log().Info("settings: migrated " + line);
     if (!migrated.empty() && !headless) SaveSettings();
     sk::Log().Info("dos32 image base 0x" + Hex8(recomp_image_base) + ", entry 0x" + Hex8(recomp_entry_va));
+    // Before the launcher and the game, so neither runs from a half-replaced installation.
+    if (!headless && sk::UndoingInterruptedUpdate()) {
+        FinishLog(0);
+        return 0;
+    }
 
     if (!headless && !skip_launcher && game_arg.empty()) {
         const sk::LauncherResult chosen = sk::RunLauncher();

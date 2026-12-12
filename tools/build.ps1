@@ -540,7 +540,7 @@ function Invoke-Configure {
     if ($code -ne 0) { throw 'CMake configure failed' }
 }
 
-function Get-Targets { return @('stonekeep') }
+function Get-Targets { return @('stonekeep', 'trg-updater') }
 
 function Invoke-Compile {
     $arguments = @('--build', $script:BuildDir, '--target') + (Get-Targets)

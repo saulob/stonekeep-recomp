@@ -36,9 +36,20 @@ std::string Lower(std::string text) {
     return text;
 }
 
+bool StaysInside(const std::filesystem::path& relative) {
+    if (relative.empty() || relative.has_root_name() || relative.has_root_directory()) return false;
+    for (const std::filesystem::path& part : relative)
+        if (part == ".." || part == ".") return false;
+    return true;
+}
+
 bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
               long long* done, long long total, const ImportProgress& progress,
               const std::function<bool()>& cancel, std::string* error) {
+    if (!StaysInside(file.relative)) {
+        if (error) *error = "refused a file outside the game folder: " + PathToUtf8(file.relative);
+        return false;
+    }
     std::filesystem::path target = destination / file.relative;
     std::error_code ec;
     std::filesystem::create_directories(target.parent_path(), ec);

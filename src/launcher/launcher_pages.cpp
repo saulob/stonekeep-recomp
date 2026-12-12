@@ -16,6 +16,24 @@ namespace {
 
 namespace keys = settings;
 
+#ifdef _WIN32
+#define SK_GPU_API "Direct3D 11"
+constexpr char kNoGraphicsCard[] = "No Direct3D 11 graphics card was found: the game draws with WARP or GDI.";
+constexpr char kAboutDescription[] =
+    "Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on "
+    "modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own "
+    "installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.";
+constexpr char kAboutRenderer[] = "Direct3D 11 (the original 320x200 picture, scaled)";
+#else
+#define SK_GPU_API "Vulkan"
+constexpr char kNoGraphicsCard[] = "No Vulkan graphics card was found: the game draws with the SDL renderer.";
+constexpr char kAboutDescription[] =
+    "Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x86_64 code on "
+    "Linux, presented with Vulkan through SDL3. No game files are included; the game runs from the player's own "
+    "installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.";
+constexpr char kAboutRenderer[] = "Vulkan through SDL3 (the original 320x200 picture, scaled)";
+#endif
+
 constexpr char kGameFilesHelp[] =
     "Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.";
 constexpr const char* kSupportedVersions[] = {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese",
@@ -38,7 +56,7 @@ constexpr char kPresentationHelp[] =
 constexpr char kRendererHelp[] =
     "Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed "
     "sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the "
-    "interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it "
+    "interface and anything else the game draws are shown as it draws them. Needs " SK_GPU_API "; Original is used when it "
     "cannot run.";
 constexpr char kRenderResolutionHelp[] =
     "The size the Enhanced renderer composes the picture at, always 4:3. The 1920 x 1080, 2560 x 1440 and 3840 x 2160 "
@@ -55,7 +73,7 @@ constexpr char kVividHelp[] = "More saturated colors and a little more contrast.
 constexpr char kVideoEnhanceHelp[] =
     "Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the "
     "codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is "
-    "Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.";
+    "Catmull-Rom. Off shows the player's own picture through the Filter. Needs " SK_GPU_API ".";
 constexpr char kFpsTitleHelp[] =
     "Shows the frame rate the window presents in its title: Stonekeep Recompiled | FPS: 60.00";
 constexpr char kResolutionTitleHelp[] =
@@ -136,7 +154,7 @@ void MonitorCombo(trg::Ui& ui, const std::vector<sk_monitor_t>& monitors) {
 
 void GraphicsCardCombo(trg::Ui& ui, const std::vector<std::string>& cards) {
     if (cards.empty()) {
-        ImGui::TextWrapped("%s", sk::Tr("No Direct3D 11 graphics card was found: the game draws with WARP or GDI."));
+        ImGui::TextWrapped("%s", sk::Tr(kNoGraphicsCard));
         return;
     }
     trg::SettingsStore& settings = ui.settings();
@@ -391,10 +409,7 @@ AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& ga
                                  const std::string& game_version, const std::string& text_language,
                                  const std::string& voice_language, const std::string& libraries) {
     AboutPageView view;
-    view.description =
-        "Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on "
-        "modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own "
-        "installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.";
+    view.description = kAboutDescription;
     if (installed) view.game_folder = game_dir;
     view.user_folder = UserDataDir();
     view.logs_folder = LogsDir();
@@ -405,11 +420,54 @@ AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& ga
                   {"Game edition", installed && !edition.empty() ? edition : missing},
                   {"Text language", installed && !text_language.empty() ? text_language : missing},
                   {"Voice language", installed && !voice_language.empty() ? voice_language : missing},
-                  {"Renderer", "Direct3D 11 (the original 320x200 picture, scaled)"},
+                  {"Renderer", kAboutRenderer},
                   {"Platform", STONEKEEP_PLATFORM_NAME}};
     view.libraries = libraries;
     return view;
 }
+
+UpdateRow DescribeUpdate(const trg::update::UpdateSnapshot& update) {
+    using trg::update::UpdateState;
+    using Action = trg::update::UpdateUiAction;
+    const char* latest = update.latest_version.c_str();
+    switch (update.state) {
+    case UpdateState::kChecking: return {Tr("Checking for updates")};
+    case UpdateState::kNoUpdate:
+        return {Tr(update.no_release ? "No release has been published yet." : "You have the latest version."),
+                "Check for updates", Action::kCheck};
+    case UpdateState::kAvailable:
+        if (update.install_supported) return {TrFormat("Version %s is available", latest), "Update now", Action::kDownload};
+        return {TrFormat("Version %s is available", latest) + ". " + TrMessage(update.install_unsupported_reason),
+                "Check for updates", Action::kCheck};
+    case UpdateState::kDownloading: {
+        const int percent = static_cast<int>(std::max(update.progress, 0.0f) * 100.0f + 0.5f);
+        return {TrFormat("Downloading update %d%%", percent), "Cancel", Action::kCancel};
+    }
+    case UpdateState::kVerifying: return {Tr("Checking the download and preparing the files."), "Cancel", Action::kCancel};
+    case UpdateState::kReadyToRestart:
+        return {TrFormat("Version %s is ready. The launcher will restart.", latest), "Restart to update", Action::kRestart};
+    case UpdateState::kFailed:
+        return {update.retry_check ? Tr("Check your connection and try again.") : TrMessage(update.error),
+                update.retry_available ? "Retry" : nullptr, Action::kRetry};
+    case UpdateState::kIdle: break;
+    }
+    return {Tr("Not checked yet."), "Check for updates", Action::kCheck};
+}
+
+namespace {
+
+void UpdateRows(trg::Ui& ui, const trg::update::UpdateSnapshot& update, const AboutPageActions& actions) {
+    ui.Heading("Updates");
+    ui.Info("Installed version", update.current_version.c_str());
+    const UpdateRow row = DescribeUpdate(update);
+    if (!row.button)
+        ui.Info("Update status", row.status.c_str());
+    else if (ui.ButtonRow("Update status", row.status.c_str(), row.button) && actions.update)
+        actions.update(row.action);
+    if (!update.release_url.empty() && !update.latest_version.empty()) ui.Link("Release notes", update.release_url);
+}
+
+}  // namespace
 
 void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& actions) {
     ui.SponsorCard(
@@ -433,6 +491,7 @@ void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& a
                       "Reset all settings", "Put every setting back to its default?", "Reset") &&
         actions.reset_settings)
         actions.reset_settings();
+    if (view.update) UpdateRows(ui, *view.update, actions);
     ui.Heading("Diagnostics");
     ui.Toggle("Detailed logging", "Keeps logs for normal sessions. A session that ends with an error, or has a crash report "
               "or a capture, keeps its log.", keys::kDetailedLogging, true);

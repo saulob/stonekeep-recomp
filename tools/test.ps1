@@ -6,6 +6,10 @@
   With -NavigationOnly it runs the campaign GPS checks through CTest.
   With -BugReportOnly it runs the Bug Report launcher checks and the Worker tests.
   With -SaveEditorOnly it runs the Save Editor checks, the launcher pages that hold it and the floor entrances it uses.
+  With -UpdaterOnly it runs the automatic updater checks (no network beyond loopback) and the launcher and text checks.
+  With -UpdaterUI it OPENS the launcher on a throwaway installation with a fictitious update served on 127.0.0.1, for a
+  manual look at the whole update; -Scenario picks success (default), no-release, up-to-date, server-error,
+  bad-checksum, interrupted, cancel or rollback.
   With -NoClipOnly it runs the No Clip checks, the settings, F10 menu and launcher rows that carry it and the GPS checks.
   With -PlatformOnly it runs the platform checks shared with the Linux port and the Linux parity contract.
   With -SceneParity it runs the graphics tests, keeps their pixels and compares them with those of
@@ -22,6 +26,10 @@ param(
     [switch]$BugReportOnly,
     [switch]$SaveEditorOnly,
     [switch]$NoClipOnly,
+    [switch]$UpdaterOnly,
+    [switch]$UpdaterUI,
+    [ValidateSet('success', 'no-release', 'up-to-date', 'server-error', 'bad-checksum', 'interrupted', 'cancel', 'rollback')]
+    [string]$Scenario = 'success',
     [switch]$PlatformOnly,
     [switch]$SceneParity,
     [string]$EditionsRoot
@@ -62,6 +70,33 @@ try {
         git -C $root diff --check
         if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
         Write-Host "Localization tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
+    if ($UpdaterUI) {
+        . (Join-Path $PSScriptRoot '_common.ps1')
+        . (Join-Path $PSScriptRoot '_updater_ui.ps1')
+        Write-Host '== Updater UI (manual) =='
+        Initialize-TestBuild
+        if ((Invoke-UpdaterUi $testBuildDir $Scenario) -ne 0) { throw 'Updater UI test failed' }
+        return
+    }
+
+    if ($UpdaterOnly) {
+        Write-Host '== Updater =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_update_tests stonekeep_update_network_tests stonekeep_update_helper_tests stonekeep_download_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_updater_ui
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(update|update_network|update_helper|download|launcher|l10n)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Updater tests failed' }
+        $python = Get-Command py -ErrorAction SilentlyContinue
+        if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+        else { $pythonExe = 'python'; $pythonArgs = @() }
+        & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_updater_ui.py' -v
+        if ($LASTEXITCODE -ne 0) { throw 'Updater UI script tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Updater tests passed. Log: $log" -ForegroundColor Green
         return
     }
 
@@ -124,7 +159,7 @@ try {
         & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_validate stonekeep_speech_tests stonekeep_sos_tests stonekeep_l10n_tests `
             stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests `
             stonekeep_door_unlock_tests stonekeep_noclip_tests stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests `
-            stonekeep_present_tests stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests
+            stonekeep_present_tests stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests
         if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
         $python = Get-Command py -ErrorAction SilentlyContinue
         if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
@@ -135,6 +170,7 @@ try {
         $testExes = $testBuildDir.Replace('\', '/')
         $checks = @('--check', "speech=$testExes/stonekeep_speech_tests.exe", '--check', "sos_host=$testExes/stonekeep_sos_tests.exe",
                     '--check', "l10n=$testExes/stonekeep_l10n_tests.exe",
+                    '--check', "updater=$testExes/stonekeep_update_tests.exe --imported-edition",
                     '--check', "gps_floors=python -B tests/waypoint_floors.py $testExes/stonekeep_nav_evidence.exe",
                     '--check', "shared=ctest --test-dir $testExes --output-on-failure --timeout 120 -R ^($shared)`$")
         $progression = if (Test-Path $research) { $research.Replace('\', '/') } else { 'python' }

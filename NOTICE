@@ -75,7 +75,18 @@ SDL3 is zlib licensed:
 
 TRG Launcher 1.1.0 (third_party/trg-launcher) is the shared launcher used by
 the author's PC ports. Its upstream commit and provenance are recorded beside
-the sources.
+the sources. Its downloader (include/trg/download.h, src/download.cpp) is the
+hardened copy the same author's Catherine Full Body PC builds (commit
+dc52da1e5f9d57fe93cf6702eb6a15fecafa82f3).
+
+The automatic updater (src/launcher/updater, src/launcher/update_config.* and
+tests/update_*.cpp, download_tests.cpp, tests/support) is the same author's
+Catherine Full Body PC updater (commit dc52da1e5f9d57fe93cf6702eb6a15fecafa82f3),
+MIT licensed, with this port's names, protected player files and texts.
+
+miniz (third_party/miniz), MIT licensed, reads the update ZIP:
+  https://github.com/richgel999/miniz
+  Copyright 2013-2014 RAD Game Tools and Valve Software, 2010-2014 Rich Geldreich
 
 Unicorn Engine 2.1.4 is a development-only dependency of tools/unicorn, installed from PyPI on request. The engine
 is GNU GPL version 2 (its C headers are LGPL 2; the wheel's metadata says BSD). Neither it nor those tools are linked

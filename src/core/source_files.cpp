@@ -127,7 +127,7 @@ bool SourceSet::List(const std::string& relative, std::vector<SourceEntry>* out,
             }
             if (!it->is_regular_file(ec)) continue;
             SourceEntry entry;
-            entry.relative = base / fs::relative(it->path(), real, ec);
+            entry.relative = base / it->path().lexically_relative(real);
             entry.file.path = it->path();
             entry.file.size = static_cast<long long>(it->file_size(ec));
             entry.file.found = !ec;

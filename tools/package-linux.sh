@@ -34,6 +34,7 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 max_glibc=2.31
 app_id=stonekeep-recompiled
 desktop_file=$app_id.desktop
+metainfo=usr/share/metainfo/$app_id.metainfo.xml
 appimagetool_version=1.9.1
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 
@@ -47,6 +48,8 @@ forbidden_patterns='\.(pdb|debug|log|dmp|ini|sav|hmp|mve|bin|cue|iso|zip|json|sp
 glibc_parts='^(ld-linux.*|libc|libm|libdl|libpthread|librt|libresolv|libutil|libmvec|libanl|libnsl|libBrokenLocale|libthread_db|libnss_.*)\.so'
 
 newer_than() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -1) == "$1" ]]; }
+# The bytes of a text as UTF-16LE, as a grep -P pattern.
+utf16_pattern() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n' | sed 's/../\\x&\\x00/g'; }
 is_elf() { [[ $(head -c 4 -- "$1" | od -An -tx1 | tr -d ' ') == 7f454c46 ]]; }
 newest_glibc() {
     local needs
@@ -68,9 +71,10 @@ check_glibc() { # label root files...
 }
 
 check_appdir() { # dir [the AppImage file, whose runtime is an ELF too]
-    local dir=$1 problems=0 item rel name needles files=()
+    local dir=$1 problems=0 item rel name needles files=() patterns=() i
     problem() { echo "  $*" >&2; problems=$((problems + 1)); }
     needles=("$root" "${HOME:-/nonexistent-home}" VisualStudio DEBUG_SAULO Decomp_Downloads)
+    for needle in "${needles[@]}"; do patterns+=("$(utf16_pattern "$needle")"); done
     while IFS= read -r -d '' item; do
         rel=${item#"$dir"/}
         name=$(basename -- "$item")
@@ -83,9 +87,12 @@ check_appdir() { # dir [the AppImage file, whose runtime is an ELF too]
             for needle in "${needles[@]}"; do
                 grep -a -q -F -- "$needle" "$item" && { problem "local path '$needle' in $rel"; break; }
             done
+            for i in "${!patterns[@]}"; do
+                LC_ALL=C grep -a -q -P -- "${patterns[$i]}" "$item" && { problem "UTF-16 local path '${needles[$i]}' in $rel"; break; }
+            done
         fi
     done < <(find "$dir" -mindepth 1 -print0)
-    for leaf in AppRun "$desktop_file" $app_id.png usr/bin/stonekeep usr/bin/soundfonts/GeneralUser-GS.sf2 \
+    for leaf in AppRun "$desktop_file" $app_id.png "$metainfo" usr/bin/stonekeep usr/bin/soundfonts/GeneralUser-GS.sf2 \
                 usr/share/licenses/StonekeepRecompiled/LICENSE.txt usr/share/licenses/StonekeepRecompiled/THIRD-PARTY-NOTICES.txt \
                 usr/share/licenses/StonekeepRecompiled/GeneralUser-GS-License.txt usr/share/doc/StonekeepRecompiled/README.txt; do
         [[ -e $dir/$leaf ]] || problem "missing: $leaf"
@@ -107,7 +114,7 @@ if [[ -n $verify_dir ]]; then
 fi
 
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die 'Packaging needs Linux x86_64 (Windows: tools\package.ps1).'
-for tool in patchelf objdump objcopy readelf strip curl dpkg dpkg-query ldd sha256sum; do
+for tool in patchelf objdump objcopy readelf strip curl dpkg dpkg-query ldd sha256sum appstreamcli; do
     command -v "$tool" >/dev/null || die "Missing $tool"
 done
 host_glibc=$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)
@@ -135,7 +142,7 @@ grep -qsx 'CMAKE_BUILD_TYPE:STRING=Release' "$build_dir/CMakeCache.txt" ||
 rm -rf "$appdir"
 mkdir -p "$dist" "$symbols" "$appdir/usr/bin/soundfonts" "$appdir/usr/lib/compat" \
          "$appdir/usr/share/licenses/StonekeepRecompiled" "$appdir/usr/share/doc/StonekeepRecompiled" \
-         "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps"
+         "$appdir/usr/share/applications" "$appdir/usr/share/icons/hicolor/256x256/apps" "$appdir/usr/share/metainfo"
 rm -f "$dist/$name.AppImage" "$dist/$name.AppImage.sha256"
 
 step 'Staging stonekeep without debug information'
@@ -194,16 +201,27 @@ install -m644 packaging/icons/app-icon-256.png "$appdir/$app_id.png"
 install -m644 packaging/icons/app-icon-256.png "$appdir/usr/share/icons/hicolor/256x256/apps/$app_id.png"
 ln -s $app_id.png "$appdir/.DirIcon"
 desktop-file-validate "$appdir/$desktop_file" 2>/dev/null || true
+release_date=${STONEKEEP_RELEASE_DATE:-$(date -u +%Y-%m-%d)}
+[[ $release_date =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "STONEKEEP_RELEASE_DATE is not YYYY-MM-DD: $release_date"
+sed "s/@VERSION@/$version/g; s/@DATE@/$release_date/g" packaging/linux/$app_id.metainfo.xml > "$appdir/$metainfo"
+chmod 644 "$appdir/$metainfo"
+grep -qF "<release version=\"$version\" date=\"$release_date\"/>" "$appdir/$metainfo" || die 'the metainfo has no release entry'
+# The id is the desktop entry's (also the window class and the data folder), not reverse-DNS: only errors fail.
+appstream_report=$(appstreamcli validate --no-net "$appdir/$metainfo" 2>&1 || true)
+printf '%s\n' "$appstream_report"
+grep -q '^E:' <<<"$appstream_report" && die "$metainfo does not validate"
 sed "s/@VERSION@/$version/" packaging/README-linux.txt > "$appdir/usr/share/doc/StonekeepRecompiled/README.txt"
 
 licenses=$appdir/usr/share/licenses/StonekeepRecompiled
 install -m644 LICENSE "$licenses/LICENSE.txt"
+install -m644 NOTICE "$licenses/NOTICE.txt"
 for notice in THIRD-PARTY-NOTICES.txt FluidSynth-LGPL-2.1.txt SDL3-zlib.txt SDL3_mixer-zlib.txt FidelityFX-CAS-MIT.txt; do
     install -m644 "packaging/licenses/$notice" "$licenses/"
 done
 install -m644 third_party/soundfont/LICENSE-GeneralUser-GS.txt "$licenses/GeneralUser-GS-License.txt"
 declare -A built_in=([Dear-ImGui]=third_party/imgui/LICENSE.txt [nanosvg]=third_party/nanosvg/LICENSE.txt
-                     [pcrecomp]=third_party/pcrecomp/LICENSE)
+                     [pcrecomp]=third_party/pcrecomp/LICENSE [TRG-Launcher]=third_party/trg-launcher/LICENSE
+                     [miniz]=third_party/miniz/LICENSE)
 for component in "${!built_in[@]}"; do
     [[ -f ${built_in[$component]} ]] || die "Missing licence file: ${built_in[$component]}"
     mkdir -p "$licenses/$component"

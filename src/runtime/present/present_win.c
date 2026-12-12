@@ -288,7 +288,8 @@ static void draw(void) {
         !present_d3d_draw(s_wnd, &s_frame, &s_dst, s_cw, s_ch, g_present.filter, g_present.vivid, g_present.vsync)) {
         if (!g_present.gdi) {
             g_present.gdi = 1;
-            if (present_title.overlay_release) present_title.overlay_release();
+            /* GDI output does not show while a flip-model swap chain is attached to the window. */
+            present_d3d_release();
         }
         gdi_draw();
         if (present_title.presented) present_title.presented();

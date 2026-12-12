@@ -98,7 +98,8 @@
      "win-ctest",
      "win-editions-import",
      "win-editions-full",
-     "win-final-suite"
+     "win-final-suite",
+     "win-review-editions"
     ]
    },
    "linux": {
@@ -113,7 +114,8 @@
      "lin-ctest",
      "lin-editions-import",
      "lin-editions-full",
-     "lin-final-suite"
+     "lin-final-suite",
+     "lin-review-editions"
     ]
    }
   },
@@ -144,7 +146,8 @@
      "win-ctest",
      "win-editions-import",
      "win-editions-full",
-     "win-final-suite"
+     "win-final-suite",
+     "win-review-editions"
     ]
    },
    "linux": {
@@ -159,7 +162,8 @@
      "lin-ctest",
      "lin-editions-import",
      "lin-editions-full",
-     "lin-final-suite"
+     "lin-final-suite",
+     "lin-review-editions"
     ]
    }
   },
@@ -976,6 +980,76 @@
    }
   },
   {
+   "id": "auto-update",
+   "name": "Automatic updates from the repository's releases: startup and manual check, release notes, cancel, SHA-256, rollback, restart; no player or game data touched",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "update",
+     "file": "tests/update_tests.cpp",
+     "pattern": "TestImportedEditionSurvivesUpdate"
+    },
+    {
+     "suite": "update_network",
+     "file": "tests/update_network_tests.cpp",
+     "pattern": "SHA-256"
+    },
+    {
+     "suite": "download",
+     "file": "tests/download_tests.cpp",
+     "pattern": "int main"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestUpdateRowFollowsTheState"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "update_helper",
+      "file": "tests/update_helper_tests.cpp",
+      "pattern": "STONEKEEP_UPDATER_EXE"
+     }
+    ],
+    "reason": "The helper replaces an isolated installation and rolls it back headless. The launcher's update panel was not opened and no release is published yet.",
+    "implementation": [
+     "src/launcher/update_config.cpp",
+     "src/launcher/updater/update_controller.cpp",
+     "src/launcher/updater/install_transaction.cpp",
+     "src/launcher/updater/helper_main.cpp"
+    ],
+    "run": [
+     "win-updater",
+     "win-editions-updater",
+     "win-update-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "update",
+      "file": "tests/update_tests.cpp",
+      "pattern": "TestAppImageUpdateEndToEnd"
+     }
+    ],
+    "reason": "The AppImage swap, restart and recovery run headless on synthetic AppImages. Not run on a desktop or a Steam Deck.",
+    "implementation": [
+     "src/launcher/update_config.cpp",
+     "src/launcher/updater/update_controller.cpp",
+     "src/launcher/updater/update_platform.cpp"
+    ],
+    "run": [
+     "lin-updater",
+     "lin-editions-updater",
+     "lin-update-suite"
+    ]
+   }
+  },
+  {
    "id": "packaging",
    "name": "Release artifacts: Windows x64 ZIP and Linux x86_64 AppImage with SHA-256, no game data, saves, logs, local paths or debug symbols",
    "scope": "global",
@@ -987,12 +1061,21 @@
     }
    ],
    "windows": {
-    "status": "PENDING",
-    "evidence": [],
-    "reason": "tools/package.ps1 and tools/package-release.ps1 are not run (packaging needs authorisation).",
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "package",
+      "file": "tools/package.ps1",
+      "pattern": "Checking the ZIP"
+     }
+    ],
+    "reason": "tools\\package-release.ps1 built the release ZIP: every staged file and the written ZIP were checked for game data, debug symbols and local paths (ASCII and UTF-16), and the SHA-256 written. The program was not started.",
     "implementation": [
      "tools/package.ps1",
      "tools/package-release.ps1"
+    ],
+    "run": [
+     "win-release-package"
     ]
    },
    "linux": {
@@ -1004,13 +1087,14 @@
       "pattern": "every start mode ran headless"
      }
     ],
-    "reason": "A test AppImage was built, not a release: no ELF needs more than glibc 2.29, the program carries DT_RPATH, the runtime is the pinned one and every start mode works without FUSE. The launcher was not opened.",
+    "reason": "The release AppImage was built by tools\\package-release.ps1: no ELF needs more than glibc 2.29, each carries DT_RPATH $ORIGIN, the runtime is the pinned build (only the MD5 digest appimagetool writes differs), the AppStream and desktop metadata validate and headless-test.sh passes every start mode without FUSE. The launcher was not opened.",
     "implementation": [
      "tools/package-linux.sh",
      "packaging/linux/AppRun"
     ],
     "run": [
-     "lin-appimage"
+     "lin-appimage",
+     "lin-release-appimage"
     ]
    }
   },
@@ -1328,6 +1412,126 @@
    "data": "independent",
    "editions": [],
    "command": "tools/package-linux.sh into a private folder (Release build, 0 warnings; a test image, not a release) and packaging/linux/headless-test.sh"
+  },
+  "win-review-editions": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> after the final review fixes (6/6 sources, 13 checks each, manifests unchanged, originals untouched)"
+  },
+  "lin-review-editions": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> after the final review fixes (6/6 sources, 13 checks each, manifests equal to Windows')"
+  },
+  "win-release-package": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\package-release.ps1: Release build (0 warnings), staged-folder and ZIP checks, SHA-256"
+  },
+  "lin-release-appimage": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\package-release.ps1 in DcpFocalBuild (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage"
+  },
+  "win-review-suite": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 after the final review fixes (50/50 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)"
+  },
+  "lin-review-suite": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh --jobs 4 after the final review fixes (50/50 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)"
+  },
+  "win-updater": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 -UpdaterOnly (update, update_network, update_helper, download, launcher, l10n; 0 warnings)"
+  },
+  "lin-updater": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh --updater (update, update_network, download, launcher, l10n; 0 compiler warnings)"
+  },
+  "win-editions-updater": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\edition_matrix.py with --check \"updater=stonekeep_update_tests --imported-edition\" (6/6 sources)"
+  },
+  "lin-editions-updater": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/edition_matrix.py with --check \"updater=stonekeep_update_tests --imported-edition\" (6/6 sources, manifests equal to Windows')"
+  },
+  "win-update-suite": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 with the updater (54/54 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)"
+  },
+  "lin-update-suite": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh --jobs 4 with the updater (53/53 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)"
   }
  },
  "edition_results": {

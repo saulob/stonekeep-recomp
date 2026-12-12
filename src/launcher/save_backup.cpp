@@ -1,12 +1,27 @@
 #include "launcher/save_backup.h"
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
 #include <fstream>
 #include <sstream>
 #include <system_error>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <io.h>
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include "core/paths.h"
 #include "core/sha256.h"
@@ -72,12 +87,39 @@ bool SamePath(const std::filesystem::path& a, const std::filesystem::path& b) {
     return !first && !second && left == right;
 }
 
+// The bytes reach the disk before the caller renames or reports the file, so a power loss leaves a whole file.
 bool WriteBytes(const std::filesystem::path& path, const std::vector<uint8_t>& bytes) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+#ifdef _WIN32
+    FILE* out = _wfopen(path.c_str(), L"wb");
+#else
+    FILE* out = std::fopen(path.c_str(), "wb");
+#endif
     if (!out) return false;
-    out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
-    out.flush();
-    return out.good();
+    bool ok = std::fwrite(bytes.data(), 1, bytes.size(), out) == bytes.size() && std::fflush(out) == 0;
+#ifdef _WIN32
+    ok = ok && FlushFileBuffers(HANDLE(_get_osfhandle(_fileno(out))));
+#else
+    ok = ok && fsync(fileno(out)) == 0;
+#endif
+    return std::fclose(out) == 0 && ok;
+}
+
+bool ReplaceDurably(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& ec) {
+#ifdef _WIN32
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+    ec.assign(int(GetLastError()), std::system_category());
+#else
+    if (std::rename(from.c_str(), to.c_str()) == 0) {
+        const int folder = open(to.parent_path().c_str(), O_RDONLY | O_DIRECTORY);
+        if (folder >= 0) {
+            fsync(folder);
+            close(folder);
+        }
+        return true;
+    }
+    ec.assign(errno, std::generic_category());
+#endif
+    return false;
 }
 
 bool WriteText(const std::filesystem::path& path, const std::string& text) {
@@ -102,7 +144,7 @@ std::optional<std::vector<SlotFile>> ReadSlot(const std::filesystem::path& slot_
     for (std::filesystem::directory_iterator it(slot_folder, ec), end; it != end; it.increment(ec)) {
         if (ec) break;
         const std::filesystem::path& path = it->path();
-        const std::string name = path.filename().string();
+        const std::string name = sk::PathToUtf8(path.filename());
         if (IsLink(path) || !std::filesystem::is_regular_file(path, ec) || !PlainToken(name) || int(files.size()) >= kMostSlotFiles) {
             if (error) *error = "the save slot holds something that is not a save file: " + name;
             return std::nullopt;
@@ -310,11 +352,11 @@ std::vector<SlotBackup> ListSlotBackups(const std::filesystem::path& backup_fold
     for (std::filesystem::directory_iterator it(backup_folder, ec), end; !ec && it != end; it.increment(ec)) {
         const std::filesystem::path& path = it->path();
         std::error_code type_ec;
-        if (IsLink(path) || !it->is_directory(type_ec) || !IsStamp(path.filename().string())) continue;
+        if (IsLink(path) || !it->is_directory(type_ec) || !IsStamp(sk::PathToUtf8(path.filename()))) continue;
         backups.push_back(ReadBackup(path));
     }
     std::sort(backups.begin(), backups.end(), [](const SlotBackup& a, const SlotBackup& b) {
-        return a.folder.filename().string() > b.folder.filename().string();
+        return sk::PathToUtf8(a.folder.filename()) > sk::PathToUtf8(b.folder.filename());
     });
     return backups;
 }
@@ -352,8 +394,7 @@ std::optional<std::string> WriteFileAtomically(const std::filesystem::path& targ
         std::filesystem::remove(temporary, ec);
         return "the temporary copy did not reopen identically";
     }
-    std::filesystem::rename(temporary, target, ec);
-    if (ec) {
+    if (!ReplaceDurably(temporary, target, ec)) {
         std::error_code ignored;
         std::filesystem::remove(temporary, ignored);
         return "could not replace the save: " + ec.message();

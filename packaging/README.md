@@ -1,7 +1,7 @@
 # Packaging
 
-A distribution (a zip, an installer, an AppImage) holds the executables, their runtime libraries, `assets/`, `config/`, the
-licenses and the icons. It never holds anything the player or the developer produced:
+A distribution (a zip, an installer, an AppImage) holds the executables (on Windows also the update helper
+`trg-updater.exe`), their runtime libraries, `assets/`, `config/`, the licenses and the icons. It never holds anything the player or the developer produced:
 
 | Never packaged | Where it lives |
 | --- | --- |

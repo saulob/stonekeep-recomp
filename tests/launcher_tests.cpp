@@ -234,7 +234,8 @@ private:
     }
     sk::AboutPageActions AboutCalls() {
         return {[this](const std::filesystem::path& folder) { ++calls["folder:" + folder.filename().string()]; },
-                [this](const std::filesystem::path& file) { ++calls["file:" + file.filename().string()]; }, [this] { ++calls["reset"]; }};
+                [this](const std::filesystem::path& file) { ++calls["file:" + file.filename().string()]; }, [this] { ++calls["reset"]; },
+                [this](trg::update::UpdateUiAction action) { ++calls["update:" + std::to_string(int(action))]; }};
     }
 
     float scale_;
@@ -243,6 +244,42 @@ private:
     trg::Fonts fonts_;
     std::unique_ptr<trg::Launcher> launcher_;
 };
+
+void TestUpdateRowFollowsTheState() {
+    using trg::update::UpdateState;
+    using Action = trg::update::UpdateUiAction;
+    trg::update::UpdateSnapshot update;
+    update.current_version = "0.1.0";
+    const auto row = [&update](UpdateState state) {
+        update.state = state;
+        return sk::DescribeUpdate(update);
+    };
+    Check(row(UpdateState::kIdle).action == Action::kCheck, "a check can always be asked for before one ran");
+    Check(row(UpdateState::kChecking).button == nullptr, "a running check has no button");
+    Check(row(UpdateState::kNoUpdate).action == Action::kCheck, "an up to date program can be checked again");
+    Check(row(UpdateState::kNoUpdate).status == "You have the latest version.", "up to date is said plainly");
+    update.no_release = true;
+    Check(row(UpdateState::kNoUpdate).status == "No release has been published yet.", "no public release is not an error");
+    update.no_release = false;
+    update.latest_version = "0.2.0";
+    update.install_supported = true;
+    Check(row(UpdateState::kAvailable).action == Action::kDownload, "an available update is downloaded only on request");
+    Check(row(UpdateState::kAvailable).status.find("0.2.0") != std::string::npos, "the available version is shown");
+    update.install_supported = false;
+    update.install_unsupported_reason = "The update helper is only used on Windows.";
+    Check(row(UpdateState::kAvailable).action == Action::kCheck, "an install that cannot be updated offers no download");
+    update.progress = 0.42f;
+    Check(row(UpdateState::kDownloading).action == Action::kCancel, "a download can be cancelled");
+    Check(row(UpdateState::kDownloading).status.find("42%") != std::string::npos, "the progress is shown");
+    Check(row(UpdateState::kVerifying).action == Action::kCancel, "verification can be cancelled");
+    Check(row(UpdateState::kReadyToRestart).action == Action::kRestart, "a restart is asked for, never taken");
+    update.error = "The update download failed.";
+    update.retry_available = true;
+    Check(row(UpdateState::kFailed).action == Action::kRetry && row(UpdateState::kFailed).button != nullptr,
+          "a failure can be retried");
+    update.retry_available = false;
+    Check(row(UpdateState::kFailed).button == nullptr, "a failure without a retry has no button");
+}
 
 void TestPagesDrawAt100150And225() {
     for (float scale : {1.0f, 1.5f, 2.25f}) {
@@ -260,6 +297,13 @@ void TestPagesDrawAt100150And225() {
         pages.controls.controllers = {"Xbox Controller"};
         pages.display.graphics_cards = {"Test GPU", "Test GPU (2)"};
         pages.about = sk::StonekeepAboutView(true, sk::InstallDir(), "GOG.com English", "1.2", "English", "English", "SDL  ImGui  TRG");
+        trg::update::UpdateSnapshot update;
+        update.state = trg::update::UpdateState::kAvailable;
+        update.current_version = "0.1.0";
+        update.latest_version = "0.2.0";
+        update.release_url = "https://github.com/saulob/stonekeep-recomp/releases/tag/v0.2.0";
+        update.install_supported = true;
+        pages.about.update = update;
         for (int page = 0; page < int(std::size(sk::kPageOrder)); ++page) {
             pages.GoTo(page);
             Check(pages.BodyFits() == 1, "the page body holds its rows at 100, 150 and 225 percent");
@@ -781,6 +825,7 @@ int main() {
     TestWindowScaleAt100150And225();
     TestPagesAndIcons();
     TestIncompleteFolderIsNotASupportedInstallation();
+    TestUpdateRowFollowsTheState();
     TestPagesDrawAt100150And225();
     TestHeaderArtIsEmbeddedAndPrepared();
     TestHeaderArtFitsEveryWindow();

@@ -9,6 +9,9 @@
 #   tools/test.sh --bug-report     Bug Report checks and the Worker tests
 #   tools/test.sh --save-editor    Save Editor checks
 #   tools/test.sh --noclip         No Clip checks
+#   tools/test.sh --updater        automatic updater checks (no network beyond loopback), launcher and text checks
+#   tools/test.sh --updater-ui     OPENS the launcher on a throwaway copy of the release AppImage with a fictitious update
+#                                  served on 127.0.0.1 (manual; --scenario NAME, --appimage FILE; see updater-ui-linux.sh)
 #   tools/test.sh --scene-parity   the graphics tests, keeping their pixels and comparing them with those of
 #                                  tools/test.ps1 -SceneParity (build/logs/test/scene)
 #   tools/test.sh --editions DIR   imports every installation found under DIR (read only) into a temporary folder, validates
@@ -21,6 +24,8 @@ set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 mode=all
 editions_root=
+scenario=success
+appimage=
 jobs=${STONEKEEP_JOBS:-}
 while (($#)); do
     case $1 in
@@ -30,10 +35,14 @@ while (($#)); do
         --bug-report) mode=bug_report ;;
         --save-editor) mode=save_editor ;;
         --noclip) mode=noclip ;;
+        --updater) mode=updater ;;
+        --updater-ui) mode=updater_ui ;;
+        --scenario) scenario=${2:?--scenario needs a name}; shift ;;
+        --appimage) appimage=${2:?--appimage needs a file}; shift ;;
         --scene-parity) mode=scene_parity ;;
         --editions) mode=editions; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
-        -h|--help) sed -n '2,21p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -118,7 +127,7 @@ case $mode in
               stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests \
               stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests stonekeep_door_unlock_tests stonekeep_noclip_tests \
               stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests stonekeep_present_tests \
-              stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests
+              stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests
         work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
         research=()
         if [[ -n ${STONEKEEP_RESEARCH_PYTHON:-} ]]; then
@@ -132,12 +141,27 @@ case $mode in
             --editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json" --platform linux \
             --check "speech=$build_dir/stonekeep_speech_tests" --check "sos_host=$build_dir/stonekeep_sos_tests" \
             --check "l10n=$build_dir/stonekeep_l10n_tests" \
+            --check "updater=$build_dir/stonekeep_update_tests --imported-edition" \
             --check "objectives_retail=$python -B $root/tests/objectives_retail.py" \
             --check "gps_floors=python3 -B $root/tests/waypoint_floors.py $build_dir/stonekeep_nav_evidence" \
             --check "gps_progression=$python -B $root/tests/objectives_progression.py $build_dir/stonekeep_objective_tests $build_dir/stonekeep_nav_evidence" \
             --check "shared=ctest --test-dir $build_dir --output-on-failure --timeout 120 -R ^($shared)\$" "${research[@]}"
         rmdir "$work"
         finish 'Edition tests' ;;
+    updater)
+        step 'Updater'
+        configure
+        build stonekeep_update_tests stonekeep_update_network_tests stonekeep_download_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_updater_ui
+        ctest_run '^(update|update_network|download|launcher|l10n)$'
+        python_tests 'test_updater_ui.py'
+        finish 'Updater tests' ;;
+    updater_ui)
+        step 'Updater UI (manual)'
+        : "${appimage:=$root/dist/Stonekeep-Recompiled-v$(tr -d '[:space:]' < "$root/VERSION")-x86_64.AppImage}"
+        [[ -f $appimage ]] || die "No AppImage at $appimage: package one first or pass --appimage"
+        configure
+        build stonekeep_updater_ui
+        bash "$root/tools/updater-ui-linux.sh" "$build_dir/stonekeep_updater_ui" "$appimage" "$scenario" ;;
     scene_parity)
         step 'Renderer pixels'
         configure

@@ -30,6 +30,9 @@ if(NOT WIN32)
         message(FATAL_ERROR "Linux builds need clang: configure with -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++")
     endif()
     add_compile_options("-ffile-prefix-map=${CMAKE_SOURCE_DIR}=.")
+else()
+    # FluidSynth's __FILE__ strings would otherwise carry the build machine's path into the shipped DLL.
+    add_compile_options("$<$<COMPILE_LANGUAGE:C,CXX>:-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=>")
 endif()
 
 # clang rewrites `mov ax, [eax]` of the recompiled code into a movzx that drops the upper bits (tests/codegen_tests.c).
@@ -368,6 +371,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_imgui PRIVATE _CRT_SECURE_NO_WARNINGS)
 
     add_library(stonekeep_trg STATIC
+        third_party/trg-launcher/src/download.cpp
         third_party/trg-launcher/src/headers.cpp
         third_party/trg-launcher/src/launcher.cpp
         third_party/trg-launcher/src/platform.cpp
@@ -382,7 +386,55 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         target_compile_options(stonekeep_trg PRIVATE -w)
     endif()
     if(WIN32)
-        target_link_libraries(stonekeep_trg PRIVATE shell32 ole32 comdlg32)
+        target_link_libraries(stonekeep_trg PRIVATE shell32 ole32 comdlg32 winhttp)
+    endif()
+
+    add_library(stonekeep_miniz STATIC third_party/miniz/miniz.c)
+    target_include_directories(stonekeep_miniz PUBLIC "${CMAKE_SOURCE_DIR}/third_party/miniz")
+    if(MSVC)
+        target_compile_options(stonekeep_miniz PRIVATE /w)
+    else()
+        target_compile_options(stonekeep_miniz PRIVATE -w)
+    endif()
+
+    # The automatic updater: Catherine Full Body's, with this port's names and protected player files.
+    set(STONEKEEP_UPDATER_SOURCES
+        src/launcher/update_config.cpp
+        src/launcher/updater/github_release.cpp
+        src/launcher/updater/install_transaction.cpp
+        src/launcher/updater/json.cpp
+        src/launcher/updater/sha256.cpp
+        src/launcher/updater/update_controller.cpp
+        src/launcher/updater/update_job.cpp
+        src/launcher/updater/update_paths.cpp
+        src/launcher/updater/update_platform.cpp
+        src/launcher/updater/update_ui.cpp
+        src/launcher/updater/update_zip.cpp
+        src/launcher/updater/version.cpp)
+    add_library(stonekeep_updater STATIC ${STONEKEEP_UPDATER_SOURCES})
+    target_include_directories(stonekeep_updater PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher")
+    target_link_libraries(stonekeep_updater PUBLIC stonekeep_core stonekeep_trg stonekeep_miniz)
+    target_compile_definitions(stonekeep_updater PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(stonekeep_updater PRIVATE ${STONEKEEP_WARNINGS})
+
+    if(WIN32)
+        # The self-update helper: copied out of the installation and run after the program exits, so it is linked
+        # statically and needs no DLL of the release it replaces. The AppImage is replaced by the launcher itself.
+        add_executable(trg-updater WIN32
+            src/launcher/updater/helper_main.cpp
+            src/launcher/updater/install_transaction.cpp
+            src/launcher/updater/sha256.cpp
+            src/launcher/updater/update_job.cpp
+            src/launcher/updater/update_paths.cpp
+            src/launcher/updater/update_platform.cpp)
+        target_include_directories(trg-updater PRIVATE "${CMAKE_SOURCE_DIR}/src/launcher")
+        target_link_libraries(trg-updater PRIVATE shell32)
+        target_link_options(trg-updater PRIVATE -static
+            "$<$<CONFIG:Release>:-Wl,--strip-all;-Wl,--build-id;-Wl,--no-insert-timestamp>")
+        target_compile_options(trg-updater PRIVATE ${STONEKEEP_WARNINGS})
+        if(TARGET stonekeep)
+            add_dependencies(stonekeep trg-updater)
+        endif()
     endif()
 
     # The launcher's pages without its window, for the launcher and the headless tests.
@@ -410,7 +462,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         "${STONEKEEP_HEADER_ART_SOURCE}")
     target_include_directories(stonekeep_launcher_pages PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/launcher"
                                "${CMAKE_SOURCE_DIR}/third_party")
-    target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg)
+    target_link_libraries(stonekeep_launcher_pages PUBLIC stonekeep_core stonekeep_common stonekeep_trg stonekeep_updater)
     if(WIN32)
         target_link_libraries(stonekeep_launcher_pages PRIVATE winhttp bcrypt advapi32)
     else()
@@ -441,6 +493,19 @@ if(STONEKEEP_BUILD_TESTS)
     add_executable(stonekeep_core_tests tests/core_tests.cpp)
     target_link_libraries(stonekeep_core_tests PRIVATE stonekeep_core)
     add_test(NAME core COMMAND stonekeep_core_tests)
+
+    # The launcher with the updater pointed at a prepared folder's loopback server; opened by hand, never packaged.
+    add_executable(stonekeep_updater_ui EXCLUDE_FROM_ALL
+        tests/updater_ui_main.cpp tests/update_ui_config.cpp src/launcher/main.cpp)
+    target_link_libraries(stonekeep_updater_ui PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_updater_ui PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(stonekeep_updater_ui PRIVATE ${STONEKEEP_WARNINGS})
+    add_dependencies(stonekeep_updater_ui libfluidsynth)
+    if(WIN32)
+        set_target_properties(stonekeep_updater_ui PROPERTIES WIN32_EXECUTABLE ON)
+        target_sources(stonekeep_updater_ui PRIVATE src/stonekeep.rc)
+        add_dependencies(stonekeep_updater_ui trg-updater)
+    endif()
 
     add_executable(stonekeep_storage_tests tests/storage_tests.cpp)
     target_link_libraries(stonekeep_storage_tests PRIVATE stonekeep_core)
@@ -482,6 +547,63 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_platform_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_platform_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME platform COMMAND stonekeep_platform_tests)
+
+    # A headless stand-in for the restarted program: it records its arguments and exits.
+    add_executable(stonekeep_update_restart_marker tests/update_restart_marker.cpp)
+    target_compile_options(stonekeep_update_restart_marker PRIVATE ${STONEKEEP_WARNINGS})
+    if(WIN32)
+        set_target_properties(stonekeep_update_restart_marker PROPERTIES WIN32_EXECUTABLE ON)
+        target_link_libraries(stonekeep_update_restart_marker PRIVATE shell32)
+        target_link_options(stonekeep_update_restart_marker PRIVATE -static)
+    endif()
+
+    # Versions, release JSON, SHA-256, ZIP safety, staging, jobs, rollback and the AppImage swap; no network.
+    add_executable(stonekeep_update_tests tests/update_tests.cpp)
+    target_link_libraries(stonekeep_update_tests PRIVATE stonekeep_updater)
+    target_compile_definitions(stonekeep_update_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_update_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME update COMMAND stonekeep_update_tests)
+
+    # Update failures against a scripted loopback HTTP server: errors, dropped connections, stalls and redirects.
+    add_executable(stonekeep_update_network_tests tests/update_network_tests.cpp)
+    target_link_libraries(stonekeep_update_network_tests PRIVATE stonekeep_updater)
+    target_compile_definitions(stonekeep_update_network_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_update_network_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME update_network COMMAND stonekeep_update_network_tests)
+
+    add_executable(stonekeep_download_tests tests/download_tests.cpp)
+    target_link_libraries(stonekeep_download_tests PRIVATE stonekeep_trg stonekeep_core)
+    target_compile_definitions(stonekeep_download_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_download_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME download COMMAND stonekeep_download_tests)
+
+    if(WIN32)
+        target_link_libraries(stonekeep_update_network_tests PRIVATE shell32 ws2_32)
+        target_link_libraries(stonekeep_download_tests PRIVATE ws2_32)
+        target_compile_definitions(stonekeep_update_network_tests PRIVATE
+            "STONEKEEP_UPDATER_EXE=\"$<TARGET_FILE:trg-updater>\""
+            "STONEKEEP_MARKER_EXE=\"$<TARGET_FILE:stonekeep_update_restart_marker>\"")
+        add_dependencies(stonekeep_update_network_tests trg-updater stonekeep_update_restart_marker)
+
+        # The production helper against isolated installations, a synthetic newer package and the restart marker.
+        add_executable(stonekeep_update_helper_tests tests/update_helper_tests.cpp)
+        target_link_libraries(stonekeep_update_helper_tests PRIVATE stonekeep_updater)
+        target_compile_definitions(stonekeep_update_helper_tests PRIVATE
+            "STONEKEEP_UPDATER_EXE=\"$<TARGET_FILE:trg-updater>\""
+            "STONEKEEP_MARKER_EXE=\"$<TARGET_FILE:stonekeep_update_restart_marker>\""
+            "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+        target_compile_options(stonekeep_update_helper_tests PRIVATE ${STONEKEEP_WARNINGS})
+        add_dependencies(stonekeep_update_helper_tests trg-updater stonekeep_update_restart_marker)
+        add_test(NAME update_helper COMMAND stonekeep_update_helper_tests)
+        set_tests_properties(update_helper PROPERTIES TIMEOUT 120)
+    else()
+        find_package(OpenSSL REQUIRED)
+        target_link_libraries(stonekeep_download_tests PRIVATE OpenSSL::SSL OpenSSL::Crypto Threads::Threads ${CMAKE_DL_LIBS})
+        target_compile_definitions(stonekeep_update_tests PRIVATE
+            "STONEKEEP_MARKER_EXE=\"$<TARGET_FILE:stonekeep_update_restart_marker>\"")
+        add_dependencies(stonekeep_update_tests stonekeep_update_restart_marker)
+    endif()
+    set_tests_properties(update update_network download PROPERTIES TIMEOUT 120)
 
     # The compass, the minimap and the navigation source, headless (real captures with STONEKEEP_SCENE_CAPTURES).
     add_executable(stonekeep_navigation_tests tests/navigation_tests.c)

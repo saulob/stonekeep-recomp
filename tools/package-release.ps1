@@ -105,7 +105,7 @@ if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
         $runtime = Join-Path $root 'cache\appimage-runtime\runtime-x86_64'
         $runtimeWsl = ''
         if ((Test-Path -LiteralPath $runtime -PathType Leaf) -and (Get-Sha256 $runtime) -ne $pinned) {
-            Write-Warn "Removing $runtime: its SHA-256 is not the pinned $pinned"
+            Write-Warn "Removing ${runtime}: its SHA-256 is not the pinned $pinned"
             Remove-Item -LiteralPath $runtime -Force
         }
         if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) {

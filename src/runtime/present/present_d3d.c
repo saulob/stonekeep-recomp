@@ -113,6 +113,16 @@ static void release_all(void) {
 
 void present_d3d_release(void) { release_all(); }
 
+/* A driver reset, update or GPU switch: the next frame creates the device again (WARP, then GDI, as at start). */
+static int device_lost(HRESULT hr) {
+    if (hr != DXGI_ERROR_DEVICE_REMOVED && hr != DXGI_ERROR_DEVICE_RESET) return 0;
+    const HRESULT reason = d.dev ? ID3D11Device_GetDeviceRemovedReason(d.dev) : hr;
+    fprintf(stderr, "[present] Direct3D 11 device lost (0x%08lX, reason 0x%08lX): creating it again\n", (unsigned long)hr,
+            (unsigned long)reason);
+    release_all();
+    return 1;
+}
+
 /* Compiles the scaling shader without a device: 1 when both stages build. */
 int present_d3d_shader_check(void) {
     ID3DBlob *vb = NULL, *pb = NULL;
@@ -277,7 +287,11 @@ static int window_target(HWND hw, int cw, int ch) {
     if (!d.rtv || cw != d.cw || ch != d.ch) {
         RELEASE(d.rtv, ID3D11RenderTargetView);
         ID3D11DeviceContext_OMSetRenderTargets(d.ctx, 0, NULL, NULL);
-        if (FAILED(IDXGISwapChain_ResizeBuffers(d.sc, 0, (UINT)cw, (UINT)ch, DXGI_FORMAT_UNKNOWN, 0))) return 0;
+        const HRESULT hr = IDXGISwapChain_ResizeBuffers(d.sc, 0, (UINT)cw, (UINT)ch, DXGI_FORMAT_UNKNOWN, 0);
+        if (FAILED(hr)) {
+            device_lost(hr);
+            return 0;
+        }
         ID3D11Texture2D* back = NULL;
         IDXGISwapChain_GetBuffer(d.sc, 0, &IID_ID3D11Texture2D, (void**)&back);
         if (!back) return 0;
@@ -387,6 +401,6 @@ int present_d3d_draw(HWND hw, const present_frame* f, const present_rect* r, int
     ID3D11DeviceContext_PSSetConstantBuffers(d.ctx, 0, 1, &d.cb);
     if (!enhanced_video(f, r, vivid)) ID3D11DeviceContext_Draw(d.ctx, 3, 0);
     if (present_title.overlay) present_title.overlay(d.dev, d.ctx, d.rtv, cw, ch);
-    IDXGISwapChain_Present(d.sc, vsync ? 1 : 0, 0);
+    device_lost(IDXGISwapChain_Present(d.sc, vsync ? 1 : 0, 0));
     return 1;
 }

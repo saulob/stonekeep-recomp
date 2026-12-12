@@ -4,6 +4,7 @@
 #include <map>
 #include <system_error>
 
+#include "core/paths.h"
 #include "launcher/save_game.h"
 
 namespace sk::save {
@@ -25,7 +26,7 @@ std::map<std::string, std::filesystem::path> SavedFloorFiles(const std::filesyst
     std::error_code ec;
     for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         const std::filesystem::path& path = it->path();
-        if (LowerAscii(path.extension().string()) == ".sav" && it->is_regular_file(ec)) names.emplace(LowerAscii(path.stem().string()), path);
+        if (LowerAscii(sk::PathToUtf8(path.extension())) == ".sav" && it->is_regular_file(ec)) names.emplace(LowerAscii(sk::PathToUtf8(path.stem())), path);
     }
     return names;
 }

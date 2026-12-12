@@ -76,6 +76,7 @@ Display %d (not connected)	Display %d (not connected)
 Graphics card	Graphics card
 Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.	Selects which graphics card presents the game. If the selected card is no longer available, the first available card is used.
 No Direct3D 11 graphics card was found: the game draws with WARP or GDI.	No Direct3D 11 graphics card was found: the game draws with WARP or GDI.
+No Vulkan graphics card was found: the game draws with the SDL renderer.	No Vulkan graphics card was found: the game draws with the SDL renderer.
 VSync	VSync
 On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.	On prevents tearing. Off allows it, for the lowest latency and G-Sync/FreeSync.
 Presentation	Presentation
@@ -88,6 +89,7 @@ Hidden	Hidden
 Shown	Shown
 Renderer	Renderer
 Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.	Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Direct3D 11; Original is used when it cannot run.
+Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Vulkan; Original is used when it cannot run.	Original shows the picture the game draws at 320 x 200. Enhanced composes the dungeon from the game's own decompressed sprites on the GPU at the Render resolution, so scaled sprites keep the detail the 320 x 200 picture drops; the interface and anything else the game draws are shown as it draws them. Needs Vulkan; Original is used when it cannot run.
 Original	Original
 Enhanced	Enhanced
 Render resolution	Render resolution
@@ -106,6 +108,7 @@ Vivid color	Vivid color
 More saturated colors and a little more contrast. F9 switches while playing.	More saturated colors and a little more contrast. F9 switches while playing.
 Video enhancements	Video enhancements
 Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.	Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Direct3D 11.
+Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Vulkan.	Movies are scaled once from the frame the game decodes (432 x 320), not from the picture it widens to 576 x 320: the codec's 8 x 8 block edges are softened where the picture is smooth, the palette's dither is smoothed and the scale is Catmull-Rom. Off shows the player's own picture through the Filter. Needs Vulkan.
 Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.	Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.
 Language	Language
 Select the language used for game text and subtitles.	Select the language used for game text and subtitles.
@@ -192,6 +195,7 @@ F11 or Alt+Enter	F11 or Alt+Enter
 Next filter	Next filter
 Exit	Exit
 Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x64 code on modern Windows, presented with Direct3D 11. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.
+Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x86_64 code on Linux, presented with Vulkan through SDL3. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.	Stonekeep Recompiled. PC port powered by static recompilation: the 1995 DOS game runs as native x86_64 code on Linux, presented with Vulkan through SDL3. No game files are included; the game runs from the player's own installation. Port by saulob, recompiled with pcrecomp by sp00nz. Original game by Interplay.
 Not installed	Not installed
 Port version	Port version
 Game edition	Game edition
@@ -199,6 +203,7 @@ Text language	Text language
 Voice language	Voice language
 Platform	Platform
 Direct3D 11 (the original 320x200 picture, scaled)	Direct3D 11 (the original 320x200 picture, scaled)
+Vulkan through SDL3 (the original 320x200 picture, scaled)	Vulkan through SDL3 (the original 320x200 picture, scaled)
 Windows x64	Windows x64
 This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.	This open source PC port is maintained and developed in my free time. If you enjoy the project and would like to support its continued development, you can sponsor my work on GitHub.
 Support is completely optional and helps support ongoing improvements and future projects.	Support is completely optional and helps support ongoing improvements and future projects.
@@ -320,6 +325,34 @@ HMI midi system failure	HMI midi system failure
 Unable to load instrument data for FM music.	Unable to load instrument data for FM music.
 Unable to load drum data for FM music.	Unable to load drum data for FM music.
 Internal error allocating low memory	Internal error allocating low memory
+Checking for updates	Checking for updates
+Update available	Update available
+Downloading update	Downloading update
+Verifying update	Verifying update
+Update ready	Update ready
+Update check failed	Update check failed
+Update failed	Update failed
+Release notes	Release notes
+Contacting GitHub...	Contacting GitHub...
+UPDATE NOW	UPDATE NOW
+Checking the download and preparing the files.	Checking the download and preparing the files.
+RESTART TO UPDATE	RESTART TO UPDATE
+RETRY	RETRY
+Check your connection and try again.	Check your connection and try again.
+Updates	Updates
+Installed version	Installed version
+Update status	Update status
+No release has been published yet.	No release has been published yet.
+You have the latest version.	You have the latest version.
+Check for updates	Check for updates
+Update now	Update now
+Restart to update	Restart to update
+Retry	Retry
+Not checked yet.	Not checked yet.
+Version %s is available	Version %s is available
+You are using %s	You are using %s
+Downloading update %d%%	Downloading update %d%%
+Version %s is ready. The launcher will restart.	Version %s is ready. The launcher will restart.
 Phrase::A Stonekeep demo or sample, not the full game.	A Stonekeep demo or sample, not the full game.
 Phrase::Executable found, but no supported release uses it: 	Executable found, but no supported release uses it: 
 Phrase::The official 1.2 patch files are missing: 	The official 1.2 patch files are missing: 
@@ -630,3 +663,111 @@ Choose this folder	Choose this folder
 Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.
 No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.
 View + Menu together	View + Menu together
+Phrase::Automatic installation is not available.	Automatic installation is not available.
+Phrase::Automatic installation is not available in this build.	Automatic installation is not available in this build.
+Phrase::Automatic updates are only available in the Linux AppImage build.	Automatic updates are only available in the Linux AppImage build.
+Phrase::This development build is not updated automatically. Use a release package.	This development build is not updated automatically. Use a release package.
+Phrase::This build is not updated automatically: automatic updates replace the release AppImage.	This build is not updated automatically: automatic updates replace the release AppImage.
+Phrase::The update helper is missing from this installation. Reinstall this release to enable automatic updates.	The update helper is missing from this installation. Reinstall this release to enable automatic updates.
+Phrase::The update helper is missing from this installation.	The update helper is missing from this installation.
+Phrase::The update helper is only used on Windows.	The update helper is only used on Windows.
+Phrase::The update check failed.	The update check failed.
+Phrase::The update check could not start.	The update check could not start.
+Phrase::The update download failed.	The update download failed.
+Phrase::The update download could not start.	The update download could not start.
+Phrase::The update download is incomplete.	The update download is incomplete.
+Phrase::The downloaded update does not match its SHA-256 checksum.	The downloaded update does not match its SHA-256 checksum.
+Phrase::The release does not provide a trusted SHA-256 checksum.	The release does not provide a trusted SHA-256 checksum.
+Phrase::The published checksum file does not match its own digest.	The published checksum file does not match its own digest.
+Phrase::The published checksum file is not valid.	The published checksum file is not valid.
+Phrase::The update package address is not secure.	The update package address is not secure.
+Phrase::The update address is not secure.	The update address is not secure.
+Phrase::The checksum address is not secure.	The checksum address is not secure.
+Phrase::The update package has an invalid size.	The update package has an invalid size.
+Phrase::The latest release does not include	The latest release does not include
+Phrase::The updater has no package name for this build.	The updater has no package name for this build.
+Phrase::This build's version could not be read.	This build's version could not be read.
+Phrase::The update response could not be read.	The update response could not be read.
+Phrase::The update test checksum is not valid.	The update test checksum is not valid.
+Phrase::The release response has an invalid	The release response has an invalid
+Phrase::The release response is missing	The release response is missing
+Phrase::The release response has an asset with an invalid size.	The release response has an asset with an invalid size.
+Phrase::The release response has an asset without a size.	The release response has an asset without a size.
+Phrase::The release response is not a JSON object.	The release response is not a JSON object.
+Phrase::The release response is too large.	The release response is too large.
+Phrase::The release tag is not a semantic version:	The release tag is not a semantic version:
+Phrase::Cannot create the update staging folder.	Cannot create the update staging folder.
+Phrase::Cannot create the update workspace.	Cannot create the update workspace.
+Phrase::Cannot find a free temporary folder for the update.	Cannot find a free temporary folder for the update.
+Phrase::Cannot find a temporary folder for the update.	Cannot find a temporary folder for the update.
+Phrase::The update workspace cannot be inside the installation.	The update workspace cannot be inside the installation.
+Phrase::Cannot write the update manifest.	Cannot write the update manifest.
+Phrase::Cannot read the downloaded update.	Cannot read the downloaded update.
+Phrase::Cannot read the update staging folder.	Cannot read the update staging folder.
+Phrase::The downloaded update is too large.	The downloaded update is too large.
+Phrase::The downloaded update is not a valid ZIP archive.	The downloaded update is not a valid ZIP archive.
+Phrase::The update archive is empty.	The update archive is empty.
+Phrase::The update archive is damaged.	The update archive is damaged.
+Phrase::The update archive holds too many files.	The update archive holds too many files.
+Phrase::The update archive holds an entry without a name.	The update archive holds an entry without a name.
+Phrase::The update archive is too large when unpacked.	The update archive is too large when unpacked.
+Phrase::The update archive uses an unsupported entry.	The update archive uses an unsupported entry.
+Phrase::The update archive contains a path outside the staging folder.	The update archive contains a path outside the staging folder.
+Phrase::The update archive contains a protected path:	The update archive contains a protected path:
+Phrase::The update archive contains a symbolic link:	The update archive contains a symbolic link:
+Phrase::The update archive contains an unsafe path (	The update archive contains an unsafe path (
+Phrase::The update archive contains the same path twice:	The update archive contains the same path twice:
+Phrase::The update staging folder contains a protected path:	The update staging folder contains a protected path:
+Phrase::The update staging folder contains a symbolic link.	The update staging folder contains a symbolic link.
+Phrase::The update staging folder contains an unsafe path (	The update staging folder contains an unsafe path (
+Phrase::The update staging folder contains an unsafe path.	The update staging folder contains an unsafe path.
+Phrase::The update staging folder contains an unsupported file.	The update staging folder contains an unsupported file.
+Phrase::The update staging folder is missing.	The update staging folder is missing.
+Phrase::The update staging folder is too large.	The update staging folder is too large.
+Phrase::The update does not contain	The update does not contain
+Phrase::The update is missing	The update is missing
+Phrase::The updater requires an invalid file:	The updater requires an invalid file:
+Phrase::The AppImage belongs to another user, so it is not updated automatically.	The AppImage belongs to another user, so it is not updated automatically.
+Phrase::The AppImage or its folder cannot be read.	The AppImage or its folder cannot be read.
+Phrase::The AppImage to update is not a regular file at a resolved path.	The AppImage to update is not a regular file at a resolved path.
+Phrase::The AppImage's folder is not writable, so the AppImage cannot be replaced.	The AppImage's folder is not writable, so the AppImage cannot be replaced.
+Phrase::The AppImage's folder is shared with other users. Move the AppImage to a folder of your own to update it.	The AppImage's folder is shared with other users. Move the AppImage to a folder of your own to update it.
+Phrase::The AppImage's own read-only mount cannot be updated.	The AppImage's own read-only mount cannot be updated.
+Phrase::The downloaded update is not an AppImage.	The downloaded update is not an AppImage.
+Phrase::The update was downloaded over the installed AppImage.	The update was downloaded over the installed AppImage.
+Phrase::Another update of this AppImage is already running.	Another update of this AppImage is already running.
+Phrase::No AppImage update is in progress.	No AppImage update is in progress.
+Phrase::There is not enough free space next to the AppImage for the update.	There is not enough free space next to the AppImage for the update.
+Phrase::Cannot back up the installed AppImage.	Cannot back up the installed AppImage.
+Phrase::Cannot find a free temporary name next to the installed AppImage.	Cannot find a free temporary name next to the installed AppImage.
+Phrase::Cannot open the AppImage's folder.	Cannot open the AppImage's folder.
+Phrase::Cannot replace the installed AppImage.	Cannot replace the installed AppImage.
+Phrase::Cannot write the update journal next to the AppImage.	Cannot write the update journal next to the AppImage.
+Phrase::Cannot write the updated AppImage next to the installed one.	Cannot write the updated AppImage next to the installed one.
+Phrase::The updated AppImage could not be verified.	The updated AppImage could not be verified.
+Phrase::The previous AppImage could not be restored from	The previous AppImage could not be restored from
+Phrase::The previous AppImage could not be restored; it is kept as	The previous AppImage could not be restored; it is kept as
+Phrase::The update journal next to the AppImage is not valid; nothing was changed.	The update journal next to the AppImage is not valid; nothing was changed.
+Phrase::Could not prepare the program environment.	Could not prepare the program environment.
+Phrase::Could not start the program (	Could not start the program (
+Phrase::Could not start the download.	Could not start the download.
+Phrase::Could not reach the server. Check your internet connection and try again.	Could not reach the server. Check your internet connection and try again.
+Phrase::The server answered	The server answered
+Phrase::The server redirected in a loop.	The server redirected in a loop.
+Phrase::The server redirected to an insecure address.	The server redirected to an insecure address.
+Phrase::The server redirected to an unsupported address.	The server redirected to an unsupported address.
+Phrase::The server redirected too many times.	The server redirected too many times.
+Phrase::The server sent an invalid response.	The server sent an invalid response.
+Phrase::The server sent more data than expected.	The server sent more data than expected.
+Phrase::The server took too long to answer.	The server took too long to answer.
+Phrase::The download address is not allowed.	The download address is not allowed.
+Phrase::The download could not be saved.	The download could not be saved.
+Phrase::The download limits are not valid.	The download limits are not valid.
+Phrase::The download was interrupted.	The download was interrupted.
+Phrase::Another download is already writing this file.	Another download is already writing this file.
+Phrase::Cannot write the update file	Cannot write the update file
+Phrase::Not a valid web address.	Not a valid web address.
+Phrase::The request could not be prepared.	The request could not be prepared.
+Phrase::The request headers are not valid.	The request headers are not valid.
+Phrase::The request is not valid.	The request is not valid.
+Phrase::curl is needed to download. Install it with your package manager.	curl is needed to download. Install it with your package manager.

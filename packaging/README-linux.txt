@@ -14,10 +14,17 @@ Your saves and settings are kept in user/, logs and crash reports in logs/, besi
 cannot be written to, they go to $XDG_DATA_HOME/stonekeep-recompiled (usually ~/.local/share/stonekeep-recompiled).
 STONEKEEP_PORTABLE_DIR chooses another folder.
 
+The launcher offers newer releases when it finds one (About > Updates checks on request) and replaces this AppImage
+only when you ask. Your game/, user/ and logs/ are not touched. Updating needs curl and an AppImage in a writable folder
+of your own.
+
 Requirements: glibc 2.31 or newer (Ubuntu 20.04 and later), a Vulkan driver, X11 or Wayland.
 Steam Deck: add the AppImage to Steam as a non-Steam game. In Gaming Mode the launcher uses its own folder picker;
 View + Menu together open the in-game settings menu (F10). STONEKEEP_FILE_CHOOSER=builtin or native chooses the picker.
-When FUSE is not available the AppImage extracts itself to a temporary folder and runs from there.
+When FUSE is not available the AppImage extracts itself to a temporary folder and runs from there;
+APPIMAGE_EXTRACT_AND_RUN=1 forces that. It is a native Linux program: Wine and Proton are not needed.
+Logs and crash reports (stonekeep_NNN.crash.txt) are in logs/. Linux and the Steam Deck are experimental and
+have not yet been run on Steam Deck hardware.
 
 Licences of the included components are in usr/share/licenses/StonekeepRecompiled inside the AppImage
 (--appimage-extract unpacks it).

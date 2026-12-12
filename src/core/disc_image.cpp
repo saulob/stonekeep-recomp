@@ -9,6 +9,7 @@
 #include <sstream>
 #include <system_error>
 
+#include "core/game_version.h"
 #include "core/paths.h"
 #include "core/sha256.h"
 
@@ -34,6 +35,15 @@ std::string Lower(std::string text) {
     return text;
 }
 
+// A record name becomes a path component of the imported copy: it must not leave its folder.
+bool SafeRecordName(const std::string& name) {
+    if (name.empty() || name == "." || name == "..") return false;
+    return std::none_of(name.begin(), name.end(), [](char c) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        return c == '/' || c == '\\' || c == ':' || u < 0x20 || u == 0x7F;
+    });
+}
+
 // The data file a .cue names (its first FILE line), beside the .cue.
 fs::path ImageNamedBy(const fs::path& cue) {
     std::ifstream stream(cue);
@@ -43,7 +53,7 @@ fs::path ImageNamedBy(const fs::path& cue) {
         const size_t open = line.find('"');
         const size_t close = open == std::string::npos ? open : line.find('"', open + 1);
         if (file == std::string::npos || close == std::string::npos) continue;
-        return cue.parent_path() / PathFromUtf8(line.substr(open + 1, close - open - 1));
+        return ResolveNoCase(cue.parent_path(), line.substr(open + 1, close - open - 1));
     }
     return {};
 }
@@ -88,6 +98,7 @@ bool DiscImage::ReadDirectory(std::istream& stream, uint32_t extent, uint32_t si
         const size_t version = name.find(';');
         if (version != std::string::npos) name.resize(version);
         if (!name.empty() && name.back() == '.') name.pop_back();
+        if (!SafeRecordName(name)) return false;
         const uint32_t child_extent = U32(record + 2);
         const uint32_t child_size = U32(record + 10);
         const std::string path = prefix.empty() ? Upper(name) : prefix + "/" + Upper(name);

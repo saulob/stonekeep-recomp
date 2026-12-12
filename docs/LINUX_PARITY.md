@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-24 features. Windows: 19 HEADLESS PASS, 3 IMPLEMENTED, 1 PENDING, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 2 IMPLEMENTED, 3 PENDING.
+25 features. Windows: 21 HEADLESS PASS, 3 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 20 HEADLESS PASS, 2 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -35,7 +35,8 @@ feature of the other platform only. Steam Deck is never called validated without
 | **single-instance** One game session at a time; the launcher sees a running game | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The session lock suite passes with a second process refused. |
 | **gpu-selection** Graphics card list and choice | IMPLEMENTED | IMPLEMENTED | - | - | Windows: It compiles without warnings; no suite enumerates adapters. Linux: Cards come from Vulkan; the choice reaches the driver through MESA_VK_DEVICE_SELECT and, for NVIDIA, PRIME render offload variables, and is skipped when the player set their own. No suite enumerates adapters. |
 | **monitors** Monitor list, work area and DPI | IMPLEMENTED | IMPLEMENTED | `launcher` | `launcher` | Windows: It compiles without warnings; the launcher suite covers the labels only. Linux: SDL displays; on Wayland the compositor places the window, so the remembered position is not applied there. Compiled; no display was opened. |
-| **packaging** Release artifacts: Windows x64 ZIP and Linux x86_64 AppImage with SHA-256, no game data, saves, logs, local paths or debug symbols | PENDING | HEADLESS PASS | `tests/test_linux_port.py` | `tests/test_linux_port.py`, `headless-test` | Windows: tools/package.ps1 and tools/package-release.ps1 are not run (packaging needs authorisation). Linux: A test AppImage was built, not a release: no ELF needs more than glibc 2.29, the program carries DT_RPATH, the runtime is the pinned one and every start mode works without FUSE. The launcher was not opened. |
+| **auto-update** Automatic updates from the repository's releases: startup and manual check, release notes, cancel, SHA-256, rollback, restart; no player or game data touched | HEADLESS PASS | HEADLESS PASS | `update`, `update_network`, `download`, `launcher`, `update_helper` | `update`, `update_network`, `download`, `launcher` | Windows: The helper replaces an isolated installation and rolls it back headless. The launcher's update panel was not opened and no release is published yet. Linux: The AppImage swap, restart and recovery run headless on synthetic AppImages. Not run on a desktop or a Steam Deck. |
+| **packaging** Release artifacts: Windows x64 ZIP and Linux x86_64 AppImage with SHA-256, no game data, saves, logs, local paths or debug symbols | HEADLESS PASS | HEADLESS PASS | `tests/test_linux_port.py`, `package` | `tests/test_linux_port.py`, `headless-test` | Windows: tools\package-release.ps1 built the release ZIP: every staged file and the written ZIP were checked for game data, debug symbols and local paths (ASCII and UTF-16), and the SHA-256 written. The program was not started. Linux: The release AppImage was built by tools\package-release.ps1: no ELF needs more than glibc 2.29, each carries DT_RPATH $ORIGIN, the runtime is the pinned build (only the MD5 digest appimagetool writes differs), the AppStream and desktop metadata validate and headless-test.sh passes every start mode without FUSE. The launcher was not opened. |
 | **steam-deck** Steam Deck: Gaming Mode (Gamescope), controller-only use, built-in folder picker, View + Menu for F10 | NOT APPLICABLE | PENDING | - | `platform` | Windows: Steam Deck runs Linux; the Windows build is not offered there. Linux: Implemented for Gamescope (GAMESCOPE_WAYLAND_DISPLAY selects the built-in picker; the pad chord replaces F10); the platform suite covers them and how the picture fits 1280x800. Not validated: no Steam Deck hardware was available. |
 
 ## Platform x edition x feature
@@ -69,7 +70,8 @@ below the table.
 | single-instance | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | gpu-selection | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | monitors | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
-| packaging | PE | HP† | PE | HP† | PE | HP† | PE | HP† | PE | HP† |
+| auto-update | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
+| packaging | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | steam-deck | NA | PE | NA | PE | NA | PE | NA | PE | NA | PE |
 
 ## Recorded runs
@@ -98,6 +100,18 @@ below the table.
 | lin-final-suite | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh (50/50 CTest on lavapipe 24.1.7, 266 Python with 66 skipped, Worker 13/13, 0 compiler warnings)` |
 | lin-editions-full | linux | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> (13 checks on each of the six sources)` |
 | lin-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/package-linux.sh into a private folder (Release build, 0 warnings; a test image, not a release) and packaging/linux/headless-test.sh` |
+| win-review-editions | windows | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> after the final review fixes (6/6 sources, 13 checks each, manifests unchanged, originals untouched)` |
+| lin-review-editions | linux | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> after the final review fixes (6/6 sources, 13 checks each, manifests equal to Windows')` |
+| win-release-package | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1: Release build (0 warnings), staged-folder and ZIP checks, SHA-256` |
+| lin-release-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1 in DcpFocalBuild (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage` |
+| win-review-suite | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 after the final review fixes (50/50 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)` |
+| lin-review-suite | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4 after the final review fixes (50/50 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)` |
+| win-updater | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 -UpdaterOnly (update, update_network, update_helper, download, launcher, l10n; 0 warnings)` |
+| lin-updater | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh --updater (update, update_network, download, launcher, l10n; 0 compiler warnings)` |
+| win-editions-updater | windows | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\edition_matrix.py with --check "updater=stonekeep_update_tests --imported-edition" (6/6 sources)` |
+| lin-editions-updater | linux | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/edition_matrix.py with --check "updater=stonekeep_update_tests --imported-edition" (6/6 sources, manifests equal to Windows')` |
+| win-update-suite | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 with the updater (54/54 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)` |
+| lin-update-suite | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4 with the updater (53/53 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)` |
 
 ## Real installations: import, validation and file manifests
 

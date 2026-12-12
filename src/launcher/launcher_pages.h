@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "common/sk_display.h"
 #include "common/sk_monitors.h"
 #include "trg/launcher.h"
+#include "updater/update_ui.h"
 
 namespace sk {
 
@@ -72,12 +74,22 @@ struct AboutPageView {
     std::filesystem::path settings_file;
     std::vector<std::pair<std::string, std::string>> facts;
     std::string libraries;
+    std::optional<trg::update::UpdateSnapshot> update;
 };
+
+// What the Updates row says and which action its button asks for.
+struct UpdateRow {
+    std::string status;
+    const char* button = nullptr;
+    trg::update::UpdateUiAction action = trg::update::UpdateUiAction::kNone;
+};
+UpdateRow DescribeUpdate(const trg::update::UpdateSnapshot& update);
 
 struct AboutPageActions {
     std::function<void(const std::filesystem::path&)> open_folder;
     std::function<void(const std::filesystem::path&)> show_file;
     std::function<void()> reset_settings;
+    std::function<void(trg::update::UpdateUiAction)> update;
 };
 
 void AboutRows(trg::Ui& ui, const AboutPageView& view, const AboutPageActions& actions);

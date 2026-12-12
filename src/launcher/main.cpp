@@ -38,10 +38,12 @@
 #include "launcher/play_gate.h"
 #include "launcher/save_editor_page.h"
 #include "launcher/settings_store.h"
+#include "update_config.h"
 #include "trg/headers.h"
 #include "trg/launcher.h"
 #include "trg/layout.h"
 #include "trg/platform.h"
+#include "updater/update_platform.h"
 
 #define SK_TRG_LAUNCHER_VERSION "1.1.0"
 
@@ -128,11 +130,15 @@ public:
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
             {SelectedDir(), sk::CurrentLayout().root, sk::UserDataDir(), sk::LogsDir()},
             [](const std::string& line) { sk::Log().Info(line); }});
+        updater_ = std::make_unique<trg::update::UpdateController>(sk::MakeUpdateConfig(sk::ExecutableDir()));
+        updater_->StartCheck();
     }
 
     Outcome Frame() {
         sk::SetUiLanguage(sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_));
         PollInstall();
+        if (updater_) updater_->Poll();
+        if (restart_for_update_) return Outcome::kQuit;
         if (play_.starting() && ImGui::GetTime() - play_started_ >= kPlayFeedbackSeconds) return Outcome::kPlay;
         ImGuiIO& io = ImGui::GetIO();
         if (play_.starting()) {
@@ -144,6 +150,8 @@ public:
         const trg::Result result = launcher_->Frame();
         if (launcher_->page() != page_before) system_summary_ready_ = false;
         ImGui::EndDisabled();
+        if (updater_ && result == trg::Result::kNone && !play_.starting())
+            HandleUpdate(trg::update::DrawUpdateBanner(updater_->snapshot(), launcher_->config().theme, fonts_));
         if (play_.starting()) DrawStartingMessage();
         if (const std::optional<size_t> picked = chooser_.Draw(fonts_.regular, fonts_.size, LauncherTheme())) {
             if (*picked < offered_.size()) StartImport(offered_[*picked]);
@@ -171,6 +179,12 @@ public:
         if (task_.running()) {
             task_.Cancel();
             task_.Finish();
+        }
+        if (updater_) {
+            updater_->Cancel();
+            // A network call in flight is not joined on the window's thread.
+            if (updater_->Busy()) static_cast<void>(updater_.release());
+            updater_.reset();
         }
         launcher_.reset();
         save_editor_.reset();
@@ -354,7 +368,7 @@ private:
         std::snprintf(libraries, sizeof libraries, "SDL %d.%d.%d  \xC2\xB7  Dear ImGui %s  \xC2\xB7  TRG Launcher %s",
                       SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()),
                       SDL_VERSIONNUM_MICRO(SDL_GetVersion()), IMGUI_VERSION, SK_TRG_LAUNCHER_VERSION);
-        const sk::AboutPageView view = sk::StonekeepAboutView(installed_.ok, SelectedDir(), Edition(), installed_.version_number,
+        sk::AboutPageView view = sk::StonekeepAboutView(installed_.ok, SelectedDir(), Edition(), installed_.version_number,
                                                               installed_.text_language, installed_.voice_language, libraries);
         sk::AboutPageActions actions;
         actions.open_folder = [](const std::filesystem::path& folder) {
@@ -372,7 +386,46 @@ private:
             launcher_->SetStatus(sk::Tr("Settings reset to defaults. Save or press Play to keep them."), 6.0);
             sk::Log().Info("settings reset to defaults (pending)");
         };
+        actions.update = [this](trg::update::UpdateUiAction action) { HandleUpdate(action); };
+        if (updater_) view.update = updater_->snapshot();
         sk::AboutRows(ui, view, actions);
+    }
+
+    void HandleUpdate(trg::update::UpdateUiAction action) {
+        using Action = trg::update::UpdateUiAction;
+        switch (action) {
+        case Action::kCheck: updater_->StartCheck(true); break;
+        case Action::kDownload: updater_->StartDownload(); break;
+        case Action::kCancel: updater_->Cancel(); break;
+        case Action::kRetry:
+            if (!updater_->RetryNeedsInstall())
+                updater_->Retry();
+            else if (ReadyToRestartForUpdate())
+                restart_for_update_ = updater_->Retry();
+            break;
+        case Action::kRestart:
+            if (ReadyToRestartForUpdate()) restart_for_update_ = updater_->BeginInstall();
+            break;
+        case Action::kNone: break;
+        }
+    }
+
+    // The launcher closes to be replaced: nothing may be half done.
+    bool ReadyToRestartForUpdate() {
+        if (task_.running()) {
+            launcher_->SetStatus(sk::Tr("Wait for the search or the import to finish."), 5.0);
+            return false;
+        }
+        if (GameRunning()) {
+            launcher_->SetStatus(sk::Tr("The game is running already."), 5.0);
+            return false;
+        }
+        if (save_editor_ && save_editor_->dirty()) {
+            launcher_->SetStatus(save_editor_->DirtyReason(), 6.0);
+            launcher_->GoToPage(PageIndex(sk::PageId::kSaveEditor));
+            return false;
+        }
+        return Save();
     }
 
     void PageBugReport(trg::Ui& ui) {
@@ -762,6 +815,8 @@ private:
     sk::SystemSummary system_summary_;
     bool system_summary_ready_ = false;
     float display_scale_ = 1.0f;
+    std::unique_ptr<trg::update::UpdateController> updater_;
+    bool restart_for_update_ = false;
     sk::PlayGate play_;
     double play_started_ = 0.0;
 };
@@ -769,6 +824,16 @@ private:
 } // namespace
 
 namespace sk {
+
+bool UndoingInterruptedUpdate() {
+    std::string error;
+    if (trg::update::StartInterruptedInstallRecovery(ExecutableDir(), error)) {
+        Log().Info("updater: an interrupted update is being undone; the program restarts after it");
+        return true;
+    }
+    if (!error.empty()) Log().Warn("updater: " + error);
+    return false;
+}
 
 LauncherResult RunLauncher() {
     LauncherResult result;

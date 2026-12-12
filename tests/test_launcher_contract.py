@@ -31,7 +31,8 @@ class SingleExecutableTests(unittest.TestCase):
 
     def test_dev_tools_are_not_part_of_the_default_build(self):
         self.assertIn("add_executable(stonekeep_validate EXCLUDE_FROM_ALL", read("CMakeLists.txt"))
-        self.assertEqual("function Get-Targets { return @('stonekeep') }" in read("tools", "build.ps1"), True)
+        # The update helper ships with the program; nothing else is built by default.
+        self.assertIn("function Get-Targets { return @('stonekeep', 'trg-updater') }", read("tools", "build.ps1"))
 
     def test_the_launcher_is_skipped_for_headless_and_explicit_game_runs(self):
         for flag in ('"--skip-launcher"', "game_arg.empty()", "!headless"):

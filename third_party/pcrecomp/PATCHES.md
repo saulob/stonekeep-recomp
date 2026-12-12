@@ -52,6 +52,9 @@ generic so they can be proposed upstream:
   `dos32_posix_fault` with the signal, siginfo and ucontext on Linux), so the host's crash reporter
   (src/runtime/crash_guard.c, src/runtime/crash_guard_posix.c) writes the one report; dos32's own report follows only when
   the host returns. `dos32_describe_context` gives the guest registers and the lifted function for that report.
+- The Windows vectored fault handler (`on_fault`) acts only on the guest thread. A first-chance fault on another thread
+  goes on to that thread's own handlers (graphics and audio drivers, overlays), and the host's unhandled-exception filter
+  reports any that none of them takes.
 
 ## `runtime/dos32/audio.c`, `audio.h`, `compat.h`
 

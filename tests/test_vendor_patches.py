@@ -26,6 +26,22 @@ class Dos32PatchTests(unittest.TestCase):
         notes = read("third_party", "pcrecomp", "PATCHES.md")
         self.assertIn("irq()", notes)
         self.assertIn("dos32_resolve_hook", notes)
+        self.assertIn("acts only on the guest thread", notes)
+
+    def test_the_fault_handler_ends_the_process_only_for_the_guest_thread(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        handler = source[source.index("static LONG CALLBACK on_fault"):source.index("static void watch_faults")]
+        guard = handler.index("if (GetCurrentThreadId() != guest_thread_id) return EXCEPTION_CONTINUE_SEARCH;")
+        self.assertLess(guard, handler.index("dos32_on_fault(ep)"))
+        self.assertLess(guard, handler.index("TerminateProcess"))
+        watch = source[source.index("static void watch_faults"):]
+        self.assertLess(watch.index("guest_thread_id = GetCurrentThreadId();"), watch.index("AddVectoredExceptionHandler"))
+
+    def test_the_session_marker_survives_a_settings_save(self):
+        source = read("src", "runtime", "main.cpp")
+        body = source[source.index("void MarkSessionOpen(bool open)"):source.index("void FinishLog(")]
+        self.assertIn('g_settings.SetInt("session", "last_exit", -1);', body)
+        self.assertIn('g_settings.Remove("session", "last_exit");', body)
 
     def test_debug_instrumentation_is_gone(self):
         for path in (("src", "runtime", "main.cpp"),

@@ -775,6 +775,40 @@ void TestEveryFloorChangesOnlyTheLocation() {
     }
 }
 
+void TestNamesOutsideTheCodePageAreHarmless() {
+    Slot slot;
+    const std::filesystem::path odd(u8"メモЖ.txt");
+    fixture::WriteFile(slot.saves / "savegame" / odd, std::string("note"));
+    fixture::WriteFile(slot.folder / odd, std::string("note"));
+    std::filesystem::create_directories(slot.backups / odd);
+    bool listed = false, refused = false, backups = false;
+    try {
+        listed = save::ListSlots(slot.saves).size() == 1;
+        std::string error;
+        refused = !save::CreateSlotBackup(slot.backups, slot.folder, "gog-en", "game02", "edit", &error) && !error.empty();
+        backups = save::ListSlotBackups(slot.backups).empty();
+    } catch (const std::exception&) {
+    }
+    Check(listed && refused && backups, "a file name the ANSI code page cannot spell is refused, never thrown on");
+}
+
+void TestWritesReachTheDiskBeforeTheyReplace() {
+    const std::string backup = ReadSource("src/launcher/save_backup.cpp");
+    Check(backup.find("FlushFileBuffers(") != std::string::npos && backup.find("fsync(fileno(out))") != std::string::npos,
+          "every save and backup file is flushed to the disk before it is used");
+    Check(backup.find("MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH") != std::string::npos &&
+              backup.find("fsync(folder)") != std::string::npos,
+          "the save is replaced with a write-through rename and its folder is synced");
+    Check(backup.find("std::filesystem::rename(temporary, target") == std::string::npos,
+          "the save is not replaced by a plain rename");
+    // path::string() throws on Windows for a name the ANSI code page cannot spell.
+    for (const char* source : {"src/launcher/save_backup.cpp", "src/launcher/save_edit.cpp", "src/launcher/save_game.cpp",
+                               "src/launcher/save_editor_page.cpp"}) {
+        const std::string text = ReadSource(source);
+        Check(!text.empty() && text.find(").string()") == std::string::npos, "save folder names are read as UTF-8, never as ANSI");
+    }
+}
+
 void TestFloorUiAndTranslations() {
     const std::string page = ReadSource("src/launcher/save_editor_page.cpp") + ReadSource("src/launcher/save_editor_page.h");
     Check(!page.empty() && page.find("ui.Row(\"Floor\"") != std::string::npos, "the page offers a Floor row");
@@ -840,6 +874,8 @@ int main() {
     TestFloorChangeUsesTheSavedFloor();
     TestEveryFloorChangesOnlyTheLocation();
     TestFloorUiAndTranslations();
+    TestWritesReachTheDiskBeforeTheyReplace();
+    TestNamesOutsideTheCodePageAreHarmless();
     if (g_failures) {
         std::fprintf(stderr, "%d save editor check(s) failed\n", g_failures);
         return 1;

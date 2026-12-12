@@ -37,9 +37,8 @@ both systems. The Linux layout is covered by the storage tests; it has not yet b
 In development `logs` is `<repo>\build\logs` and the build scripts write `<repo>\build\logs\build\build_NNN.log`. `game`
 and `user` are in the repository (and in `.gitignore`), so `tools/build.ps1 -Clean`, which removes only the selected `build\cmake\clang64*` directory, never touches a save or a setting.
 
-Absolute development paths on this machine: executables `S:\VisualStudio\repos\stonekeep-recomp\build\stage`, prepared
-editions `...\game\prepared\<edition>`, settings `...\user\stonekeep.ini`, saves `...\user\saves\<edition>`, runtime logs
-`...\build\logs`, build logs `...\build\logs\build`.
+Development paths, relative to the repository: executables `build\stage`, prepared editions `game\prepared\<edition>`,
+settings `user\stonekeep.ini`, saves `user\saves\<edition>`, runtime logs `build\logs`, build logs `build\logs\build`.
 
 Overrides (all optional): `STONEKEEP_PORTABLE_DIR` (a folder holding `game`, `user` and `logs`), `STONEKEEP_USER_DIR`,
 `STONEKEEP_LOGS_DIR`, `STONEKEEP_GAME_DIR` (the folder holding the editions), and `STONEKEEP_GAME` for the build and the

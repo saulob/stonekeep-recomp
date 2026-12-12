@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +21,13 @@ CMAKE = read("CMakeLists.txt")
 
 
 class BuildTests(unittest.TestCase):
+    def test_no_build_bakes_the_source_folder_into_file_names(self):
+        self.assertIn('"-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."', CMAKE)
+        self.assertIn('"$<$<COMPILE_LANGUAGE:C,CXX>:-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=>"', CMAKE)
+        windows = CMAKE.split('"-ffile-prefix-map=${CMAKE_SOURCE_DIR}=."', 1)[1].split("endif()", 1)[0]
+        self.assertIn("else()", windows)
+        self.assertIn("-fmacro-prefix-map", windows.split("else()", 1)[1])
+
     def test_the_game_builds_on_linux_with_its_own_backends(self):
         self.assertNotIn("Windows x64 only", CMAKE)
         for source in ("src/runtime/present/present_sdl.c", "src/runtime/present/present_pad_sdl.c",
@@ -64,14 +72,18 @@ class BuildTests(unittest.TestCase):
         audio = re.search(r"foreach\(audio_test ([^)]*)\)", CMAKE).group(1).split()
         names = [name for name in names if name != "${audio_test}"] + audio
         self.assertGreater(len(names), 40)
+        # The update helper is a Windows program; Linux replaces the AppImage itself.
+        windows_only = {"update_helper", "stonekeep_update_helper_tests"}
         for preset in json.loads(read("CMakePresets.json"))["testPresets"]:
             pattern = re.compile(preset["filter"]["include"]["name"])
-            self.assertEqual([], [name for name in names if not pattern.search(name)], preset["name"])
+            skipped = windows_only if preset["name"].startswith("linux") else set()
+            self.assertEqual([], [name for name in names if not pattern.search(name) and name not in skipped], preset["name"])
         programs = re.findall(r"add_executable\((stonekeep_\w+_tests)\b", CMAKE) + ["stonekeep_nav_evidence"]
         programs = [program for program in programs if "$" not in program]
         for preset in json.loads(read("CMakePresets.json"))["buildPresets"]:
             if preset["name"].endswith("-tests"):
-                self.assertEqual([], sorted(set(programs) - set(preset["targets"])), preset["name"])
+                skipped = windows_only if preset["name"].startswith("linux") else set()
+                self.assertEqual([], sorted(set(programs) - set(preset["targets"]) - skipped), preset["name"])
 
     def test_the_build_and_test_scripts_never_start_the_game_by_themselves(self):
         build = read("tools", "build.sh")
@@ -118,8 +130,57 @@ class PortTests(unittest.TestCase):
                 self.assertIn(key, rows, (language, key))
                 self.assertTrue(rows[key].strip(), (language, key))
 
+    def test_the_launcher_names_the_linux_renderer_on_linux(self):
+        pages = read("src", "launcher", "launcher_pages.cpp")
+        windows, _, linux = pages.partition("#else\n#define SK_GPU_API")
+        linux = linux.partition("#endif")[0]
+        self.assertIn('#define SK_GPU_API "Direct3D 11"', windows)
+        self.assertNotIn("Direct3D", linux)
+        self.assertNotIn("Windows", linux)
+        self.assertNotIn("Needs Direct3D 11", pages)
+        keys = ("No Vulkan graphics card was found: the game draws with the SDL renderer.",
+                "Vulkan through SDL3 (the original 320x200 picture, scaled)",
+                "Catmull-Rom. Off shows the player's own picture through the Filter. Needs Vulkan.",
+                "interface and anything else the game draws are shown as it draws them. Needs Vulkan; Original is used "
+                "when it cannot run.",
+                "the 1995 DOS game runs as native x86_64 code on Linux, presented with Vulkan through SDL3.")
+        for language in ("en", "pt-BR", "fr", "de"):
+            rows = dict(line.split("\t", 1) for line in read("assets", "translations", f"{language}.interface.txt").splitlines()
+                        if "\t" in line)
+            for key in keys:
+                found = [text for english, text in rows.items() if english == key or english.endswith(key) or key in english]
+                self.assertEqual(1, len(found), (language, key))
+                self.assertTrue(found[0].strip(), (language, key))
+                self.assertNotIn("Direct3D", found[0], (language, key))
+
 
 class PackagingTests(unittest.TestCase):
+    SCRIPTS = sorted(p for folder in ("tools", "packaging", "server") for p in (ROOT / folder).rglob("*.ps1")
+                     if "node_modules" not in p.parts)
+
+    def test_no_script_interpolates_a_variable_followed_by_a_colon(self):
+        scopes = {"env", "script", "global", "local", "using", "private", "variable", "function", "alias"}
+        string = re.compile(r'"(?:[^"`]|`.)*"')
+        scoped = re.compile(r"\$([A-Za-z_]\w*):(?!:)")
+        for script in self.SCRIPTS:
+            for number, line in enumerate(read(script.relative_to(ROOT)).split("\n"), 1):
+                for text in string.findall(line):
+                    for name in scoped.findall(text):
+                        self.assertIn(name.lower(), scopes, f"{script.name}:{number}: write ${{{name}}}:")
+
+    def test_every_powershell_script_parses(self):
+        shell = shutil.which("pwsh")
+        if not shell:
+            self.skipTest("PowerShell 7 is not installed")
+        check = ("$failed = 0; foreach ($f in ($env:SK_PS_SCRIPTS -split \"`n\")) { $t = $null; $e = $null; "
+                 "[void][System.Management.Automation.Language.Parser]::ParseFile($f, [ref]$t, [ref]$e); "
+                 "foreach ($x in $e) { $failed++; \"${f}:$($x.Extent.StartLineNumber): $($x.Message)\" } }; exit $failed")
+        env = dict(os.environ, SK_PS_SCRIPTS="\n".join(map(str, self.SCRIPTS)))
+        run = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", check], env=env,
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertGreater(len(self.SCRIPTS), 5)
+
     def test_release_names(self):
         release = json.loads(read("config", "release.json"))
         version = read("VERSION").strip()
@@ -128,6 +189,32 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['linux_suffix']}.AppImage",
                          "Stonekeep-Recompiled-v0.1.0-x86_64.AppImage")
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
+
+    def test_the_appimage_carries_validated_appstream_metadata(self):
+        metainfo = read("packaging", "linux", "stonekeep-recompiled.metainfo.xml")
+        self.assertIn("<id>stonekeep-recompiled</id>", metainfo)
+        self.assertIn('<launchable type="desktop-id">stonekeep-recompiled.desktop</launchable>', metainfo)
+        self.assertIn("<project_license>MIT</project_license>", metainfo)
+        self.assertIn('<release version="@VERSION@" date="@DATE@"/>', metainfo)
+        self.assertIn("https://github.com/saulob/stonekeep-recomp", metainfo)
+        self.assertNotIn("Verified", metainfo)
+        linux = read("tools", "package-linux.sh")
+        self.assertIn("metainfo=usr/share/metainfo/$app_id.metainfo.xml", linux)
+        self.assertIn('appstreamcli validate --no-net "$appdir/$metainfo"', linux)
+        self.assertIn('"$metainfo" usr/bin/stonekeep', linux)
+
+    def test_both_packages_carry_every_licence_the_notices_name(self):
+        self.assertTrue((ROOT / "third_party" / "trg-launcher" / "LICENSE").is_file())
+        notices = read("packaging", "licenses", "THIRD-PARTY-NOTICES.txt")
+        self.assertNotIn("in the source tree", notices)
+        for name in ("NOTICE.txt", "TRG-Launcher/LICENSE", "pcrecomp/LICENSE", "Dear-ImGui/LICENSE.txt", "nanosvg/LICENSE.txt"):
+            self.assertIn(name, notices)
+        linux = read("tools", "package-linux.sh")
+        windows = read("tools", "package.ps1")
+        self.assertIn('install -m644 NOTICE "$licenses/NOTICE.txt"', linux)
+        self.assertIn("[TRG-Launcher]=third_party/trg-launcher/LICENSE", linux)
+        self.assertIn("'licenses\\NOTICE.txt'", windows)
+        self.assertIn("@('TRG-Launcher', 'third_party\\trg-launcher\\LICENSE')", windows)
 
     def test_packages_exclude_the_players_data(self):
         linux = read("tools", "package-linux.sh")
@@ -139,6 +226,11 @@ class PackagingTests(unittest.TestCase):
             for extension in ("dmp", "pdb", "debug", "log", "ini", "sav"):
                 self.assertRegex(text, r"[(|]%s[|)]" % extension)
             self.assertIn("DEBUG_SAULO", text)
+            self.assertIn("Decomp_Downloads", text)
+        self.assertIn("utf16_pattern", linux)
+        self.assertRegex(linux, r'grep -a -q -P -- "\$\{patterns\[\$i\]\}"')
+        self.assertIn("[Text.Encoding]::Unicode.GetBytes($text)", windows)
+        self.assertIn("foreach ($needle in $localNeedles)", windows)
         self.assertIn("max_glibc=2.31", linux)
         self.assertIn("objcopy --only-keep-debug", linux)
 
@@ -189,8 +281,8 @@ class ParityContractTests(unittest.TestCase):
 
     def test_the_docs_call_linux_and_the_deck_experimental(self):
         readme = read("README.md")
-        for badge in ("Linux%20x86__64-experimental", "Steam%20Deck-experimental"):
-            self.assertIn(badge, readme)
+        self.assertIn("platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental", readme)
+        self.assertNotRegex(readme, r"(?i)deck(%20|-)verified|virustotal-(clean|passed|0)")
         for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"),
                       ("packaging", "README-linux.txt")):
             text = read(*parts)

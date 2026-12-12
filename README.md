@@ -1,290 +1,358 @@
-# Stonekeep Recompiled
+<div align="center">
 
-[![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
-![Windows](https://img.shields.io/badge/Windows%20x64-supported-2f7a46?style=for-the-badge)
-![Linux](https://img.shields.io/badge/Linux%20x86__64-experimental-c08a1e?style=for-the-badge)
-![Steam Deck](https://img.shields.io/badge/Steam%20Deck-experimental-c08a1e?style=for-the-badge)
+# Stonekeep - PC Port
 
-Static native recompilation of **Stonekeep** (Interplay, 1995) for Windows x64, with an experimental native Linux x86_64
-and Steam Deck build (no Wine, no Proton; see [docs/LINUX.md](docs/LINUX.md)).
-The original DOS/4GW program is analysed and lifted at build time and linked
-against a native runtime; DOSBox, CPU emulation, JITs and virtual machines are
-not used to run the game.
+### Native recompilation of the 1995 DOS game, with modern Windows support, experimental native Linux and Steam Deck support, an enhanced renderer, a campaign GPS, four text languages, cheats, a Save Editor and the TRG launcher
 
-The project does not ship game data, the original executables, music, voices or
-videos. The user's own installation is required. The generated C is derived
-from a proprietary binary, is written to `src/recomp/gen/` and is gitignored.
+[![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&color=b08a4a&labelColor=1b1714&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/saulob/stonekeep-recomp/total?style=for-the-badge&color=b08a4a&labelColor=1b1714&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental-5a7a46?style=for-the-badge&labelColor=1b1714)
 
-## Status
+<sub>The game's DOS/4GW machine code is translated to C once, ahead of time, and compiled into a native program. <b>It is not an emulator</b>: no DOSBox, no CPU emulation, and on Linux <b>no Wine and no Proton</b>. <b>No game files are included</b>: bring your own copy of Stonekeep.</sub>
 
-This is the initial bring-up, version 0.1.0.
+</div>
 
-Implemented:
+<!-- Hero screenshot goes here: the dungeon with the Enhanced renderer, 16:9 window, 1920 pixels wide. -->
 
-- LE parsing for the GOG `SK.EXE` (MZ stub + LE image, DOS/4GW, Watcom C/C++32).
-- Function catalog, lifting, self-modifying-code patch sites and static C
-  generation (`tools/run_lift.py`).
-- Native Windows x64 runtime with pcrecomp's `dos32` host, the original
-  framebuffer, keyboard, mouse, timer, DPMI, VESA and file access.
-- D3D11 presentation with GDI fallback: Windowed or Borderless Fullscreen (F11
-  or Alt+Enter), window size, monitor and graphics card, VSync, Letterbox or
-  Stretch, Nearest Neighbor, Bilinear, Catmull-Rom, Sharp and CRT filters (F12), Integer
-  scaling, Vivid color (F9) and a frame rate limit. Movies are shown as the
-  576x320 picture the original player draws at the top of its 640x480 screen,
-  centred and as large as the window allows.
-  Video enhancements (Graphics, on by default): the decoded 432x320 frame is taken back from the widened
-  one exactly, its 8x8 codec block edges are softened where the picture is smooth, the palette dither is
-  smoothed and the frame is scaled once with Catmull-Rom (passes from Trespasser's video_gpu.c).
-- Enhanced renderer (Graphics > Renderer, off by default; Render resolution 640x480 to the 4:3 picture of 4K): the
-  dungeon is composed on the GPU at the render resolution from the sprites the original blitter draws, decoded from
-  the run streams it reads, with the game's shading tables and the DAC palette applied in the shader in the
-  blitter's order. The 320x200 framebuffer is still drawn; what the sprites were drawn over, and anything the game
-  draws over them, come from it. The interface and fonts are not intercepted and show as the game draws them. A frame
-  whose parts are not complete, or that does not match what the game put on screen, is shown as the framebuffer.
-- Sound: one 48 kHz float mixer for voices, effects and music, played through SDL3 (WASAPI on Windows, PipeWire, PulseAudio or ALSA
-  on Linux) with Trespasser's adaptive-queue pacer. The game's HMP songs are rendered by FluidSynth with the bundled GeneralUser GS
-  SoundFont into that same mixer; nothing is downloaded or installed by the player, and the Windows MIDI synth is not used. The
-  original FM (OPL3) sound is not implemented.
-- Frame counter of the presented frames, drawn with Dear ImGui over the scaled
-  picture (F6), and the F10 settings menu on the same Direct3D 11 device. With
-  GDI the counter goes to the title bar and F10 has no menu.
-- Xbox controller (XInput): left stick and d-pad move and turn (the arrow
-  keys), right stick moves the mouse cursor, X and A are the left and right
-  mouse buttons and Menu is Esc (the game's menu). Space (skip speech and
-  movies) and Enter (pause speech) can be bound to any button in the launcher.
-  With Skip Dialogue on, A or Space also advances a dialogue page or skips a movie.
-  Windows' own key messages for the controller are dropped, so touching it never
-  ends a movie. View + Menu pressed together opens and closes the F10 menu. On Linux any
-  gamepad SDL3 knows is read with the same layout, by button position.
-- Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay, Cheats,
-  Save Editor, Controls, Bug Report and About, Sponsor on GitHub, one settings.ini for the launcher, the
-  game and its F10 menu.
-- Cheats (launcher Cheats page and F10 menu, Off by default): Infinite Health, Unlock All Doors, Unarmed Damage,
-  Damage Multiplier and **No Clip**. No Clip lets Drake and the party cross walls, closed or locked doors, secret walls
-  and solid obstacles with the normal controls, on every floor, without editing the save or the map. The party never
-  stops inside solid rock or outside the floor: a blocked step continues to the first walkable cell (at most 8 solid cells
-  deep). Doors are stepped through without being opened. Creatures, projectiles and the scripts of pushed walls, warps and
-  scripted barriers still act as in the game.
-  Turning it off needs no teleport: a party that a save left on an invalid cell can only walk toward valid ones.
-  Needs the lifted code regenerated with `tools/run_lift.py`; details in `docs/combat-and-cheats.md`.
-- The lifted code reaches the intro movie and renders it at 640x480.
-- The transition out of the intro, the first playable area (Thera's tutorial
-  in the dungeon), movement, mouse interaction with the scenery and the
-  portrait/scroll interface render and respond in the headless harness.
-- Campaign GPS uses the compass, minimap and Map & Objectives panel to show the
-  next action. It checks the sewer switches, Farli's door, the statue pedestal,
-  the key to the temple stairs and Dombur's gate. It follows Sardin's chisel,
-  flint and key halves, along with the daisy chain, Sweetie's clover and the carrier of
-  Yoth's Orb. While the ice exit is closed it points to the Ice Queen, whose death
-  opens the way to the stairs. It also guides the fall onto Saffrini's
-  pressure plate and uses the palace switches, keys and portcullis timing to
-  guide the approach. Inside the palace it follows the mirror puzzle, the
-  Shrink rune for Marif and the tower entrance. The GPS looks for loose items,
-  world containers and creatures carrying required items on the current or
-  a saved floor. In the last tower it follows the
-  native pedestal reset, then tracks the missing orbs and the altar placements
-  through the original victory event. See the tested paths and
-  remaining gaps in [Campaign coverage](docs/reverse-engineering.md#campaign-coverage).
+*Stonekeep* was released for DOS by Interplay in 1995. This project is a static recompilation of the game's 1.2
+executable: the dungeon, the party, the combat, the magick, the movies and the voices run as native code on a modern
+host, with a modern presenter, display modes, navigation aids, controller support and a launcher around it. It is the
+first public release, version 0.1.0: the game is playable and still in testing, not a final remaster.
 
-Known blockers:
+## Features
 
-- Sound effects, Thera's speech and the movies' sound play on the host mixer; music is
-  played from the game's HMP songs on the Windows General MIDI synth (no OPL3/FM yet). The
-  game's own sound and music volumes (its options, kept in its CONFIG) apply to all of them.
-- Inventory and the rest of the interface have not been exercised.
+- **Native static recompilation**: the original executable is lifted to C and compiled for Windows x64 and Linux
+  x86_64. No DOSBox, no CPU emulator, no Wine, no Proton
+- **Modern picture**: Direct3D 11 on Windows, Vulkan through SDL3 on Linux, Windowed or Borderless Fullscreen,
+  Letterbox or Stretch, Integer scaling, five filters and Vivid color
+- **Enhanced renderer** (optional): the dungeon is composed on the GPU at up to the 4:3 picture of 4K from the
+  game's own sprites
+- **Movies** with softened codec blocks, smoothed dither and subtitles in four languages
+- **Campaign GPS**: compass, minimap, waypoints and a Map & Objectives panel (F1) that point to the next action across
+  the whole campaign, none of which existed in 1995
+- **Four text languages**: English, Brazilian Portuguese, French and German, for the game text and the program, with
+  any imported release
+- **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, all Off by default
+- **Save Editor**: attributes, skills, HP and the floor, with a full backup of the slot before every change
+- **Controllers**: XInput on Windows, every SDL3 gamepad on Linux and the Steam Deck, rebindable buttons
+- **TRG launcher** that imports GOG and retail CD installations, keeps several editions side by side, holds every
+  setting and sends privacy-filtered bug reports
+- **Portable**: the game copy, saves, settings and logs stay beside the program
+- **Automatic updates** from this repository's releases, on Windows and in the Linux AppImage: you choose when to
+  install, the download is checked against its SHA-256 and your data is left alone
+- **Experimental native Linux and Steam Deck** AppImage
 
-Supported releases (config/game_versions.ini), each imported into its own folder with its own saves:
-GOG.com English, French, German and Brazilian Portuguese, all on the same executable, byte-identical
-to SK_V12.EXE of Interplay's official 1.2 patch. The English release ships it as SK.EXE with the
-patch's script fixes inside its data; the other three ship it as PATCH/SK_V12.EXE with the scripts
-beside it and play it over their own data, as their GOG menus' 1.2 option does (French and
-Brazilian Portuguese text with English voices; German text and voices). The localized releases'
-own executables are recognised and refused with the reason. A retail CD-ROM install (1995, version 1.0) is imported as
-the same 1.2 state: the CD is read from its ISO or BIN/CUE image and the official patch (SK_P12.ZIP) supplies the 1.2
-files; see docs/install-discovery.md.
+## What you need
 
-### Text languages
+- **Windows 10 or 11 x64** with a Direct3D 11 graphics card (WARP or GDI are used without one), or **Linux x86_64**
+  (experimental) with glibc 2.31 or newer (Ubuntu 20.04 and later, SteamOS 3) and a Vulkan driver, or a
+  **Steam Deck** (experimental).
+- Your own copy of **Stonekeep**, one of:
 
-Gameplay > Language (the launcher's first Gameplay row) is the one language setting of the program. It
-chooses the text of the game, independently of the release that is played: dialogue and its subtitles, the menus, the
-inventory, items, spells, journal, books and scrolls, the compass letters, the launcher, the F10 menu, the Map & Objectives
-panel and the campaign GPS texts. The voices, lip-sync and movies stay the release's own. The choice is kept in
-`user\stonekeep.ini` (`gameplay.language`). It is chosen in the launcher only; the F10 menu has no language row, and its
-own text, the GPS and the compass follow the launcher's choice. The game's own texts (dialogue, menus, books) are read once
-at start.
+| Release | What the launcher needs |
+| --- | --- |
+| GOG.com English | the installed game folder |
+| GOG.com French, German or Brazilian Portuguese | the installed game folder (they play the 1.2 executable from their `PATCH` folder, as their GOG menu's 1.2 option does) |
+| Retail CD-ROM (1995, version 1.0) | its ISO or BIN/CUE image and Interplay's official patch `SK_P12.ZIP`, in the same folder tree |
 
-The first choice, Original, is the default and shows the text of the release that was imported. Every other choice is part
-of `stonekeep.exe`, so one imported release is enough to read the game in any of them.
+Every supported release runs the same 1.2 executable (SHA-256 `5517ddeb...cdbdddd2`). The localized releases' own
+older executables are recognised and refused with the reason.
+
+## Installing
+
+### Windows
+
+1. Download `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` from the
+   [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
+2. Unpack it to a folder you can write to (not `Program Files`).
+3. Start `stonekeep.exe`. The launcher opens.
+4. On the **Play** page, choose the folder of your Stonekeep installation, or a folder that holds it. Subfolders are
+   searched up to five levels down; with several installations you choose which one to import.
+5. When the Play page says the game is ready, press **Play**.
+
+The import copies the game into `game\prepared\<edition>` beside the program. The original installation is never
+modified, and importing another edition keeps the ones already imported.
+
+The Windows executable is not code-signed, so SmartScreen may warn on the first start; choose **More info**, then
+**Run anyway** if you downloaded it from this repository's releases.
+
+### Linux and Steam Deck (experimental)
+
+1. Download `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` and check it against its `.sha256`.
+2. `chmod +x Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` (or Properties > Permissions) and start it.
+3. Import your installation from the **Play** page, as on Windows.
+
+Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
+forces that). Nothing needs to be installed, and Proton is not needed.
+
+**Steam Deck**: copy the AppImage to the Deck, add it with **Games > Add a Non-Steam Game to My Library** in Desktop
+Mode, and start it from Gaming Mode. The launcher has its own folder browser there, usable with the controller, and
+**View + Menu** opens the in-game settings menu. Steam Deck support is experimental: it has **not yet been run on
+Steam Deck hardware**, and Valve has not rated it (it is not Deck Verified). Details in [docs/LINUX.md](docs/LINUX.md) and
+[docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
+
+## Updates
+
+The launcher asks GitHub for the newest release of this repository each time it opens; nothing else is sent, and nothing
+is downloaded or installed until you ask. **About > Updates** shows the installed version, the result of the last check
+and a **Check for updates** button.
+
+When a newer version exists, a panel at the top of the launcher offers **Update now** and links the release notes. The
+download shows its progress and can be cancelled. The package is accepted only when its size and SHA-256 match the
+release, and **Restart to update** then installs it and opens the launcher again.
+
+- **Windows**: a small helper, `trg-updater.exe`, waits for the program to close, replaces the release's own files and
+  starts the new version. If a file cannot be replaced, the previous files are put back; an update cut off by a crash or
+  a power failure is undone at the next start.
+- **Linux and Steam Deck**: the AppImage file itself is replaced in one step and keeps its name, so shortcuts and Steam
+  entries still work. If that fails, the previous AppImage stays.
+- **Your data is never part of an update**: `game/`, `user/` (settings, saves, backups, cache, bug reports), `logs/`,
+  `stonekeep.ini` and the original installation are not touched, and the game does not have to be imported again.
+- **Permissions**: the program's folder (on Linux the AppImage and its folder) must be yours and writable. Updates never
+  ask for administrator rights; if the folder is protected or shared, download the new version by hand. On Linux the
+  download also needs `curl`.
+
+The SHA-256 shows that a download arrived as it was published. It is not an independent signature: it comes from the same
+GitHub release as the package.
+
+## Graphics
+
+- **Display**: Windowed (with a window size) or Borderless Fullscreen (**F11** or **Alt+Enter**), monitor and graphics
+  card selection, VSync and a frame rate limit.
+- **Presentation**: Letterbox keeps the 4:3 picture with bars, Stretch fills the window. **Integer scaling** keeps
+  every original pixel the same size.
+- **Filters** (**F12** cycles them): Nearest Neighbor, Bilinear, Catmull-Rom, Sharp and CRT. **Vivid color** (**F9**)
+  adds saturation.
+- **Enhanced renderer** (Graphics > Renderer, Off by default; Render resolution from 640x480 to the 4:3 picture of
+  4K): the dungeon is composed on the GPU from the sprites the original blitter draws, with the game's own shading
+  tables and palette. The interface and fonts show as the game draws them. A frame that does not match what the game
+  put on screen is shown as the original 320x200 picture.
+- **Video enhancements** (On by default): the movies' 8x8 codec block edges are softened where the picture is smooth,
+  the palette dither is smoothed, and the frame is scaled once with Catmull-Rom.
+- **Renderers**: Direct3D 11 on Windows, with WARP and GDI as fallbacks; Vulkan through SDL3's GPU API on Linux, with
+  the SDL renderer as the fallback. The same shaders run on both.
+- **Frame counter** (**F6**), and the frame rate or render resolution in the title bar if you want them.
+
+## Controls
+
+- **Keyboard and mouse**: the game's own controls. The arrow keys move and turn, the mouse uses the interface.
+- **Controller**: the left stick and the d-pad move and turn, the right stick moves the cursor, X and A are the left
+  and right mouse buttons, Menu is Esc (the game's menu). Space (skip speech and movies) and Enter (pause speech) can
+  be bound to any button in the launcher's Controls page, with cursor speed, stick deadzone and trigger threshold. On
+  Linux every gamepad SDL3 knows uses the same layout, by button position.
+- **View + Menu** pressed together opens and closes the F10 menu.
+
+| Key | Action |
+| --- | --- |
+| F1 | Map & Objectives |
+| F6 | Frame counter |
+| F9 | Vivid color |
+| F10 | Settings menu in the game (display, graphics, gameplay, cheats) |
+| F11 or Alt+Enter | Windowed / Borderless Fullscreen |
+| F12 | Next filter |
+| Alt+F4 | Exit |
+
+With **Skip Dialogue** (Gameplay) on, A or Space also advances a dialogue page or skips a movie.
+
+## Cheats
+
+The launcher's **Cheats** page and the F10 menu hold them; every cheat is Off by default.
+
+| Cheat | What it does |
+| --- | --- |
+| Infinite Health | Hits do not lower the party's health; the game still reacts to them |
+| Unlock All Doors | Doors that only wait for their key open without it; keys and saves are unchanged |
+| Unarmed Damage | Drake's empty-handed punches hurt armored creatures, with the numbers of his starting weapon |
+| Damage Multiplier | 1x, 2x, 4x, 6x, 10x or 100x the damage the party deals |
+| No Clip | Drake and the party walk through walls, closed or locked doors and solid obstacles |
+
+No Clip never leaves the party inside rock or outside the floor: a blocked step continues to the first walkable cell,
+at most 8 cells deep. Creatures, projectiles and the scripts of pushed walls, warps and barriers still act as in the
+game. Details in [docs/combat-and-cheats.md](docs/combat-and-cheats.md).
+
+## Campaign Navigation
+
+The compass, minimap, waypoints and the **Map & Objectives** panel (**F1**) were added by this port. They follow the
+game's own state to show the next action: the sewer switches, Farli's door, the statue pedestal, Sardin's chisel,
+flint and key halves, the daisy chain, Sweetie's clover, Yoth's Orb, the Ice Queen, Saffrini's pressure plate, the
+palace switches, keys and portcullis, the mirror puzzle, the Shrink rune and the last tower's orbs and altars. Required
+items are found on the floor, in containers and on the creatures that carry them.
+
+The Gameplay page turns each part on or off: Enable Compass, Enable Minimap, Reveal Full Map, Enable Waypoints, Show
+Waypoint Route, Show Objective Text and Show Enemy Health. The tested paths and the remaining gaps are in
+[Campaign coverage](docs/reverse-engineering.md#campaign-coverage).
+
+## Text languages
+
+Gameplay > Language chooses the text of the game and the program, independently of the release that is played. The
+voices, lip-sync and movies stay the release's own. Original, the default, shows the imported release's own text.
 
 | Language | Game text | Program interface | Movie subtitles |
 | --- | --- | --- | --- |
-| English, Português (Brasil), Français, Deutsch | complete: 1369 voiced entries, 389 menu, item, spell, journal and book texts, fonts and word pictures | complete | all four: 12 movies; the French and Português packs have 154 cues each, English and Deutsch follow their own speech |
-| Español, Italiano, Русский | not available | not offered | not offered |
+| English, Português (Brasil), Français, Deutsch | complete: dialogue, menus, items, spells, journal, books, fonts and word pictures | complete | all 12 movies |
 
-Gameplay > Video Subtitles (On by default) shows the spoken lines of the 12 movies over the picture, in the language of
-the Language setting, with every release; Off hides them. They follow the frame the movie player has presented, so they
-start with the picture, stop when the movie ends or is skipped, and never run on a clock of their own. The French and
-Português texts are those of the French and Brazilian Portuguese releases. The English and Deutsch texts are transcribed
-from the English audio and from the German dub, each timed to its own speech, and the German timing is used when the
-imported release has German voices.
+Spanish, Italian and Russian are not available. Details in [docs/localization.md](docs/localization.md).
 
-The messages the game executable itself prints (the farewell shown when the game ends, its error and retry messages) are
-translated too. They go to the console the game was started from, or to the game's own message box, in the code page of
-that window; they appear only in a build made after `tools/run_lift.py` is run again. The menu, book and word-picture
-swap, the movie subtitles and these messages have not yet been checked in the running game. See docs/localization.md and
-assets/translations/README.md.
+## Save Editor
 
-## Requirements
+The launcher's **Save Editor** page edits the saves the game wrote. Close the game first.
 
-- Windows 10/11 x64, or (experimental) Linux x86_64 with glibc 2.31 or newer and a Vulkan driver, or a Steam Deck:
-  see [docs/LINUX.md](docs/LINUX.md) for the Linux build, the AppImage and what has been checked.
-- A GOG.com installation of Stonekeep: English (build id `58502334408914892`), French, German
-  or Brazilian Portuguese. The executable that is run, SK.EXE or PATCH\SK_V12.EXE, has SHA-256
-  `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2`. Alternatively a retail CD-ROM install with its
-  ISO or BIN/CUE image and Interplay's official patch `SK_P12.ZIP` in the same folder tree.
-- MSYS2 CLANG64 with clang, CMake, Ninja and SDL3.
-- Python 3.13 with `capstone` and `pefile`.
+- **Attributes**: Strength, Agility and Health (1 to 10), current and maximum HP (1 to 999).
+- **Skills**: Axe, Brawl, Dagger, Hammer, Magick, Missile, Polearm, Shield, Sword and Stealth (0 to 5).
+- **Floor**: any of the 22 floors the campaign reaches. The party arrives at that floor's main entrance; a floor the
+  slot already holds keeps its saved state. Skipping floors skips the story events in between, so keep the backup.
+- **Backups**: before anything is written, the whole slot is copied to
+  `user/backups/saves/<edition>/gameNN/<date-time>` and checked. Only the changed fields are written, through a
+  temporary file that replaces the save in one step and is read back. **Restore Backup** puts a slot back exactly as a
+  backup holds it. Backups are never deleted automatically.
+
+Inventory, items, quests, map state and the exact position are not edited. Every edition has its own saves, never
+mixed. The editor was inspired by the classic Universal Game Editor (UGE) by Jack Hartman with its Stonekeep module,
+and by the Stonekeep Save Editor published by Save Editors; no code from them is included.
+
+## Bug Reports
+
+The launcher's **Bug Report** page sends one report with one game log. Describe the problem, choose the session's log
+(a crashed session is selected first), open the preview to see exactly what goes out, and press **Send report**. You
+get an `SK-XXXXXX` report ID, and **My reports** shows the status and any reply.
+
+Nothing is sent before you press Send report. Addresses, user and computer names, private folders, e-mail addresses
+and passwords are removed from the log. On Windows a crashed session also writes a minidump, offered as **Attach crash
+report**; it can contain process memory and is not filtered, so untick it if you prefer. Linux writes a text crash
+report only. Details in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
+
+You can also open an [issue](https://github.com/saulob/stonekeep-recomp/issues) with the newest log from `logs`. For
+Linux add your distribution, GPU and driver, and on a Steam Deck whether you used Desktop or Gaming Mode.
+
+## Locations
+
+Everything stays beside the program (on Linux beside the AppImage). Nothing is written to `%LOCALAPPDATA%` or to the
+original installation.
+
+| Folder | Contents |
+| --- | --- |
+| `game/prepared/<edition>` | the imported copy of the game |
+| `user/stonekeep.ini` | the settings of the launcher, the game and the F10 menu |
+| `user/saves/<edition>` | the save slots |
+| `user/backups/saves` | the Save Editor's backups |
+| `logs/` | `stonekeep_NNN.log`, `launcher_NNN.log`, crash reports and, on Windows, minidumps |
+
+While an update is downloaded and installed, its files are kept in a `stonekeep-update-...` folder in the system's
+temporary folder.
+
+On Linux, when the AppImage's folder is read-only, they go to `$XDG_DATA_HOME/stonekeep-recompiled`
+(`~/.local/share/stonekeep-recompiled`). `STONEKEEP_PORTABLE_DIR` chooses another folder on both systems. Details in
+[docs/storage-and-diagnostics.md](docs/storage-and-diagnostics.md).
+
+## Troubleshooting
+
+- **The launcher refuses my installation**: it names the reason. The localized GOG releases need their `PATCH` folder,
+  and the retail CD needs its ISO or BIN/CUE image and `SK_P12.ZIP` in the same folder tree.
+- **The picture is black or the game says it uses WARP or GDI**: update the graphics driver, or choose another card in
+  Graphics. The log in `logs` says which presenter started and why.
+- **The AppImage does not start**: run it from a terminal. Without FUSE it extracts itself; `APPIMAGE_EXTRACT_AND_RUN=1`
+  forces that. Check that a Vulkan driver is installed (`vulkaninfo`).
+- **No folder dialog on Linux**: install `zenity` or `kdialog`, or set `STONEKEEP_FILE_CHOOSER=builtin` to use the
+  launcher's own browser.
+- **The update check fails**: check the connection and press **Retry**. On Linux install `curl`. `launcher_NNN.log`
+  in `logs` holds the reason.
+- **There is no Update now button**: the panel says why, for example a read-only or shared folder. Move the program to a
+  folder of your own, or download the new version from the releases page.
+- **The old version opens again after an update**: the update was rolled back. Close other programs using the folder
+  and try again; on Windows the helper's log is `trg-updater.log` in `%TEMP%\stonekeep-update-...`.
+- **The game crashed**: the launcher says so when it opens, and the Bug Report page selects that session's log and
+  marks it **Crash detected**.
+
+## Known Limitations
+
+- The original FM (OPL3) music is not implemented; the music is the game's own HMP songs played by FluidSynth with the
+  bundled GeneralUser GS SoundFont.
+- Inventory and much of the interface have not been played through end to end, and the campaign GPS has known gaps
+  ([Campaign coverage](docs/reverse-engineering.md#campaign-coverage)).
+- The Save Editor does not edit inventory, quests or the exact position.
+- Linux and the Steam Deck are **experimental**: the Linux build passes the same headless tests as Windows, but it has
+  not been run on a desktop, on GPU hardware or on a Steam Deck. Feature by feature in
+  [docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
+- On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.
+- Linux writes no minidump; its crash reports are text only.
+- The Windows executable is not code-signed.
+
+## Security
+
+The SHA-256 of every release file is published beside it (`.sha256`) and in the
+[release notes](docs/RELEASE_NOTES_v0.1.0.md#checksums). VirusTotal results for v0.1.0 are **pending** and will be
+linked there. A clean scan is an additional check, not a guarantee of safety: verify the SHA-256 before running a file,
+and download only from this repository's Releases page.
+
+## Building
+
+The build needs your own `SK.EXE` (or `PATCH\SK_V12.EXE`): the recompiled C is generated from it on your machine, written
+to `src/recomp/gen/` and never committed.
+
+Windows, with MSYS2 CLANG64 and Python 3.13:
 
 ```powershell
 pacman -S --needed mingw-w64-clang-x86_64-toolchain mingw-w64-clang-x86_64-cmake `
   mingw-w64-clang-x86_64-ninja mingw-w64-clang-x86_64-sdl3
 py -3 -m pip install -r tools\requirements.txt
+.\tools\build.ps1                          # finds SK.EXE, generates the C when needed, builds, stages build\stage
+.\tools\build.ps1 -Configuration Release   # build\cmake\clang64-release
+.\tools\test.ps1                           # every headless test
+.\tools\package-release.ps1                # dist\: the Windows ZIP, then the AppImage in WSL
 ```
 
-## Build
-
-```powershell
-.\tools\build.ps1     # incremental: finds SK.EXE, regenerates the C only when needed, builds, stages
-.\tools\build.ps1 -Run # the same, then opens the launcher
-```
-
-The outputs are staged in `build\stage`. `-GamePath` (or `STONEKEEP_GAME`)
-points at an installation or at a folder that contains one: `SK.EXE` or
-`PATCH\SK_V12.EXE` is searched up to five subfolder levels down, with the rules the
-launcher uses ([docs/install-discovery.md](docs/install-discovery.md)). Without it the
-script looks at the launcher settings, the editions already prepared, the GOG registry entry
-and the usual GOG folders.
-On Linux, `bash tools/build.sh` and `bash tools/test.sh` are the counterparts ([docs/LINUX.md](docs/LINUX.md)).
-`-SkipLift`, `-ForceLift`, `-Configuration Release` (its own build directory,
-`build\cmake\clang64-release`), `-Clean` (only the selected build directory) and `-NoStage` are available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
-boots a private copy of the game headlessly and requires a lit frame.
-
-## Run
-
-Use the launcher and select your original installation, a folder that contains it, or
-a folder with several editions (subfolders are searched up to five levels, never outside the
-folder you pick). One valid installation is imported at once; with several you choose which. The
-imported copy is placed in `game\prepared\<edition>` beside the program (in the repository
-when built with `tools/build.ps1`); the original installation is never modified, and importing another
-edition keeps the ones already imported. Saves,
-settings and the game's CONFIG are in `user\`, numbered logs, crash reports,
-dumps and captures in `logs\` (`build\logs` in development). Nothing is stored in
-`%LOCALAPPDATA%`. See [docs/storage-and-diagnostics.md](docs/storage-and-diagnostics.md).
-
-For a headless check (no window, no audio):
-
-```powershell
-.\build\cmake\clang64\stonekeep.exe --game "<imported folder>" --headless --seconds 20 --frames-dir build\frames
-```
-
-### Reporting problems
-
-The launcher's **Bug Report** page sends one report with one game log. Describe the
-problem, choose the session's log (the crashed or newest gameplay session is selected
-first), preview exactly what will go out if you want, and press **Send report**. You get
-an `SK-XXXXXX` report ID; **Copy report ID** puts it on the clipboard. **My reports**
-keeps the reports sent from this PC and shows their status and any developer message.
-
-Nothing is sent before you press Send report. The launcher removes addresses, user and
-computer names, private folders, e-mail addresses and passwords from the selected log,
-and sends only the fields shown in the preview. On Windows a crashed session also writes
-a `stonekeep_NNN.dmp` beside its log; the page marks that log **Crash detected** and
-offers **Attach crash report**, on by default. A crash dump can contain process memory
-used for diagnostics and is not filtered like the log, so untick it if you would rather
-not send it. On Linux a crashed session writes the text report `stonekeep_NNN.crash.txt` only, with no dump to
-attach. The details are in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
-
-### Save Editor
-
-The launcher's **Save Editor** page, between Cheats and Controls, edits the saves the game wrote in
-`user\saves\<edition>\savegame\gameNN`. Close the game first: while it runs, nothing can be applied or restored.
-
-- Editions: GOG.com English, French, German and Brazilian Portuguese, and the original CD-ROM English. All of them run
-  the same 1.2 executable and share one save format. Each edition's saves are listed on their own and never mixed: choose
-  the edition, then the slot and the character. A slot shows its name, date, party and backups.
-- Editable fields: Strength, Agility and Health (1 to 10); current and maximum HP (1 to 999, the current never above the
-  maximum); and the Axe, Brawl, Dagger, Hammer, Magick, Missile, Polearm, Shield, Sword and Stealth skills (0 to 5). These
-  are the ranges the game trains. A new level is written the way the game writes one, with no progress toward the next.
-  Each Health level adds or removes 20 current and maximum HP, as in the game. A companion's two combat values follow its
-  skills.
-- **Floor**: a dropdown of the 22 floors the campaign reaches, in the order it reaches them, each with the game's own
-  number and file name (`level01a`, `level04b`, `level13e`, ...), its area and whether the slot already holds it. Choosing
-  one moves the party to that floor's main entrance, where the stairway or portal the campaign normally uses brings it
-  (level01a is where a new game starts). Where that arrival is a closed stairwell facing its door, the party is placed in
-  the cell past the door, facing on, instead of against it. Only the floor, the cell and the facing in `gameinfo.sav` change; the party,
-  attributes, skills, HP and items stay as they are. A floor the slot already holds is loaded by the game from its own
-  `levelNN.SAV`, so its saved state is kept; any other floor is loaded from the game's original map, as the game does the
-  first time the party arrives. Skipping floors skips the story events in between, and the game was not designed for it:
-  changing floors does not update story progression or quest objectives, so the objective shown stays the one the save
-  already had. Keep the backup the editor makes first, and use **Restore Backup** to return to the previous floor.
-- Characters: Drake and the companions in the saved party. Companions are never added, removed or brought back.
-- Locked values: some values are shown but not offered for editing: one held by a potion or spell, one outside the game's
-  range, and every value of a character with no HP left.
-- Applying: edits stay in the launcher until **Apply Changes**, which lists every change and asks first. Switching edition
-  or slot asks whether to apply, discard or cancel. Play and Quit stop while changes are unapplied, and the launcher's Save,
-  Play and Quit never apply them.
-- Backups: before anything is written, the whole slot is copied to `user\backups\saves\<edition>\gameNN\<date-time>`, and
-  every file is checked. Only the changed fields of `gameinfo.sav` are then written, through a checked temporary file that
-  replaces the save in one step and is read back. If the save changed on disk after it was loaded, it is reloaded instead
-  of overwritten. Backups are never deleted automatically.
-- **Restore Backup** puts the slot back exactly as a backup holds it, after backing up the current slot.
-
-Limitations: inventory, items, equipment, quests, map state and the party's exact position are not edited or shown, and
-no floor file (`levelNN.SAV`) is ever created, changed or removed. Floors are always entered by their main entrance; some
-floors have several, and the editor offers the one the normal progression uses. Only the editions above, on the 1.2
-executable, are supported. The automated checks use synthetic saves, so load an edited slot in the game to confirm it.
-
-The integrated Save Editor was inspired by the classic Universal Game Editor (UGE) by Jack Hartman, the Stonekeep module
-preserved by Diego (Kartones), and the Stonekeep Save Editor published by Save Editors.
-
-- https://blog.kartones.net/post/uge-universal-game-editor-plus-stonekeep-module/
-- https://saveeditors.wordpress.com/2016/08/17/stonekeep/
-
-The format was read from the game's own save and load code. The Stonekeep module (created by David Melanson with UGE 1.0)
-lists the same `gameinfo.sav` offsets and served only as a cross-check. The Save Editors tool, which sets the floor, X and Y
-bytes of `gameinfo.sav` directly, was the evidence that moving a save to another floor works for the GOG game; this editor
-writes a floor's own entrance instead of free coordinates, and backs up first. No code from UGE, its module or the Save
-Editors tool is included. The backup and apply flow is adapted from the author's own Dragon's Crown Pro launcher.
-
-## Analysis
-
-```powershell
-py -3 tools\run_lift.py --exe "<install>\SK.EXE" --force
-Get-Content build\analysis\lift_stats.json
-```
-
-The known executable is identified by SHA-256. An unknown `SK.EXE` is rejected
-instead of being lifted on assumptions. Isolated-function, differential and
-map-export tools are described in
-[docs/reverse-engineering.md](docs/reverse-engineering.md).
-
-## Layout
+`-GamePath` (or `STONEKEEP_GAME`) points at an installation. Linux uses `bash tools/build.sh` and `bash tools/test.sh`
+on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The known executable is identified by SHA-256; an unknown one is
+refused instead of being lifted on assumptions. The lift and the analysis tools are described in
+[docs/reverse-engineering.md](docs/reverse-engineering.md) and [docs/bringup.md](docs/bringup.md).
 
 ```
-src/core/        identity, import, settings contract, paths, saves redirect, logging, crash report, SHA-256, process
-src/common/      display arithmetic, monitors and graphics cards (launcher and game)
-src/runtime/     native host: dos32, presenter, ImGui overlay, controller, HMI boundary
+src/core/        identity, import, settings, paths, saves, logging, crash report
+src/common/      display arithmetic, monitors and graphics cards
+src/runtime/     native host: dos32, presenter, enhanced renderer, overlay, controller, sound
 src/launcher/    SDL3 + Dear ImGui + TRG launcher
-src/recomp/gen/  generated C (gitignored)
+src/recomp/gen/  generated C (ignored by Git)
 third_party/     pinned pcrecomp, TRG launcher and Dear ImGui
-tools/           lift driver, build/test scripts
-config/          supported-installation fingerprints
-tests/           headless identity, core, presenter, controller and launcher checks
+tools/           lift driver, build, test and packaging scripts
+tests/           headless tests
 ```
 
-The recompilation is built on [pcrecomp](https://github.com/sp00nznet/pcrecomp)
-(LE front end, x86-32 lifter, `runtime/dos32`; `src/runtime/present` is its
-`runtime/present` without the Win32 menu). The
-launcher and its settings model come from the author's PC-port projects
-(TRG Launcher). Compatible infrastructure was reused; only the title-specific
-boundary and the Stonekeep identification were written here.
+## Sponsoring
+
+Stonekeep PC is maintained and developed in my free time. If you enjoy the project or find it useful, consider
+supporting its continued development.
+
+<p align="center">
+<a href="https://github.com/sponsors/saulob" target="_blank"><img src="https://img.shields.io/badge/GitHub%20Sponsors-Sponsor-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="GitHub Sponsors"></a>
+</p>
+
+## Credits
+
+- *Stonekeep* by Interplay Productions (1995). This is an unofficial fan project, not affiliated with or endorsed by
+  Interplay, and it contains no game files.
+- Built on [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp): the LE front end, the x86-32 lifter and the
+  `dos32` runtime.
+- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, the
+  GeneralUser GS SoundFont by S. Christian Collins, AMD FidelityFX CAS, nanosvg and the other components listed in
+  [THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOTICES.txt); their licences are in the `licenses` folder
+  of the Windows ZIP and inside the AppImage.
+- The Universal Game Editor by Jack Hartman, its Stonekeep module (created by David Melanson, preserved by Diego
+  Kartones) and the Save Editors tool, which inspired the Save Editor.
+
+## AI disclosure
+
+AI tools were used to assist with code analysis, development, debugging and documentation. Changes were directed,
+tested and reviewed by the maintainer.
+
+## License
+
+The project's own code is under the MIT License ([LICENSE](LICENSE), [NOTICE](NOTICE)). Third-party components keep
+their own licences ([THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOTICES.txt)).
+
+## Legal Disclaimer
+
+Stonekeep is a trademark of its respective owner. This project is not affiliated with, endorsed by or sponsored by
+Interplay Entertainment or any rights holder. It does not include and does not distribute the original game's data
+files, music, voices or movies: you need your own legally obtained copy, which the launcher imports. The program
+contains code translated from the original executable and the game's own text and fonts for the four text languages;
+they remain the property of their owner.

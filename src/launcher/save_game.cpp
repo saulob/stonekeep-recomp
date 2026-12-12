@@ -8,6 +8,7 @@
 #include <fstream>
 #include <system_error>
 
+#include "core/paths.h"
 #include "runtime/floor_entry.h"
 
 namespace sk::save {
@@ -80,7 +81,7 @@ std::filesystem::path FileNoCase(const std::filesystem::path& folder, const std:
     std::error_code ec;
     const std::string wanted = LowerAscii(name);
     for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
-        if (LowerAscii(it->path().filename().string()) == wanted) return it->path();
+        if (LowerAscii(sk::PathToUtf8(it->path().filename())) == wanted) return it->path();
     }
     return folder / name;
 }

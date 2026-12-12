@@ -41,6 +41,10 @@ $sha = "$zip.sha256"
 $forbiddenNames = '^(game|user|logs|cache|build|prepared|savegame|config|staging|scene_capture_\d+|sk\.exe|voices|master|\.git|\.claude|__pycache__|research-venv)$'
 $forbiddenExtensions = '^\.(dmp|pdb|debug|log|ini|sav|hmp|mve|bin|cue|iso|zip|py|ps1|c|cpp|h|o|a|obj|lib|tmp|bak)$'
 
+$localText = @($root, $root.Replace('\', '/'), 'DEBUG_SAULO', 'VisualStudio\repos', 'Decomp_Downloads')
+# Each needle as ASCII and as UTF-16LE, so a path stored as wide text is found too.
+$localNeedles = foreach ($text in $localText) { $text; [Text.Encoding]::Latin1.GetString([Text.Encoding]::Unicode.GetBytes($text)) }
+
 function Test-Package([string]$Folder) {
     $problems = New-Object System.Collections.Generic.List[string]
     $base = (Resolve-Path -LiteralPath $Folder).Path
@@ -50,13 +54,13 @@ function Test-Package([string]$Folder) {
         if (-not $item.PSIsContainer -and $item.Extension -match $forbiddenExtensions) { $problems.Add("forbidden file type: $relative") }
         if (-not $item.PSIsContainer -and $item.Length -lt 64MB) {
             $text = [Text.Encoding]::Latin1.GetString([IO.File]::ReadAllBytes($item.FullName))
-            foreach ($needle in @($root, $root.Replace('\', '/'), 'DEBUG_SAULO', 'VisualStudio\repos')) {
-                if ($text.Contains($needle)) { $problems.Add("local path '$needle' in $relative"); break }
+            foreach ($needle in $localNeedles) {
+                if ($text.Contains($needle)) { $problems.Add("local path '$($needle.Replace("`0", ''))' in $relative"); break }
             }
         }
     }
-    foreach ($leaf in $release.program, 'README.txt', 'soundfonts\GeneralUser-GS.sf2', 'licenses\THIRD-PARTY-NOTICES.txt',
-            'licenses\LICENSE.txt', 'licenses\GeneralUser-GS-License.txt') {
+    foreach ($leaf in $release.program, 'trg-updater.exe', 'README.txt', 'soundfonts\GeneralUser-GS.sf2', 'licenses\THIRD-PARTY-NOTICES.txt',
+            'licenses\LICENSE.txt', 'licenses\GeneralUser-GS-License.txt', 'licenses\miniz\LICENSE') {
         if (-not (Test-Path -LiteralPath (Join-Path $base $leaf) -PathType Leaf)) { $problems.Add("missing: $leaf") }
     }
     return $problems
@@ -86,8 +90,9 @@ foreach ($item in Get-ChildItem -LiteralPath $stageBuild -Force) {
 }
 Copy-Item -LiteralPath (Join-Path $root 'packaging\README.txt') -Destination (Join-Path $stage 'README.txt')
 Copy-Item -LiteralPath (Join-Path $root 'LICENSE') -Destination (Join-Path $stage 'licenses\LICENSE.txt')
+Copy-Item -LiteralPath (Join-Path $root 'NOTICE') -Destination (Join-Path $stage 'licenses\NOTICE.txt')
 foreach ($component in @(@('Dear-ImGui', 'third_party\imgui\LICENSE.txt'), @('nanosvg', 'third_party\nanosvg\LICENSE.txt'),
-        @('pcrecomp', 'third_party\pcrecomp\LICENSE'))) {
+        @('pcrecomp', 'third_party\pcrecomp\LICENSE'), @('TRG-Launcher', 'third_party\trg-launcher\LICENSE'), @('miniz', 'third_party\miniz\LICENSE'))) {
     $source = Join-Path $root $component[1]
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { Stop-Tool "Missing licence file: $source" }
     New-Item -ItemType Directory -Force -Path (Join-Path $stage "licenses\$($component[0])") | Out-Null

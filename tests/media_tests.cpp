@@ -241,6 +241,28 @@ void TestDiscImage(const fs::path& root) {
     Write(root / "clipped.iso", clipped);
     CHECK(!sk::DiscImage::Open(root / "clipped.iso", &error));
 
+    // A CUE written on Windows names its image in another case.
+    Write(root / "upper.cue", std::string("FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n"));
+    CheckDisc(sk::DiscImage::Open(root / "upper.cue", &error));
+
+    // A record name that would leave its folder makes the image unreadable instead of becoming a path.
+    std::vector<test_disc::DiscFile> named = files;
+    named.push_back({"DATA/ABCDEFG", "payload"});
+    const std::vector<uint8_t> plain = test_disc::Build(named, false);
+    const std::string record = "ABCDEFG.;1";
+    const auto at = std::search(plain.begin(), plain.end(), record.begin(), record.end());
+    CHECK(at != plain.end());
+    int index = 0;
+    for (const std::string& hostile : {std::string("../../X.;1"), std::string("..\\EVIL.;1"), std::string("C:EVILX.;1"),
+                                       std::string("AB\x01" "DEFG.;1")}) {
+        if (at == plain.end()) break;
+        std::vector<uint8_t> image = plain;
+        std::copy(hostile.begin(), hostile.end(), image.begin() + (at - plain.begin()));
+        const fs::path path = root / ("hostile" + std::to_string(index++) + ".iso");
+        Write(path, image);
+        CHECK(!sk::DiscImage::Open(path, &error));
+    }
+
     // The file is read through its own stream, so several threads can read one image at once.
     const auto shared = sk::DiscImage::Open(root / "game.bin", &error);
     std::vector<std::thread> readers;
@@ -280,6 +302,18 @@ void TestSourceSet(const fs::path& root) {
     listed.clear();
     CHECK(sources.List("DATA", &listed, &error) && listed.size() == 1 && listed[0].file.OnDisk());
     CHECK(!sources.List("CD/NOPE", &listed, &error) && !error.empty());
+
+    // A file linked from another disk keeps its place in the game folder.
+    Write(root / "elsewhere" / "GROUP02", std::string("group02"));
+    std::error_code link_error;
+    fs::create_symlink(root / "elsewhere" / "GROUP02", game / "DATA" / "GROUP02", link_error);
+    if (!link_error) {
+        listed.clear();
+        CHECK(sources.List("DATA", &listed, &error) && listed.size() == 2);
+        for (const sk::SourceEntry& entry : listed)
+            CHECK(entry.relative == fs::path("DATA/GROUP01") || entry.relative == fs::path("DATA/GROUP02"));
+        fs::remove(game / "DATA" / "GROUP02", link_error);
+    }
 
     // Without an image or a patch, and with an empty CD root, nothing outside the game folder is looked up.
     sk::InstallRoots bare{game, {}};

@@ -65,5 +65,11 @@ Navigation icons - as published on SVG Repo
   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The pcrecomp runtime, themepark-recomp's HMP parser and HMI SOS boundary, Trespasser's audio mixer, pacer and SDL3 output, Dear
-ImGui, nanosvg and the TRG launcher are MIT or zlib licensed; see NOTICE in the source tree.
+The pcrecomp runtime (pcrecomp/LICENSE), themepark-recomp's HMP parser and HMI SOS boundary (MIT, Copyright (c) 2026 sp00nz,
+the same terms as pcrecomp), Trespasser Recompiled's audio mixer, pacer and SDL3 output (MIT, this project's author), Dear ImGui
+(Dear-ImGui/LICENSE.txt), nanosvg (nanosvg/LICENSE.txt), miniz (miniz/LICENSE) and the TRG Launcher (TRG-Launcher/LICENSE,
+which includes its downloader) are MIT or zlib licensed; the automatic updater is this project's author's own, MIT licensed.
+NOTICE.txt beside this file lists their origins and pinned commits.
+
+The game's text and fonts that the Text language setting uses are Interplay's, taken from the GOG.com releases of Stonekeep;
+they are not covered by this project's licence.

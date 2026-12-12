@@ -11,6 +11,9 @@ game (GOG.com English, French, German or Brazilian Portuguese, or the retail CD-
 4. Press Play.
 
 Your saves and settings are kept in user\, logs and crash reports in logs\, both beside stonekeep.exe.
+The launcher offers newer releases when it finds one (About > Updates checks on request). Nothing is installed
+without your consent, and an update never touches game\, user\ or logs\. This folder must be writable.
+
 F10 opens the settings menu in the game. The launcher's Bug Report page sends a report with one game log, only when
 you press Send report.
 
