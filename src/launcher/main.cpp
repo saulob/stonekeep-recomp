@@ -3,9 +3,6 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
 #include <algorithm>
 #include <filesystem>
 #include <map>
@@ -21,6 +18,7 @@
 #include "core/discovery.h"
 #include "core/game_version.h"
 #include "core/install.h"
+#include "core/instance.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/settings.h"
@@ -31,6 +29,7 @@
 #include "launcher/bug_report_page.h"
 #include "launcher/launcher_entry.h"
 #include "launcher/displays.h"
+#include "launcher/folder_browser.h"
 #include "launcher/header_art.h"
 #include "launcher/install_chooser.h"
 #include "launcher/launcher_pages.h"
@@ -54,7 +53,6 @@ const ImVec4 kAccent(0.93f, 0.55f, 0.20f, 1.0f);
 const ImVec4 kActionEdge(0.62f, 0.33f, 0.10f, 1.0f);
 const ImVec4 kActionLink(0.98f, 0.78f, 0.55f, 1.0f);
 constexpr double kPlayFeedbackSeconds = 0.4;
-constexpr char kGameMutex[] = "Local\\StonekeepRecompiledGame";
 
 using sk::PathFromUtf8;
 using sk::PathToUtf8;
@@ -93,12 +91,7 @@ std::string ReadyNote(const sk::Candidate& candidate) {
 
 const char* TranslateForLauncher(const char* text) { return sk::IsNativeLanguageName(text) ? text : sk::Tr(text); }
 
-bool GameRunning() {
-    HANDLE mutex = OpenMutexA(SYNCHRONIZE, FALSE, kGameMutex);
-    if (!mutex) return false;
-    CloseHandle(mutex);
-    return true;
-}
+bool GameRunning() { return sk::GameRunning(); }
 
 enum class Outcome { kRunning, kPlay, kQuit };
 
@@ -155,6 +148,8 @@ public:
         if (const std::optional<size_t> picked = chooser_.Draw(fonts_.regular, fonts_.size, LauncherTheme())) {
             if (*picked < offered_.size()) StartImport(offered_[*picked]);
         }
+        if (const std::optional<std::filesystem::path> folder = folder_browser_.Draw(fonts_.regular, fonts_.size, LauncherTheme()))
+            StartSearch(PathToUtf8(*folder));
         switch (result) {
         case trg::Result::kPlay: RequestPlay(); break;
         case trg::Result::kQuit:
@@ -550,9 +545,24 @@ private:
     }
 
     void BrowseAndImport(bool reinstall) {
-        if (task_.running() || chooser_.active()) return;
-        const std::string picked = trg::BrowseForFolder(sk::Tr(reinstall ? "Select the Stonekeep installation to reinstall from"
-                                                                         : "Select your Stonekeep installation folder"));
+        if (task_.running() || chooser_.active() || folder_browser_.active()) return;
+        const char* title = reinstall ? "Select the Stonekeep installation to reinstall from" : "Select your Stonekeep installation folder";
+#ifdef _WIN32
+        constexpr bool is_windows = true;
+#else
+        constexpr bool is_windows = false;
+#endif
+        const bool native = sk::NativePickerAvailable();
+        if (sk::UseBuiltInFileChooser(is_windows, sk::InGamescope(), native, sk::FileChooserPreference())) {
+            folder_browser_.Open(sk::CurrentLayout().root, title);
+            return;
+        }
+        if (!native) {
+            sk::Log().Warn("no file picker: neither zenity nor kdialog is on the PATH");
+            launcher_->SetStatus(sk::Tr("No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin."), 10.0);
+            return;
+        }
+        const std::string picked = trg::BrowseForFolder(sk::Tr(title));
         if (!picked.empty()) StartSearch(picked);
     }
 
@@ -564,7 +574,7 @@ private:
 
     // The selected folder may be the installation itself, a folder that holds it or one that holds several editions.
     void StartSearch(const std::string& source) {
-        if (task_.running() || play_.starting() || chooser_.active()) return;
+        if (task_.running() || play_.starting() || chooser_.active() || folder_browser_.active()) return;
         failure_title_.clear();
         failure_text_.clear();
         auto found = std::make_shared<sk::DiscoveryResult>();
@@ -732,6 +742,7 @@ private:
     std::vector<sk::Candidate> offered_;
     std::string search_folder_;
     sk::InstallChooser chooser_;
+    sk::FolderBrowser folder_browser_;
     std::string importing_;
     std::string failure_title_, failure_text_;
     SDL_Renderer* renderer_ = nullptr;
@@ -761,6 +772,7 @@ namespace sk {
 
 LauncherResult RunLauncher() {
     LauncherResult result;
+    SDL_SetAppMetadata(STONEKEEP_PROJECT_NAME, STONEKEEP_VERSION, "stonekeep-recompiled");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         sk::Log().Error(std::string("SDL_Init: ") + SDL_GetError());
         result.failed = true;

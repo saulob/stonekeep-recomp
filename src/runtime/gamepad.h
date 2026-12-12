@@ -104,6 +104,10 @@ void sk_pad_radial(float x, float y, float deadzone, float* out_x, float* out_y)
 /* The cursor's speed at full tilt of the right stick, in pixels of a 320-wide picture per second. */
 double sk_pad_cursor_speed(float magnitude, float speed);
 
+/* View and Menu held together, the second just pressed: the F10 menu's button chord, for a controller without a
+ * keyboard (Steam Deck in Gaming Mode). */
+int sk_pad_menu_chord(unsigned previous, unsigned buttons);
+
 #ifdef __cplusplus
 }
 #endif

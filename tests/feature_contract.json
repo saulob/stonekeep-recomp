@@ -1,0 +1,1649 @@
+{
+ "schema": 1,
+ "comment": "Every feature of the port, per platform: tools/linux_parity_report.py --write renders docs/LINUX_PARITY.md from it and --check fails when they differ, when an evidence file or pattern is missing, when a status is unknown, or when HEADLESS PASS or RUNTIME VERIFIED has no recorded run. Statuses: IMPLEMENTED (code and tests in the tree, not run in this state), HEADLESS PASS (its suites passed; \"run\" lists the recorded runs in \"runs\"), RUNTIME VERIFIED (checked in the running game by a person; run records it), PENDING (implemented, waiting for a run the tests cannot replace), BLOCKED (cannot be done or checked; reason says why), NOT APPLICABLE (a platform-only feature on the other platform). \"runs\" are the recorded validations: data \"edition\" runs read the files of the listed editions, data \"independent\" runs use synthetic fixtures. \"edition_results\" holds the import validation of every real installation on both platforms (tools/edition_matrix.py); the manifests must be identical.",
+ "features": [
+  {
+   "id": "native-runtime",
+   "name": "The lifted SK.EXE runs natively: dos32 host, guest memory, faults, game thread with a 256 MB stack; no Wine, Proton, DOSBox or emulator",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "hmi_host",
+     "file": "tests/hmi_host_tests.cpp",
+     "pattern": "dos32"
+    },
+    {
+     "suite": "sos_host",
+     "file": "tests/sos_host_tests.cpp",
+     "pattern": "TestInitDriverFollowsTheWatcomAbi"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "codegen",
+      "file": "tests/codegen_tests.c",
+      "pattern": "mov ax, \\[eax\\]"
+     }
+    ],
+    "reason": "Builds without warnings; the hosts, hooks and gates suites pass on every edition. Not started: running the game is manual (no game, launcher or window is started by the tests).",
+    "implementation": [
+     "src/runtime/main.cpp",
+     "third_party/pcrecomp/runtime/dos32/dos32.c"
+    ],
+    "run": [
+     "win-build",
+     "win-test",
+     "win-ctest",
+     "win-editions-unicorn",
+     "win-build-mve",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "PENDING",
+    "evidence": [
+     {
+      "suite": "codegen",
+      "file": "tests/codegen_tests.c",
+      "pattern": "mov ax, \\[eax\\]"
+     }
+    ],
+    "reason": "The game builds in Release without warnings, the compiler check and the SK.EXE comparisons pass, and the packaged program starts from the command line up to the installation check. The game itself has not been started on Linux.",
+    "implementation": [
+     "src/runtime/main.cpp",
+     "third_party/pcrecomp/runtime/dos32/dos32.c"
+    ],
+    "run": [
+     "lin-build",
+     "lin-test",
+     "lin-final-suite",
+     "lin-editions-full",
+     "lin-appimage"
+    ]
+   }
+  },
+  {
+   "id": "editions",
+   "name": "Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (ISO or BIN/CUE) with the official patch 1.2",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "discovery",
+     "file": "tests/discovery_tests.cpp",
+     "pattern": "TestEditions"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestPatchedInstallWithLooseIso"
+    },
+    {
+     "suite": "media",
+     "file": "tests/media_tests.cpp",
+     "pattern": "TestOfficialPatch"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "All six real sources (4 GOG, 2 retail) import into isolated folders, validate as their edition and give a SHA-256 manifest; the originals were compared before and after.",
+    "implementation": [
+     "config/game_versions.ini",
+     "src/core/install.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-import",
+     "win-editions-full",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "All six real sources import with manifests equal to Windows' and pass the same 13 checks each.",
+    "implementation": [
+     "config/game_versions.ini",
+     "src/core/install.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-import",
+     "lin-editions-full",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "importer-filesystem",
+   "name": "Importer and file access: depth-5 discovery, case-insensitive names, UTF-8 paths, the original installation never modified",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "discovery",
+     "file": "tests/discovery_tests.cpp",
+     "pattern": "TestDepth"
+    },
+    {
+     "suite": "storage",
+     "file": "tests/storage_tests.cpp",
+     "pattern": "TestUtf8PathsRoundTrip"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/core/paths.cpp",
+     "src/core/discovery.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-import",
+     "win-editions-full",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "Folder, ISO and BIN/CUE plus SK_P12.ZIP imports run on Linux; the German GOG tree keeps lower-case names and is read case-insensitively. A POSIX path of non-ASCII characters keeps all its bytes (TestUtf8PathsRoundTrip).",
+    "implementation": [
+     "src/core/paths.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-import",
+     "lin-editions-full",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "portable-layout",
+   "name": "Portable data: game/, user/ and logs/ beside the program (Windows) or the AppImage (Linux), $XDG_DATA_HOME/stonekeep-recompiled when that folder is read-only",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "storage",
+     "file": "tests/storage_tests.cpp",
+     "pattern": "TestLinuxLayout"
+    },
+    {
+     "suite": "storage",
+     "file": "tests/storage_tests.cpp",
+     "pattern": "TestPortableLayout"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/core/paths.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The layout tests pass, and a test AppImage kept its data beside itself, followed STONEKEEP_PORTABLE_DIR and fell back to XDG_DATA_HOME in a folder its user cannot write.",
+    "implementation": [
+     "src/core/paths.cpp",
+     "packaging/linux/AppRun"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-appimage"
+    ]
+   }
+  },
+  {
+   "id": "presenter",
+   "name": "Presenter: window, Windowed/Borderless Fullscreen (F11, Alt+Enter), monitor, VSync, Letterbox/Stretch, filters (F12), integer scaling, Vivid (F9), frame limit",
+   "scope": "global",
+   "shared": [],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "present",
+      "file": "tests/present_tests.cpp",
+      "pattern": "TestIntegerScalingIsWholeMultiples"
+     }
+    ],
+    "implementation": [
+     "src/runtime/present/present_win.c",
+     "src/runtime/present/present_d3d.c"
+    ],
+    "run": [
+     "win-test",
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "platform",
+      "file": "tests/platform_tests.cpp",
+      "pattern": "TestSdlKeysMatchTheWindowsCodes"
+     },
+     {
+      "suite": "present",
+      "file": "tests/present_tests.cpp",
+      "pattern": "TestMovieViewIsTheDecodersPicture"
+     }
+    ],
+    "reason": "present runs 487 checks on Linux (the one Direct3D shader check is Windows only). No window was opened.",
+    "implementation": [
+     "src/runtime/present/present_sdl.c",
+     "src/runtime/present/shaders/present.frag"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "enhanced-renderer",
+   "name": "Enhanced renderer: sprites recomposed on the GPU at the render resolution, cursor, fades",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "gfx_scene",
+     "file": "tests/gfx_scene_tests.cpp",
+     "pattern": "TestGpuComposesSpritesAtTheRenderResolution"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "gfx_scene runs 964 checks, including the GPU composition on a WARP device.",
+    "implementation": [
+     "src/runtime/present/scene_gpu_d3d11.c",
+     "src/runtime/present/present_scene.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite",
+     "win-scene-parity"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "All 964 gfx_scene checks pass on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used.",
+    "implementation": [
+     "src/runtime/present/scene_gpu_sdl.c",
+     "src/runtime/present/shaders/scene.frag"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-scene-parity"
+    ]
+   }
+  },
+  {
+   "id": "fmv",
+   "name": "Movies: 576x320 picture, video enhancements (block-edge softening, smoothing), subtitles",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "movie_clock",
+     "file": "tests/movie_clock_tests.cpp",
+     "pattern": "TestClock"
+    },
+    {
+     "suite": "video_pass",
+     "file": "tests/video_pass_tests.cpp",
+     "pattern": "video"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "present",
+      "file": "tests/present_tests.cpp",
+      "pattern": "TestMovieViewIsTheDecodersPicture"
+     },
+     {
+      "suite": "test_movie_decoders",
+      "file": "tests/test_movie_decoders.py",
+      "pattern": "test_every_movie_decodes_like_the_original"
+     },
+     {
+      "suite": "test_movie_decoders",
+      "file": "tests/test_movie_decoders.py",
+      "pattern": "test_every_cue_falls_inside_its_movie"
+     }
+    ],
+    "implementation": [
+     "src/runtime/present/present_video.c"
+    ],
+    "run": [
+     "win-test",
+     "win-ctest",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "test_movie_decoders",
+      "file": "tests/test_movie_decoders.py",
+      "pattern": "test_every_movie_decodes_like_the_original"
+     },
+     {
+      "suite": "test_movie_decoders",
+      "file": "tests/test_movie_decoders.py",
+      "pattern": "test_every_cue_falls_inside_its_movie"
+     },
+     {
+      "suite": "video_pass",
+      "file": "tests/video_pass_tests.cpp",
+      "pattern": "int main"
+     }
+    ],
+    "reason": "Sampled frames of every movie decode byte for byte like SK.EXE's own code at both video speeds, sampled audio chunks are fed to the sound ring like the original, the subtitle cues fall inside each movie and the video pass runs on lavapipe. No movie was played: picture, sound, synchronisation and skipping on screen are not verified.",
+    "implementation": [
+     "src/runtime/present/present_video_sdl.c",
+     "src/runtime/present/shaders/video_convert.frag"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-editions-full"
+    ]
+   }
+  },
+  {
+   "id": "audio",
+   "name": "Audio: SDL3 output and pacer, SDL3_mixer speech, FluidSynth with GeneralUser GS for the music",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "audio_portable",
+     "file": "tests/audio_portable_tests.c",
+     "pattern": "test_driver_policy"
+    },
+    {
+     "suite": "synth",
+     "file": "tests/synth_tests.cpp",
+     "pattern": "TestSoundFontRendersGeneralMidi"
+    },
+    {
+     "suite": "speech",
+     "file": "tests/speech_tests.cpp",
+     "pattern": "TestAWholeClipPlaysOnceAndCompletes"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "Mixer, limiter, pacer, synth, speech, Skip Dialogue and sos_host pass, and speech and sos_host pass on the real VOICES of every edition (the page tables of the French and German lines differ from the English ones). No sound was played.",
+    "implementation": [
+     "src/runtime/audio/sdl_audio.c",
+     "src/runtime/midi_out.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-voices",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The same suites pass on Linux (a heap overflow in the limiter test, found on Windows, is fixed), and speech and sos_host pass on the real VOICES of every edition. FluidSynth and SDL3_mixer are built from the pinned sources; no sound was played and the SoundFont path was not run on a device.",
+    "implementation": [
+     "src/runtime/audio/sdl_audio.c",
+     "tools/fetch-soundfont.sh"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-voices",
+     "lin-editions-full",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "cheats",
+   "name": "Cheats: Infinite Health, damage multiplier, unlock doors, No Clip",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "infinite_health",
+     "file": "tests/infinite_health_tests.cpp",
+     "pattern": "TestSwitchingLive"
+    },
+    {
+     "suite": "damage_multiplier",
+     "file": "tests/damage_multiplier_tests.cpp",
+     "pattern": "TestFactors"
+    },
+    {
+     "suite": "door_unlock",
+     "file": "tests/door_unlock_tests.cpp",
+     "pattern": "TestHook"
+    },
+    {
+     "suite": "noclip",
+     "file": "tests/noclip_tests.cpp",
+     "pattern": "TestWalls"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/noclip.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-unicorn",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The cheat suites pass, and tests/test_noclip.py (SK.EXE bytes under Unicorn) now runs on Linux.",
+    "implementation": [
+     "src/runtime/noclip.c"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-editions-full"
+    ]
+   }
+  },
+  {
+   "id": "gps-objectives",
+   "name": "Map & Objectives: compass, minimap, waypoints, routes, campaign objectives and gates",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "navigation",
+     "file": "tests/navigation_tests.c",
+     "pattern": "test_player_centred"
+    },
+    {
+     "suite": "waypoints",
+     "file": "tests/waypoint_tests.c",
+     "pattern": "test_routes"
+    },
+    {
+     "suite": "objectives",
+     "file": "tests/objective_tests.c",
+     "pattern": "test_party_has"
+    },
+    {
+     "suite": "gates",
+     "file": "tests/gates_tests.c",
+     "pattern": "test_runecaster_chain"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "navigation_overlay",
+      "file": "tools/nav_evidence.cpp",
+      "pattern": "self-test"
+     }
+    ],
+    "implementation": [
+     "src/runtime/objectives.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-objectives",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The navigation, waypoint, objective and gate suites pass, and on every edition's real floors the routes, the campaign replay and SK.EXE's party_has answers.",
+    "implementation": [
+     "src/runtime/objectives.c"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-objectives",
+     "lin-final-suite",
+     "lin-editions-full"
+    ]
+   }
+  },
+  {
+   "id": "save-editor",
+   "name": "Save Editor page: attributes, skills, floor, backups",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "TestAttributeEdits"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/launcher/save_editor_page.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The save_editor suite passes on Linux; the launcher page was not opened.",
+    "implementation": [
+     "src/launcher/save_editor_page.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-full",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "launcher",
+   "name": "Launcher pages, installation chooser, settings, About (platform name per platform)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestPagesDrawAt100150And225"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "STONEKEEP_PLATFORM_NAME"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/launcher/main.cpp"
+    ],
+    "run": [
+     "win-test",
+     "win-ctest",
+     "win-editions-full",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The launcher suite passes on Linux; the window was not opened.",
+    "implementation": [
+     "src/launcher/main.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-editions-full",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "file-picker",
+   "name": "Choosing the installation folder: the desktop dialog, or the launcher's own picker under Gamescope or without zenity/kdialog (STONEKEEP_FILE_CHOOSER)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "platform",
+     "file": "tests/platform_tests.cpp",
+     "pattern": "TestBuiltInFolderPicker"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/launcher/folder_browser.cpp",
+     "third_party/trg-launcher/src/platform.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The built-in picker is selected under Gamescope and walks real folders in the platform suite; it was not drawn on screen.",
+    "implementation": [
+     "src/launcher/folder_browser.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "f10-menu",
+   "name": "F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "launcher",
+     "file": "tests/test_launcher_contract.py",
+     "pattern": "test_every_setting_the_launcher_offers_reaches_the_game"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/overlay_panel.cpp"
+    ],
+    "run": [
+     "win-build",
+     "win-final-suite"
+    ],
+    "reason": "The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings."
+   },
+   "linux": {
+    "status": "PENDING",
+    "evidence": [],
+    "reason": "Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux.",
+    "implementation": [
+     "src/runtime/overlay_panel.cpp",
+     "third_party/imgui/backends/imgui_impl_sdlgpu3.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "keyboard-mouse",
+   "name": "Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "platform",
+     "file": "tests/platform_tests.cpp",
+     "pattern": "TestSdlKeysMatchTheWindowsCodes"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/present/present_win.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The SDL key tables match the Windows codes; no real keyboard or mouse input was tried.",
+    "implementation": [
+     "src/runtime/present/sdl_keys.c",
+     "src/runtime/present/present_sdl.c"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "gamepad",
+   "name": "Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "platform",
+     "file": "tests/platform_tests.cpp",
+     "pattern": "TestPadChordOpensTheMenuOnce"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/present/present_pad.c",
+     "src/runtime/gamepad.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected.",
+    "implementation": [
+     "src/runtime/present/present_pad_sdl.c",
+     "src/runtime/gamepad.c"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "localization",
+   "name": "Interface and game text in English, Brazilian Portuguese, French and German",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "l10n",
+     "file": "tests/l10n_tests.cpp",
+     "pattern": "TestLanguageTable"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "assets/translations/pt-BR.interface.txt"
+    ],
+    "run": [
+     "win-ctest",
+     "win-editions-unicorn",
+     "win-final-suite",
+     "win-editions-full"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "l10n, the translation tests and localization_unicorn pass, on every edition's real files.",
+    "implementation": [
+     "assets/translations/pt-BR.interface.txt"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-editions-full"
+    ]
+   }
+  },
+  {
+   "id": "bug-report",
+   "name": "Bug Report: the same Worker, privacy filter, crash summary, My reports (no real sends in tests)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "bug_report",
+     "file": "tests/bug_report_tests.cpp",
+     "pattern": "TestLogsAndCrash"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/launcher/http_post.cpp"
+    ],
+    "run": [
+     "win-test",
+     "win-ctest",
+     "win-editions-full",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server.",
+    "implementation": [
+     "src/launcher/http_post.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite",
+     "lin-editions-full"
+    ]
+   }
+  },
+  {
+   "id": "crash-report",
+   "name": "Crash report: report block in the log and stonekeep_NNN.crash.txt; a minidump on Windows only",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "bug_report",
+     "file": "tests/bug_report_tests.cpp",
+     "pattern": "TestLogsAndCrash"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/crash_guard.c"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "crash_guard",
+      "file": "tests/crash_guard_tests.cpp",
+      "pattern": "crash"
+     }
+    ],
+    "reason": "crash_guard runs a real fault, abort and stop in child processes and reads the report (15 checks). Linux has no minidump and none is faked.",
+    "implementation": [
+     "src/runtime/crash_guard_posix.c"
+    ],
+    "run": [
+     "lin-build",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "single-instance",
+   "name": "One game session at a time; the launcher sees a running game",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "platform",
+     "file": "tests/platform_tests.cpp",
+     "pattern": "TestOneSessionLock"
+    }
+   ],
+   "windows": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "implementation": [
+     "src/core/instance.cpp"
+    ],
+    "run": [
+     "win-ctest",
+     "win-final-suite"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [],
+    "reason": "The session lock suite passes with a second process refused.",
+    "implementation": [
+     "src/core/instance.cpp"
+    ],
+    "run": [
+     "lin-ctest",
+     "lin-final-suite"
+    ]
+   }
+  },
+  {
+   "id": "gpu-selection",
+   "name": "Graphics card list and choice",
+   "scope": "global",
+   "shared": [],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/common/sk_gpu.c"
+    ],
+    "run": [
+     "win-build"
+    ],
+    "reason": "It compiles without warnings; no suite enumerates adapters."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "reason": "Cards come from Vulkan; the choice reaches the driver through MESA_VK_DEVICE_SELECT and, for NVIDIA, PRIME render offload variables, and is skipped when the player set their own. No suite enumerates adapters.",
+    "implementation": [
+     "src/common/sk_gpu_vulkan.c"
+    ],
+    "run": [
+     "lin-build"
+    ]
+   }
+  },
+  {
+   "id": "monitors",
+   "name": "Monitor list, work area and DPI",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestLabelsAndChoices"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/common/sk_monitors.c"
+    ],
+    "run": [
+     "win-build"
+    ],
+    "reason": "It compiles without warnings; the launcher suite covers the labels only."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "reason": "SDL displays; on Wayland the compositor places the window, so the remembered position is not applied there. Compiled; no display was opened.",
+    "implementation": [
+     "src/common/sk_monitors_sdl.c"
+    ],
+    "run": [
+     "lin-build"
+    ]
+   }
+  },
+  {
+   "id": "packaging",
+   "name": "Release artifacts: Windows x64 ZIP and Linux x86_64 AppImage with SHA-256, no game data, saves, logs, local paths or debug symbols",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "tests/test_linux_port.py",
+     "file": "tests/test_linux_port.py",
+     "pattern": "test_packages_exclude_the_players_data"
+    }
+   ],
+   "windows": {
+    "status": "PENDING",
+    "evidence": [],
+    "reason": "tools/package.ps1 and tools/package-release.ps1 are not run (packaging needs authorisation).",
+    "implementation": [
+     "tools/package.ps1",
+     "tools/package-release.ps1"
+    ]
+   },
+   "linux": {
+    "status": "HEADLESS PASS",
+    "evidence": [
+     {
+      "suite": "headless-test",
+      "file": "packaging/linux/headless-test.sh",
+      "pattern": "every start mode ran headless"
+     }
+    ],
+    "reason": "A test AppImage was built, not a release: no ELF needs more than glibc 2.29, the program carries DT_RPATH, the runtime is the pinned one and every start mode works without FUSE. The launcher was not opened.",
+    "implementation": [
+     "tools/package-linux.sh",
+     "packaging/linux/AppRun"
+    ],
+    "run": [
+     "lin-appimage"
+    ]
+   }
+  },
+  {
+   "id": "steam-deck",
+   "name": "Steam Deck: Gaming Mode (Gamescope), controller-only use, built-in folder picker, View + Menu for F10",
+   "scope": "linux",
+   "shared": [],
+   "windows": {
+    "status": "NOT APPLICABLE",
+    "evidence": [],
+    "reason": "Steam Deck runs Linux; the Windows build is not offered there.",
+    "implementation": []
+   },
+   "linux": {
+    "status": "PENDING",
+    "evidence": [
+     {
+      "suite": "platform",
+      "file": "tests/platform_tests.cpp",
+      "pattern": "TestBuiltInFolderPicker"
+     }
+    ],
+    "reason": "Implemented for Gamescope (GAMESCOPE_WAYLAND_DISPLAY selects the built-in picker; the pad chord replaces F10); the platform suite covers them and how the picture fits 1280x800. Not validated: no Steam Deck hardware was available.",
+    "implementation": [
+     "src/launcher/folder_browser.cpp"
+    ],
+    "run": [
+     "lin-ctest"
+    ]
+   }
+  }
+ ],
+ "editions": [
+  {
+   "id": "gog-en",
+   "name": "GOG.com English v1.2"
+  },
+  {
+   "id": "gog-fr",
+   "name": "GOG.com French v1.2"
+  },
+  {
+   "id": "gog-de",
+   "name": "GOG.com German v1.2"
+  },
+  {
+   "id": "gog-ptbr",
+   "name": "GOG.com Brazilian Portuguese v1.2"
+  },
+  {
+   "id": "retail-en",
+   "name": "Retail CD-ROM English v1.0 (patched to 1.2 by the import)"
+  }
+ ],
+ "edition_sources": [
+  {
+   "id": "EnglishGOG",
+   "edition": "gog-en",
+   "label": "GOG English folder"
+  },
+  {
+   "id": "French",
+   "edition": "gog-fr",
+   "label": "GOG French folder"
+  },
+  {
+   "id": "German",
+   "edition": "gog-de",
+   "label": "GOG German folder"
+  },
+  {
+   "id": "Portuguese_Brazilian",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese folder"
+  },
+  {
+   "id": "Stonekeep-Preinstalled/C/STONEK",
+   "edition": "retail-en",
+   "label": "Retail: installed copy with the ISO image"
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/STONKEEP",
+   "edition": "retail-en",
+   "label": "Retail: BIN/CUE image with SK_P12.ZIP"
+  }
+ ],
+ "runs": {
+  "win-build": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\build.ps1 (relift: fingerprint 70309bd5cc51, 27 files, 9794 functions, 0 errors; 0 warnings)"
+  },
+  "win-test": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1"
+  },
+  "win-platform": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 -PlatformOnly"
+  },
+  "win-ctest": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "ctest --test-dir build/cmake/tests (the 46 project suites, --timeout 300)"
+  },
+  "win-editions-import": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (discover, import, validate, SHA-256 manifest of 6 sources)"
+  },
+  "win-editions-voices": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (speech and sos_host on the real VOICES of each import)"
+  },
+  "win-editions-objectives": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (objectives_retail)"
+  },
+  "win-editions-unicorn": {
+   "platform": "windows",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (noclip, localization and campaign under Unicorn, research environment)"
+  },
+  "lin-build": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/build.sh --jobs 4 --skip-lift, and --release (DcpFocalBuild, Ubuntu 20.04, glibc 2.31; 0 warnings)"
+  },
+  "lin-test": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh --jobs 4"
+  },
+  "lin-ctest": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "ctest --preset linux-clang-tests (34 suites)"
+  },
+  "lin-editions-import": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> (discover, import, validate, SHA-256 manifest of 6 sources)"
+  },
+  "lin-editions-voices": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> (speech and sos_host on the real VOICES of each import)"
+  },
+  "lin-editions-objectives": {
+   "platform": "linux",
+   "date": "2026-12-11",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> (objectives_retail)"
+  },
+  "win-build-mve": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\build.ps1 (relift 9ecb1b22a6af with the half-height movie decoder fixed, -fixup-byte-word-insts=false; 0 warnings)"
+  },
+  "lin-scene-parity": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh --scene-parity against the Direct3D 11 dumps (244 pictures, 0 unexplained pixels)"
+  },
+  "win-final-suite": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 (50/50 CTest, 266 Python with 42 skipped, Worker 13/13, 0 warnings)"
+  },
+  "win-scene-parity": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 -SceneParity (244 pictures, 0 unexplained pixels)"
+  },
+  "win-editions-full": {
+   "platform": "windows",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (13 checks on each of the six sources)"
+  },
+  "lin-final-suite": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/test.sh (50/50 CTest on lavapipe 24.1.7, 266 Python with 66 skipped, Worker 13/13, 0 compiler warnings)"
+  },
+  "lin-editions-full": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> (13 checks on each of the six sources)"
+  },
+  "lin-appimage": {
+   "platform": "linux",
+   "date": "2026-12-12",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools/package-linux.sh into a private folder (Release build, 0 warnings; a test image, not a release) and packaging/linux/headless-test.sh"
+  }
+ },
+ "edition_results": {
+  "windows": {
+   "date": "2026-12-12",
+   "originals_untouched": true,
+   "tool": "tools/edition_matrix.py",
+   "sources": [
+    {
+     "source": "EnglishGOG",
+     "edition": "gog-en",
+     "ok": true,
+     "version": "GOG.com English v1.2",
+     "files": 206,
+     "bytes": 606333906,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "2d82ba8a94f21e1c40905544b156ce4d8d2366a0c1edf3d1e06dadd9984215a3",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "French",
+     "edition": "gog-fr",
+     "ok": true,
+     "version": "GOG.com French v1.2",
+     "files": 202,
+     "bytes": 606253030,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "1d85f2c642159cb7ba4c6dac003fecb7e1cd3c1fbb8e63bf7195eb5fc1ee5460",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "German",
+     "edition": "gog-de",
+     "ok": true,
+     "version": "GOG.com German v1.2",
+     "files": 202,
+     "bytes": 621626724,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "67542a460060eb9af057cb332e64a7bdcf0f02aaf069fa1a84a0a1e888512f09",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Portuguese_Brazilian",
+     "edition": "gog-ptbr",
+     "ok": true,
+     "version": "GOG.com Brazilian Portuguese v1.2",
+     "files": 208,
+     "bytes": 606398405,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "5e5b231a0319b3e79c38f758a7fb3528fc53b5136bd8f47491a7b6f5207250a9",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep-Preinstalled/C/STONEK",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.0",
+     "files": 136,
+     "bytes": 575287313,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "8dd4e3cd5ba34d02721aaa651cde9fb0f8da0079fab756f6b98e7584a449a3be",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/STONKEEP",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.0",
+     "files": 208,
+     "bytes": 606342776,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "e528974de406b4f0704ce06898b7d6b480b9789bf6d4377375f97cd349929684",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    }
+   ]
+  },
+  "linux": {
+   "date": "2026-12-12",
+   "originals_untouched": true,
+   "tool": "tools/edition_matrix.py",
+   "sources": [
+    {
+     "source": "EnglishGOG",
+     "edition": "gog-en",
+     "ok": true,
+     "version": "GOG.com English v1.2",
+     "files": 206,
+     "bytes": 606333906,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "2d82ba8a94f21e1c40905544b156ce4d8d2366a0c1edf3d1e06dadd9984215a3",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "French",
+     "edition": "gog-fr",
+     "ok": true,
+     "version": "GOG.com French v1.2",
+     "files": 202,
+     "bytes": 606253030,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "1d85f2c642159cb7ba4c6dac003fecb7e1cd3c1fbb8e63bf7195eb5fc1ee5460",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "German",
+     "edition": "gog-de",
+     "ok": true,
+     "version": "GOG.com German v1.2",
+     "files": 202,
+     "bytes": 621626724,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "67542a460060eb9af057cb332e64a7bdcf0f02aaf069fa1a84a0a1e888512f09",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Portuguese_Brazilian",
+     "edition": "gog-ptbr",
+     "ok": true,
+     "version": "GOG.com Brazilian Portuguese v1.2",
+     "files": 208,
+     "bytes": 606398405,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "5e5b231a0319b3e79c38f758a7fb3528fc53b5136bd8f47491a7b6f5207250a9",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep-Preinstalled/C/STONEK",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.0",
+     "files": 136,
+     "bytes": 575287313,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "8dd4e3cd5ba34d02721aaa651cde9fb0f8da0079fab756f6b98e7584a449a3be",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/STONKEEP",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.0",
+     "files": 208,
+     "bytes": 606342776,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "e528974de406b4f0704ce06898b7d6b480b9789bf6d4377375f97cd349929684",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    }
+   ]
+  }
+ }
+}

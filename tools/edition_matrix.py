@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Per-edition validation of the real installations, the same on Windows and Linux.
+
+    python tools/edition_matrix.py --validate <stonekeep_validate> --editions-root <folder> --work <temp folder> --out <json>
+
+For every edition the importer recognises it discovers the installation, imports it into a folder under --work, validates the
+import, lists every imported file with its SHA-256 (stonekeep_validate --manifest) and checks that the originals were not
+touched (size and modification time of every file under the editions root, before and after). The JSON written to --out is what
+tests/feature_contract.json cites; --compare checks a Windows and a Linux result against each other.
+
+Nothing here starts the game. Only folders this script created under --work are ever removed, and only when they hold its marker."""
+import argparse
+import json
+import os
+import shlex
+import subprocess
+import sys
+import time
+
+MARKER = ".stonekeep-edition-matrix"
+EDITIONS = (
+    ("gog-en", "GOG English", "EnglishGOG"),
+    ("gog-fr", "GOG French", "French"),
+    ("gog-de", "GOG German", "German"),
+    ("gog-ptbr", "GOG Brazilian Portuguese", "Portuguese_Brazilian"),
+    ("retail-en", "Retail CD-ROM English (installed copy + ISO)", "Stonekeep-Preinstalled/C/STONEK"),
+    ("retail-en", "Retail CD-ROM English (CUE + SK_P12.ZIP)", "Stonekeep_1995/stonkeep/STONKEEP"),
+)
+
+
+def snapshot(root):
+    state = {}
+    for folder, subfolders, names in os.walk(root):
+        subfolders.sort()
+        for name in names:
+            path = os.path.join(folder, name)
+            try:
+                info = os.stat(path)
+            except OSError:
+                continue
+            state[os.path.relpath(path, root)] = (info.st_size, info.st_mtime_ns)
+    return state
+
+
+def run(command, timeout):
+    started = time.time()
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "", "timeout after %d s" % timeout, time.time() - started
+    except OSError as error:
+        return 127, "", "%s: %s" % (command[0], error), time.time() - started
+    return done.returncode, done.stdout, done.stderr, time.time() - started
+
+
+def inside(path, folder):
+    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    try:
+        return path != folder and os.path.commonpath([path, folder]) == folder
+    except ValueError:
+        return False
+
+
+def remove_own_folder(path, work):
+    """Removes a folder this script made: inside --work, holding the marker, and never the work folder itself."""
+    if not (inside(path, work) and os.path.isfile(os.path.join(path, MARKER))):
+        raise RuntimeError("refusing to remove %s" % path)
+    for folder, subfolders, names in os.walk(path, topdown=False):
+        for name in names:
+            os.chmod(os.path.join(folder, name), 0o600)
+            os.remove(os.path.join(folder, name))
+        for name in subfolders:
+            os.rmdir(os.path.join(folder, name))
+    os.rmdir(path)
+
+
+def find_ignoring_case(base, *parts):
+    """The path under base whose names match parts regardless of case (a German GOG import keeps its lower-case names)."""
+    path = base
+    for part in parts:
+        match = next((name for name in sorted(os.listdir(path)) if name.lower() == part.lower()), part) if os.path.isdir(path) else part
+        path = os.path.join(path, match)
+    return path
+
+
+def run_checks(checks, installed, edition, timeout):
+    """Runs each NAME=command against the imported edition; the game folder reaches the tests as the environment they read."""
+    environment = dict(os.environ, STONEKEEP_GAME=installed, STONEKEEP_GAME_DIR=installed,
+                       STONEKEEP_VOICES=find_ignoring_case(installed, "CD", "DATA", "VOICES"), STONEKEEP_VOICES_EDITION=edition,
+                       STONEKEEP_L10N_PREPARED=os.path.dirname(installed))
+    music = find_ignoring_case(installed, "CD", "IDATA", "TESTMIDI.HMP")
+    if os.path.isfile(music):
+        environment["STONEKEEP_HMP"] = music
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    results = {}
+    for name, command in checks:
+        started = time.time()
+        if not os.path.isabs(command[0]) and os.path.isfile(os.path.join(repo, command[0])):
+            command = [os.path.join(repo, command[0])] + command[1:]
+        try:
+            done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=timeout, env=environment, cwd=repo)
+            code, text = done.returncode, done.stdout + done.stderr
+        except (subprocess.TimeoutExpired, OSError) as error:
+            code, text = 124, str(error)
+        lines = [line for line in text.strip().splitlines() if line.strip()]
+        results[name] = {"ok": code == 0, "seconds": round(time.time() - started, 1), "last": lines[-1][:160] if lines else ""}
+    return results
+
+
+def parse_import(text):
+    values = {}
+    for line in text.splitlines():
+        if ": " in line:
+            key, value = line.split(": ", 1)
+            values[key.strip()] = value.strip()
+    return values
+
+
+def validate_edition(validate, root, edition, label, tail, work, keep, timeout, checks):
+    parent = os.path.join(work, "%s-%s" % (edition, tail.replace("/", "_")))
+    result = {"edition": edition, "label": label, "source": tail, "ok": False}
+    native_tail = tail.replace("/", "\\") if os.name == "nt" else tail
+    os.makedirs(work, exist_ok=True)
+    if os.path.exists(parent):
+        result["error"] = "the import folder already exists: " + parent
+        return result
+    os.makedirs(parent)
+    with open(os.path.join(parent, MARKER), "w") as handle:
+        handle.write("created by tools/edition_matrix.py\n")
+    installed = os.path.join(parent, "prepared", edition)  # the layout the localization checks read
+    try:
+        command = [validate, "--source", root, "--edition", edition, "--root", native_tail, "--import-to", installed,
+                   "--staging", os.path.join(parent, "staging")]
+        code, out, err, seconds = run(command, timeout)
+        imported = parse_import(out)
+        result.update(import_ok=imported.get("import ok") == "yes", version=imported.get("version", ""),
+                      original=imported.get("original", ""), official_patch_added=imported.get("official patch added") == "yes",
+                      cd_extracted=imported.get("cd extracted from image") == "yes", import_seconds=round(seconds, 1))
+        if code != 0 or not result["import_ok"]:
+            result["error"] = (imported.get("error") or err or out or "exit code %d" % code)[-400:]
+            return result
+        code, out, err, seconds = run([validate, "--install", installed], timeout)
+        checked = parse_import(out)
+        result.update(install_ok=checked.get("ok") == "yes", install_id=checked.get("id", ""),
+                      exe_sha256=checked.get("SK.EXE SHA-256", ""))
+        if code != 0 or not result["install_ok"] or result["install_id"] != edition:
+            result["error"] = "the imported folder does not validate as %s: %s" % (edition, (out + err)[-300:])
+            return result
+        code, out, err, seconds = run([validate, "--manifest", installed], max(timeout, 1800))
+        last = out.strip().splitlines()[-1] if out.strip() else ""
+        if code != 0 or not last.startswith("manifest: "):
+            result["error"] = "manifest failed: " + (err or out)[-300:]
+            return result
+        digest, files, size = last[len("manifest: "):].split()
+        result.update(manifest=digest, files=int(files.split("=")[1]), bytes=int(size.split("=")[1]), ok=True)
+        if checks:
+            result["checks"] = run_checks(checks, installed, edition, timeout)
+            result["ok"] = all(item["ok"] for item in result["checks"].values())
+        return result
+    finally:
+        if not keep:
+            remove_own_folder(parent, work)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--validate", help="the stonekeep_validate executable")
+    parser.add_argument("--editions-root", help="the folder holding the original installations (read only)")
+    parser.add_argument("--work", help="a folder outside the repository for the imports")
+    parser.add_argument("--out", help="the JSON result")
+    parser.add_argument("--platform", default="windows" if os.name == "nt" else "linux")
+    parser.add_argument("--timeout", type=int, default=900)
+    parser.add_argument("--check", action="append", default=[], metavar="NAME=COMMAND",
+                        help="a command run on every imported edition with STONEKEEP_GAME, STONEKEEP_GAME_DIR and STONEKEEP_VOICES set")
+    parser.add_argument("--keep", action="store_true", help="keep the imported folders under --work")
+    parser.add_argument("--compare", nargs=2, metavar=("A.json", "B.json"))
+    args = parser.parse_args()
+    if args.compare:
+        a, b = (json.load(open(path, encoding="utf-8")) for path in args.compare)
+        rows, bad = [], 0
+        for left, right in zip(a["editions"], b["editions"]):
+            same = left.get("manifest") and left.get("manifest") == right.get("manifest")
+            bad += not same
+            rows.append("%-10s %-48s %s" % (left["edition"], left["label"], "identical" if same else "DIFFERENT"))
+        print("\n".join(rows))
+        return 1 if bad or len(a["editions"]) != len(b["editions"]) else 0
+    if not (args.validate and args.editions_root and args.work and args.out):
+        parser.error("--validate, --editions-root, --work and --out are needed")
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if os.path.realpath(args.work) == os.path.realpath(repo) or inside(args.work, repo):
+        parser.error("--work must be outside the repository")
+    args.validate = os.path.abspath(args.validate)
+    checks = [(item.split("=", 1)[0], shlex.split(item.split("=", 1)[1])) for item in args.check]
+    root = os.path.abspath(args.editions_root)
+    before = snapshot(root)
+    results = []
+    for edition, label, tail in EDITIONS:
+        print("== %s: %s" % (edition, label), flush=True)
+        result = validate_edition(args.validate, root, edition, label, tail, args.work, args.keep, args.timeout, checks)
+        failed = [name for name, item in result.get("checks", {}).items() if not item["ok"]]
+        print("   %s" % ("ok" if result["ok"] else "FAILED: " + (result.get("error") or "checks " + ", ".join(failed))), flush=True)
+        results.append(result)
+    untouched = snapshot(root) == before
+    summary = {"platform": args.platform, "date": time.strftime("%Y-%m-%d"), "originals_untouched": untouched,
+               "editions": results, "passed": untouched and all(r["ok"] for r in results)}
+    with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(summary, handle, indent=1)
+        handle.write("\n")
+    print("originals untouched: %s; %d/%d imports validated" % (untouched, sum(r["ok"] for r in results), len(results)))
+    return 0 if summary["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

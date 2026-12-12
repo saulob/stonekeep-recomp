@@ -146,3 +146,8 @@ void sk_pad_update(sk_pad_state_t* s, const sk_pad_config_t* c, const sk_pad_inp
     s->mouse_buttons = buttons;
     out->mouse_buttons = buttons;
 }
+
+int sk_pad_menu_chord(unsigned previous, unsigned buttons) {
+    const unsigned chord = SK_PAD_BIT_BACK | SK_PAD_BIT_START;
+    return (buttons & chord) == chord && (previous & chord) != chord;
+}

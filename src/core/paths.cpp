@@ -15,31 +15,25 @@
 namespace sk {
 namespace {
 
-std::wstring Utf8ToWide(const std::string& text) {
 #ifdef _WIN32
+std::wstring Utf8ToWide(const std::string& text) {
     if (text.empty()) return {};
     int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, nullptr, 0);
     if (n <= 0) return {};
     std::wstring out(static_cast<size_t>(n - 1), L'\0');
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, out.data(), n);
     return out;
-#else
-    return std::wstring(text.begin(), text.end());
-#endif
 }
 
 std::string WideToUtf8(const std::wstring& text) {
-#ifdef _WIN32
     if (text.empty()) return {};
     int n = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, nullptr, 0, nullptr, nullptr);
     if (n <= 0) return {};
     std::string out(static_cast<size_t>(n - 1), '\0');
     WideCharToMultiByte(CP_UTF8, 0, text.c_str(), -1, out.data(), n, nullptr, nullptr);
     return out;
-#else
-    return std::string(text.begin(), text.end());
-#endif
 }
+#endif
 
 }
 
@@ -195,11 +189,19 @@ std::filesystem::path SessionDirFor(const std::string& version_id) {
 }
 
 std::string PathToUtf8(const std::filesystem::path& path) {
+#ifdef _WIN32
     return WideToUtf8(path.wstring());
+#else
+    return path.string();
+#endif
 }
 
 std::filesystem::path PathFromUtf8(const std::string& text) {
+#ifdef _WIN32
     return std::filesystem::path(Utf8ToWide(text));
+#else
+    return std::filesystem::path(text);
+#endif
 }
 
 std::filesystem::path Absolute(const std::filesystem::path& path) {

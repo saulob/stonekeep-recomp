@@ -22,7 +22,7 @@ except ImportError as error:
     raise unittest.SkipTest("use the research environment (tools/setup.ps1 -Research): %s" % error)
 
 GAME = os.environ.get("STONEKEEP_GAME") or sk_maps.default_game_dir()
-EXE = os.path.join(GAME, "SK.EXE")
+EXE = sk_maps.game_exe(GAME)
 START, RUNECASTER, CARRIER = (2, 7), (11, 14), (21, 5)
 KEY_TYPE, OTHER_KEY = 158, 159
 PUSH_EDGES = ((10, 4), (10, 11), (22, 13))
@@ -264,10 +264,14 @@ class IceTests(unittest.TestCase):
         self.assertIn("HAM3 = %d" % HAM3, text)
 
 
+# The research environment: build/research-venv, or the one STONEKEEP_RESEARCH_PYTHON belongs to.
+RESEARCH = os.environ.get("STONEKEEP_RESEARCH_PYTHON")
+RESEARCH = os.path.dirname(os.path.dirname(RESEARCH)) if RESEARCH else os.path.join(ROOT, "build", "research-venv")
+
+
 @unittest.skipUnless(os.path.isfile(EXE), "the installed game is not here")
-@unittest.skipUnless(os.path.normcase(os.path.realpath(sys.prefix)) ==
-                     os.path.normcase(os.path.realpath(os.path.join(ROOT, "build", "research-venv"))),
-                     "requires build/research-venv")
+@unittest.skipUnless(os.path.normcase(os.path.realpath(sys.prefix)) == os.path.normcase(os.path.realpath(RESEARCH)),
+                     "requires the research environment (build/research-venv)")
 class CampaignFixture(unittest.TestCase):
     def floor(self, level):
         return sk_gates.floor_of(None, level, EXE, GAME, geometry_only=True)

@@ -185,8 +185,14 @@ typedef struct {
 } dos32_virtual_files;
 extern const dos32_virtual_files* dos32_virtual;
 
-/* Windows: called with the EXCEPTION_POINTERS of a fault dos32 treats as fatal, before it reports the fault itself. A
- * host crash reporter writes its report and ends the process here; if it returns, dos32 reports and ends it. */
+/* Called with the fault dos32 treats as fatal, before it reports the fault itself: EXCEPTION_POINTERS on Windows, a
+ * dos32_posix_fault elsewhere. A host crash reporter writes its report and ends the process here; if it returns, dos32
+ * reports and ends it. */
+typedef struct {
+    int signal;
+    void* info;     /* siginfo_t* */
+    void* context;  /* ucontext_t* */
+} dos32_posix_fault;
 extern void (*dos32_on_fault)(void* exception_pointers);
 
 /* The guest registers and lifted function at a fault, as dos32's own report prints them: for a host's report. */

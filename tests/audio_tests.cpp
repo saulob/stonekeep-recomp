@@ -290,7 +290,7 @@ void TestSampleFormatsAndChannels() {
 void TestLimiterScalesPeaksAndLeavesQuietAudioAlone() {
     audio_limiter_t limiter;
     audio_limiter_init(&limiter);
-    std::vector<float> scratch(4096);
+    std::vector<float> scratch(8192);
     std::vector<float> quiet(2 * 1024, 0.5f);
     const std::vector<float> original = quiet;
     audio_limiter_process(&limiter, quiet.data(), 1024, 48000, scratch.data());

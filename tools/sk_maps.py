@@ -51,9 +51,17 @@ def default_game_dir():
         if os.path.isdir(root):
             candidates.extend(os.path.join(root, name) for name in sorted(os.listdir(root)) if name != "gog-en")
     for candidate in candidates:
-        if any(os.path.isfile(os.path.join(candidate, *exe)) for exe in (("SK.EXE",), ("PATCH", "SK_V12.EXE"))):
+        if os.path.isfile(game_exe(candidate)):
             return candidate
     return candidates[0]
+
+
+def game_exe(game):
+    """SK.EXE of a prepared edition: at the root for the GOG English folder, in PATCH as SK_V12.EXE for the others."""
+    for parts in (("SK.EXE",), ("PATCH", "SK_V12.EXE")):
+        if os.path.isfile(os.path.join(game, *parts)):
+            return os.path.join(game, *parts)
+    return os.path.join(game, "SK.EXE")
 
 
 def capture_folders(root):

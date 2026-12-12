@@ -1,5 +1,5 @@
 /* The F10 settings panel, the frame counter, the compass, the minimap, the objective's waypoint and the Map & Objectives
- * panel: Dear ImGui on the presenter's own Direct3D 11 device, drawn into the back buffer after the scaled picture
+ * panel: Dear ImGui on the presenter's own device (Direct3D 11, SDL GPU on Linux), drawn into the back buffer after the scaled picture
  * (Trespasser's debug_menu_panel). Input never reaches ImGui: the menu's state is settings_menu.c's, the map panel's
  * waypoint.c's, and the panels only record where they can be clicked. */
 #ifndef SK_OVERLAY_PANEL_H
@@ -12,9 +12,15 @@
 #include "settings_menu.h"
 #include "waypoint.h"
 
+#ifdef _WIN32
 struct ID3D11Device;
 struct ID3D11DeviceContext;
 struct ID3D11RenderTargetView;
+#else
+struct SDL_GPUDevice;
+struct SDL_GPUCommandBuffer;
+struct SDL_GPUTexture;
+#endif
 
 #define OP_HELP_LINES 2
 
@@ -90,8 +96,14 @@ typedef struct {
 extern "C" {
 #endif
 
+#ifdef _WIN32
 void op_draw(struct ID3D11Device* device, struct ID3D11DeviceContext* context, struct ID3D11RenderTargetView* target,
              int bb_w, int bb_h, const op_frame_t* frame);
+#else
+/* A render pass of its own over `target` (target_format: its SDL_GPUTextureFormat), recorded on cmd after the picture's. */
+void op_draw(struct SDL_GPUDevice* device, struct SDL_GPUCommandBuffer* cmd, struct SDL_GPUTexture* target,
+             int target_format, int bb_w, int bb_h, const op_frame_t* frame);
+#endif
 /* The panel lets go of the device: before it is released or replaced. */
 void op_release(void);
 /* Maps the English text the panel itself draws (a default title, an enemy without a name, the compass letters as

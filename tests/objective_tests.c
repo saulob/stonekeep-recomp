@@ -216,7 +216,9 @@ static void test_party_has(void) {
     CHECK(checksum(&g) == before, "guest memory is only read");
 }
 
-/* SK.EXE's own answers (tools/unicorn/party_has_cases.py): every type over each recorded inventory. */
+/* SK.EXE's own answers over recorded inventories (tools/unicorn/party_has_cases.py, which marks a type it did not ask). */
+#define PARTY_NOT_ASKED 0xFF
+
 static void test_party_has_retail(void) {
     const char* path = getenv("STONEKEEP_PARTY_CASES");
     if (!path || !path[0]) {
@@ -241,6 +243,7 @@ static void test_party_has_retail(void) {
             break;
         }
         for (int t = 0; t < OB_TYPES; t++) {
+            if (answers[t] == PARTY_NOT_ASKED) continue;
             const int port = ob_party_has(&m, t);
             CHECK(port == answers[t], "case %u, type %d: the port says %d, SK.EXE %d", c, t, port, answers[t]);
             agree += port == answers[t];

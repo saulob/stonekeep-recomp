@@ -113,6 +113,7 @@ typedef int LONG;
 #define _S_IREAD 0444
 #define _S_IWRITE 0222
 #define _A_SUBDIR 0x10
+typedef long _fsize_t;
 
 /* DOS names have no case and Linux's do: each part of the path as it is
  * spelt on disk, where one is there. A part that is not (a file about to be
@@ -1952,6 +1953,10 @@ static void on_signal(int sig, siginfo_t* si, void* uc) {
 #else
     (void)uc;
 #endif
+    if (dos32_on_fault) {
+        dos32_posix_fault fault = { sig, si, uc };
+        dos32_on_fault(&fault);
+    }
     fault_report(strsignal(sig), (uintptr_t)si->si_addr, access);
     _exit(3);
 }

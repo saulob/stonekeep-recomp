@@ -1,6 +1,12 @@
 # Stonekeep Recompiled
 
-Static native recompilation of **Stonekeep** (Interplay, 1995) for Windows x64.
+[![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
+![Windows](https://img.shields.io/badge/Windows%20x64-supported-2f7a46?style=for-the-badge)
+![Linux](https://img.shields.io/badge/Linux%20x86__64-experimental-c08a1e?style=for-the-badge)
+![Steam Deck](https://img.shields.io/badge/Steam%20Deck-experimental-c08a1e?style=for-the-badge)
+
+Static native recompilation of **Stonekeep** (Interplay, 1995) for Windows x64, with an experimental native Linux x86_64
+and Steam Deck build (no Wine, no Proton; see [docs/LINUX.md](docs/LINUX.md)).
 The original DOS/4GW program is analysed and lifted at build time and linked
 against a native runtime; DOSBox, CPU emulation, JITs and virtual machines are
 not used to run the game.
@@ -48,7 +54,8 @@ Implemented:
   movies) and Enter (pause speech) can be bound to any button in the launcher.
   With Skip Dialogue on, A or Space also advances a dialogue page or skips a movie.
   Windows' own key messages for the controller are dropped, so touching it never
-  ends a movie.
+  ends a movie. View + Menu pressed together opens and closes the F10 menu. On Linux any
+  gamepad SDL3 knows is read with the same layout, by button position.
 - Launcher (TRG, the author's other ports): Play, Display, Graphics, Gameplay, Cheats,
   Save Editor, Controls, Bug Report and About, Sponsor on GitHub, one settings.ini for the launcher, the
   game and its F10 menu.
@@ -129,7 +136,8 @@ assets/translations/README.md.
 
 ## Requirements
 
-- Windows 10/11 x64.
+- Windows 10/11 x64, or (experimental) Linux x86_64 with glibc 2.31 or newer and a Vulkan driver, or a Steam Deck:
+  see [docs/LINUX.md](docs/LINUX.md) for the Linux build, the AppImage and what has been checked.
 - A GOG.com installation of Stonekeep: English (build id `58502334408914892`), French, German
   or Brazilian Portuguese. The executable that is run, SK.EXE or PATCH\SK_V12.EXE, has SHA-256
   `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2`. Alternatively a retail CD-ROM install with its
@@ -156,6 +164,7 @@ points at an installation or at a folder that contains one: `SK.EXE` or
 launcher uses ([docs/install-discovery.md](docs/install-discovery.md)). Without it the
 script looks at the launcher settings, the editions already prepared, the GOG registry entry
 and the usual GOG folders.
+On Linux, `bash tools/build.sh` and `bash tools/test.sh` are the counterparts ([docs/LINUX.md](docs/LINUX.md)).
 `-SkipLift`, `-ForceLift`, `-Configuration Release` (its own build directory,
 `build\cmake\clang64-release`), `-Clean` (only the selected build directory) and `-NoStage` are available. `tools\test.ps1` runs the headless tests; with `-BootGamePath` it also
 boots a private copy of the game headlessly and requires a lit frame.
@@ -192,7 +201,8 @@ and sends only the fields shown in the preview. On Windows a crashed session als
 a `stonekeep_NNN.dmp` beside its log; the page marks that log **Crash detected** and
 offers **Attach crash report**, on by default. A crash dump can contain process memory
 used for diagnostics and is not filtered like the log, so untick it if you would rather
-not send it. The details are in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
+not send it. On Linux a crashed session writes the text report `stonekeep_NNN.crash.txt` only, with no dump to
+attach. The details are in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
 
 ### Save Editor
 

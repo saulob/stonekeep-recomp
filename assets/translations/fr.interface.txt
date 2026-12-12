@@ -616,3 +616,17 @@ Tower 4	Tour 4
 Tower Nook	Recoin de la tour
 End Game	Fin du jeu
 Changing floors does not update story progression or quest objectives.	Changer d'étage ne met pas à jour la progression de l'histoire ni les objectifs de quête.
+Up	Haut
+Program folder	Dossier du programme
+Home	Dossier personnel
+Downloads	Téléchargements
+Desktop	Bureau
+Documents	Documents
+Computer	Ordinateur
+This folder cannot be read.	Ce dossier ne peut pas être lu.
+No folders here.	Aucun dossier ici.
+../  (parent folder)	../  (dossier parent)
+Choose this folder	Choisir ce dossier
+Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Ouvrez le dossier, puis choisissez-le. Manette : croix pour se déplacer, A pour ouvrir, B pour annuler.
+No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	Aucun sélecteur de fichiers n'a été trouvé. Installez zenity ou kdialog, ou définissez STONEKEEP_FILE_CHOOSER=builtin.
+View + Menu together	View + Menu ensemble

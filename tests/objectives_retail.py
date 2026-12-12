@@ -134,7 +134,7 @@ def level_names_in_exe(game):
     except ImportError as error:  # the LE loader needs capstone: build/research-venv has it
         print("objectives retail: SK.EXE's level names skipped (%s)" % error)
         return None
-    path = os.path.join(game, "SK.EXE")
+    path = sk_maps.game_exe(game)
     if not os.path.isfile(path):
         return None
     data = open(path, "rb").read()

@@ -82,6 +82,7 @@ std::string FieldName(const save::Change& change) {
     case save::Field::kSkill: return Tr(save::SkillName(Skill(change.index)));
     case save::Field::kHp: return Tr("Current HP");
     case save::Field::kMaxHp: return Tr("Max HP");
+    case save::Field::kFloor: break;
     }
     return {};
 }

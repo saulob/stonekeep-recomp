@@ -43,6 +43,15 @@ recomp_func_t recomp_lookup_import(uint32_t va) {
     exit(3);
 }
 
+/* Every selector the compared functions can load is flat. */
+void recomp_set_seg(int sreg, uint32_t selector) {
+    uint16_t value = (uint16_t)selector;
+    if (sreg == 0) g_seg_es = value;
+    else if (sreg == 3) g_seg_ds = value;
+    else if (sreg == 4) g_seg_fs = value;
+    else if (sreg == 5) g_seg_gs = value;
+}
+
 static void fail(const char *message) {
     fprintf(stderr, "%s\n", message);
     exit(2);

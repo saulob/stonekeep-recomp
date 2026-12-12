@@ -1,6 +1,6 @@
 // The compass, the minimap, the objective's waypoint and the Map & Objectives panel as the game draws them: a capture's guest
 // memory (SKMEM001) through the navigation source, the waypoint's route search and the real overlay (op_draw) on a WARP device
-// with no window, over the capture's own picture. Writes a BMP and prints the snapshot and the route as JSON. Never writes the
+// (Windows) or SDL GPU's offscreen Vulkan device (Linux) with no window, over the capture's own picture. Writes a BMP and prints the snapshot and the route as JSON. Never writes the
 // capture.
 //   stonekeep_nav_evidence <memory.bin> <out.bmp> [--background original.bmp] [--size WxH] [--no-compass] [--no-minimap]
 //                          [--reveal] [--menu] [--direction 0-3] [--turn delta,phase] [--poke VA=hexbytes]...
@@ -8,8 +8,12 @@
 //                          [--enemies] [--notice updated|completed] [--seen-open x,y,side]... [--map] [--centre x,y] [--zoom 0-3]
 //   stonekeep_nav_evidence --self-test [dir]   the same overlay over a level of its own, checked pixel by pixel
 // An <out.bmp> of "-" prints the JSON and draws nothing.
+#ifdef _WIN32
 #include <d3d11.h>
 #include <windows.h>
+#else
+#include <SDL3/SDL.h>
+#endif
 
 #include <algorithm>
 #include <cstdint>
@@ -211,8 +215,39 @@ op_hud_t Hud(const View& v, const nav_snapshot_t* snapshot, int compass, int min
     return hud;
 }
 
-// One frame of the overlay over the view's canvas: the HUD (NULL for none; not drawn without `draw_hud`), with `menu` the F10
-// panel showing the HUD's settings, and the map panel when one is given.
+// The frame the overlay draws: the HUD (NULL for none; not drawn without `draw_hud`), with `menu` the F10 panel showing the
+// HUD's settings, and the map panel when one is given.
+struct Frame {
+    sm_state_t state{};
+    sm_values_t values{};
+    sm_row_t rows[SM_ROWS_MAX];
+    op_frame_t frame{};
+    Frame(const View& v, const op_hud_t* hud, bool menu, bool draw_hud, const op_map_t* map) {
+        frame.view_w = static_cast<float>(v.width);
+        frame.view_h = static_cast<float>(v.height);
+        frame.dpi_scale = 1.0f;
+        frame.hud = draw_hud ? hud : nullptr;
+        frame.map = map;
+        if (!menu) return;
+        sm_open(&state);
+        values.compass = hud && hud->compass;
+        values.minimap = hud && hud->minimap;
+        values.reveal_map = hud && hud->reveal;
+        values.waypoints = hud && hud->waypoint;
+        values.waypoint_route = hud && hud->route;
+        values.objective_text = hud && hud->objective[0];
+        frame.menu = 1;
+        frame.title = "Stonekeep Recompiled";
+        frame.row_count = sm_rows(&state, &values, rows, SM_ROWS_MAX);
+        frame.rows = rows;
+        frame.help = sm_help();
+        frame.help_lines = OP_HELP_LINES;
+    }
+    Frame(const Frame&) = delete;
+};
+
+// One frame of the overlay over the view's canvas, read back.
+#ifdef _WIN32
 bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>* out, bool draw_hud = true,
             const op_map_t* map = nullptr) {
     ID3D11Device* device = nullptr;
@@ -236,31 +271,8 @@ bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>
     bool ok = SUCCEEDED(device->CreateTexture2D(&desc, &init, &target)) &&
               SUCCEEDED(device->CreateRenderTargetView(target, nullptr, &rtv));
     if (ok) {
-        sm_state_t state{};
-        sm_values_t values{};
-        sm_row_t rows[SM_ROWS_MAX];
-        op_frame_t frame{};
-        frame.view_w = static_cast<float>(v.width);
-        frame.view_h = static_cast<float>(v.height);
-        frame.dpi_scale = 1.0f;
-        frame.hud = draw_hud ? hud : nullptr;
-        frame.map = map;
-        if (menu) {
-            sm_open(&state);
-            values.compass = hud && hud->compass;
-            values.minimap = hud && hud->minimap;
-            values.reveal_map = hud && hud->reveal;
-            values.waypoints = hud && hud->waypoint;
-            values.waypoint_route = hud && hud->route;
-            values.objective_text = hud && hud->objective[0];
-            frame.menu = 1;
-            frame.title = "Stonekeep Recompiled";
-            frame.row_count = sm_rows(&state, &values, rows, SM_ROWS_MAX);
-            frame.rows = rows;
-            frame.help = sm_help();
-            frame.help_lines = OP_HELP_LINES;
-        }
-        op_draw(device, context, rtv, v.width, v.height, &frame);
+        const Frame frame(v, hud, menu, draw_hud, map);
+        op_draw(device, context, rtv, v.width, v.height, &frame.frame);
         desc.BindFlags = 0;
         desc.Usage = D3D11_USAGE_STAGING;
         desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
@@ -286,6 +298,76 @@ bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>
     if (op_imgui_errors()) std::fprintf(stderr, "nav_evidence: %d Dear ImGui errors\n", op_imgui_errors());
     return ok && !op_imgui_errors();
 }
+#else
+bool Render(const View& v, const op_hud_t* hud, bool menu, std::vector<uint32_t>* out, bool draw_hud = true,
+            const op_map_t* map = nullptr) {
+    if (!SDL_GetHint(SDL_HINT_VIDEO_DRIVER)) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
+    SDL_GPUDevice* device = SDL_InitSubSystem(SDL_INIT_VIDEO) ? SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, nullptr) : nullptr;
+    if (!device) {
+        std::fprintf(stderr, "nav_evidence: no Vulkan device (%s)\n", SDL_GetError());
+        return false;
+    }
+    const Uint32 bytes = static_cast<Uint32>(v.width) * static_cast<Uint32>(v.height) * 4;
+    SDL_GPUTextureCreateInfo texture;
+    SDL_zero(texture);
+    texture.type = SDL_GPU_TEXTURETYPE_2D;
+    texture.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    texture.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    texture.width = static_cast<Uint32>(v.width);
+    texture.height = static_cast<Uint32>(v.height);
+    texture.layer_count_or_depth = 1;
+    texture.num_levels = 1;
+    SDL_GPUTexture* target = SDL_CreateGPUTexture(device, &texture);
+    SDL_GPUTransferBufferCreateInfo buffer;
+    SDL_zero(buffer);
+    buffer.size = bytes;
+    buffer.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    SDL_GPUTransferBuffer* upload = SDL_CreateGPUTransferBuffer(device, &buffer);
+    buffer.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
+    SDL_GPUTransferBuffer* download = SDL_CreateGPUTransferBuffer(device, &buffer);
+    void* canvas = target && upload && download ? SDL_MapGPUTransferBuffer(device, upload, false) : nullptr;
+    SDL_GPUCommandBuffer* cmd = canvas ? SDL_AcquireGPUCommandBuffer(device) : nullptr;
+    bool ok = false;
+    if (cmd) {
+        std::memcpy(canvas, v.canvas.data(), bytes);
+        SDL_UnmapGPUTransferBuffer(device, upload);
+        SDL_GPUTextureTransferInfo memory;
+        SDL_GPUTextureRegion region;
+        SDL_zero(memory);
+        SDL_zero(region);
+        region.texture = target;
+        region.w = texture.width;
+        region.h = texture.height;
+        region.d = 1;
+        SDL_GPUCopyPass* copy = SDL_BeginGPUCopyPass(cmd);
+        memory.transfer_buffer = upload;
+        SDL_UploadToGPUTexture(copy, &memory, &region, false);
+        SDL_EndGPUCopyPass(copy);
+        const Frame frame(v, hud, menu, draw_hud, map);
+        op_draw(device, cmd, target, texture.format, v.width, v.height, &frame.frame);
+        copy = SDL_BeginGPUCopyPass(cmd);
+        memory.transfer_buffer = download;
+        SDL_DownloadFromGPUTexture(copy, &region, &memory);
+        SDL_EndGPUCopyPass(copy);
+        SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        const void* pixels = fence && SDL_WaitForGPUFences(device, true, &fence, 1) ? SDL_MapGPUTransferBuffer(device, download, false) : nullptr;
+        if (pixels) {
+            out->resize(static_cast<size_t>(v.width) * v.height);
+            std::memcpy(out->data(), pixels, bytes);
+            SDL_UnmapGPUTransferBuffer(device, download);
+            ok = true;
+        }
+        if (fence) SDL_ReleaseGPUFence(device, fence);
+    }
+    op_release();
+    if (download) SDL_ReleaseGPUTransferBuffer(device, download);
+    if (upload) SDL_ReleaseGPUTransferBuffer(device, upload);
+    if (target) SDL_ReleaseGPUTexture(device, target);
+    SDL_DestroyGPUDevice(device);
+    if (op_imgui_errors()) std::fprintf(stderr, "nav_evidence: %d Dear ImGui errors\n", op_imgui_errors());
+    return ok && !op_imgui_errors();
+}
+#endif
 
 // ---- the self-test: a level of its own, no game data
 
@@ -343,10 +425,16 @@ void SyntheticLevel(Dump* d) {
     Put16(d, NAV_PLAYER_DIR_VA, NAV_NORTH);
 }
 
+// A page the reader only materialised (all zero) is the same memory as a page that was never created.
 uint64_t Checksum(const Dump& d) {
     uint64_t h = 1469598103934665603ull;
-    for (const auto& page : d.pages)
+    for (const auto& page : d.pages) {
+        bool blank = true;
+        for (uint8_t b : page.second) blank = blank && b == 0;
+        if (blank) continue;
+        h = (h ^ page.first) * 1099511628211ull;
         for (uint8_t b : page.second) h = (h ^ b) * 1099511628211ull;
+    }
     return h;
 }
 

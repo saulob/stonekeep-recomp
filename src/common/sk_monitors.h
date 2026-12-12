@@ -2,10 +2,20 @@
 #ifndef SK_MONITORS_H
 #define SK_MONITORS_H
 
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+typedef HMONITOR sk_monitor_handle;
+typedef RECT sk_monitor_rect;
+#else
+#include <stdint.h>
+typedef uint32_t sk_monitor_handle; /* SDL_DisplayID */
+typedef struct {
+    long left, top, right, bottom;
+} sk_monitor_rect;
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -14,8 +24,8 @@ extern "C" {
 #define SK_MAX_MONITORS 16
 
 typedef struct {
-    HMONITOR handle;
-    RECT bounds, work;
+    sk_monitor_handle handle;
+    sk_monitor_rect bounds, work;
     int primary;
     char device[32];
     char name[128];

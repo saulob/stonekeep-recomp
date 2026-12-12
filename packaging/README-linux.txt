@@ -1,0 +1,23 @@
+Stonekeep Recompiled @VERSION@ for Linux x86_64 (experimental)
+==============================================================
+
+A native recompilation of Stonekeep (Interplay, 1995). No game data is included: you need your own copy of the
+game (GOG.com English, French, German or Brazilian Portuguese, or the retail CD-ROM with Interplay's patch 1.2).
+No Wine, Proton, DOSBox or emulator is used.
+
+1. Make the AppImage executable (chmod +x, or Properties > Permissions) and start it.
+2. On the Play page, choose the folder of your Stonekeep installation (or a folder that holds it). The installation
+   is copied into game/prepared beside the AppImage; the original is never changed.
+3. Press Play.
+
+Your saves and settings are kept in user/, logs and crash reports in logs/, beside the AppImage. When that folder
+cannot be written to, they go to $XDG_DATA_HOME/stonekeep-recompiled (usually ~/.local/share/stonekeep-recompiled).
+STONEKEEP_PORTABLE_DIR chooses another folder.
+
+Requirements: glibc 2.31 or newer (Ubuntu 20.04 and later), a Vulkan driver, X11 or Wayland.
+Steam Deck: add the AppImage to Steam as a non-Steam game. In Gaming Mode the launcher uses its own folder picker;
+View + Menu together open the in-game settings menu (F10). STONEKEEP_FILE_CHOOSER=builtin or native chooses the picker.
+When FUSE is not available the AppImage extracts itself to a temporary folder and runs from there.
+
+Licences of the included components are in usr/share/licenses/StonekeepRecompiled inside the AppImage
+(--appimage-extract unpacks it).

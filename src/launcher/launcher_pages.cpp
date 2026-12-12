@@ -351,6 +351,7 @@ void ControlsRows(trg::Ui& ui, const ControlsPageView& view) {
         ui.Info("Right stick", "Mouse cursor");
         for (int action = 0; action < SK_PAD_ACT_COUNT; ++action)
             ui.Info(sk_pad_actions[action].name, BoundControl(settings, action).c_str());
+        ui.Info("Settings menu", "View + Menu together");
         ui.Info("F10 menu", "D-pad or left stick, A change, B close");
         ui.EndRows();
     }
@@ -405,7 +406,7 @@ AboutPageView StonekeepAboutView(bool installed, const std::filesystem::path& ga
                   {"Text language", installed && !text_language.empty() ? text_language : missing},
                   {"Voice language", installed && !voice_language.empty() ? voice_language : missing},
                   {"Renderer", "Direct3D 11 (the original 320x200 picture, scaled)"},
-                  {"Platform", "Windows x64"}};
+                  {"Platform", STONEKEEP_PLATFORM_NAME}};
     view.libraries = libraries;
     return view;
 }

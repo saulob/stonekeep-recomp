@@ -20,7 +20,7 @@ except ImportError as error:
     raise unittest.SkipTest("use the research environment (tools/setup.ps1 -Research): %s" % error)
 
 GAME = os.environ.get("STONEKEEP_GAME") or sk_maps.default_game_dir()
-EXE = os.path.join(GAME, "SK.EXE")
+EXE = sk_maps.game_exe(GAME)
 HAS_GAME = os.path.isfile(EXE)
 TRANSLATIONS = os.path.join(ROOT, "assets", "translations")
 LANGUAGES = ("fr", "de", "pt-BR")

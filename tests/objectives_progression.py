@@ -337,7 +337,7 @@ def init_codes(game):
     except ImportError as error:
         print("objectives coverage: the floors' init codes skipped (%s)" % error)
         return None
-    path = os.path.join(game, "SK.EXE")
+    path = sk_maps.game_exe(game)
     data = open(path, "rb").read() if os.path.isfile(path) else b""
     if hashlib.sha256(data).hexdigest() != KNOWN_SHA256:
         print("objectives coverage: another SK.EXE, the floors' init codes skipped")

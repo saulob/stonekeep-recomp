@@ -27,17 +27,19 @@ class IdentityTests(unittest.TestCase):
 
     def test_no_original_install_path_is_hardcoded(self):
         needles = ("S:" + "\\GOG Galaxy", "S:" + "/GOG Galaxy", "GOG Galaxy" + "\\Games\\Stonekeep")
-        for path in ROOT.rglob("*"):
-            if not path.is_file() or ".git" in path.parts or "build" in path.parts:
-                continue
-            if path.suffix.lower() in {".png", ".jpg", ".bmp", ".ico", ".exe", ".dll", ".pyc"}:
-                continue
-            try:
-                text = path.read_text(encoding="utf-8", errors="ignore")
-            except OSError:
-                continue
-            for needle in needles:
-                self.assertNotIn(needle, text, str(path))
+        pruned = {".git", "build", "game", "user", "logs", "__pycache__"}
+        for folder, subfolders, names in os.walk(ROOT):
+            subfolders[:] = [name for name in subfolders if name not in pruned]
+            for name in names:
+                path = Path(folder) / name
+                if path.suffix.lower() in {".png", ".jpg", ".bmp", ".ico", ".exe", ".dll", ".pyc"}:
+                    continue
+                try:
+                    text = path.read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                for needle in needles:
+                    self.assertNotIn(needle, text, str(path))
 
     @unittest.skipUnless(importlib.util.find_spec("capstone"), "capstone is not installed")
     def test_unsupported_executable_is_rejected(self):

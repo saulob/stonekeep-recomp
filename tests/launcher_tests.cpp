@@ -24,8 +24,10 @@
 #include "core/game_version.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/version.h"
 #include "launcher/header_art.h"
 #include "launcher/install_chooser.h"
+#include "launcher/save_game.h"
 #include "launcher/launcher_pages.h"
 #include "launcher/page_icons.h"
 #include "launcher/save_editor_page.h"
@@ -455,10 +457,33 @@ void TestAboutButtonsUseStonekeepsFolders() {
         edition |= fact.first == "Game edition" && fact.second == "GOG.com Brazilian Portuguese";
         languages += (fact.first == "Text language" && fact.second == "Brazilian Portuguese") +
                      (fact.first == "Voice language" && fact.second == "English");
-        platform |= fact.first == "Platform" && fact.second == "Windows x64";
+        platform |= fact.first == "Platform" && fact.second == STONEKEEP_PLATFORM_NAME;
     }
     Check(languages == 2, "About names the text and voice languages");
     Check(port && game && edition && platform, "About names the port version, the game version and edition, the platform");
+}
+
+// An imported edition (set by tools/edition_matrix.py): what the launcher, a bug report and the Save Editor read from it.
+void TestImportedEdition() {
+    const char* folder = std::getenv("STONEKEEP_GAME");
+    const char* id = std::getenv("STONEKEEP_VOICES_EDITION");
+    if (!folder || !*folder || !id || !*id) return;
+    const sk::InstallCheck check = sk::ValidateInstalled(folder);
+    const sk::GameVersion* version = sk::FindVersion(check.version_id);
+    Check(check.ok && version && version->id == id, "the imported folder is accepted as its own edition");
+    if (!check.ok || !version) return;
+    Check(version->supported && version->exe_sha256 == sk::save::kProvenExeSha256,
+          "the Save Editor writes this edition's saves");
+    Check(check.exe_sha256 == sk::save::kProvenExeSha256, "it runs the executable the cheats and hooks are proven on");
+    Check(!check.edition.empty() && !check.version_number.empty() && !check.version_name.empty() &&
+              !check.text_language.empty() && !check.voice_language.empty(),
+          "a bug report can name the edition, the version and both languages");
+    const sk::AboutPageView view = sk::StonekeepAboutView(true, folder, version->name, check.version_number,
+                                                          check.text_language, check.voice_language, "");
+    bool named = false;
+    for (const auto& fact : view.facts) named |= fact.first == "Game edition" && fact.second == version->name;
+    Check(named && view.game_folder == std::filesystem::path(folder), "About names the edition and opens its folder");
+    std::printf("launcher: imported edition %s checked\n", id);
 }
 
 void TestLabelsAndChoices() {
@@ -763,6 +788,7 @@ int main() {
     TestHeaderArtIsBehindEveryPageAndKeepsTheLayout();
     TestHeaderArtIsPaintedByTheLauncherHeader();
     TestAboutButtonsUseStonekeepsFolders();
+    TestImportedEdition();
     TestLabelsAndChoices();
     TestResetKeepsTheGameAndSaves();
     TestPagesOfferNoAudioTrophiesOrOnline();

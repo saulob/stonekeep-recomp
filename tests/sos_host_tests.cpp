@@ -24,6 +24,7 @@ extern "C" {
 #include "runtime/sk_music.h"
 #include "runtime/dialogue_skip.h"
 #include "runtime/sos_host.h"
+#include "voice_pages.h"
 
 uint32_t g_eax, g_ebx, g_ecx, g_edx, g_esp, g_cur_func;
 std::vector<uint8_t> g_guest(0x800000);
@@ -1039,6 +1040,14 @@ void TestShutdownDuringALine() {
     audio_stop_all();
 }
 
+std::atomic<int> g_quit_started{0};
+std::atomic<int> g_quit_release{0};
+
+void QuitSession() {
+    g_quit_started = 1;
+    while (!g_quit_release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
 // The window closes: the game thread leaves the speech loop, and the presenter thread ends the line.
 void TestShutdownOnAnotherThreadDoesNotUnderflow() {
     constexpr uint32_t kBytes = 4096 * 20;
@@ -1046,22 +1055,18 @@ void TestShutdownOnAnotherThreadDoesNotUnderflow() {
     LineFiles files;
     Check(OpenVoices(&files, "quit-thread", speech, 2), "the cross-thread shutdown test has its resource");
     StartLine(speech.data(), kBytes, 2);
-    std::atomic<int> started{0}, release{0};
+    g_quit_started = 0;
+    g_quit_release = 0;
     LogCapture capture;
     g_capture = &capture;
     audio_set_logger(CaptureLog);
-    std::thread session([&] {
-        sos_speech_session([&] {
-            started = 1;
-            while (!release.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-        });
-    });
-    for (int i = 0; i < 5000 && !started.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    Check(started.load(), "the session thread reaches the line");
+    std::thread session([] { sos_speech_session(QuitSession); });
+    for (int i = 0; i < 5000 && !g_quit_started.load(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Check(g_quit_started.load(), "the session thread reaches the line");
     const sk_speech_stats before = sk_speech_get_stats();
     sk_sos_shutdown();
     const sk_speech_stats after = sk_speech_get_stats();
-    release = 1;
+    g_quit_release = 1;
     session.join();
     audio_set_logger(nullptr);
     g_capture = nullptr;
@@ -1332,7 +1337,7 @@ void TestVoiceVolumeChangesAndMusicLeaveTheClockAlone() {
 // The lines the task names, from the game's own VOICES: one press per page.
 void TestSkipDialogueOnRealVoices(const char* path) {
     const char* const kNames[] = {"1-1-1", "1-3-4", "1-3-5", "1-3-6"};
-    const uint32_t kPages[] = {2, 2, 2, 3};
+    const uint32_t* kPages = VoicePagesOfTheEdition();
     audio_init(1);
     audio_master(127);
     Check(sk_speech_start() && sk_speech_open_voices(path), "VOICES opens");

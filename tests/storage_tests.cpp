@@ -91,10 +91,16 @@ std::vector<std::pair<std::string, std::string>> Snapshot(const fs::path& root) 
     return out;
 }
 
+#ifdef _WIN32
+#define TEST_ROOT "S:"
+#else
+#define TEST_ROOT ""
+#endif
+
 // ---- the layout ----------------------------------------------------------------------------------------------------
 
 void TestDevelopmentLayout() {
-    const fs::path repo = fs::path("S:/work/stonekeep");
+    const fs::path repo = fs::path(TEST_ROOT "/work/stonekeep");
     for (const fs::path& exe_dir : {repo / "build" / "stage", repo / "build" / "cmake" / "clang64",
                                     repo / "build" / "cmake" / "clang64" / "bin"}) {
         sk::LayoutInput input;
@@ -118,7 +124,7 @@ void TestDevelopmentLayout() {
 
 void TestPortableLayout() {
     sk::LayoutInput input;
-    input.exe_dir = fs::path("S:/Games/Stonekeep");
+    input.exe_dir = fs::path(TEST_ROOT "/Games/Stonekeep");
     const sk::Layout layout = sk::ResolveLayout(input);
     CHECK(layout.mode == sk::LayoutMode::kPortable && layout.root == sk::Absolute(input.exe_dir));
     CHECK(layout.prepared_dir == layout.root / "game" / "prepared" && layout.user_dir == layout.root / "user");
@@ -127,23 +133,23 @@ void TestPortableLayout() {
           layout.cache_dir == layout.user_dir / "cache");
     CHECK(sk::PathToUtf8(layout.settings_file.filename()) == "stonekeep.ini");
 
-    input.portable_dir = "S:/Portable";
+    input.portable_dir = TEST_ROOT "/Portable";
     const sk::Layout moved = sk::ResolveLayout(input);
-    CHECK(moved.root == sk::Absolute("S:/Portable") && moved.user_dir == moved.root / "user");
+    CHECK(moved.root == sk::Absolute(TEST_ROOT "/Portable") && moved.user_dir == moved.root / "user");
 
-    input.user_dir = "S:/Elsewhere/user";
-    input.logs_dir = "S:/Elsewhere/logs";
-    input.game_dir = "S:/Elsewhere/game";
+    input.user_dir = TEST_ROOT "/Elsewhere/user";
+    input.logs_dir = TEST_ROOT "/Elsewhere/logs";
+    input.game_dir = TEST_ROOT "/Elsewhere/game";
     const sk::Layout explicit_paths = sk::ResolveLayout(input);
-    CHECK(explicit_paths.user_dir == sk::Absolute("S:/Elsewhere/user") && explicit_paths.logs_dir == sk::Absolute("S:/Elsewhere/logs") &&
-          explicit_paths.prepared_dir == sk::Absolute("S:/Elsewhere/game"));
+    CHECK(explicit_paths.user_dir == sk::Absolute(TEST_ROOT "/Elsewhere/user") && explicit_paths.logs_dir == sk::Absolute(TEST_ROOT "/Elsewhere/logs") &&
+          explicit_paths.prepared_dir == sk::Absolute(TEST_ROOT "/Elsewhere/game"));
     CHECK(explicit_paths.settings_file == explicit_paths.user_dir / "stonekeep.ini");
 }
 
 void TestLayoutIgnoresTheWorkingDirectory() {
     TempRoot a, b;
     sk::LayoutInput input;
-    input.exe_dir = fs::path("S:/Games/Stonekeep");
+    input.exe_dir = fs::path(TEST_ROOT "/Games/Stonekeep");
     const fs::path before = fs::current_path();
     fs::current_path(a.path());
     const sk::Layout first = sk::ResolveLayout(input);
@@ -186,7 +192,7 @@ void TestLinuxLayout() {
 void TestEditionsAreSeparate() {
     sk::Layout layout = sk::ResolveLayout([] {
         sk::LayoutInput input;
-        input.exe_dir = fs::path("S:/Games/Stonekeep");
+        input.exe_dir = fs::path(TEST_ROOT "/Games/Stonekeep");
         return input;
     }());
     sk::SetLayoutForTesting(&layout);
@@ -503,6 +509,17 @@ void TestCrashReport() {
     CHECK(!crash_dump_path(dump, sizeof dump, nullptr, 1));
 }
 
+void TestUtf8PathsRoundTrip() {
+    const std::string name = "Jo\xC3\xA3o \xE6\x97\xA5\xE6\x9C\xAC/S\xC3\xA9rie 1";
+    const fs::path path = sk::PathFromUtf8(name);
+    CHECK(sk::PathToUtf8(path) == name);
+    CHECK(sk::PathToUtf8(path.filename()) == "S\xC3\xA9rie 1");
+    TempRoot temp;
+    const fs::path file = temp.path() / sk::PathFromUtf8("Sa\xC3\xBA" "de.txt");
+    { std::ofstream(file) << "x"; }
+    CHECK(fs::exists(sk::PathFromUtf8(sk::PathToUtf8(file))));
+}
+
 } // namespace
 
 int main() {
@@ -521,6 +538,7 @@ int main() {
     TestCapturesBelongToTheirSession();
     TestDetailedLoggingOff();
     TestCrashReport();
+    TestUtf8PathsRoundTrip();
     std::printf("storage: %d checks passed\n", g_checks);
     return 0;
 }

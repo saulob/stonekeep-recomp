@@ -39,7 +39,9 @@ std::string ReadSource(const char* path) {
     std::ifstream file(std::string(STONEKEEP_SOURCE_DIR) + "/" + path, std::ios::binary);
     std::stringstream text;
     text << file.rdbuf();
-    return text.str();
+    std::string source = text.str();
+    source.erase(std::remove(source.begin(), source.end(), '\r'), source.end());
+    return source;
 }
 
 // A folder of its own under the system's temporary directory; removed only when it is still that folder.

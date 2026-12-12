@@ -1,13 +1,17 @@
 // The F10 settings panel, the frame counter, the compass, the minimap, the objective's waypoint and the Map & Objectives
-// panel: Dear ImGui on the
-// presenter's D3D11 device, drawn into the back buffer before its Present (Trespasser's debug_menu_panel.cpp). Input never
-// reaches ImGui: the menu's state is settings_menu.c's, the map panel's waypoint.c's.
+// panel: Dear ImGui on the presenter's device (Direct3D 11 on Windows, SDL GPU elsewhere), drawn into the back buffer
+// before its Present (Trespasser's debug_menu_panel.cpp). Input never reaches ImGui: the menu's state is
+// settings_menu.c's, the map panel's waypoint.c's.
+#ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
 
 #include <d3d11.h>
+#else
+#include <SDL3/SDL.h>
+#endif
 #include <math.h>
 #include <float.h>
 #include <stdio.h>
@@ -20,7 +24,11 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
 #include "backends/imgui_impl_dx11.h"
+#else
+#include "backends/imgui_impl_sdlgpu3.h"
+#endif
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -34,6 +42,7 @@ struct Panel {
     ImGuiContext* context = nullptr;
     const void* device = nullptr;
     const void* device_context = nullptr;
+    int target_format = 0;
     std::chrono::steady_clock::time_point last{};
     float scale = 0.0f;
     ImFont* vector = nullptr;
@@ -76,9 +85,15 @@ bool current() {
     return true;
 }
 
+#ifdef _WIN32
+void backend_shutdown() { ImGui_ImplDX11_Shutdown(); }
+#else
+void backend_shutdown() { ImGui_ImplSDLGPU3_Shutdown(); }
+#endif
+
 void shut_down() {
     if (!current()) return;
-    if (g_panel.device) ImGui_ImplDX11_Shutdown();
+    if (g_panel.device) backend_shutdown();
     ImGui::DestroyContext(g_panel.context);
     g_panel = Panel();
 }
@@ -93,6 +108,7 @@ void create_context() {
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange | ImGuiConfigFlags_NoMouse;
 }
 
+#ifdef _WIN32
 bool rebind(ID3D11Device* device, ID3D11DeviceContext* context) {
     ImGui_ImplDX11_Shutdown();
     if (!ImGui_ImplDX11_Init(device, context)) {
@@ -121,6 +137,27 @@ bool start(ID3D11Device* device, ID3D11DeviceContext* context) {
     g_panel.last = std::chrono::steady_clock::now();
     return true;
 }
+#else
+// SDL GPU's backend makes its pipeline for one target format: another format (a new swap chain) starts it again.
+bool start(SDL_GPUDevice* device, int format) {
+    if (g_panel.context && g_panel.device == device && g_panel.target_format == format) return current();
+    shut_down();
+    create_context();
+    ImGui_ImplSDLGPU3_InitInfo info = {};
+    info.Device = device;
+    info.ColorTargetFormat = static_cast<SDL_GPUTextureFormat>(format);
+    info.MSAASamples = SDL_GPU_SAMPLECOUNT_1;
+    if (!ImGui_ImplSDLGPU3_Init(&info)) {
+        ImGui::DestroyContext(g_panel.context);
+        g_panel = Panel();
+        return false;
+    }
+    g_panel.device = device;
+    g_panel.target_format = format;
+    g_panel.last = std::chrono::steady_clock::now();
+    return true;
+}
+#endif
 
 void apply_scale(float scale) {
     if (scale == g_panel.scale) return;
@@ -369,12 +406,30 @@ void panel(const op_frame_t* f) {
     pop_chrome();
 }
 
-// ImGui's built-in fonts draw ASCII only: Segoe UI, merged behind them, draws the accented letters of the translated text.
-void merge_letters(ImGuiIO& io) {
+// ImGui's built-in fonts draw ASCII only: a system font merged behind them (Segoe UI; on Linux the launcher's DejaVu Sans,
+// else Noto Sans or Liberation Sans) draws the accented letters of the translated text.
+std::string letters_font() {
+    std::error_code ec;
+#ifdef _WIN32
     const char* windir = getenv("WINDIR");
     const std::string path = std::string(windir ? windir : "C:\\Windows") + "\\Fonts\\segoeui.ttf";
-    std::error_code ec;
-    if (!std::filesystem::exists(path, ec)) return;
+    return std::filesystem::exists(path, ec) ? path : std::string();
+#else
+    static const char* const k_candidates[] = {
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",  "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",       "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf"};
+    for (const char* candidate : k_candidates)
+        if (std::filesystem::exists(candidate, ec)) return candidate;
+    return std::string();
+#endif
+}
+
+void merge_letters(ImGuiIO& io) {
+    const std::string path = letters_font();
+    if (path.empty()) return;
     ImFontConfig config;
     config.MergeMode = true;
     io.Fonts->AddFontFromFileTTF(path.c_str(), 0.0f, &config);
@@ -874,6 +929,41 @@ void draw_ui(const op_frame_t* f) {
 
 } // namespace
 
+static bool begin_frame(const op_frame_t* f, int bb_w, int bb_h) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(f->view_w, f->view_h);
+    io.DisplayFramebufferScale = ImVec2((float)bb_w / f->view_w, (float)bb_h / f->view_h);
+    io.DeltaTime = frame_seconds();
+    apply_scale(f->dpi_scale > 0.0f ? f->dpi_scale : 1.0f);
+    fonts();
+    return true;
+}
+
+#ifndef _WIN32
+extern "C" void op_draw(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, int target_format,
+                        int bb_w, int bb_h, const op_frame_t* f) {
+    g_hits.valid = 0;
+    if (!f->menu) g_stable.open = false;
+    if (!device || !cmd || !target || bb_w <= 0 || bb_h <= 0 || f->view_w < 1.0f || f->view_h < 1.0f) return;
+    if (!shown(f)) return;
+    if (!start(device, target_format)) return;
+    begin_frame(f, bb_w, bb_h);
+    ImGui_ImplSDLGPU3_NewFrame();
+    ImGui::NewFrame();
+    draw_ui(f);
+    ImGui::Render();
+    ImDrawData* data = ImGui::GetDrawData();
+    ImGui_ImplSDLGPU3_PrepareDrawData(data, cmd);
+    SDL_GPUColorTargetInfo color = {};
+    color.texture = target;
+    color.load_op = SDL_GPU_LOADOP_LOAD;
+    color.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(cmd, &color, 1, nullptr);
+    if (!pass) return;
+    ImGui_ImplSDLGPU3_RenderDrawData(data, cmd, pass);
+    SDL_EndGPURenderPass(pass);
+}
+#else
 extern "C" void op_draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11RenderTargetView* target, int bb_w,
                         int bb_h, const op_frame_t* f) {
     ID3D11RenderTargetView* previous = nullptr;
@@ -883,12 +973,7 @@ extern "C" void op_draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D
     if (!device || !context || !target || bb_w <= 0 || bb_h <= 0 || f->view_w < 1.0f || f->view_h < 1.0f) return;
     if (!shown(f)) return;
     if (!start(device, context)) return;
-    ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = ImVec2(f->view_w, f->view_h);
-    io.DisplayFramebufferScale = ImVec2((float)bb_w / f->view_w, (float)bb_h / f->view_h);
-    io.DeltaTime = frame_seconds();
-    apply_scale(f->dpi_scale > 0.0f ? f->dpi_scale : 1.0f);
-    fonts();
+    begin_frame(f, bb_w, bb_h);
     ImGui_ImplDX11_NewFrame();
     ImGui::NewFrame();
     draw_ui(f);
@@ -900,6 +985,7 @@ extern "C" void op_draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D
     if (previous) previous->Release();
     if (previous_depth) previous_depth->Release();
 }
+#endif
 
 extern "C" void op_release(void) { shut_down(); }
 

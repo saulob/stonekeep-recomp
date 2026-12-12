@@ -22,8 +22,10 @@ static SRWLOCK g_lock = SRWLOCK_INIT;
 #define LOCK() AcquireSRWLockExclusive(&g_lock)
 #define UNLOCK() ReleaseSRWLockExclusive(&g_lock)
 #else
-#define LOCK() ((void)0)
-#define UNLOCK() ((void)0)
+#include <pthread.h>
+static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+#define LOCK() pthread_mutex_lock(&g_lock)
+#define UNLOCK() pthread_mutex_unlock(&g_lock)
 #endif
 
 int sk_midi_message_length(uint8_t status) {

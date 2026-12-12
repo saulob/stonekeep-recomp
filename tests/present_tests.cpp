@@ -1,7 +1,8 @@
 // The presenter's arithmetic, the frame counter, the F10 menu, the hotkeys and the controller, headless: no window,
-// no Direct3D device, no controller is opened.
+// no graphics device, no controller is opened.
+#ifdef _WIN32
 #include <windows.h>
-#include <d3d11.h>
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -20,9 +21,10 @@
 #include "hotkeys.h"
 #include "menu_layout.h"
 #include "present/present.h"
+#ifdef _WIN32
 extern "C" int present_d3d_shader_check(void);
+#endif
 #include "present/present_scene.h"
-#include "present/present_video.h"
 #include "settings_menu.h"
 
 namespace {
@@ -186,110 +188,6 @@ void TestMovieUnwidenIsExact() {
     sk_video_constants(&c, 432, 320, 1, 10, 20, 864, 640);
     CHECK(c.src[0] == 432 && c.src[1] == 320 && c.src[2] == 1 && c.video[2] == 864.0f && c.video[1] == 20.0f);
     CHECK(c.deblock[0] < c.deblock[1] && c.deblock[2] < c.deblock[3] && c.tune[0] < c.tune[1]);
-}
-
-struct Offscreen {
-    ID3D11Device* device = nullptr;
-    ID3D11DeviceContext* context = nullptr;
-    ID3D11Texture2D* target = nullptr;
-    ID3D11Texture2D* staging = nullptr;
-    ID3D11RenderTargetView* view = nullptr;
-    int w, h;
-    Offscreen(int width, int height) : w(width), h(height) {
-        D3D_FEATURE_LEVEL level = D3D_FEATURE_LEVEL_10_0;
-        if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, &level, 1, D3D11_SDK_VERSION, &device,
-                                     nullptr, &context)))
-            return;
-        D3D11_TEXTURE2D_DESC d{};
-        d.Width = static_cast<UINT>(w);
-        d.Height = static_cast<UINT>(h);
-        d.MipLevels = d.ArraySize = 1;
-        d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        d.SampleDesc.Count = 1;
-        d.BindFlags = D3D11_BIND_RENDER_TARGET;
-        device->CreateTexture2D(&d, nullptr, &target);
-        d.Usage = D3D11_USAGE_STAGING;
-        d.BindFlags = 0;
-        d.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-        device->CreateTexture2D(&d, nullptr, &staging);
-        if (target) device->CreateRenderTargetView(target, nullptr, &view);
-    }
-    ~Offscreen() {
-        if (view) view->Release();
-        if (staging) staging->Release();
-        if (target) target->Release();
-        if (context) context->Release();
-        if (device) device->Release();
-    }
-    bool ok() const { return device && view && staging; }
-    void clear() {
-        const float black[4] = {0, 0, 0, 1};
-        context->ClearRenderTargetView(view, black);
-    }
-    std::vector<uint32_t> read() {
-        std::vector<uint32_t> out(static_cast<size_t>(w) * h);
-        context->CopyResource(staging, target);
-        D3D11_MAPPED_SUBRESOURCE m;
-        if (SUCCEEDED(context->Map(staging, 0, D3D11_MAP_READ, 0, &m))) {
-            for (int y = 0; y < h; ++y) std::memcpy(&out[static_cast<size_t>(y) * w], static_cast<uint8_t*>(m.pData) + static_cast<size_t>(y) * m.RowPitch, static_cast<size_t>(w) * 4);
-            context->Unmap(staging, 0);
-        }
-        return out;
-    }
-};
-
-int MaxStep(const std::vector<uint32_t>& px, int w, int y, int x0, int x1) {
-    int worst = 0;
-    for (int x = x0 + 1; x < x1; ++x)
-        worst = std::max(worst, std::abs(static_cast<int>(px[static_cast<size_t>(y) * w + x] & 0xFF) -
-                                         static_cast<int>(px[static_cast<size_t>(y) * w + x - 1] & 0xFF)));
-    return worst;
-}
-
-void TestMoviePassesCompileAndRun() {
-    CHECK(present_video_compile());
-    Offscreen gpu(160, 96);
-    if (!gpu.ok()) {
-        std::printf("no WARP device: the movie passes ran compile-only\n");
-        return;
-    }
-    present_video_t* video = present_video_create(gpu.device, gpu.context);
-    CHECK(video != nullptr);
-    if (!video) return;
-    // 64x32 frame of 8x8 blocks of two nearly equal greys: the codec's block edges in a smooth picture.
-    std::vector<uint32_t> frame(64 * 32);
-    for (int y = 0; y < 32; ++y)
-        for (int x = 0; x < 64; ++x) {
-            const uint32_t v = 100 + (((x / 8) + (y / 8)) & 1) * 6;
-            frame[static_cast<size_t>(y) * 64 + x] = v << 16 | v << 8 | v;
-        }
-    gpu.clear();
-    CHECK(present_video_draw(video, frame.data(), 64, 32, 0, 0, 16, 8, 128, 64, gpu.view));
-    const std::vector<uint32_t> plain = gpu.read();
-    gpu.clear();
-    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK, 0, 16, 8, 128, 64, gpu.view));
-    const std::vector<uint32_t> deblocked = gpu.read();
-    gpu.clear();
-    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK | SK_VIDEO_PASS_SMOOTH, 0, 16, 8, 128, 64, gpu.view));
-    const std::vector<uint32_t> full = gpu.read();
-    CHECK(plain.size() == 160u * 96u && deblocked.size() == plain.size());
-    CHECK(plain[0] == 0xFF000000u || (plain[0] & 0xFFFFFF) == 0); // outside the rectangle: untouched
-    const int at = 16 + 64; // the 4th block edge in source column 8 * 4, at 2x
-    std::printf("max block step: plain %d, deblocked %d, deblocked+smoothed %d\n", MaxStep(plain, 160, 40, 16, 144), MaxStep(deblocked, 160, 40, 16, 144), MaxStep(full, 160, 40, 16, 144));
-    CHECK(MaxStep(plain, 160, 40, 16, 144) >= 2);
-    CHECK(MaxStep(deblocked, 160, 40, 16, 144) < MaxStep(plain, 160, 40, 16, 144)); // the 8x8 edges are softened
-    CHECK(MaxStep(full, 160, 40, 16, 144) <= MaxStep(deblocked, 160, 40, 16, 144));
-    (void)at;
-    // A black-bordered edge (text on black) is never deblocked: the step stays.
-    for (auto& p : frame) p = 0;
-    for (int y = 0; y < 32; ++y)
-        for (int x = 8; x < 16; ++x) frame[static_cast<size_t>(y) * 64 + x] = 0x00404040;
-    gpu.clear();
-    CHECK(present_video_draw(video, frame.data(), 64, 32, SK_VIDEO_PASS_DEBLOCK, 0, 16, 8, 128, 64, gpu.view));
-    const std::vector<uint32_t> text = gpu.read();
-    CHECK(MaxStep(text, 160, 40, 16, 144) >= 20);
-    CHECK(!present_video_draw(video, frame.data(), 0, 32, 0, 0, 0, 0, 8, 8, gpu.view)); // an empty frame is refused
-    present_video_destroy(video);
 }
 
 void TestRenderResolutionsAreTheScenesSizes() {
@@ -832,9 +730,10 @@ int main() {
     TestTransitionsAndResizeFollowTheFrame();
     TestMouseReachesTheGuestThroughTheView();
     TestDisplayArithmetic();
+#ifdef _WIN32
     CHECK(present_d3d_shader_check()); // nearest, bilinear, Catmull-Rom, sharp and CRT build
+#endif
     TestMovieUnwidenIsExact();
-    TestMoviePassesCompileAndRun();
     TestRenderResolutionsAreTheScenesSizes();
     TestFrameCounterCountsPresentedFrames();
     TestCounterBoxFollowsTheWindowNotTheGame();

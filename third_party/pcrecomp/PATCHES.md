@@ -47,8 +47,10 @@ generic so they can be proposed upstream:
   (`*`, `*.*` and 8.3 wildcards; a file on disk of the same name is not listed twice). Stonekeep serves VOICES and GROUP24
   with another language's dialogue text and caption font this way, and the book script, book fonts and sprites as loose
   PATCH files (src/core/text_language.h, src/core/game_text.h), leaving the files untouched.
-- `dos32_on_fault` (Windows): called with the EXCEPTION_POINTERS of a fatal fault before dos32 reports it, so the host's
-  crash reporter (src/runtime/crash_guard.c) writes the one report and the minidump; dos32's own report follows only when
+- The POSIX directory-search shim declares `_fsize_t`, which the Windows CRT provides and the shim's `_finddata_t` uses.
+- `dos32_on_fault`: called with a fatal fault before dos32 reports it (EXCEPTION_POINTERS on Windows, a
+  `dos32_posix_fault` with the signal, siginfo and ucontext on Linux), so the host's crash reporter
+  (src/runtime/crash_guard.c, src/runtime/crash_guard_posix.c) writes the one report; dos32's own report follows only when
   the host returns. `dos32_describe_context` gives the guest registers and the lifted function for that report.
 
 ## `runtime/dos32/audio.c`, `audio.h`, `compat.h`

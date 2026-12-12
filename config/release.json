@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "asset_prefix": "Stonekeep-Recompiled",
+  "windows_suffix": "windows-x64",
+  "linux_suffix": "x86_64",
+  "program": "stonekeep.exe",
+  "linux_program": "stonekeep"
+}

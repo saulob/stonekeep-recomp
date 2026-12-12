@@ -1,5 +1,6 @@
 #include <cstdio>
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/paths.h"
+#include "core/sha256.h"
 
 namespace {
 
@@ -83,6 +85,46 @@ const sk::Candidate* PickCandidate(const sk::DiscoveryResult& found, const std::
     return nullptr;
 }
 
+// Every file of a prepared installation as "sha256 size path", paths sorted bytewise with "/" separators, then one digest of
+// the listing: the same bytes give the same digest on every platform. install.ini is skipped: it holds the import time.
+int PrintManifest(const std::filesystem::path& folder) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(folder, ec)) {
+        std::fprintf(stderr, "--manifest needs a folder\n");
+        return 2;
+    }
+    std::vector<std::pair<std::string, std::filesystem::path>> files;
+    for (std::filesystem::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        std::string relative = sk::PathToUtf8(it->path().lexically_relative(folder));
+        if (relative == "install.ini") continue;
+        files.emplace_back(std::move(relative), it->path());
+    }
+    if (ec) {
+        std::fprintf(stderr, "manifest: the folder could not be read: %s\n", ec.message().c_str());
+        return 1;
+    }
+    for (auto& entry : files) std::replace(entry.first.begin(), entry.first.end(), '\\', '/');
+    std::sort(files.begin(), files.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    sk::Sha256Stream listing;
+    long long bytes = 0;
+    for (const auto& entry : files) {
+        std::string hash, error;
+        if (!sk::Sha256File(entry.second, &hash, &error)) {
+            std::fprintf(stderr, "manifest: %s: %s\n", entry.first.c_str(), error.c_str());
+            return 1;
+        }
+        const long long size = static_cast<long long>(std::filesystem::file_size(entry.second, ec));
+        bytes += size;
+        char line[1024];
+        const int length = std::snprintf(line, sizeof line, "%s %lld %s\n", hash.c_str(), size, entry.first.c_str());
+        std::fputs(line, stdout);
+        listing.Update(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(length));
+    }
+    std::printf("manifest: %s files=%zu bytes=%lld\n", listing.Finish().c_str(), files.size(), bytes);
+    return 0;
+}
+
 }
 
 int main(int argc, char** argv) {
@@ -94,6 +136,7 @@ int main(int argc, char** argv) {
     std::filesystem::path discover;
     std::string edition;
     std::string root_filter;
+    std::filesystem::path manifest;
     for (size_t i = 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         if (arg == "--source" && i + 1 < args.size()) source = sk::PathFromUtf8(args[++i]);
@@ -103,11 +146,13 @@ int main(int argc, char** argv) {
         else if (arg == "--discover" && i + 1 < args.size()) discover = sk::PathFromUtf8(args[++i]);
         else if (arg == "--edition" && i + 1 < args.size()) edition = args[++i];
         else if (arg == "--root" && i + 1 < args.size()) root_filter = args[++i];
+        else if (arg == "--manifest" && i + 1 < args.size()) manifest = sk::PathFromUtf8(args[++i]);
     }
+    if (!manifest.empty()) return PrintManifest(manifest);
     if (source.empty() && install.empty() && discover.empty()) {
         std::fprintf(stderr,
                      "usage: stonekeep_validate --discover <folder> | --source <folder> [--edition <id>] [--root <folder>] [--import-to <dir>] | "
-                     "--install <imported folder>\n"
+                     "--install <imported folder> | --manifest <imported folder>\n"
                      "  --discover only reads the folder and lists every installation found in it (up to %d levels)\n",
                      sk::kDiscoveryDepth);
         return 2;

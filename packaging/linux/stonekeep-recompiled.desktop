@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Stonekeep Recompiled
+Comment=Native recompilation of Stonekeep (bring your own game files)
+Exec=AppRun
+Icon=stonekeep-recompiled
+Categories=Game;RolePlaying;
+Terminal=false
+StartupWMClass=stonekeep-recompiled

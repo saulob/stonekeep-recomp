@@ -1,5 +1,9 @@
 build/
 src/recomp/gen/
+# Release artifacts, the AppImage runtime build and the reviewed runtime kept for packaging.
+/dist/
+/out/
+/cache/
 *.log
 *.pyc
 __pycache__/

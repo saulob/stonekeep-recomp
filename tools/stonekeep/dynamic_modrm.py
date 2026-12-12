@@ -1,12 +1,13 @@
 """Register moves whose ModRM byte the game's MVE decoder patches before it runs the code.
 
-The decoder's block routines (0x4AFF98..0x4B1544) are templates of `mov al/ah, r8` and
-`mov ax, r16`; it stores the register it wants into the ModRM byte of each one. A static
+The block routines of the full-height (0x4AFF98..0x4B1544) and half-height (0x4B19C8..0x4B28CB)
+decoders are templates of `mov al/ah, r8` and `mov ax, r16`; each stores the register it wants
+into the ModRM byte of each one. A static
 lift would freeze the register shipped in the file, so these moves read the byte from
 memory when they execute.
 """
 
-DYNAMIC_RANGE = (0x4AFF98, 0x4B1545)
+DYNAMIC_RANGES = ((0x4AFF98, 0x4B1545), (0x4B19C8, 0x4B28CC))
 
 _R8 = ("LO8(eax)", "LO8(ecx)", "LO8(edx)", "LO8(ebx)", "HI8(eax)", "HI8(ecx)", "HI8(edx)", "HI8(ebx)")
 _W8 = ("SET_LO8(eax, %s)", "SET_LO8(ecx, %s)", "SET_LO8(edx, %s)", "SET_LO8(ebx, %s)",
@@ -17,7 +18,7 @@ _W16 = ("SET_LO16(eax, %s)", "SET_LO16(ecx, %s)", "SET_LO16(edx, %s)", "SET_LO16
 
 
 def _form(insn):
-    if not DYNAMIC_RANGE[0] <= insn.address < DYNAMIC_RANGE[1]:
+    if not any(start <= insn.address < end for start, end in DYNAMIC_RANGES):
         return None
     data = bytes(insn.bytes)
     if len(data) == 2 and data[0] == 0x8A and data[1] >> 6 == 3:

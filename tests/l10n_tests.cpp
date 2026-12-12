@@ -1266,7 +1266,7 @@ void TestRealReleases() {
     }
     const fs::path prepared = sk::PathFromUtf8(env);
     int editions = 0;
-    for (const char* id : {"gog-en", "gog-fr", "gog-de", "gog-ptbr"}) {
+    for (const char* id : {"gog-en", "gog-fr", "gog-de", "gog-ptbr", "retail-en"}) {
         const fs::path edition = prepared / sk::EditionFolder(id);
         std::error_code ec;
         if (!fs::is_directory(edition, ec)) continue;

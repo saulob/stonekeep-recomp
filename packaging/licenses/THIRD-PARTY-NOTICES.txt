@@ -29,6 +29,13 @@ LLVM libc++ and libunwind - Apache License 2.0 with LLVM Exceptions (libc++-LLVM
 winpthreads - MIT (winpthreads-MIT.txt)
   Threading runtime of the same toolchain.
 
+Linux AppImage only
+  libfluidsynth.so.3 is the FluidSynth build above, as a shared library. SDL3 and OpenSSL 3 (Apache License 2.0; the Bug
+  Report page's HTTPS) are bundled from the sources packaging/linux/ci-deps.sh builds, and libstdc++/libgcc_s (GCC Runtime
+  Library Exception) only as a fallback for older systems; their licence texts and origins are listed in
+  SYSTEM-PACKAGES.txt beside this file. The Vulkan loader and drivers, X11/Wayland, audio servers and glibc come from the
+  player's system. The presenter's GLSL shaders are compiled to SPIR-V at build time by glslang; no glslang code ships.
+
 FidelityFX CAS 1.20190610 - MIT (FidelityFX-CAS-MIT.txt)
   The sharpening step of the Enhanced sprite enlargement (the no-scaling CasFilter, without its approximations and with the
   result kept inside the neighbourhood's range). Copyright (c) 2017-2019 Advanced Micro Devices, Inc.

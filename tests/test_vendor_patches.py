@@ -55,11 +55,11 @@ class LiftEntryTests(unittest.TestCase):
     def test_overrides_match_the_host_functions(self):
         lift, hooks = read("tools", "run_lift.py").split("\nCALL_HOOKS = {", 1)
         hooks = hooks[:hooks.index("\n}")]
-        hosts = read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "noclip.c")
+        hosts = read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "noclip.c")
         for name in re.findall(r'0x[0-9A-F]{6}: "(\w+)"', hooks):
             self.assertIn("void %s(void) {" % name, hosts, name)
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

@@ -128,6 +128,8 @@ def build_host(functions, directory, compiler=None):
         environment["PATH"] = os.path.dirname(compiler) + os.pathsep + environment.get("PATH", "")
     common = [compiler, "-O1", "-fno-strict-aliasing", "-fwrapv", "-isystem", RUNTIME, "-isystem", GENERATED,
               "-I", directory, "-D_CRT_SECURE_NO_WARNINGS"]
+    if "clang" in os.path.basename(compiler):  # as CMakeLists.txt builds the game
+        common += ["-mllvm", "-fixup-byte-word-insts=false"]
     warnings = []
     for source, flags in (("lifted_subset.c", ["-w"]), (os.path.join(HERE, "lifted_host.c"), ["-Wall", "-Wextra"])):
         path = source if os.path.isabs(source) else os.path.join(directory, source)
@@ -162,6 +164,13 @@ def _initial_registers(target, case):
     return registers
 
 
+def _lifted_stack(target, case):
+    """Arguments past the fourth, as the stack pointer and poke the lifted host needs."""
+    stack = case.arguments[4:]
+    esp = target.stack_top - 4 * len(stack)
+    return esp, [(esp, struct.pack("<%dI" % len(stack), *(a & 0xFFFFFFFF for a in stack)))] if stack else []
+
+
 def _in_stack(target, address):
     return target.stack_top - STACK_BYTES <= address < target.stack_top + sk_emu.STACK_HEADROOM
 
@@ -187,11 +196,11 @@ def run_lifted(executable, target, pages, cases, directory):
         blob += struct.pack("<I", address) + data
     blob += struct.pack("<I", len(cases))
     for case in cases:
-        if len(case.arguments) > 4:
-            raise emu_core.EmulationError("stack arguments are not carried to the lifted host yet")
         registers = _initial_registers(target, case)
-        blob += struct.pack("<10I", case.function,*(registers[r] & 0xFFFFFFFF for r in HOST_ORDER), len(case.pokes))
-        for address, data in case.pokes:
+        registers["esp"], stack = _lifted_stack(target, case)
+        pokes = case.pokes + stack
+        blob += struct.pack("<10I", case.function, *(registers[r] & 0xFFFFFFFF for r in HOST_ORDER), len(pokes))
+        for address, data in pokes:
             blob += struct.pack("<II", address, len(data)) + data
     paths = [os.path.join(directory, n) for n in ("cases.bin", "results.bin")]
     with open(paths[0], "wb") as stream:

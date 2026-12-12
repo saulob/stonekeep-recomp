@@ -14,9 +14,11 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
-from capstone import Cs, CS_ARCH_X86, CS_MODE_32  # noqa: E402
-
-import run_lift  # noqa: E402
+try:
+    from capstone import Cs, CS_ARCH_X86, CS_MODE_32  # noqa: E402
+    import run_lift  # noqa: E402
+except ImportError as error:
+    raise unittest.SkipTest("the lifter needs capstone (tools/requirements.txt): %s" % error)
 
 BASE = 0x1000
 END = 0x1020

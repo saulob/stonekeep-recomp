@@ -34,7 +34,7 @@ except ImportError:
     sk_emu = None
 
 GAME = os.environ.get("STONEKEEP_GAME") or sk_maps.default_game_dir()
-EXE = os.path.join(GAME, "SK.EXE")
+EXE = sk_maps.game_exe(GAME)
 GEN = os.path.join(ROOT, "src", "recomp", "gen")
 FORWARD, BACKWARD = 0x4726E3, 0x472A0F
 PARTY_X, PARTY_Y = 0x69C69A, 0x69C698
@@ -186,7 +186,7 @@ class Level13eFixture(unittest.TestCase):
         return [int(value, 16) for value in re.findall(r"0x([0-9A-Fa-f]{2})", body)]
 
     def test_the_harness_tables_are_level_13e_as_the_original_loader_builds_it(self):
-        maze = sk_maps.parse_maze(sk_maps.maze_bytes(os.path.dirname(EXE), 21))
+        maze = sk_maps.parse_maze(sk_maps.maze_bytes(GAME, 21))
         cells = sk_maps.maze_cells(maze)
         self.assertEqual((maze["width"], maze["height"]), (12, 13))
         self.assertEqual(self.table("kLevel13eWalls"), [c["walls"] for row in cells for c in row])
@@ -221,7 +221,7 @@ class OriginalViewState(unittest.TestCase):
         cls.machine.stub(0x420DC0, "redraw", lambda machine: None, "sets redraw flags", pop=0)
 
     def load_wall_set(self, number):
-        game = os.path.dirname(EXE)
+        game = GAME
         group = 26 + number
         words = _numbers(sk_maps.read_resource(game, group, "BWALL%02d.TBJ" % number))
         self.assertEqual(self.SLIDE_ENTRIES * 4, len(words))

@@ -1,0 +1,17 @@
+Stonekeep Recompiled for Windows x64
+====================================
+
+A native recompilation of Stonekeep (Interplay, 1995). No game data is included: you need your own copy of the
+game (GOG.com English, French, German or Brazilian Portuguese, or the retail CD-ROM with Interplay's patch 1.2).
+
+1. Unpack this folder anywhere you can write to.
+2. Start stonekeep.exe. The launcher opens.
+3. On the Play page, choose the folder of your Stonekeep installation (or a folder that holds it). The installation
+   is copied into game\prepared beside the program; the original is never changed.
+4. Press Play.
+
+Your saves and settings are kept in user\, logs and crash reports in logs\, both beside stonekeep.exe.
+F10 opens the settings menu in the game. The launcher's Bug Report page sends a report with one game log, only when
+you press Send report.
+
+Licences of the included components are in licenses\.

@@ -7,6 +7,11 @@
   With -BugReportOnly it runs the Bug Report launcher checks and the Worker tests.
   With -SaveEditorOnly it runs the Save Editor checks, the launcher pages that hold it and the floor entrances it uses.
   With -NoClipOnly it runs the No Clip checks, the settings, F10 menu and launcher rows that carry it and the GPS checks.
+  With -PlatformOnly it runs the platform checks shared with the Linux port and the Linux parity contract.
+  With -SceneParity it runs the graphics tests, keeps their pixels and compares them with those of
+  tools/test.sh --scene-parity (build/logs/test/scene).
+  With -EditionsRoot <folder> it imports every installation found under the folder (read only) into a temporary folder,
+  validates and hashes it, and runs the real-VOICES, objective and research checks on each (tools/edition_matrix.py).
 #>
 [CmdletBinding()]
 param(
@@ -16,7 +21,10 @@ param(
     [switch]$LocalizationOnly,
     [switch]$BugReportOnly,
     [switch]$SaveEditorOnly,
-    [switch]$NoClipOnly
+    [switch]$NoClipOnly,
+    [switch]$PlatformOnly,
+    [switch]$SceneParity,
+    [string]$EditionsRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +65,100 @@ try {
         return
     }
 
+    if ($SceneParity) {
+        Write-Host '== Renderer pixels =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_gfx_tests stonekeep_video_pass_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        $scene = Join-Path $logDir 'scene'
+        New-Item -ItemType Directory -Force (Join-Path $scene 'windows') | Out-Null
+        $env:STONEKEEP_SCENE_DUMP = Join-Path $scene 'windows'
+        try {
+            & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(gfx_scene|video_pass)$'
+            if ($LASTEXITCODE -ne 0) { throw 'Graphics tests failed' }
+        } finally {
+            Remove-Item Env:STONEKEEP_SCENE_DUMP
+        }
+        if (Test-Path -LiteralPath (Join-Path $scene 'linux\scene.list')) {
+            $python = Get-Command py -ErrorAction SilentlyContinue
+            if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+            else { $pythonExe = 'python'; $pythonArgs = @() }
+            & $pythonExe @pythonArgs -B (Join-Path $PSScriptRoot 'scene_parity.py') (Join-Path $scene 'windows') (Join-Path $scene 'linux') `
+                --out (Join-Path $logDir 'scene_parity.json')
+            if ($LASTEXITCODE -ne 0) { throw 'The two renderers differ' }
+        } else {
+            Write-Host 'No Linux pixels to compare: run tools/test.sh --scene-parity first'
+        }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Renderer pixel tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
+    if ($PlatformOnly) {
+        Write-Host '== Platform =='
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_platform_tests stonekeep_storage_tests stonekeep_launcher_tests stonekeep_gfx_tests stonekeep_video_pass_tests stonekeep_codegen_tests stonekeep_crash_guard_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(platform|storage|launcher|gfx_scene|video_pass|crash_guard|codegen)$'
+        if ($LASTEXITCODE -ne 0) { throw 'Platform tests failed' }
+        $python = Get-Command py -ErrorAction SilentlyContinue
+        if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+        else { $pythonExe = 'python'; $pythonArgs = @() }
+        & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_linux_port.py' -v
+        if ($LASTEXITCODE -ne 0) { throw 'Linux port Python tests failed' }
+        & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_edition_matrix.py' -v
+        if ($LASTEXITCODE -ne 0) { throw 'Edition matrix Python tests failed' }
+        & $pythonExe @pythonArgs -I (Join-Path $PSScriptRoot 'linux_parity_report.py') --check
+        if ($LASTEXITCODE -ne 0) { throw 'Linux parity contract is inconsistent or docs/LINUX_PARITY.md is stale' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Platform tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
+    if ($EditionsRoot) {
+        Write-Host '== Editions =='
+        $shared = 'infinite_health|damage_multiplier|melee_flow|door_unlock|noclip|save_editor|launcher|bug_report|present|platform|navigation|navigation_overlay|waypoints'
+        Initialize-TestBuild
+        & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_validate stonekeep_speech_tests stonekeep_sos_tests stonekeep_l10n_tests `
+            stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests `
+            stonekeep_door_unlock_tests stonekeep_noclip_tests stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests `
+            stonekeep_present_tests stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        $python = Get-Command py -ErrorAction SilentlyContinue
+        if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
+        else { $pythonExe = 'python'; $pythonArgs = @() }
+        $work = Join-Path ([IO.Path]::GetTempPath()) ('stonekeep-editions-' + [Guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $work | Out-Null
+        $research = Join-Path $root 'build\research-venv\Scripts\python.exe'
+        $testExes = $testBuildDir.Replace('\', '/')
+        $checks = @('--check', "speech=$testExes/stonekeep_speech_tests.exe", '--check', "sos_host=$testExes/stonekeep_sos_tests.exe",
+                    '--check', "l10n=$testExes/stonekeep_l10n_tests.exe",
+                    '--check', "gps_floors=python -B tests/waypoint_floors.py $testExes/stonekeep_nav_evidence.exe",
+                    '--check', "shared=ctest --test-dir $testExes --output-on-failure --timeout 120 -R ^($shared)`$")
+        $progression = if (Test-Path $research) { $research.Replace('\', '/') } else { 'python' }
+        $checks += @('--check', "objectives_retail=$progression -B tests/objectives_retail.py")
+        $checks += @('--check', "gps_progression=$progression -B tests/objectives_progression.py $testExes/stonekeep_objective_tests.exe $testExes/stonekeep_nav_evidence.exe")
+        if (Test-Path $research) {
+            $venv = $research.Replace('\', '/')
+            $checks += @('--check', "noclip=$venv -B -m unittest tests.test_noclip", '--check', "localization=$venv -B -m unittest tests.test_localization",
+                         '--check', "campaign=$venv -B -m unittest tests.test_gates",
+                         '--check', "movies=$venv -B -m unittest tests.test_movie_decoders",
+                         '--check', "cheats=$venv -B -m unittest tests.test_unicorn",
+                         '--check', "gps_party=$venv -B tests/party_has_retail.py $testExes/stonekeep_objective_tests.exe")
+        }
+        & $pythonExe @pythonArgs -B (Join-Path $PSScriptRoot 'edition_matrix.py') --validate (Join-Path $testBuildDir 'stonekeep_validate.exe') `
+            --editions-root $EditionsRoot --work $work --out (Join-Path (Split-Path $log) 'editions_windows.json') --platform windows @checks
+        $matrixExit = $LASTEXITCODE
+        Remove-Item -LiteralPath $work -Force
+        if ($matrixExit -ne 0) { throw 'Edition tests failed' }
+        git -C $root diff --check
+        if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
+        Write-Host "Edition tests passed. Log: $log" -ForegroundColor Green
+        return
+    }
+
     if ($NoClipOnly) {
         Write-Host '== No Clip =='
         Initialize-TestBuild
@@ -93,7 +195,7 @@ try {
         Initialize-TestBuild
         & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_objective_tests stonekeep_gates_tests stonekeep_nav_evidence
         if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-        & ctest --preset windows-clang64-tests --parallel 1 -R '^(navigation|waypoints|waypoint_floors|objectives|objectives_retail|objectives_progression|gates|campaign_.*_unicorn)$'
+        & ctest --preset windows-clang64-tests --parallel 1 -R '^(navigation|waypoints|waypoint_floors|objectives|objectives_retail|objectives_progression|objectives_party_unicorn|gates|campaign_.*_unicorn)$'
         if ($LASTEXITCODE -ne 0) { throw 'Campaign GPS tests failed' }
         git -C $root diff --check
         if ($LASTEXITCODE -ne 0) { throw 'git diff --check failed' }
@@ -130,7 +232,10 @@ try {
     else { $pythonExe = 'python'; $pythonArgs = @() }
 
     Write-Host '== Python identity tests =='
-    & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v
+    # The research environment has Unicorn and Capstone; without it those suites are skipped.
+    $research = Join-Path $root 'build\research-venv\Scripts\python.exe'
+    if (Test-Path -LiteralPath $research) { & $research -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v }
+    else { & $pythonExe @pythonArgs -B -m unittest discover -s (Join-Path $root 'tests') -p 'test_*.py' -v }
     if ($LASTEXITCODE -ne 0) { throw 'Python tests failed' }
 
     Write-Host '== Application icon =='

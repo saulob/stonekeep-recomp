@@ -173,7 +173,8 @@ General MIDI synth.
 ## Movie decoder and speech
 
 - The MVE decoder patches the ModRM byte of the register moves in its block routines
-  (`mov al/ah, r8` and `mov ax, r16`, 0x4AFF98..0x4B1544) and then runs them, a pattern a static
+  (`mov al/ah, r8` and `mov ax, r16`; full height 0x4AFF98..0x4B1544, half height, used with
+  `vidspeed=slow` or no `vidspeed`, 0x4B19C8..0x4B28CB) and then runs them, a pattern a static
   lift froze. The movies showed flat blocks. `tools/stonekeep/dynamic_modrm.py` lifts those
   moves so they read the byte from memory. Compared with FFmpeg's decode of IPLOGOH.MVE the
   median frame error fell from 6.9 to 2.2 (`tools/mve_check.py`).

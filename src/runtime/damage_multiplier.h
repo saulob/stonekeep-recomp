@@ -8,6 +8,7 @@
 #ifndef SK_DAMAGE_MULTIPLIER_H
 #define SK_DAMAGE_MULTIPLIER_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus

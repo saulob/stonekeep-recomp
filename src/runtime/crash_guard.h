@@ -1,4 +1,5 @@
-/* Windows: what happens to a fault nothing recovers, adapted from Alienation's crash_guard. The crashing thread writes
+/* What happens to a fault nothing recovers (crash_guard.c on Windows, crash_guard_posix.c on Linux, text report only).
+ * Windows, adapted from Alienation's crash_guard. The crashing thread writes
  * a one-line report from static memory first; the full report (core/crash_report.h, the host's context, registers, the
  * code addresses on the stack), stonekeep_NNN.crash.txt and a minidump (stonekeep_NNN.dmp) follow under a watchdog, so a
  * lock held elsewhere cannot hide the crash. The process ends with the exception code.

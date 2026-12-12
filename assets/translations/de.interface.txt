@@ -616,3 +616,17 @@ Tower 4	Turm 4
 Tower Nook	Turmnische
 End Game	Spielende
 Changing floors does not update story progression or quest objectives.	Ein Ebenenwechsel aktualisiert weder den Story-Fortschritt noch die Questziele.
+Up	Nach oben
+Program folder	Programmordner
+Home	Persönlicher Ordner
+Downloads	Downloads
+Desktop	Schreibtisch
+Documents	Dokumente
+Computer	Computer
+This folder cannot be read.	Dieser Ordner kann nicht gelesen werden.
+No folders here.	Hier gibt es keine Ordner.
+../  (parent folder)	../  (übergeordneter Ordner)
+Choose this folder	Diesen Ordner wählen
+Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Öffne den Ordner und wähle ihn dann. Controller: Steuerkreuz zum Bewegen, A zum Öffnen, B zum Abbrechen.
+No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	Keine Dateiauswahl gefunden. Installiere zenity oder kdialog oder setze STONEKEEP_FILE_CHOOSER=builtin.
+View + Menu together	View + Menu zusammen

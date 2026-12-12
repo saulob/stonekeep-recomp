@@ -1,4 +1,4 @@
-/* The Graphics card setting: a DXGI adapter by its label, the first usable adapter when no label matches
+/* The Graphics card setting: a DXGI adapter (a Vulkan device on Linux) by its label, the first usable adapter when no label matches
  * (Trespasser's jpt_gpu). */
 #ifndef SK_GPU_H
 #define SK_GPU_H
@@ -27,6 +27,13 @@ int sk_gpu_resolve(const sk_gpu_t* gpus, int count, const char* request);
 void sk_gpu_driver(const char* request, char* out, int cap);
 /* The adapter's dedicated video memory in MiB, 0 when unknown. */
 int sk_gpu_memory_mb(const char* request);
+
+#ifndef _WIN32
+/* Linux: SDL GPU takes the Vulkan loader's device, so the adapter labelled `request` is chosen through the loader's
+ * environment (Mesa's device select layer, NVIDIA's PRIME offload) before the device is made. A selection already in
+ * the environment is left alone. `chosen` gets the label that applies. */
+void sk_gpu_prepare(const char* request, char* chosen, int cap);
+#endif
 
 #ifdef __cplusplus
 }

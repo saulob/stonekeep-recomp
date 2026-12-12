@@ -1,17 +1,21 @@
 // The enhanced renderer without a window: the sprites' run streams, the recorder that follows the blitter, and the GPU
-// composition on a WARP device.
+// composition on a WARP device (Windows) or a Vulkan device behind SDL's offscreen video driver (Linux).
+#ifdef _WIN32
 #include <windows.h>
 #include <d3d11.h>
+#endif
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 #include <vector>
 
 #include "runtime/gfx_scene.h"
 #include "runtime/present/present_scene.h"
+#include "pixel_dump.h"
 #include "runtime/sprite_decode.h"
 
 namespace {
@@ -265,6 +269,7 @@ void TestFlipFromAnotherSurfaceIsNotFollowedAndRecovers() {
     gs_reset();
 }
 
+#ifdef _WIN32
 struct Gpu {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
@@ -278,20 +283,54 @@ struct Gpu {
         if (context) context->Release();
         if (device) device->Release();
     }
+    present_scene_t* Scene() const { return device ? present_scene_create(device, context) : nullptr; }
 };
+#else
+struct Gpu {
+    bool device = false;
+    Gpu() {
+        present_scene_t* probe = present_scene_create_headless();
+        device = probe != nullptr;
+        present_scene_destroy(probe);
+    }
+    present_scene_t* Scene() const { return device ? present_scene_create_headless() : nullptr; }
+};
+#endif
 
 uint32_t PaletteColor(int i) { return static_cast<uint32_t>((i * 3) & 255) << 16 | static_cast<uint32_t>((i * 7) & 255) << 8 | static_cast<uint32_t>((i * 11) & 255); }
 
 uint32_t Rgb(uint32_t c) { return c & 0xFFFFFF; }
 
+// llvmpipe filters and blends in 8 bits, so a filtered pixel may land one level off the D3D11 reference.
+#ifdef _WIN32
+constexpr int kBlendSlack = 0;
+#else
+constexpr int kBlendSlack = 1;
+#endif
+
+bool Near(uint32_t a, uint32_t b) {
+    for (int shift = 0; shift < 24; shift += 8)
+        if (std::abs(static_cast<int>(a >> shift & 255) - static_cast<int>(b >> shift & 255)) > kBlendSlack) return false;
+    return true;
+}
+
+int ReadBack(present_scene_t* scene, uint32_t* out) {
+    const int ok = present_scene_readback(scene, out);
+    int w = 0, h = 0;
+    present_scene_target_size(scene, &w, &h);
+    if (ok) sk_test::DumpPixels("scene", w, h, out);
+    return ok;
+}
+
 void TestGpuComposesSpritesAtTheRenderResolution() {
     CHECK(present_scene_compile());
     Gpu gpu;
     if (!gpu.device) {
-        std::printf("no WARP device: the scene shader ran compile-only\n");
+        std::printf("no headless GPU device (WARP or Vulkan): the scene shaders ran compile-only (%s)\n", present_scene_error());
+        CHECK(std::getenv("STONEKEEP_REQUIRE_GPU") == nullptr);
         return;
     }
-    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    present_scene_t* scene = gpu.Scene();
     CHECK(scene != nullptr);
     if (!scene) return;
     uint32_t palette[256];
@@ -319,7 +358,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     present_scene_input input = {&frame, palette, 800, 600, 0, nullptr, nullptr, nullptr};
     CHECK(present_scene_render(scene, &input) != nullptr);
     std::vector<uint32_t> rt(800 * 600);
-    CHECK(present_scene_readback(scene, rt.data()));
+    CHECK(ReadBack(scene, rt.data()));
     auto at = [&](double lx, double ly) { return rt[static_cast<size_t>(ly * 3.0) * 800 + static_cast<size_t>(lx * 2.5)]; };
 
     CHECK(Rgb(at(50.5, 100.5)) == PaletteColor(5)); // the background the sprites were taken off
@@ -346,11 +385,11 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     present_scene_input with_cursor = {&frame, palette, 800, 600, 0, shown.data(), nullptr, nullptr};
     CHECK(present_scene_render(scene, &with_cursor) != nullptr);
     std::vector<uint32_t> cursor_rt(800 * 600);
-    CHECK(present_scene_readback(scene, cursor_rt.data()));
+    CHECK(ReadBack(scene, cursor_rt.data()));
     CHECK(Rgb(cursor_rt[static_cast<size_t>(100.5 * 3.0) * 800 + static_cast<size_t>(150.5 * 2.5)]) == PaletteColor(99));
     CHECK(Rgb(cursor_rt[static_cast<size_t>(100.5 * 3.0) * 800 + static_cast<size_t>(151.5 * 2.5)]) == PaletteColor(5));
     CHECK(present_scene_render(scene, &input) != nullptr); // and nothing is left of it once the screen matches again
-    CHECK(present_scene_readback(scene, rt.data()));
+    CHECK(ReadBack(scene, rt.data()));
     CHECK(Rgb(at(150.5, 100.5)) == PaletteColor(5));
     // Every render resolution is the same renderer: the picture keeps its shape and its content at each size.
     for (int i = 0; i < PRESENT_SCENE_SIZES; ++i) {
@@ -359,7 +398,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
         present_scene_input sized = {&frame, palette, size.width, size.height, SCENE_QUALITY_SHARP, nullptr, nullptr, nullptr};
         CHECK(present_scene_render(scene, &sized) != nullptr);
         std::vector<uint32_t> big(static_cast<size_t>(size.width) * size.height);
-        CHECK(present_scene_readback(scene, big.data()));
+        CHECK(ReadBack(scene, big.data()));
         const size_t background = static_cast<size_t>(100.5 * size.height / double{GS_H}) * size.width + static_cast<size_t>(50.5 * size.width / double{GS_W});
         const size_t foreign = static_cast<size_t>(22.5 * size.height / double{GS_H}) * size.width + static_cast<size_t>(22.5 * size.width / double{GS_W});
         CHECK(Rgb(big[background]) == PaletteColor(5));
@@ -371,11 +410,11 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
         present_scene_input filtered = {&frame, palette, size.width, size.height, SCENE_QUALITY_SHARP, nullptr, nullptr, nullptr};
         CHECK(present_scene_render(scene, &filtered) != nullptr);
         std::vector<uint32_t> big(static_cast<size_t>(size.width) * size.height);
-        CHECK(present_scene_readback(scene, big.data()));
+        CHECK(ReadBack(scene, big.data()));
         const double sx = size.width / double{GS_W}, sy = size.height / double{GS_H};
         auto pick = [&](double lx, double ly) { return Rgb(big[static_cast<size_t>(ly * sy) * size.width + static_cast<size_t>(lx * sx)]); };
         CHECK(pick(22.65, 22.5) == PaletteColor(77) && pick(22.35, 22.5) == PaletteColor(77));
-        CHECK(pick(100.2, 50.5) == PaletteColor(5) && pick(101.5, 50.5) == PaletteColor(40));
+        CHECK(pick(100.2, 50.5) == PaletteColor(5) && Near(pick(101.5, 50.5), PaletteColor(40)));
         const int held[] = {5, 70, 90, 77};
         for (int shift = 0; shift < 24; shift += 8) {
             int lo = 255, hi = 0;
@@ -403,7 +442,7 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
 void TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames() {
     Gpu gpu;
     if (!gpu.device) return;
-    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    present_scene_t* scene = gpu.Scene();
     CHECK(scene != nullptr);
     if (!scene) return;
     uint32_t palette[256];
@@ -427,7 +466,7 @@ void TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames() {
         const present_scene_stats before = present_scene_get_stats();
         present_scene_input input = {&frame, colors, size.width, size.height, SCENE_QUALITY_SHARP, nullptr, nullptr, nullptr};
         CHECK(present_scene_render(scene, &input) != nullptr);
-        CHECK(present_scene_readback(scene, out.data()));
+        CHECK(ReadBack(scene, out.data()));
         *built_by = static_cast<int>(present_scene_get_stats().built - before.built);
         gs_release(&frame);
     };
@@ -484,7 +523,7 @@ void TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames() {
 void TestTheThreeFiltersRenderDifferently() {
     Gpu gpu;
     if (!gpu.device) return;
-    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    present_scene_t* scene = gpu.Scene();
     CHECK(scene != nullptr);
     if (!scene) return;
     uint32_t palette[256];
@@ -508,7 +547,7 @@ void TestTheThreeFiltersRenderDifferently() {
         present_scene_input input = {&frame, palette, size.width, size.height, quality, nullptr, nullptr, nullptr};
         CHECK(present_scene_render(scene, &input) != nullptr);
         out[quality].resize(static_cast<size_t>(size.width) * size.height);
-        CHECK(present_scene_readback(scene, out[quality].data()));
+        CHECK(ReadBack(scene, out[quality].data()));
         const present_scene_stats after = present_scene_get_stats();
         stats[quality] = {};
         stats[quality].enhanced_draws = after.enhanced_draws - before.enhanced_draws;
@@ -550,7 +589,7 @@ gs_cursor_state HandAt(int x, int y, uint8_t index) {
 void TestCursorIsDrawnFromTheGamesOwnCanvas() {
     Gpu gpu;
     if (!gpu.device) return;
-    present_scene_t* scene = present_scene_create(gpu.device, gpu.context);
+    present_scene_t* scene = gpu.Scene();
     CHECK(scene != nullptr);
     if (!scene) return;
     uint32_t palette[256];
@@ -582,7 +621,7 @@ void TestCursorIsDrawnFromTheGamesOwnCanvas() {
     auto render = [&](const gs_overlay* with, const uint8_t* screen) {
         present_scene_input input = {&frame, palette, size.width, size.height, SCENE_QUALITY_SHARP, screen, with, pointer};
         CHECK(present_scene_render(scene, &input) != nullptr);
-        CHECK(present_scene_readback(scene, out.data()));
+        CHECK(ReadBack(scene, out.data()));
     };
     const uint32_t drawn_before = present_scene_get_stats().overlay_draws;
     render(&overlay, shown.data());
@@ -598,7 +637,7 @@ void TestCursorIsDrawnFromTheGamesOwnCanvas() {
     CHECK(at(149.7, 102.5) == PaletteColor(120) && at(154.8, 102.5) == PaletteColor(5));
     {
         present_scene_input plain = {&frame, palette, size.width, size.height, SCENE_QUALITY_NEAREST, shown.data(), &overlay, left};
-        CHECK(present_scene_render(scene, &plain) != nullptr && present_scene_readback(scene, out.data()));
+        CHECK(present_scene_render(scene, &plain) != nullptr && ReadBack(scene, out.data()));
         CHECK(at(149.7, 102.5) == PaletteColor(5) && at(150.2, 102.5) == PaletteColor(120)); // Nearest keeps the game's grid
     }
     pointer = nullptr;
@@ -752,7 +791,7 @@ struct Composer {
     uint32_t palette[256];
     Composer() {
         for (int i = 0; i < 256; ++i) palette[i] = PaletteColor(i);
-        if (gpu.device) scene = present_scene_create(gpu.device, gpu.context);
+        scene = gpu.Scene();
     }
     ~Composer() { present_scene_destroy(scene); }
     std::vector<uint32_t> Render(const gs_frame& frame, int quality, int size_index, const std::vector<uint8_t>& shown,
@@ -761,7 +800,7 @@ struct Composer {
         std::vector<uint32_t> out(static_cast<size_t>(size.width) * size.height);
         const present_scene_input input = {&frame, palette, size.width, size.height, quality, shown.data(), redraw, pointer};
         CHECK(present_scene_render(scene, &input) != nullptr);
-        CHECK(present_scene_readback(scene, out.data()));
+        CHECK(ReadBack(scene, out.data()));
         for (uint32_t& c : out) c = Rgb(c);
         return out;
     }
@@ -1007,7 +1046,7 @@ void TestScreenChangesLeaveNoGhostUnderTheFilters() {
     for (int quality = SCENE_QUALITY_NEAREST; quality <= SCENE_QUALITY_SHARP; ++quality)
         for (const int size : {0, 4, 6}) {
             const std::vector<uint32_t> out = composer.Render(frame.f, quality, size, screen, nullptr);
-            CHECK(std::count(out.begin(), out.end(), Rgb(PaletteColor(kLight))) == static_cast<std::ptrdiff_t>(out.size()));
+            CHECK(std::all_of(out.begin(), out.end(), [](uint32_t c) { return Near(c, Rgb(PaletteColor(kLight))); }));
         }
 }
 
@@ -1070,6 +1109,7 @@ int main() {
     TestScreenChangesLeaveNoGhostUnderTheFilters();
     TestSwitchingFiltersLeavesNothingBehind();
     TestRenderSizes();
+    sk_test::FinishDump("scene");
     std::printf("gfx scene tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

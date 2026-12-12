@@ -616,3 +616,17 @@ Tower 4	Torre 4
 Tower Nook	Recanto da torre
 End Game	Fim do jogo
 Changing floors does not update story progression or quest objectives.	Mudar de andar não atualiza a progressão da história nem os objetivos das missões.
+Up	Acima
+Program folder	Pasta do programa
+Home	Pasta pessoal
+Downloads	Downloads
+Desktop	Área de trabalho
+Documents	Documentos
+Computer	Computador
+This folder cannot be read.	Esta pasta não pode ser lida.
+No folders here.	Nenhuma pasta aqui.
+../  (parent folder)	../  (pasta acima)
+Choose this folder	Escolher esta pasta
+Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Abra a pasta e escolha-a. Controle: direcional para mover, A para abrir, B para cancelar.
+No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	Nenhum seletor de arquivos foi encontrado. Instale o zenity ou o kdialog, ou defina STONEKEEP_FILE_CHOOSER=builtin.
+View + Menu together	View + Menu juntos

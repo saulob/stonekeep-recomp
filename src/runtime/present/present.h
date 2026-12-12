@@ -105,7 +105,7 @@ int present_synthetic_keys(void);
 /* The pad's keys go through the presenter so the focus loss lets them go. */
 void present_key(int sc, int down);
 
-/* The pad: an Xbox controller (XInput). The first one connected, and only while the window is in front: otherwise 0.
+/* The pad: an Xbox controller (XInput; SDL's gamepads on Linux). The first one connected, and only while the window is in front: otherwise 0.
  * Sticks -1..1 with y down, triggers 0..1, buttons in XInput's bits. */
 enum { PRESENT_PAD_UP = 1, PRESENT_PAD_DOWN = 2, PRESENT_PAD_LEFT = 4, PRESENT_PAD_RIGHT = 8,
        PRESENT_PAD_START = 0x10, PRESENT_PAD_BACK = 0x20, PRESENT_PAD_LSTICK = 0x40, PRESENT_PAD_RSTICK = 0x80,
@@ -113,6 +113,11 @@ enum { PRESENT_PAD_UP = 1, PRESENT_PAD_DOWN = 2, PRESENT_PAD_LEFT = 4, PRESENT_P
        PRESENT_PAD_X = 0x4000, PRESENT_PAD_Y = 0x8000 };
 typedef struct { float lx, ly, rx, ry, lt, rt; unsigned buttons; } present_pad;
 int present_pad_read(present_pad* p);
+
+#ifndef _WIN32
+/* The SDL_GPUTextureFormat of the window's swap chain, which the overlay draws into. */
+int present_gpu_format(void);
+#endif
 
 /* What the last Direct3D draw actually used: the render target the Enhanced scene was composed in (0 x 0 when the framebuffer
  * was drawn instead), the filter, and the picture's area inside the client. */

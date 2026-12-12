@@ -37,7 +37,8 @@ A fatal fault also writes, beside that session's log:
 
 - `stonekeep_NNN.crash.txt`: the crash header and the host context (paths, settings,
   guest registers, routine and combat state);
-- `stonekeep_NNN.dmp`: a Windows minidump.
+- `stonekeep_NNN.dmp`: a Windows minidump (Windows only; on Linux the report is the text
+  file alone, and Attach crash report is not offered).
 
 Only the log chosen on the page is sent. The report keeps the end of the log (64 KiB,
 whole lines), and marks it as clipped when older lines were left out. A log that belongs

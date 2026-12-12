@@ -73,7 +73,12 @@ class BuildScriptTests(unittest.TestCase):
         with open(os.path.join(ROOT, "tools", "test.ps1"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertEqual(1, text.count("& cmake --preset windows-clang64-tests"))
-        self.assertEqual(3, len(re.findall(r"^\s+Initialize-TestBuild\s*$", text, re.M)))
+        builds = re.findall(r"^\s+& cmake --build --preset windows-clang64-tests\b", text, re.M)
+        initializations = re.findall(r"^\s+Initialize-TestBuild\s*$", text, re.M)
+        self.assertGreaterEqual(len(builds), 6)
+        self.assertEqual(len(builds), len(initializations))
+        for build in re.finditer(r"^\s+& cmake --build --preset windows-clang64-tests\b", text, re.M):
+            self.assertTrue(text[:build.start()].rstrip().endswith("Initialize-TestBuild"))
 
 
 class CopyIfChangedTests(unittest.TestCase):

@@ -16,9 +16,16 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <shellapi.h>
+#else
+#include <pthread.h>
+#include <time.h>
+// The F10 menu's and the map's keys are Windows virtual keys on every system (present_sdl.c maps SDL's to them).
+enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28 };
+#endif
 
 #include "common/sk_display.h"
 #include "common/sk_l10n.h"
@@ -27,6 +34,7 @@
 #include "core/game_text.h"
 #include "core/game_version.h"
 #include "core/ini.h"
+#include "core/instance.h"
 #include "core/log.h"
 #include "core/log_c.h"
 #include "core/paths.h"
@@ -92,7 +100,6 @@ namespace keys = sk::settings;
 
 constexpr int kMaxWidth = 2048;
 constexpr int kMaxHeight = 2048;
-constexpr char kGameMutex[] = "Local\\StonekeepRecompiledGame";
 
 std::atomic<int> g_game_exit{-1};
 bool g_headless_session = false;
@@ -119,7 +126,7 @@ constexpr int kMovieInputsLogged = 8;
 
 // Presentation state: the window thread's alone once present_run starts.
 fps_counter_t g_fps{};
-LARGE_INTEGER g_qpc_hz{};
+int64_t g_qpc_hz = 0;
 int g_frame_counter = 0;
 std::atomic<bool> g_video_subtitles{true};
 bool g_fps_title = false, g_resolution_title = false;
@@ -146,13 +153,33 @@ ob_view_t g_ob_view{};    // the presenter thread's copy
 ob_aim_t g_ob_aim{};      // where the current objective leads on this floor
 const ob_goal_t& g_ob_goal = g_ob_aim.goal;
 uint32_t g_ob_notice_seen = 0;
-DWORD g_ob_notice_from = 0;
+uint32_t g_ob_notice_from = 0;
 
+#ifdef _WIN32
 int64_t QpcNow() {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     return now.QuadPart;
 }
+
+int64_t QpcFrequency() {
+    LARGE_INTEGER hz;
+    QueryPerformanceFrequency(&hz);
+    return hz.QuadPart;
+}
+
+uint32_t TickMs() { return GetTickCount(); }
+#else
+int64_t QpcNow() {
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return static_cast<int64_t>(now.tv_sec) * 1000000000 + now.tv_nsec;
+}
+
+int64_t QpcFrequency() { return 1000000000; }
+
+uint32_t TickMs() { return static_cast<uint32_t>(QpcNow() / 1000000); }
+#endif
 
 double NowSeconds() {
     using clock = std::chrono::steady_clock;
@@ -287,6 +314,7 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
 size_t ConsoleText(const char* english, char* out, size_t capacity) {
     const std::string text = sk::Tr(std::string(english));
     if (text == english) return 0;
+#ifdef _WIN32
     const int wide_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, nullptr, 0);
     if (wide_size <= 0) return 0;
     std::wstring wide(static_cast<size_t>(wide_size), L'\0');
@@ -294,6 +322,11 @@ size_t ConsoleText(const char* english, char* out, size_t capacity) {
     const UINT page = GetConsoleOutputCP() ? GetConsoleOutputCP() : GetOEMCP();
     const int bytes = WideCharToMultiByte(page, 0, wide.c_str(), -1, out, static_cast<int>(capacity), nullptr, nullptr);
     return bytes > 1 ? static_cast<size_t>(bytes - 1) : 0;
+#else
+    if (text.size() >= capacity) return 0;
+    std::memcpy(out, text.c_str(), text.size() + 1);
+    return text.size();
+#endif
 }
 
 size_t DialogText(const char* english, char* out, size_t capacity) {
@@ -1110,7 +1143,11 @@ int GameFrame(present_frame* frame) {
     g_effective_height = view.h;
     if (!g_logged_frames) {
         g_logged_frames = true;
+#ifdef _WIN32
         sk::Log().Info(std::string("video: presenter backend ") + (g_present.gdi ? "GDI" : "Direct3D 11"));
+#else
+        sk::Log().Info(std::string("video: presenter backend ") + (g_present.gdi ? "SDL renderer" : "SDL GPU"));
+#endif
     }
     if (w != g_last_width || h != g_last_height) {
         g_movie_inputs = 0;
@@ -1302,9 +1339,27 @@ void PadMenu(const present_pad& pad) {
     }
 }
 
+void GameAction(int action);
+
+// View + Menu together open or close the F10 menu; both stay away from the game until let go.
+bool PadMenuChord(bool live, const present_pad& pad) {
+    static unsigned previous = 0;
+    const unsigned held = live ? pad.buttons : 0;
+    const bool chord = sk_pad_menu_chord(previous, held) != 0;
+    previous = held;
+    if (!chord) return false;
+    present_release_input();
+    if (g_map.open) CloseMap(nullptr);
+    GameAction(PRESENT_ACTION_MENU);
+    g_pad_held_from_menu = held;
+    g_pad_menu_buttons = held;
+    return true;
+}
+
 void PadTick(double seconds) {
     present_pad pad;
     const bool live = present_pad_read(&pad) != 0;
+    if (PadMenuChord(live, pad)) return;
     if (g_menu.open || g_map.open) {
         sk_pad_output_t out;
         sk_pad_update(&g_pad, &g_pad_config, nullptr, 0.0, g_view.w, &out); // the game's pad keys let go
@@ -1422,8 +1477,8 @@ void GameAction(int action) {
         sk::Log().Info(std::string("input: frame counter ") + (g_frame_counter ? "on" : "off"));
         StorePresentSettings();
     } else if (action == PRESENT_ACTION_SCENE_CAPTURE) {
-        static DWORD last_request = 0;
-        const DWORD now = GetTickCount();
+        static uint32_t last_request = 0;
+        const uint32_t now = TickMs();
         if (last_request && now - last_request < 1500) return;
         last_request = now;
         g_scene_capture_requested = true;
@@ -1433,7 +1488,7 @@ void GameAction(int action) {
         else if (!OpenMap("F1") && g_detailed_log) sk::Log().Info("map: not available here");
     } else if (action == PRESENT_ACTION_MENU) {
         if (g_present.gdi) {
-            g_gdi_menu_note_until = GetTickCount() + 4000;
+            g_gdi_menu_note_until = TickMs() + 4000;
             sk::Log().Info("menu: unavailable with GDI");
             return;
         }
@@ -1447,8 +1502,12 @@ void GameAction(int action) {
 // the frame counter goes there too.
 const char* GameNote() {
     static char note[96];
-    if (g_present.gdi && static_cast<int>(g_gdi_menu_note_until - GetTickCount()) > 0)
+    if (g_present.gdi && static_cast<int>(g_gdi_menu_note_until - TickMs()) > 0)
+#ifdef _WIN32
         return "the F10 menu needs Direct3D 11";
+#else
+        return "the F10 menu needs SDL GPU (Vulkan)";
+#endif
     size_t used = 0;
     note[0] = 0;
     if (g_resolution_title && g_effective_width > 0)
@@ -1637,7 +1696,7 @@ void UpdateObjective(bool wanted) {
     const int64_t start = QpcNow();
     wp_why_t why = WP_WHY_TARGET;
     const int events = wp_update(&g_waypoint, &g_nav_view, &why);
-    const double seconds = static_cast<double>(QpcNow() - start) / static_cast<double>(g_qpc_hz.QuadPart);
+    const double seconds = static_cast<double>(QpcNow() - start) / static_cast<double>(g_qpc_hz);
     if (events & WP_EVENT_SEARCHED) {
         g_route_seconds += seconds;
         g_route_worst = std::max(g_route_worst, seconds);
@@ -1678,13 +1737,13 @@ std::string Distance() {
 
 // "Objective completed", then "Objective updated", each for a while after the objectives announce it.
 void ObjectiveNotice(op_hud_t& hud) {
-    constexpr DWORD kShow = 2600;
+    constexpr uint32_t kShow = 2600;
     if (g_ob_view.notice_serial != g_ob_notice_seen) {
         g_ob_notice_seen = g_ob_view.notice_serial;
-        g_ob_notice_from = GetTickCount();
+        g_ob_notice_from = TickMs();
     }
     if (!g_ob_view.notice_serial || !g_ob_notice_from) return;
-    const DWORD since = GetTickCount() - g_ob_notice_from;
+    const uint32_t since = TickMs() - g_ob_notice_from;
     const int index = static_cast<int>(since / kShow);
     if (index > 1 || g_ob_view.notice[index] == OB_NOTICE_NONE) return;
     const int left = static_cast<int>(kShow - since % kShow);
@@ -1995,8 +2054,13 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
         f.pointer_y = g_pointer_y;
     }
     const unsigned subtitle_draws = op_subtitle_draws();
+#ifdef _WIN32
     op_draw(static_cast<ID3D11Device*>(device), static_cast<ID3D11DeviceContext*>(context),
             static_cast<ID3D11RenderTargetView*>(target), width, height, &f);
+#else
+    op_draw(static_cast<SDL_GPUDevice*>(device), static_cast<SDL_GPUCommandBuffer*>(context),
+            static_cast<SDL_GPUTexture*>(target), present_gpu_format(), width, height, &f);
+#endif
     if (f.subtitle && op_subtitle_draws() != subtitle_draws && f.subtitle->text != g_subtitle_drawn_text) {
         g_subtitle_drawn_text = f.subtitle->text;
         ++g_subtitle_cues_drawn;
@@ -2044,21 +2108,44 @@ void GameOverlayPointer(int event, int x, int y) {
     if (index >= 0) MenuResult(sm_click(&g_menu, &v, hits->hit[index].item), v);
 }
 
-DWORD WINAPI GameThread(LPVOID) {
+void RunGame() {
     int result = dos32_run(&g_config);
     g_game_exit.store(result);
     sk::Log().Info("runtime: dos32_run returned " + std::to_string(result));
     present_close();
+}
+
+// The lifted code recurses as deeply as the guest does: 256 MB of stack, reserved as Windows reserves it.
+constexpr size_t kGameStack = 256ull * 1024 * 1024;
+
+#ifdef _WIN32
+DWORD WINAPI GameThread(LPVOID) {
+    RunGame();
     return 0;
 }
 
 bool StartGameThread() {
-    HANDLE thread = CreateThread(nullptr, 256ull * 1024 * 1024, GameThread, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION,
-                                 nullptr);
+    HANDLE thread = CreateThread(nullptr, kGameStack, GameThread, nullptr, STACK_SIZE_PARAM_IS_A_RESERVATION, nullptr);
     if (!thread) return false;
     CloseHandle(thread);
     return true;
 }
+#else
+void* GameThread(void*) {
+    RunGame();
+    return nullptr;
+}
+
+bool StartGameThread() {
+    pthread_attr_t attr;
+    pthread_t thread;
+    if (pthread_attr_init(&attr) != 0) return false;
+    const bool ok = pthread_attr_setstacksize(&attr, kGameStack) == 0 && pthread_create(&thread, &attr, GameThread, nullptr) == 0;
+    pthread_attr_destroy(&attr);
+    if (ok) pthread_detach(thread);
+    return ok;
+}
+#endif
 
 FILE* g_midi_log = nullptr;
 
@@ -2076,7 +2163,9 @@ void ApplyAudioLevels() {
     sk_midi_set_volume(sk_audio_gain(SK_GROUP_MUSIC));
 }
 
-std::vector<std::string> CommandLineArguments() {
+#ifdef _WIN32
+// Windows' own UTF-16 command line: main's argv is in the ANSI code page.
+std::vector<std::string> CommandLineArguments(int, char**) {
     int count = 0;
     LPWSTR* wide = CommandLineToArgvW(GetCommandLineW(), &count);
     std::vector<std::string> out;
@@ -2090,6 +2179,9 @@ std::vector<std::string> CommandLineArguments() {
     LocalFree(wide);
     return out;
 }
+#else
+std::vector<std::string> CommandLineArguments(int argc, char** argv) { return std::vector<std::string>(argv, argv + argc); }
+#endif
 
 std::string Hex8(uint32_t value) {
     char text[16];
@@ -2167,15 +2259,15 @@ void StartMusic(bool headless) {
         return sk::Log().Info(std::string("music: ") + sk_synth_description());
     else
         sk::Log().Error(std::string("music: the synthesizer could not start: ") + sk_synth_error());
-    if (!headless && sk_midi_open_device()) sk::Log().Warn("music: playing on the Windows MIDI device instead");
+    if (!headless && sk_midi_open_device()) sk::Log().Warn("music: playing on the system MIDI device instead");
     else sk::Log().Warn("music: no synthesizer, the songs are silent");
 }
 
 // Character speeches are played whole by SDL3_mixer from the VOICES resource; without it the game's own stream is heard.
 void StartSpeech(const std::filesystem::path& game_dir) {
     if (!sk_speech_start()) return sk::Log().Error(std::string("speech: SDL3_mixer could not start, the game's own stream is used: ") + sk_speech_error());
-    for (const wchar_t* candidate : {L"CD/DATA/VOICES", L"DATA/VOICES", L"CD/VOICES"}) {
-        const std::filesystem::path voices = game_dir / candidate;
+    for (const char* candidate : {"CD/DATA/VOICES", "DATA/VOICES", "CD/VOICES"}) {
+        const std::filesystem::path voices = sk::ResolveNoCase(game_dir, candidate);
         std::error_code ec;
         if (std::filesystem::is_regular_file(voices, ec) && sk_speech_open_voices(sk::PathToUtf8(voices).c_str()))
             return sk::Log().Info("speech: SDL3_mixer " + std::string(sk_speech_version()) + " plays the speeches of " + sk::PathToUtf8(voices));
@@ -2204,8 +2296,8 @@ extern "C" void sk_runtime_log(const char* message) {
     if (message) sk::Log().Info(message);
 }
 
-int main() {
-    std::vector<std::string> arguments = CommandLineArguments();
+int main(int argc, char** argv) {
+    std::vector<std::string> arguments = CommandLineArguments(argc, argv);
     std::string game_arg;
     std::string settings_arg;
     bool headless = false;
@@ -2276,7 +2368,9 @@ int main() {
 
     g_headless_session = headless;
     // The program has no console of its own; a command-line run writes into the one that started it.
+#ifdef _WIN32
     if (headless || !game_arg.empty()) AttachConsole(ATTACH_PARENT_PROCESS);
+#endif
     if (!scene_dir.empty()) {
         g_scene_dir = sk::PathFromUtf8(scene_dir);
         sk::EnsureDirectory(g_scene_dir);
@@ -2290,7 +2384,11 @@ int main() {
     sk::PruneSessions(sk::LogsDir(), "stonekeep", sk::kSessionsKept, sk::Log().session());
     if (sk::Log().is_open()) {
         // The game's and the port's own messages (stderr) land in the session log, behind everything else it records.
+#ifdef _WIN32
         _wfreopen(sk::Log().path().c_str(), L"ab", stderr);
+#else
+        std::freopen(sk::Log().path().c_str(), "ab", stderr);
+#endif
         std::setvbuf(stderr, nullptr, _IONBF, 0);
     }
     {
@@ -2319,13 +2417,14 @@ int main() {
         if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
         sk::Log().SetDetailed(chosen.detailed_logging);
     }
-    HANDLE running = headless ? nullptr : CreateMutexA(nullptr, FALSE, kGameMutex);
-    if (running && GetLastError() == ERROR_ALREADY_EXISTS) {
+    std::string lock_error;
+    const sk::InstanceLock lock = headless ? sk::InstanceLock::kAcquired : sk::AcquireGameLock(&lock_error);
+    if (lock == sk::InstanceLock::kAlreadyRunning) {
         sk::Log().Error("another Stonekeep session is already running; the saves and session files are not shared between two");
-        CloseHandle(running);
         FinishLog(1);
         return 4;
     }
+    if (lock == sk::InstanceLock::kUnavailable) sk::Log().Warn("session lock unavailable: " + lock_error);
 
     std::filesystem::path game_dir = FindGameDir(game_arg);
     if (!std::filesystem::is_directory(game_dir)) {
@@ -2368,7 +2467,7 @@ int main() {
 
     g_config = {};
     g_config.root = g_game_dir.c_str();
-    std::string cd_root = sk::PathToUtf8(game_dir / L"CD");
+    std::string cd_root = sk::PathToUtf8(sk::ResolveNoCase(game_dir, "CD"));
     g_config.cdroot = cd_root.c_str();
     g_config.cwd = "\\";
     // As the release's own batch file starts it: PATCH\SK_V12.EXE in the localized GOG releases.
@@ -2400,8 +2499,8 @@ int main() {
         gfx_scene_enable(1);
     }
     g_present.gdi = force_gdi ? 1 : 0;
-    QueryPerformanceFrequency(&g_qpc_hz);
-    fps_counter_init(&g_fps, g_qpc_hz.QuadPart, QpcNow());
+    g_qpc_hz = QpcFrequency();
+    fps_counter_init(&g_fps, g_qpc_hz, QpcNow());
     present_title.name = "Stonekeep Recompiled";
     present_title.frame = GameFrame;
     present_title.key = GameKey;
@@ -2538,7 +2637,6 @@ int main() {
     sk_audio_shutdown();
     const int exit_code = g_game_exit.load() <= 0 ? 0 : g_game_exit.load();
     sk::Log().Info("runtime: exit " + std::to_string(exit_code));
-    if (running) CloseHandle(running);
     FinishLog(exit_code);
     return exit_code;
 }

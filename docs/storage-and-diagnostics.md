@@ -14,8 +14,10 @@ The program finds its folders from where its executable is, in this order:
 | Portable | anywhere else (a downloaded folder, an installer's target) | the executable's folder |
 | User data | Linux only: an AppImage whose own folder is read-only | `$XDG_DATA_HOME/stonekeep-recompiled` (`~/.local/share/stonekeep-recompiled`) |
 
-An AppImage uses the folder that holds the `.AppImage` file when it is writable; this is path resolution only: the Linux
-renderer is not implemented and none of it has been run on Linux.
+An AppImage uses the folder that holds the `.AppImage` file when it is writable (`$APPIMAGE`), never the read-only mount it
+runs from. A Linux build run from `build/cmake/linux*` is a development build. `STONEKEEP_PORTABLE_DIR` chooses the root on
+both systems. The Linux layout is covered by the storage tests; it has not yet been checked in a running AppImage
+([LINUX.md](LINUX.md)).
 
 ```
 <root>\
@@ -85,6 +87,10 @@ writes, with the log already flushed:
   access type and address, the thread, the native call stack, the guest registers and the last known guest routine, the
   effective paths, the relevant settings, and the combat context (the last Drake attack and hit);
 - `stonekeep_NNN.dmp` (a second dump of one session is `stonekeep_NNN_2.dmp`), a minidump.
+
+On Linux `src/runtime/crash_guard_posix.c` catches the fatal signals (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT) through the
+same `dos32_on_fault` hook and writes the same block to the log and to `stonekeep_NNN.crash.txt`, from static buffers inside
+the handler. Linux has no minidump: no `.dmp` is written, and none is faked.
 
 The report holds no account name, machine name or environment dump; the paths in it are the layout's, so a portable install under a
 user profile shows that profile's folder name. The native call stack is the code addresses found among the first stack

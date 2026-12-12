@@ -15,6 +15,7 @@ extern "C" {
 #include "audio/sk_speech.h"
 #include "dialogue_skip.h"
 }
+#include "voice_pages.h"
 
 namespace {
 
@@ -200,10 +201,11 @@ void TestEverySpeechIsRecognisedFromWhatTheGameHasRead() {
 // The lines the task names, with the pages the game shows for them: every press but the last lands where the game itself turns
 // the page.
 void TestRealVoicesPages() {
+    const uint32_t* edition_pages = VoicePagesOfTheEdition();
     const struct {
         const char* name;
         uint32_t pages;
-    } kLines[] = {{"1-1-1", 2}, {"1-3-4", 2}, {"1-3-5", 2}, {"1-3-6", 3}};
+    } kLines[] = {{"1-1-1", edition_pages[0]}, {"1-3-4", edition_pages[1]}, {"1-3-5", edition_pages[2]}, {"1-3-6", edition_pages[3]}};
     for (const auto& expected : kLines) {
         int entry = -1;
         for (int i = 0; i < sk_speech_entry_count(); ++i)

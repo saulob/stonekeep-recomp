@@ -616,3 +616,17 @@ Tower 4	Tower 4
 Tower Nook	Tower Nook
 End Game	End Game
 Changing floors does not update story progression or quest objectives.	Changing floors does not update story progression or quest objectives.
+Up	Up
+Program folder	Program folder
+Home	Home
+Downloads	Downloads
+Desktop	Desktop
+Documents	Documents
+Computer	Computer
+This folder cannot be read.	This folder cannot be read.
+No folders here.	No folders here.
+../  (parent folder)	../  (parent folder)
+Choose this folder	Choose this folder
+Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.	Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.
+No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.	No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.
+View + Menu together	View + Menu together

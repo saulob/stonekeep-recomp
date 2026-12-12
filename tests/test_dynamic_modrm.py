@@ -6,7 +6,7 @@ from types import SimpleNamespace
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
-from stonekeep.dynamic_modrm import DYNAMIC_RANGE, dynamic_modrm_lines  # noqa: E402
+from stonekeep.dynamic_modrm import DYNAMIC_RANGES, dynamic_modrm_lines  # noqa: E402
 
 
 def instruction(address, data):
@@ -29,12 +29,13 @@ class DynamicModrmTests(unittest.TestCase):
     def test_other_instructions_and_other_addresses_are_untouched(self):
         self.assertIsNone(dynamic_modrm_lines(instruction(0x4B0890, [0x89, 0xC3])))
         self.assertIsNone(dynamic_modrm_lines(instruction(0x4B0890, [0x8A, 0x03])))
-        self.assertIsNone(dynamic_modrm_lines(instruction(DYNAMIC_RANGE[0] - 1, [0x8A, 0xC3])))
-        self.assertIsNone(dynamic_modrm_lines(instruction(DYNAMIC_RANGE[1], [0x66, 0x8B, 0xC3])))
+        for start, end in DYNAMIC_RANGES:
+            self.assertIsNone(dynamic_modrm_lines(instruction(start - 1, [0x8A, 0xC3])))
+            self.assertIsNone(dynamic_modrm_lines(instruction(end, [0x66, 0x8B, 0xC3])))
 
-    def test_the_range_covers_the_sites_the_decoder_patches(self):
-        for address in (0x4AFF9A, 0x4B0891, 0x4B153F):
-            self.assertTrue(DYNAMIC_RANGE[0] <= address < DYNAMIC_RANGE[1], hex(address))
+    def test_the_ranges_cover_the_sites_both_decoders_patch(self):
+        for address in (0x4AFF9A, 0x4B0891, 0x4B153F, 0x4B19CA, 0x4B22A5, 0x4B26C9):
+            self.assertTrue(any(start <= address < end for start, end in DYNAMIC_RANGES), hex(address))
 
 
 if __name__ == "__main__":

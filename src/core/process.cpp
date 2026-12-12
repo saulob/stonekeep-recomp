@@ -6,8 +6,10 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #else
+#include <fcntl.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <cerrno>
 #endif
 
 #include "core/paths.h"
@@ -76,20 +78,41 @@ ProcessResult RunProcess(const std::filesystem::path& executable, const std::vec
     std::vector<char*> argv;
     for (std::string& value : argv_storage) argv.push_back(value.data());
     argv.push_back(nullptr);
-    pid_t pid = fork();
+    const std::string workdir = PathToUtf8(working_directory);
+    // Closed by a successful exec, so a byte on it means the program never started, as with CreateProcess.
+    int failed[2];
+    if (pipe2(failed, O_CLOEXEC) != 0) {
+        result.error = "cannot create a pipe";
+        return result;
+    }
+    const pid_t pid = fork();
+    if (pid == 0) {
+        if (workdir.empty() || chdir(workdir.c_str()) == 0) execv(argv[0], argv.data());
+        const char byte = 1;
+        [[maybe_unused]] const ssize_t sent = write(failed[1], &byte, 1);
+        _exit(127);
+    }
+    close(failed[1]);
     if (pid < 0) {
+        close(failed[0]);
         result.error = "cannot fork";
         return result;
     }
-    if (pid == 0) {
-        if (!working_directory.empty()) chdir(PathToUtf8(working_directory).c_str());
-        execv(argv[0], argv.data());
-        _exit(127);
-    }
+    char byte = 0;
+    ssize_t received;
+    do received = read(failed[0], &byte, 1);
+    while (received < 0 && errno == EINTR);
+    close(failed[0]);
     int status = 0;
-    waitpid(pid, &status, 0);
+    pid_t waited;
+    do waited = waitpid(pid, &status, 0);
+    while (waited < 0 && errno == EINTR);
+    if (received > 0) {
+        result.error = "cannot start " + argv_storage.front();
+        return result;
+    }
     result.started = true;
-    result.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    if (waited == pid && WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
 #endif
     return result;
 }
