@@ -17,7 +17,7 @@ inline constexpr int kAttributeCount = 3;
 inline constexpr int kSkillCount = 10;
 inline constexpr char kGameInfoFile[] = "gameinfo.sav";
 inline constexpr char kSaveNameFile[] = "gameinfo.dat";
-// Every supported edition runs this SK.EXE, so they share one save format; another executable is never written for.
+// Every supported edition plays this SK.EXE's recompiled code (GameVersion::code_sha256), so they share one save format.
 inline constexpr char kProvenExeSha256[] = "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2";
 
 inline constexpr size_t kLocationOffset = 7; // x, y, facing and floor, one word each
@@ -75,15 +75,32 @@ const char* FloorArea(int floor);
 // level save is ignored, as the game's original map is then all there is to check against.
 std::optional<Location> FloorEntrance(int floor, const std::vector<uint8_t>* floor_save = nullptr);
 
+// The version a save names after its type word: "1.05" from the CD and 1.2 executables (and this port), "1.3" from the
+// localized releases' own executables.
+inline constexpr char kLocalizedSaveVersion[] = "1.3";
+std::string SaveVersionOf(const std::vector<uint8_t>& bytes);
+
+// The two revisions are one format: the executables that write them read and write the same fields in the same order
+// (0x44B81C, 0x44CDC5, 0x44D3B6, 0x44D731 and their counterparts), and differ only in the five bytes after the type word
+// of gameinfo.sav (type 1) and of every levelNN.sav (type 2). The 1.2 code reads only k105.
+enum class SaveRevision { k105, k13 };
+inline constexpr size_t kRevisionBytes = 5;
+const char* RevisionName(SaveRevision revision); // "1.05", "1.3"
+// The revision of a gameinfo.sav or a level save; nothing for any other file.
+std::optional<SaveRevision> RevisionOf(const std::vector<uint8_t>& bytes);
+// The same save at `revision`, the version bytes alone changed; false when `bytes` is not a save of a known revision.
+bool SetRevision(std::vector<uint8_t>* bytes, SaveRevision revision);
+
 // Why a field is shown but not offered for editing.
 enum class Lock { kNone, kEffect, kOutOfRange, kNotAlive, kUnknownCharacter, kCompanionValues };
 
 class GameInfo {
 public:
-    // Refuses anything that is not a 1.05 maze save with Drake first and known characters in the party.
+    // Refuses anything that is not a maze save of a known revision with Drake first and known characters in the party.
     static std::optional<GameInfo> Parse(std::vector<uint8_t> bytes, std::string* problem = nullptr);
 
     const std::vector<uint8_t>& bytes() const { return bytes_; }
+    SaveRevision revision() const { return *RevisionOf(bytes_); }
 
     int MemberType(int member) const;
     bool Present(int member) const; // a known character
@@ -131,6 +148,10 @@ std::filesystem::path SlotRoot(const std::filesystem::path& saves_dir);
 std::string SlotFolderName(int number);
 // The slots that hold a gameinfo.sav, in slot order. Links and anything that is not a plain folder are left out.
 std::vector<SlotInfo> ListSlots(const std::filesystem::path& saves_dir);
+std::vector<SlotInfo> ListSlotsIn(const std::filesystem::path& slot_root);
+// The slots a chosen folder offers: the folder itself when it is a slot, else the slots in it or in its SAVEGAME folder
+// (any case). A lone slot whose folder is not named gameNN has number -1.
+std::vector<SlotInfo> SlotsInFolder(const std::filesystem::path& folder);
 std::filesystem::path GameInfoPath(const std::filesystem::path& slot_folder);
 std::string ReadSaveName(const std::filesystem::path& slot_folder);
 std::string FileTimeText(const std::filesystem::path& file);

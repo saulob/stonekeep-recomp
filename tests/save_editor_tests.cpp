@@ -1,6 +1,7 @@
 // The Save Editor without a window: the gameinfo.sav format, slot discovery, edits, whole-slot backups, restores and every
 // refusal, on synthetic saves in private temporary folders. No real save is read or written.
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -11,12 +12,14 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/ui_text.h"
 #include "launcher/save_backup.h"
 #include "launcher/save_edit.h"
 #include "launcher/save_game.h"
+#include "launcher/save_import.h"
 #include "save_fixture.h"
 
 namespace {
@@ -153,6 +156,16 @@ void TestParseRefusesWhatIsNotASave() {
     bytes = good;
     std::memcpy(bytes.data() + 2, "1.04", 5);
     Check(!save::GameInfo::Parse(bytes, &problem), "another maze version is refused");
+    Check(save::SaveVersionOf(good) == "1.05" && save::SaveVersionOf(bytes) == "1.04" && save::SaveVersionOf({1, 0}).empty(),
+          "the save's version is read from its header");
+    bytes = good;
+    std::memcpy(bytes.data() + 2, "1.3\0", 5);
+    const std::optional<save::GameInfo> localized = save::GameInfo::Parse(bytes, &problem);
+    Check(localized && localized->revision() == save::SaveRevision::k13 && save::SaveVersionOf(bytes) == save::kLocalizedSaveVersion,
+          "a save of a localized release's own executable (1.3) is read: it is the same format");
+    bytes = good;
+    std::memcpy(bytes.data() + 2, "1.3X", 5);
+    Check(!save::GameInfo::Parse(bytes, &problem), "a version that only starts like 1.3 is refused");
     bytes = good;
     fixture::PutWord(bytes, 15, 8);
     Check(!save::GameInfo::Parse(bytes, &problem), "a party without Drake first is refused");
@@ -501,7 +514,11 @@ void TestTranslations() {
                           "Magick", "Missile", "Polearm", "Shield", "Sword", "Stealth", "Apply Changes...", "Discard Changes",
                           "Reload Save", "Restore Backup...", "Unsaved changes", "Save slot", "Character", "Attributes", "Skills",
                           "No game imported", "No saves yet", "This save cannot be edited",
-                          "You have unsaved changes. Apply them, discard them, or cancel.", "Slot %d"};
+                          "You have unsaved changes. Apply them, discard them, or cancel.", "Slot %d", "Save version",
+                          "Saved by another version of the game", "Convert to 1.05", "Original saves", "Import Save...",
+                          "Import a save from another installation", "No Stonekeep saves were found in this folder.",
+                          "Before a conversion", "Before an import", "Could not convert the save. The log has the reason.",
+                          "Could not import the save. The log has the reason.", "Close the game before importing a save."};
     for (const char* language : {"fr", "de", "pt-BR"}) {
         for (const char* key : keys) {
             bool found = false;
@@ -759,6 +776,161 @@ void TestFloorChangeUsesTheSavedFloor() {
     Check(!shut.SetFloor(6) && shut.Where() == before && !shut.dirty(), "a saved floor with no open entrance is refused and nothing changes");
 }
 
+std::vector<uint8_t> Revised(std::vector<uint8_t> bytes, const char* version) {
+    std::memcpy(bytes.data() + 2, version, save::kRevisionBytes);
+    return bytes;
+}
+
+// A slot as a localized release's own executable leaves it: every .sav says 1.3, the other files carry no version.
+void WriteLocalizedSlot(const std::filesystem::path& folder, bool upper_case) {
+    const auto name = [upper_case](std::string text) {
+        if (upper_case) std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) { return char(std::toupper(ch)); });
+        return text;
+    };
+    fixture::WriteFile(folder / name("gameinfo.sav"), Revised(fixture::GameInfo({7, 9, -1, -1}), "1.3\0\0"));
+    std::vector<uint8_t> dat(4300, 0);
+    std::memcpy(dat.data(), "Rome", 4);
+    fixture::WriteFile(folder / name("gameinfo.dat"), dat);
+    fixture::WriteFile(folder / name("bmap.dat"), std::string(512, 'b'));
+    fixture::WriteFile(folder / name("level01.sav"), Revised(LevelSave(40, 40), "1.3\0\0"));
+    fixture::WriteFile(folder / name("level05a.sav"), Revised(LevelSave(12, 30), "1.3\0\0"));
+}
+
+std::vector<std::pair<std::string, std::vector<uint8_t>>> Snapshot(const std::filesystem::path& folder) {
+    std::vector<std::pair<std::string, std::vector<uint8_t>>> files;
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file()) files.emplace_back(it->path().lexically_relative(folder).generic_string(), Bytes(it->path()));
+    std::sort(files.begin(), files.end());
+    return files;
+}
+
+void TestRevisions() {
+    const std::vector<uint8_t> info = fixture::GameInfo();
+    const std::vector<uint8_t> level = LevelSave(40, 40);
+    Check(save::RevisionOf(info) == save::SaveRevision::k105 && save::RevisionOf(level) == save::SaveRevision::k105,
+          "the CD, 1.2 and this port's saves are revision 1.05");
+    Check(save::RevisionOf(Revised(info, "1.3\0\0")) == save::SaveRevision::k13 &&
+              save::RevisionOf(Revised(level, "1.3\0\0")) == save::SaveRevision::k13,
+          "the localized executables' saves are revision 1.3");
+    Check(!save::RevisionOf(Revised(info, "1.04\0")) && !save::RevisionOf(Revised(info, "1.3\0X")) && !save::RevisionOf({1, 0, '1'}),
+          "other versions and short files have no revision");
+    std::vector<uint8_t> other_type = info;
+    fixture::PutWord(other_type, 0, 3);
+    Check(!save::RevisionOf(other_type) && !save::RevisionOf(std::vector<uint8_t>(512, 'b')),
+          "a file that is not a gameinfo or level save has none");
+    std::vector<uint8_t> bytes = Revised(level, "1.3\0\0");
+    Check(save::SetRevision(&bytes, save::SaveRevision::k105) && bytes == level, "conversion changes the five version bytes and nothing else");
+    Check(save::SetRevision(&bytes, save::SaveRevision::k13) && bytes == Revised(level, "1.3\0\0"), "and converts back");
+    std::vector<uint8_t> junk(300, 'l');
+    Check(!save::SetRevision(&junk, save::SaveRevision::k105) && junk == std::vector<uint8_t>(300, 'l'), "a file that is not a save is left alone");
+    const std::vector<uint8_t> localized_floor = Revised(LevelSave(40, 40, {{3, 2, 0, kNorthWall}}), "1.3\0\0");
+    Check(save::FloorEntrance(1, &localized_floor) == At(1, 3, 3, 0), "a 1.3 level save gives its floor's cells like a 1.05 one");
+    Check(std::string(save::RevisionName(save::SaveRevision::k105)) == "1.05" &&
+              std::string(save::RevisionName(save::SaveRevision::k13)) == "1.3",
+          "the revisions are named as the saves name them");
+}
+
+void TestConvertSlot() {
+    TempFolder temp;
+    const std::filesystem::path folder = temp.path() / "saves" / "gog-fr" / "savegame" / "game04";
+    const std::filesystem::path backups = temp.path() / "backups" / "gog-fr" / "game04";
+    WriteLocalizedSlot(folder, false);
+    const auto before = Snapshot(folder);
+
+    const save::SlotImport inspected = save::InspectSlot(folder, save::SaveRevision::k105);
+    Check(inspected.valid && inspected.found == save::SaveRevision::k13 && inspected.converted == 3 && inspected.name == "Rome" &&
+              inspected.files.size() == 5,
+          "a 1.3 slot is read and converted in memory: gameinfo.sav and both level saves");
+    Check(Snapshot(folder) == before && !std::filesystem::exists(backups), "reading a slot writes nothing");
+
+    const std::optional<save::SaveEdit> opened = save::SaveEdit::Open({"gog-fr", "game04", folder, backups});
+    Check(opened && opened->persisted().revision() == save::SaveRevision::k13, "the editor opens a 1.3 slot and knows its revision");
+
+    Check(!save::ConvertSlot(folder, save::SaveRevision::k105, backups, "gog-fr", "game04"), "the slot is converted to 1.05");
+    const auto after = Snapshot(folder);
+    Check(after.size() == before.size(), "the converted slot holds the same files");
+    for (size_t i = 0; i < std::min(after.size(), before.size()); ++i) {
+        const std::string& name = after[i].first;
+        const bool save_file = name.size() > 4 && name.compare(name.size() - 4, 4, ".sav") == 0;
+        Check(name == before[i].first, "the converted files keep their names");
+        Check(save_file ? after[i].second == Revised(before[i].second, "1.05\0") : after[i].second == before[i].second,
+              "only the .sav version bytes change; inventory, progress, party and map bytes are kept");
+    }
+    Check(Parsed(Bytes(folder / "gameinfo.sav")).revision() == save::SaveRevision::k105, "the party file now reads as 1.05");
+    const std::vector<save::SlotBackup> list = save::ListSlotBackups(backups);
+    Check(list.size() == 1 && list[0].valid && list[0].reason == "convert" && Snapshot(list[0].folder).size() == before.size() + 1,
+          "the 1.3 slot is backed up first, every file included");
+    Check(!list.empty() && before.size() == 5 && Bytes(list[0].folder / "gameinfo.sav") == before[2].second,
+          "the backup holds the 1.3 bytes");
+
+    Check(!save::ConvertSlot(folder, save::SaveRevision::k105, backups, "gog-fr", "game04") && save::ListSlotBackups(backups).size() == 1,
+          "a slot already at 1.05 is left alone, without another backup");
+    if (!list.empty())
+        Check(!save::RestoreSlotBackup(list[0], folder, backups, "gog-fr", "game04", save::ValidGameInfo) && Snapshot(folder) == before,
+              "restoring the backup puts the 1.3 slot back exactly");
+
+    fixture::WriteFile(folder / "level05a.sav", LevelSave(12, 30));
+    const auto mixed = Snapshot(folder);
+    const save::SlotImport mixed_import = save::InspectSlot(folder, save::SaveRevision::k105);
+    Check(!mixed_import.valid && mixed_import.problem.find("two versions") != std::string::npos, "a slot that mixes 1.05 and 1.3 is refused");
+    const size_t backups_before = save::ListSlotBackups(backups).size();
+    Check(save::ConvertSlot(folder, save::SaveRevision::k105, backups, "gog-fr", "game04").has_value() && Snapshot(folder) == mixed &&
+              save::ListSlotBackups(backups).size() == backups_before,
+          "a refused conversion writes nothing and makes no backup");
+
+    fixture::WriteFile(folder / "level05a.sav", std::string(300, 'l'));
+    Check(!save::InspectSlot(folder, save::SaveRevision::k105).valid, "a .sav that is not a save of a known version is refused");
+    const save::SlotImport unread = save::InspectSlot(temp.path() / "missing", save::SaveRevision::k105);
+    Check(!unread.valid && save::CommitSlot(unread, folder, backups, "gog-fr", "game04", "import").has_value(),
+          "an import that was not read is never written");
+}
+
+void TestImportFromOriginalInstallation() {
+    TempFolder temp;
+    const std::filesystem::path install = temp.path() / "GOG Games" / "Stonekeep";
+    const std::filesystem::path original = install / "SAVEGAME" / "GAME03";
+    WriteLocalizedSlot(original, true);
+    fixture::WriteSlot(install / "SAVEGAME" / "GAME07", "Before the gate", fixture::GameInfo());
+    fixture::WriteFile(install / "SAVEGAME" / "GAME07" / "level01.SAV", LevelSave(40, 40));
+    const auto source = Snapshot(install);
+
+    const std::vector<save::SlotInfo> found = save::SlotsInFolder(install);
+    Check(found.size() == 2 && found[0].number == 3 && found[0].name == "Rome" && found[1].number == 7,
+          "an installation's SAVEGAME slots are found from its folder, upper-case names included");
+    Check(save::SlotsInFolder(install / "SAVEGAME").size() == 2, "and from its SAVEGAME folder");
+    const std::vector<save::SlotInfo> single = save::SlotsInFolder(original);
+    Check(single.size() == 1 && single[0].number == 3 && single[0].folder == original, "and from a slot folder chosen directly");
+    Check(save::SlotsInFolder(temp.path()).empty(), "a folder without saves offers none");
+
+    const std::filesystem::path saves = temp.path() / "user" / "saves" / "gog-de";
+    const std::filesystem::path target = save::SlotRoot(saves) / "game05";
+    const std::filesystem::path backups = temp.path() / "user" / "backups" / "gog-de" / "game05";
+    const save::SlotImport inspected = save::InspectSlot(original, save::SaveRevision::k105);
+    Check(inspected.valid && inspected.found == save::SaveRevision::k13 && inspected.converted == 3, "the original 1.3 slot is read");
+    Check(!save::CommitSlot(inspected, target, backups, "gog-de", "game05", "import"), "it is imported into an empty slot");
+    const auto imported = Snapshot(target);
+    Check(imported.size() == 5 && imported[0].first == "bmap.dat" && imported[1].first == "gameinfo.dat" &&
+              imported[2].first == "gameinfo.sav" && imported[3].first == "level01.sav" && imported[4].first == "level05a.sav",
+          "the imported files are named in lower case, as this port's slots are");
+    Check(Parsed(Bytes(target / "gameinfo.sav")).revision() == save::SaveRevision::k105 &&
+              save::RevisionOf(Bytes(target / "level05a.sav")) == save::SaveRevision::k105,
+          "the imported slot is 1.05, the version the game here loads");
+    const std::vector<save::SlotInfo> listed = save::ListSlots(saves);
+    Check(listed.size() == 1 && listed[0].number == 5 && listed[0].name == "Rome", "the imported slot is listed with its name");
+    Check(save::ListSlotBackups(backups).empty(), "an empty slot needs no backup");
+
+    const save::SlotImport second = save::InspectSlot(install / "SAVEGAME" / "GAME07", save::SaveRevision::k105);
+    Check(second.valid && second.found == save::SaveRevision::k105 && second.converted == 0, "a 1.05 slot is imported without conversion");
+    Check(!save::CommitSlot(second, target, backups, "gog-de", "game05", "import") && Bytes(target / "gameinfo.sav") == fixture::GameInfo() &&
+              !std::filesystem::exists(target / "level05a.sav"),
+          "importing over a slot replaces it whole");
+    const std::vector<save::SlotBackup> list = save::ListSlotBackups(backups);
+    Check(list.size() == 1 && list[0].reason == "import" && std::filesystem::exists(list[0].folder / "level05a.sav"),
+          "the slot it replaced is backed up first");
+    Check(Snapshot(install) == source, "the original installation's saves are never written");
+}
+
 void TestEveryFloorChangesOnlyTheLocation() {
     Slot slot;
     save::SaveEdit edit = slot.Open();
@@ -872,6 +1044,9 @@ int main() {
     TestFloorChangeFailures();
     TestEntranceOnSavedFloor();
     TestFloorChangeUsesTheSavedFloor();
+    TestRevisions();
+    TestConvertSlot();
+    TestImportFromOriginalInstallation();
     TestEveryFloorChangesOnlyTheLocation();
     TestFloorUiAndTranslations();
     TestWritesReachTheDiskBeforeTheyReplace();

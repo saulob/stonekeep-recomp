@@ -9,13 +9,13 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-25 features. Windows: 21 HEADLESS PASS, 3 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 20 HEADLESS PASS, 2 IMPLEMENTED, 3 PENDING.
+25 features. Windows: 18 HEADLESS PASS, 6 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 17 HEADLESS PASS, 5 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
 | **native-runtime** The lifted SK.EXE runs natively: dos32 host, guest memory, faults, game thread with a 256 MB stack; no Wine, Proton, DOSBox or emulator | HEADLESS PASS | PENDING | `hmi_host`, `sos_host`, `codegen` | `hmi_host`, `sos_host`, `codegen` | Windows: Builds without warnings; the hosts, hooks and gates suites pass on every edition. Not started: running the game is manual (no game, launcher or window is started by the tests). Linux: The game builds in Release without warnings, the compiler check and the SK.EXE comparisons pass, and the packaged program starts from the command line up to the installation check. The game itself has not been started on Linux. |
-| **editions** Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (ISO or BIN/CUE) with the official patch 1.2 | HEADLESS PASS | HEADLESS PASS | `discovery`, `retail`, `media` | `discovery`, `retail`, `media` | Windows: All six real sources (4 GOG, 2 retail) import into isolated folders, validate as their edition and give a SHA-256 manifest; the originals were compared before and after. Linux: All six real sources import with manifests equal to Windows' and pass the same 13 checks each. |
-| **importer-filesystem** Importer and file access: depth-5 discovery, case-insensitive names, UTF-8 paths, the original installation never modified | HEADLESS PASS | HEADLESS PASS | `discovery`, `storage` | `discovery`, `storage` | Linux: Folder, ISO and BIN/CUE plus SK_P12.ZIP imports run on Linux; the German GOG tree keeps lower-case names and is read case-insensitively. A POSIX path of non-ASCII characters keeps all its bytes (TestUtf8PathsRoundTrip). |
+| **editions** Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (installed copy with its ISO, BIN/CUE or CD folder), with or without the official patch 1.2; every edition's CD alone (ISO, BIN/CUE or folder), without an installation | IMPLEMENTED | IMPLEMENTED | `discovery`, `retail`, `media`, `core` | `discovery`, `retail`, `media`, `core` | Windows: COMPAT-7D4B92 changed the importer: retail 1.05 is imported from its installed copy with its ISO, BIN/CUE or CD folder without SK_P12.ZIP (the 1.2 scripts WAHOOKA.S02 and DOMBUR.S10 are made from the CD's own), and the localized GOG.com releases are identified by their own CD\DATA\SK.EXE without needing their PATCH folder. The synthetic suites cover it (retail, discovery, core); the real sources wait for tools/test.ps1 -EditionsRoot and tools/test.sh --editions. COMPAT-A9F327 adds the CD alone: the hard-disk groups are the CD's groups without their directory, as the installer's full install copies them, and CONFIG is the installer's (CD=D:\, full=1); the synthetic retail suite covers ISO, BIN/CUE and folder, and the six real CD sources are pending in edition_sources. Linux: COMPAT-7D4B92 changed the importer: retail 1.05 is imported from its installed copy with its ISO, BIN/CUE or CD folder without SK_P12.ZIP (the 1.2 scripts WAHOOKA.S02 and DOMBUR.S10 are made from the CD's own), and the localized GOG.com releases are identified by their own CD\DATA\SK.EXE without needing their PATCH folder. The synthetic suites cover it (retail, discovery, core); the real sources wait for tools/test.ps1 -EditionsRoot and tools/test.sh --editions. COMPAT-A9F327 adds the CD alone: the hard-disk groups are the CD's groups without their directory, as the installer's full install copies them, and CONFIG is the installer's (CD=D:\, full=1); the synthetic retail suite covers ISO, BIN/CUE and folder, and the six real CD sources are pending in edition_sources. |
+| **importer-filesystem** Importer and file access: depth-5 discovery, case-insensitive names, UTF-8 paths, the original installation never modified | IMPLEMENTED | IMPLEMENTED | `discovery`, `storage` | `discovery`, `storage` | Windows: Discovery now ranks a CD folder holding only the CD's own executable below the hard-disk install beside it, and reads the 1.2 scripts from the CD's groups in place (folder, ISO or BIN/CUE). The synthetic suites cover it; the real sources wait for the next edition runs. Before that change: folder, ISO and BIN/CUE plus SK_P12.ZIP imports passed on both platforms, the German GOG tree read case-insensitively and non-ASCII paths kept. Linux: Discovery now ranks a CD folder holding only the CD's own executable below the hard-disk install beside it, and reads the 1.2 scripts from the CD's groups in place (folder, ISO or BIN/CUE). The synthetic suites cover it; the real sources wait for the next edition runs. Before that change: folder, ISO and BIN/CUE plus SK_P12.ZIP imports passed on both platforms, the German GOG tree read case-insensitively and non-ASCII paths kept. |
 | **portable-layout** Portable data: game/, user/ and logs/ beside the program (Windows) or the AppImage (Linux), $XDG_DATA_HOME/stonekeep-recompiled when that folder is read-only | HEADLESS PASS | HEADLESS PASS | `storage` | `storage` | Linux: The layout tests pass, and a test AppImage kept its data beside itself, followed STONEKEEP_PORTABLE_DIR and fell back to XDG_DATA_HOME in a folder its user cannot write. |
 | **presenter** Presenter: window, Windowed/Borderless Fullscreen (F11, Alt+Enter), monitor, VSync, Letterbox/Stretch, filters (F12), integer scaling, Vivid (F9) | HEADLESS PASS | HEADLESS PASS | `present` | `platform`, `present` | Linux: present runs 487 checks on Linux (the one Direct3D shader check is Windows only). No window was opened. |
 | **enhanced-renderer** Enhanced renderer: sprites recomposed on the GPU at the render resolution, cursor, fades | HEADLESS PASS | HEADLESS PASS | `gfx_scene` | `gfx_scene` | Windows: gfx_scene runs 964 checks, including the GPU composition on a WARP device. Linux: All 964 gfx_scene checks pass on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used. |
@@ -23,7 +23,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **audio** Audio: SDL3 output and pacer, SDL3_mixer speech, FluidSynth with GeneralUser GS for the music | HEADLESS PASS | HEADLESS PASS | `audio_portable`, `synth`, `speech` | `audio_portable`, `synth`, `speech` | Windows: Mixer, limiter, pacer, synth, speech, Skip Dialogue and sos_host pass, and speech and sos_host pass on the real VOICES of every edition (the page tables of the French and German lines differ from the English ones). No sound was played. Linux: The same suites pass on Linux (a heap overflow in the limiter test, found on Windows, is fixed), and speech and sos_host pass on the real VOICES of every edition. FluidSynth and SDL3_mixer are built from the pinned sources; no sound was played and the SoundFont path was not run on a device. |
 | **cheats** Cheats: Infinite Health, damage multiplier, unlock doors, No Clip | HEADLESS PASS | HEADLESS PASS | `infinite_health`, `damage_multiplier`, `door_unlock`, `noclip` | `infinite_health`, `damage_multiplier`, `door_unlock`, `noclip` | Linux: The cheat suites pass, and tests/test_noclip.py (SK.EXE bytes under Unicorn) now runs on Linux. |
 | **gps-objectives** Map & Objectives: compass, minimap, waypoints, routes, campaign objectives and gates | HEADLESS PASS | HEADLESS PASS | `navigation`, `waypoints`, `objectives`, `gates`, `navigation_overlay` | `navigation`, `waypoints`, `objectives`, `gates` | Linux: The navigation, waypoint, objective and gate suites pass, and on every edition's real floors the routes, the campaign replay and SK.EXE's party_has answers. |
-| **save-editor** Save Editor page: attributes, skills, floor, backups | HEADLESS PASS | HEADLESS PASS | `save_editor` | `save_editor` | Linux: The save_editor suite passes on Linux; the launcher page was not opened. |
+| **save-editor** Save Editor page: attributes, skills, floor, backups, 1.3 saves converted to 1.05, import from an original installation | IMPLEMENTED | IMPLEMENTED | `save_editor` | `save_editor` | Windows: COMPAT-A9F327 changed the Save Editor: saves of the localized executables (1.3) are read, converted to 1.05 after a backup, and imported from an original installation's SAVEGAME without writing it. Not built or run since; the save_editor suite covers it with synthetic slots and no real 1.3 save exists to check against. Linux: COMPAT-A9F327 changed the Save Editor: saves of the localized executables (1.3) are read, converted to 1.05 after a backup, and imported from an original installation's SAVEGAME without writing it. Not built or run since; the save_editor suite covers it with synthetic slots and no real 1.3 save exists to check against. |
 | **launcher** Launcher pages, installation chooser, settings, About (platform name per platform) | HEADLESS PASS | HEADLESS PASS | `launcher` | `launcher` | Linux: The launcher suite passes on Linux; the window was not opened. |
 | **file-picker** Choosing the installation folder: the desktop dialog, or the launcher's own picker under Gamescope or without zenity/kdialog (STONEKEEP_FILE_CHOOSER) | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The built-in picker is selected under Gamescope and walks real folders in the platform suite; it was not drawn on screen. |
 | **f10-menu** F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys | IMPLEMENTED | PENDING | `launcher` | `launcher` | Windows: The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings. Linux: Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux. |
@@ -49,8 +49,8 @@ below the table.
 | Feature | Win gog-en | Linux gog-en | Win gog-fr | Linux gog-fr | Win gog-de | Linux gog-de | Win gog-ptbr | Linux gog-ptbr | Win retail-en | Linux retail-en |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | native-runtime | HP | PE | HP | PE | HP | PE | HP | PE | HP | PE |
-| editions | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| importer-filesystem | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
+| editions | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| importer-filesystem | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | portable-layout | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | presenter | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | enhanced-renderer | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
@@ -58,7 +58,7 @@ below the table.
 | audio | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
 | cheats | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
 | gps-objectives | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| save-editor | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
+| save-editor | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | launcher | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
 | file-picker | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
@@ -115,15 +115,38 @@ below the table.
 
 ## Real installations: import, validation and file manifests
 
-Every source below was discovered, imported into an isolated temporary folder, validated as the listed edition and
-hashed file by file (`tools/edition_matrix.py`, `stonekeep_validate --manifest`); the originals were compared before
-and after and were not touched. The manifest digest covers every imported path, size and SHA-256.
+Every source below that is not PENDING was discovered, imported into an isolated temporary folder, validated as the
+listed edition and hashed file by file (`tools/edition_matrix.py`, `stonekeep_validate --manifest`); the originals
+were compared before and after and were not touched. The manifest digest covers every imported path, size and SHA-256.
+A PENDING source has no result for the importer in the tree; its reason follows the table.
 
 | Source | Edition | Windows | Linux | Files | Bytes | Manifest (first 16) | Same on both | Checks passed (Windows / Linux) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | GOG English folder | gog-en | ok | ok | 206 | 606333906 | `2d82ba8a94f21e1c` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
-| GOG French folder | gog-fr | ok | ok | 202 | 606253030 | `1d85f2c642159cb7` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
-| GOG German folder | gog-de | ok | ok | 202 | 621626724 | `67542a460060eb9a` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
-| GOG Brazilian Portuguese folder | gog-ptbr | ok | ok | 208 | 606398405 | `5e5b231a0319b3e7` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
-| Retail: installed copy with the ISO image | retail-en | ok | ok | 136 | 575287313 | `8dd4e3cd5ba34d02` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
-| Retail: BIN/CUE image with SK_P12.ZIP | retail-en | ok | ok | 208 | 606342776 | `e528974de406b4f0` | yes | speech, sos_host, l10n, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
+| GOG French folder | gog-fr | PENDING | PENDING | - | - | - | - | - |
+| GOG German folder | gog-de | PENDING | PENDING | - | - | - | - | - |
+| GOG Brazilian Portuguese folder | gog-ptbr | PENDING | PENDING | - | - | - | - | - |
+| Retail: installed copy with the ISO image | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail: BIN/CUE image with SK_P12.ZIP in the folder | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail: BIN/CUE image, SK_P12.ZIP ignored | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail: ISO image alone, no installation or patch | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail: BIN/CUE image alone, no installation or patch | retail-en | PENDING | PENDING | - | - | - | - | - |
+| GOG English: its CD folder alone | gog-en | PENDING | PENDING | - | - | - | - | - |
+| GOG French: its CD folder alone | gog-fr | PENDING | PENDING | - | - | - | - | - |
+| GOG German: its CD folder alone | gog-de | PENDING | PENDING | - | - | - | - | - |
+| GOG Brazilian Portuguese: its CD folder alone | gog-ptbr | PENDING | PENDING | - | - | - | - | - |
+
+Pending:
+
+- GOG French folder: Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer.
+- GOG German folder: Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer.
+- GOG Brazilian Portuguese folder: Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer.
+- Retail: installed copy with the ISO image: Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer.
+- Retail: BIN/CUE image with SK_P12.ZIP in the folder: Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer.
+- Retail: BIN/CUE image, SK_P12.ZIP ignored: Added with COMPAT-7D4B92 (retail without the official patch); never run on the real installation yet.
+- Retail: ISO image alone, no installation or patch: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.
+- Retail: BIN/CUE image alone, no installation or patch: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.
+- GOG English: its CD folder alone: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.
+- GOG French: its CD folder alone: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.
+- GOG German: its CD folder alone: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.
+- GOG Brazilian Portuguese: its CD folder alone: Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet.

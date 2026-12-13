@@ -253,13 +253,36 @@ function Assert-Python {
     throw "Python 3 with capstone and pefile is required to regenerate the recompilation. Run:`n  py -3 -m pip install -r tools\requirements.txt`nor rerun with -InstallDeps."
 }
 
+# A release's own executable, then the official 1.2 one where it keeps it (also_exe = path|size|sha256;...).
+function Get-CatalogExecutables($Section) {
+    $hashes = @()
+    if ($Section.ContainsKey('exe_sha256')) { $hashes += $Section['exe_sha256'].ToLowerInvariant() }
+    if ($Section.ContainsKey('also_exe')) {
+        foreach ($entry in $Section['also_exe'].Split(';')) {
+            $part = $entry.Split('|')
+            if ($part.Count -ge 3 -and $part[2].Trim()) { $hashes += $part[2].Trim().ToLowerInvariant() }
+        }
+    }
+    return $hashes
+}
+
 function Get-KnownExeHashes {
     $path = Join-Path $script:Root 'config\game_versions.ini'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing $path" }
     $ini = Read-Ini $path
-    # Only a release this port runs can be lifted; the others are named so a rejected executable is explained.
-    $hashes = @($ini.Values | Where-Object { $_.ContainsKey('exe_sha256') -and $_['supported'] -ne '0' } | ForEach-Object { $_['exe_sha256'].ToLowerInvariant() })
+    # Only the executable whose code the port recompiles (code_sha256) can be lifted; a release's own executable and the
+    # releases this port does not run are named so a rejected executable is explained.
+    $supported = @($ini.Values | Where-Object { $_.ContainsKey('exe_sha256') -and $_['supported'] -ne '0' })
+    $hashes = @($supported | ForEach-Object { if ($_.ContainsKey('code_sha256')) { $_['code_sha256'].ToLowerInvariant() } else { $_['exe_sha256'].ToLowerInvariant() } } |
+        Select-Object -Unique)
     $unsupported = @{}
+    foreach ($section in $supported) {
+        foreach ($hash in (Get-CatalogExecutables $section)) {
+            if ($hashes -notcontains $hash -and -not $unsupported.ContainsKey($hash)) {
+                $unsupported[$hash] = "$($section['name']) identified; the recompilation is lifted from the official 1.2 executable (SK.EXE of GOG.com English, or PATCH\SK_V12.EXE)"
+            }
+        }
+    }
     foreach ($section in $ini.Values) {
         if ($section.ContainsKey('exe_sha256') -and $section['supported'] -eq '0' -and $hashes -notcontains $section['exe_sha256'].ToLowerInvariant()) {
             $unsupported[$section['exe_sha256'].ToLowerInvariant()] = "$($section['name']): not supported by this port"
@@ -442,7 +465,7 @@ function Test-OriginalInstall($Original) {
     $root = $Original.Dir
     $cd = if ($Original.ContainsKey('Cd')) { $Original.Cd } else { '' }
     $editions = @($Original.Known.Ini.GetEnumerator() | Where-Object {
-        $_.Value['exe_sha256'] -ieq $Original.Sha256 -and $_.Value['supported'] -ne '0' -and $_.Value.ContainsKey('required') })
+        $_.Value['supported'] -ne '0' -and $_.Value.ContainsKey('required') -and (Get-CatalogExecutables $_.Value) -contains $Original.Sha256.ToLowerInvariant() })
     $prepared = Join-Path $root 'install.ini'
     $installed = if (Test-Path -LiteralPath $prepared -PathType Leaf) { Get-IniValue (Read-Ini $prepared) 'install' 'name' } else { $null }
     $best = $null

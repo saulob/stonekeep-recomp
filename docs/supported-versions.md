@@ -1,0 +1,110 @@
+# Supported versions of Stonekeep
+
+Every supported release plays the same recompiled code, that of Interplay's 1.2 executable, over its own data, its own
+text and its own voices. The launcher recognises the release by its own files, prepares it beside the program and never
+changes the original. No release needs Interplay's patch archive (`SK_P12.ZIP`) or the `PATCH` folder of the GOG.com
+releases. The catalog is `config/game_versions.ini`; how a folder is searched is in [install-discovery.md](install-discovery.md).
+
+## Releases
+
+| Release | Language (text / voices) | Its own executable | Size | SHA-256 | It says | Import |
+| --- | --- | --- | --- | --- | --- | --- |
+| GOG.com English | English / English | `SK.EXE` | 1,203,449 | `5517ddeb...cdbdddd2` | 1.2 | supported |
+| Retail CD-ROM, English (1995) | English / English | `DATA\SK.EXE` on the CD | 1,203,009 | `a9ef6071...eba1d63a` | 1.05 | supported: installed copy plus its CD, or the CD alone |
+| GOG.com French | French / English | `CD\DATA\SK.EXE` | 1,216,333 | `61fb6be3...483dcb09` | README 1.05, executable 1.3 | supported |
+| GOG.com German | German / German | `CD\DATA\SK.EXE` | 1,201,945 | `dc729e4f...5b772416` | README 1.1, executable 1.3 | supported |
+| GOG.com Brazilian Portuguese | Brazilian Portuguese / English | `CD\DATA\SK.EXE` | 1,214,833 | `e9def6e1...c1a79acd` | README 1.05, executable 1.3 | supported |
+| Interplay's official patch 1.2 (`SK_P12.ZIP`, 5 January 1996) | - | `PATCH\SK_V12.EXE` | 1,203,449 | `5517ddeb...cdbdddd2` | 1.2 | optional |
+
+The full hashes are in the catalog. GOG.com English's `SK.EXE` is byte for byte the patch's `SK_V12.EXE`. The four GOG.com
+folders also hold the patch's three files in `PATCH`, which their menu's "1.2" option starts; the port no longer needs that
+folder, and a folder prepared by an earlier version, which kept it, stays valid.
+
+Not available to this project, so nothing is claimed about them: a retail CD in another language, the 1.0 and 1.1
+executables of the patch notes as separate releases, and any other commercial edition. Of the files at hand, the English
+CD's executable calls itself 1.05, the German release's README says 1.1 while its executable marks saves 1.3 like the
+French and Brazilian Portuguese ones, and no executable identifies itself as 1.0 or 1.1. The demos and the interactive
+preview are recognised as demos and never imported.
+
+## How the releases differ
+
+- **Data.** The English retail CD and GOG.com English hold the same data except for a few directory stamp bytes in the
+  groups, the CD's `MASTER` file (same size) and two scripts. The localized releases have their own text and `MASTER`,
+  and German its own voices.
+- **Scripts.** The patch's `WAHOOKA.S02` (in `GROUP02`, 3,828 bytes, two bytes changed) and `DOMBUR.S10` (in `GROUP24`,
+  5,065 bytes grown to 5,088) are the data side of the patch. All four GOG.com releases already have the 1.2 versions in
+  their groups; the retail CD has the older ones.
+- **Code.** Compared instruction by instruction, the retail 1.05 executable differs from 1.2 in 216 of about 9,800
+  functions. The French and Brazilian Portuguese executables differ from 1.2 in 255 and 237 functions, and from each other;
+  the German one was built with different compiler settings and differs almost everywhere. Their own
+  executables are not recompiled: they are not proven equivalent to the 1.2 code, and the cheats, hooks and the Save
+  Editor are proven on the 1.2 code only.
+
+## The official fixes
+
+The patch notes (`README_PATCH.TXT`) list thirteen 1.1 changes and one 1.2 change. Two are data, and the import makes
+them for the retail CD from the CD's own scripts:
+
+- 1.1 #7, Dombur now accepts the last piece of the stone shooter: `DOMBUR.S10`.
+- 1.1 #8, no lock-up when Wahooka is first met at x=25 y=8 on level 2 coming from the sewer level: `WAHOOKA.S02`.
+
+The others (older VGA cards, the Throggi statue door, the file check, NPC body regions, Drake seen while invisible, the
+health and hit points fix, Enigma and the Faerie Realm, the Ice Realm and Palace of the Shadows lock-ups, `OTHER_OS`,
+DPMI memory error 2, the Purgatory warning) are in the executable's code, which every release plays.
+
+The script fixes are byte edits in the catalog (`[script.*]`), a few bytes each, never a copy of a script. Each is applied
+only to the exact script it was made for (size and SHA-256), the result must be the 1.2 script (size and SHA-256), and it
+is written only to the prepared folder as `PATCH\<name>`, which the 1.2 code reads before the copy in its group. A script
+of a revision the catalog does not know is not guessed: the launcher says so, and then, and only then, `SK_P12.ZIP` in
+the selected folder can supply the 1.2 file. A loose `PATCH` script on disk that is not the 1.2 one refuses the
+installation, because the game would read it first.
+
+## What the installer does
+
+Interplay's `INSTALL.EXE` copies groups from the CD's `DATA` to the hard disk (all 81 for a full install, eight for the
+minimal one) and `SETUP.EXE` writes `CONFIG`. A hard-disk `DATA\GROUPnn` is the CD's group without its directory (the
+first 2 + 22 x count bytes): this holds for every group of the 1995 installation against its ISO and of the four GOG.com
+releases against their own `CD` folder. The 1.2 code reads a group's directory from the CD and its data from the hard
+disk when the file is there. At start it reads `CONFIG`'s first line for the CD drive and its third for a full install;
+the remaining lines are the sound, video and option settings `SETUP.EXE` writes.
+
+An import from the CD alone does the same without running anything: the groups are copied without their directory, and
+`CONFIG` is the full-install file `SETUP.EXE` writes with the CD on drive D, the drive the port gives the CD (byte for
+byte GOG.com English's). German's `CONFIG` has the captions line commented out (`#caption_on_`), and so does the one made
+for it. Nothing is downloaded, and neither DOSBox nor the installer is started.
+
+## How a release is prepared
+
+The import copies `CONFIG`, `DATA`, the CD's `DATA` and `MOVIES` (from a folder, an ISO or a BIN/CUE image) and the
+release's own executable, which only identifies it, and adds the 1.2 scripts its groups lack. It is deterministic: the
+same installation gives the same files with or without `SK_P12.ZIP`. It works in a staging folder, validates the result
+and only then replaces the prepared folder, keeping the saves; a failure leaves the previous one as it was.
+
+## Saves
+
+A save (`gameinfo.sav`, `levelNN.SAV`) holds its version after its type word: `1.05` from the 1.05 and 1.2 executables,
+`1.3` from the French, German and Brazilian Portuguese ones. The 1.2 code reads `1.05` only. The routines that write and
+read both files were compared across the five executables: the same fields, sizes and order, and the other files of a
+slot carry no version. So a 1.3 save converts to 1.05 by changing those five bytes, and nothing else.
+
+The Save Editor shows each slot's version. **Convert to 1.05** converts a slot in place, and **Import Save** copies a slot
+from an original installation into this port, converting it on the way; both refuse a slot that mixes versions or holds a
+file that is not a save of a known version, back up the slot they replace and read the result back. The original
+installation's saves are never written. No real 1.3 save was available, so the conversion is proven on the code and on
+synthetic saves only, and loading a converted save, or a retail CD save, has not been tested in the running game.
+
+## What a player and a developer need
+
+The released program holds the recompiled 1.2 code, so no edition needs a 1.2 executable to play. Building the program
+does: `SK.EXE` of GOG.com English (or the same file in its `CD\DATA`), or `PATCH\SK_V12.EXE`.
+
+## What is proven
+
+The script fixes, the identification, the import with and without the patch, the import of the CD alone (ISO, BIN/CUE and
+folder), the installer's `CONFIG`, the import of a folder an earlier version prepared, the refusal of unknown script
+revisions, and the save conversion and import are covered by synthetic tests (`tests/retail_tests.cpp`,
+`tests/discovery_tests.cpp`, `tests/core_tests.cpp`, `tests/save_editor_tests.cpp`, `tests/test_original_validation.py`).
+The real CD sources are rows of the edition matrix and have not been run yet. The real installations are run
+by `tools/test.ps1 -EditionsRoot` and `tools/test.sh --editions`; their current state is in
+[LINUX_PARITY.md](LINUX_PARITY.md). Playing the retail data and the localized data on the 1.2 code is the same thing the
+official patch and GOG.com's "1.2" option do, but it has not been played through by the project.

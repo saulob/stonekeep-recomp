@@ -68,6 +68,9 @@ int DepthOf(const fs::path& path, const fs::path& selected) {
 struct Finding {
     fs::path root;
     bool exe = false;       // a Stonekeep executable stands where the catalog expects it
+    bool cd_exe = false;    // the CD's own CD\DATA\SK.EXE, which an extracted CD beside a hard-disk install also has
+    bool cd_folder = false; // the root is a CD's own folder: DATA\SK.EXE beside DATA\MASTER
+    bool marker = false;    // SK.BAT or STONKEEP.PIF
     bool demo = false;
     fs::path stray_exe;     // an executable outside the places the catalog names
 };
@@ -113,6 +116,7 @@ public:
     const std::map<std::string, Finding>& findings() const { return findings_; }
     const std::vector<fs::path>& discs() const { return discs_; }
     const std::vector<fs::path>& patches() const { return patches_; }
+    const std::vector<fs::path>& cd_folders() const { return cd_folders_; }
 
 private:
     Finding& At(const fs::path& root) {
@@ -155,7 +159,11 @@ private:
     void Classify(const fs::path& dir, const fs::path& file) {
         const std::string name = NameOf(file);
         if (name == "sk.exe") {
-            if (IsCdDataFolder(dir)) At(dir.parent_path().parent_path()).exe = true;
+            std::error_code ec;
+            if (IsCdDataFolder(dir)) {
+                At(dir.parent_path().parent_path()).cd_exe = true;
+                cd_folders_.push_back(dir.parent_path());
+            } else if (NameOf(dir) == "data" && fs::is_regular_file(ResolveNoCase(dir, "MASTER"), ec)) At(dir.parent_path()).cd_folder = true;
             else At(dir).exe = true;
         } else if (name == "sk_v12.exe") {
             if (NameOf(dir) == "patch" && Within(dir.parent_path(), selected_)) {
@@ -171,7 +179,7 @@ private:
         } else if (IsDiscImageName(name)) {
             discs_.push_back(file);
         } else if (name == "sk.bat" || name == "stonkeep.pif") {
-            At(dir);
+            At(dir).marker = true;
         } else if (name == "skdemo.exe" || name == "sksample.exe" || name == "preview.exe" || name == "preview.dat") {
             At(dir).demo = true;
         }
@@ -184,6 +192,7 @@ private:
     std::map<std::string, Finding> findings_;
     std::vector<fs::path> discs_;
     std::vector<fs::path> patches_;
+    std::vector<fs::path> cd_folders_;  // the CD folders of the installations (their CD\DATA\SK.EXE)
 };
 
 struct CdSearch {
@@ -219,10 +228,13 @@ struct Media {
 
 Media ReadableMedia(const std::vector<fs::path>& discs, const std::vector<fs::path>& patches) {
     Media media;
-    std::set<std::string> seen;
+    std::map<std::string, size_t> seen;
     for (const fs::path& path : discs) {
         const std::shared_ptr<const DiscImage> image = DiscImage::Open(path, nullptr);
-        if (image && seen.insert(KeyOf(image->path())).second) media.discs.push_back(path);
+        if (!image) continue;
+        const auto [it, added] = seen.emplace(KeyOf(image->path()), media.discs.size());
+        if (added) media.discs.push_back(path);
+        else if (Lower(PathToUtf8(path.extension())) == ".cue") media.discs[it->second] = path;  // a BIN/CUE is named by its .cue
     }
     for (const fs::path& path : patches) {
         const std::shared_ptr<const OfficialPatch> patch = OfficialPatch::Load(path, nullptr);
@@ -280,29 +292,38 @@ bool AllUnder(const std::vector<std::string>& names, const char* prefix) {
     return !names.empty() && std::all_of(names.begin(), names.end(), [&](const std::string& n) { return Lower(n).rfind(prefix, 0) == 0; });
 }
 
-std::string Join(const std::vector<std::string>& items, size_t limit) {
-    std::string out;
-    for (size_t i = 0; i < items.size() && i < limit; ++i) out += (i ? ", " : "") + items[i];
-    if (items.size() > limit) out += " and " + std::to_string(items.size() - limit) + " more";
-    return out;
+std::string ContentKey(const DiscImage& image) {
+    std::string key = image.volume();
+    for (const DiscEntry& entry : image.entries()) key += "\n" + entry.path + "|" + std::to_string(entry.size);
+    return key;
 }
 
-std::string Backslashes(std::string text) {
-    std::replace(text.begin(), text.end(), '/', '\\');
-    return text;
+bool HasHardDiskPart(const fs::path& root) {
+    std::error_code ec;
+    return fs::exists(ResolveNoCase(root, "CONFIG"), ec) || fs::is_directory(ResolveNoCase(root, "DATA"), ec);
 }
 
-Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media) {
+// A CD with no hard-disk installation of its own: its folder, a CD folder under a folder that holds nothing else of the
+// game, or a disc image.
+bool IsCdAlone(const Finding& finding) {
+    if (finding.exe || finding.demo || finding.marker || !finding.stray_exe.empty()) return false;
+    return finding.cd_folder || (finding.cd_exe && !HasHardDiskPart(finding.root));
+}
+
+// `disc`: the finding is that image, a CD alone.
+Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media, const fs::path& disc = {}) {
     Candidate c;
     c.root = finding.root;
-    c.depth = DepthOf(finding.root, selected);
-    const CdSearch cd = FindCd(finding.root, selected);
-    c.cd_root = cd.cd;
-    InstallRoots roots{c.root, c.cd_root};
+    c.depth = DepthOf(disc.empty() ? finding.root : finding.root.parent_path(), selected);
+    c.cd_only = !disc.empty() || IsCdAlone(finding);
+    if (disc.empty()) c.cd_root = finding.cd_folder ? finding.root : FindCd(finding.root, selected).cd;
+    InstallRoots roots{disc.empty() ? c.root : c.root.parent_path(), c.cd_root};
+    roots.cd_only = c.cd_only;
+    roots.disc = c.disc = disc;
     const std::vector<fs::path> patches = NearestFirst(media.patches, c.root);
     if (!patches.empty()) roots.patch = c.patch = patches.front();
     c.check = ValidateRoots(roots);
-    if (!c.check.ok) {
+    if (!c.check.ok && !c.cd_only) {
         for (const fs::path& disc : NearestFirst(media.discs, c.root)) {
             roots.disc = disc;
             InstallCheck attempt = ValidateRoots(roots);
@@ -333,8 +354,8 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
         const bool patch_only = check.differs.empty() && AllUnder(check.missing, "patch/");
         c.state = patch_only ? CandidateState::kPatchMissing : CandidateState::kIncomplete;
         if (patch_only) {
-            c.reason = "The official 1.2 patch files are missing: " + Backslashes(Join(check.missing, 4)) +
-                       ". Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.";
+            c.reason = check.error + ". Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.";
+            c.reason[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(c.reason[0])));
             return c;
         }
         c.reason = check.error;
@@ -365,7 +386,7 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
         c.reason = "Found " + PathToUtf8(finding.stray_exe) + " outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.";
         return c;
     }
-    c.reason = "Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).";
+    c.reason = "Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).";
     return c;
 }
 
@@ -384,23 +405,53 @@ DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const Disc
     scanner.Run();
     if (result.cancelled) return result;
 
-    const Media media = ReadableMedia(scanner.discs(), scanner.patches());
+    const Media media = ReadableMedia(scanner.discs(), options.official_patch ? scanner.patches() : std::vector<fs::path>());
     std::vector<Finding> found;
     for (const auto& [key, finding] : scanner.findings()) found.push_back(finding);
-    const auto has_exe = [](const Finding& f) { return f.exe || f.demo || !f.stray_exe.empty(); };
+    // Of two nested findings the stronger stands: an executable, then an install's own files, then a CD folder alone.
+    const auto rank = [](const Finding& f) {
+        return f.exe || f.demo || !f.stray_exe.empty() ? 2 : f.cd_folder || (f.cd_exe && !f.marker) ? 0 : 1;
+    };
     for (const Finding& finding : found) {
-        if (!has_exe(finding)) {
-            const bool nested = std::any_of(found.begin(), found.end(), [&](const Finding& other) {
-                return &other != &finding && has_exe(other) && (IsPathInside(other.root, finding.root) || IsPathInside(finding.root, other.root));
-            });
-            if (nested) continue;
-        }
+        const bool outranked = std::any_of(found.begin(), found.end(), [&](const Finding& other) {
+            return &other != &finding && rank(other) > rank(finding) &&
+                   (IsPathInside(other.root, finding.root) || IsPathInside(finding.root, other.root));
+        });
+        if (outranked) continue;
         if (options.cancel && options.cancel()) {
             result.cancelled = true;
             return result;
         }
         if (options.progress) options.progress({result.folders, finding.root});
         result.candidates.push_back(Evaluate(finding, selected, media));
+    }
+    if (options.cd_alone) {
+        for (const fs::path& cd : scanner.cd_folders()) {
+            Finding finding;
+            finding.root = cd;
+            finding.cd_folder = true;
+            result.candidates.push_back(Evaluate(finding, selected, media));
+        }
+    }
+    // A Stonekeep CD image that no installation in the selection is ready with is a CD alone. An ISO and a BIN/CUE of
+    // the same CD are one disc.
+    std::set<std::string> taken;
+    if (!options.cd_alone) {
+        for (const Candidate& c : result.candidates) {
+            if (c.state != CandidateState::kReady || c.disc.empty()) continue;
+            if (const std::shared_ptr<const DiscImage> image = DiscImage::Open(c.disc, nullptr)) taken.insert(ContentKey(*image));
+        }
+    }
+    for (const fs::path& disc : media.discs) {
+        const std::shared_ptr<const DiscImage> image = DiscImage::Open(disc, nullptr);
+        if (!image || !image->Find("DATA/SK.EXE") || !taken.insert(ContentKey(*image)).second) continue;
+        if (options.cancel && options.cancel()) {
+            result.cancelled = true;
+            return result;
+        }
+        Finding finding;
+        finding.root = disc;
+        result.candidates.push_back(Evaluate(finding, selected, media, disc));
     }
     std::sort(result.candidates.begin(), result.candidates.end(), [](const Candidate& a, const Candidate& b) {
         return a.depth != b.depth ? a.depth < b.depth : PathToUtf8(a.root) < PathToUtf8(b.root);

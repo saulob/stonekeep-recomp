@@ -5,11 +5,13 @@
 
 For every edition the importer recognises it discovers the installation, imports it into a folder under --work, validates the
 import, lists every imported file with its SHA-256 (stonekeep_validate --manifest) and checks that the originals were not
-touched (size and modification time of every file under the editions root, before and after). The JSON written to --out is what
-tests/feature_contract.json cites; --compare checks a Windows and a Linux result against each other.
+touched (size and modification time of every file under the editions root, before and after). One installation imported with and
+without Interplay's patch archive must give the same files. The JSON written to --out is what tests/feature_contract.json cites;
+--compare checks a Windows and a Linux result against each other.
 
 Nothing here starts the game. Only folders this script created under --work are ever removed, and only when they hold its marker."""
 import argparse
+import hashlib
 import json
 import os
 import shlex
@@ -18,14 +20,48 @@ import sys
 import time
 
 MARKER = ".stonekeep-edition-matrix"
+# (edition, label, folder under the editions root, extra stonekeep_validate arguments)
 EDITIONS = (
-    ("gog-en", "GOG English", "EnglishGOG"),
-    ("gog-fr", "GOG French", "French"),
-    ("gog-de", "GOG German", "German"),
-    ("gog-ptbr", "GOG Brazilian Portuguese", "Portuguese_Brazilian"),
-    ("retail-en", "Retail CD-ROM English (installed copy + ISO)", "Stonekeep-Preinstalled/C/STONEK"),
-    ("retail-en", "Retail CD-ROM English (CUE + SK_P12.ZIP)", "Stonekeep_1995/stonkeep/STONKEEP"),
+    ("gog-en", "GOG English", "EnglishGOG", ()),
+    ("gog-fr", "GOG French", "French", ()),
+    ("gog-de", "GOG German", "German", ()),
+    ("gog-ptbr", "GOG Brazilian Portuguese", "Portuguese_Brazilian", ()),
+    ("retail-en", "Retail CD-ROM English (installed copy + ISO)", "Stonekeep-Preinstalled/C/STONEK", ()),
+    ("retail-en", "Retail CD-ROM English (CUE + SK_P12.ZIP)", "Stonekeep_1995/stonkeep/STONKEEP", ()),
+    ("retail-en", "Retail CD-ROM English (CUE, SK_P12.ZIP ignored)", "Stonekeep_1995/stonkeep/STONKEEP", ("--no-official-patch",)),
+    # The CD alone, as its installer would set it up: no installation, no patch, no installer run.
+    ("retail-en", "Retail CD-ROM English (ISO alone)", "Stonekeep (1995)(Interplay).iso", ("--cd-alone", "--no-official-patch")),
+    ("retail-en", "Retail CD-ROM English (BIN/CUE alone)", "Stonekeep_1995/stonkeep/CD/StoneKeep.cue", ("--cd-alone", "--no-official-patch")),
+    ("gog-en", "GOG English (CD folder alone)", "EnglishGOG/CD", ("--cd-alone",)),
+    ("gog-fr", "GOG French (CD folder alone)", "French/CD", ("--cd-alone",)),
+    ("gog-de", "GOG German (CD folder alone)", "German/CD", ("--cd-alone",)),
+    ("gog-ptbr", "GOG Brazilian Portuguese (CD folder alone)", "Portuguese_Brazilian/CD", ("--cd-alone",)),
 )
+CODE_SHA256 = "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2"  # the 1.2 executable every edition's code is
+
+
+def source_id(tail, options):
+    return tail + "".join(" " + option for option in options)
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def find_code_exe(root):
+    """The official 1.2 executable among the originals (GOG English SK.EXE, or a PATCH/SK_V12.EXE), read only. Every
+    edition plays its code, so the checks that emulate it use this one whatever edition they read the data of."""
+    for _edition, _label, tail, _options in EDITIONS:
+        base = os.path.join(root, *tail.split("/"))
+        for parts in (("SK.EXE",), ("PATCH", "SK_V12.EXE")):
+            path = find_ignoring_case(base, *parts)
+            if os.path.isfile(path) and os.path.getsize(path) == 1203449 and sha256_of(path) == CODE_SHA256:
+                return path
+    return None
 
 
 def snapshot(root):
@@ -83,11 +119,13 @@ def find_ignoring_case(base, *parts):
     return path
 
 
-def run_checks(checks, installed, edition, timeout):
+def run_checks(checks, installed, edition, timeout, code_exe=None):
     """Runs each NAME=command against the imported edition; the game folder reaches the tests as the environment they read."""
     environment = dict(os.environ, STONEKEEP_GAME=installed, STONEKEEP_GAME_DIR=installed,
                        STONEKEEP_VOICES=find_ignoring_case(installed, "CD", "DATA", "VOICES"), STONEKEEP_VOICES_EDITION=edition,
                        STONEKEEP_L10N_PREPARED=os.path.dirname(installed))
+    if code_exe:
+        environment["STONEKEEP_CODE_EXE"] = code_exe
     music = find_ignoring_case(installed, "CD", "IDATA", "TESTMIDI.HMP")
     if os.path.isfile(music):
         environment["STONEKEEP_HMP"] = music
@@ -117,9 +155,10 @@ def parse_import(text):
     return values
 
 
-def validate_edition(validate, root, edition, label, tail, work, keep, timeout, checks):
-    parent = os.path.join(work, "%s-%s" % (edition, tail.replace("/", "_")))
-    result = {"edition": edition, "label": label, "source": tail, "ok": False}
+def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, code_exe=None):
+    edition, label, tail, options = row
+    parent = os.path.join(work, "%02d-%s-%s" % (index, edition, tail.replace("/", "_")))
+    result = {"edition": edition, "label": label, "source": source_id(tail, options), "folder": tail, "ok": False}
     native_tail = tail.replace("/", "\\") if os.name == "nt" else tail
     os.makedirs(work, exist_ok=True)
     if os.path.exists(parent):
@@ -131,19 +170,22 @@ def validate_edition(validate, root, edition, label, tail, work, keep, timeout, 
     installed = os.path.join(parent, "prepared", edition)  # the layout the localization checks read
     try:
         command = [validate, "--source", root, "--edition", edition, "--root", native_tail, "--import-to", installed,
-                   "--staging", os.path.join(parent, "staging")]
+                   "--staging", os.path.join(parent, "staging")] + list(options)
         code, out, err, seconds = run(command, timeout)
         imported = parse_import(out)
         result.update(import_ok=imported.get("import ok") == "yes", version=imported.get("version", ""),
                       original=imported.get("original", ""), official_patch_added=imported.get("official patch added") == "yes",
-                      cd_extracted=imported.get("cd extracted from image") == "yes", import_seconds=round(seconds, 1))
+                      scripts_derived=imported.get("scripts made from the release", "-"),
+                      cd_extracted=imported.get("cd extracted from image") == "yes",
+                      hd_from_cd=imported.get("hard-disk files made from the CD") == "yes", import_seconds=round(seconds, 1))
         if code != 0 or not result["import_ok"]:
             result["error"] = (imported.get("error") or err or out or "exit code %d" % code)[-400:]
             return result
         code, out, err, seconds = run([validate, "--install", installed], timeout)
         checked = parse_import(out)
         result.update(install_ok=checked.get("ok") == "yes", install_id=checked.get("id", ""),
-                      exe_sha256=checked.get("SK.EXE SHA-256", ""))
+                      exe_sha256=checked.get("SK.EXE SHA-256", ""), executable=checked.get("executable", ""),
+                      code_sha256=checked.get("code SHA-256", ""))
         if code != 0 or not result["install_ok"] or result["install_id"] != edition:
             result["error"] = "the imported folder does not validate as %s: %s" % (edition, (out + err)[-300:])
             return result
@@ -155,12 +197,25 @@ def validate_edition(validate, root, edition, label, tail, work, keep, timeout, 
         digest, files, size = last[len("manifest: "):].split()
         result.update(manifest=digest, files=int(files.split("=")[1]), bytes=int(size.split("=")[1]), ok=True)
         if checks:
-            result["checks"] = run_checks(checks, installed, edition, timeout)
+            result["checks"] = run_checks(checks, installed, edition, timeout, code_exe)
             result["ok"] = all(item["ok"] for item in result["checks"].values())
         return result
     finally:
         if not keep:
             remove_own_folder(parent, work)
+
+
+def same_source_problems(results):
+    """One installation imported with and without the patch archive must give the same prepared files."""
+    by_tail = {}
+    for result in results:
+        by_tail.setdefault(result.get("folder", result["source"]), []).append(result)
+    problems = []
+    for tail, group in by_tail.items():
+        digests = {r.get("manifest") for r in group if r.get("ok")}
+        if len(digests) > 1:
+            problems.append("%s: the imports of one installation differ (%s)" % (tail, ", ".join(r["source"] for r in group)))
+    return problems
 
 
 def main():
@@ -194,16 +249,23 @@ def main():
     checks = [(item.split("=", 1)[0], shlex.split(item.split("=", 1)[1])) for item in args.check]
     root = os.path.abspath(args.editions_root)
     before = snapshot(root)
+    code_exe = find_code_exe(root) if checks else None
+    if checks:
+        print("code executable for the emulated checks: %s" % (code_exe or "none found"), flush=True)
     results = []
-    for edition, label, tail in EDITIONS:
-        print("== %s: %s" % (edition, label), flush=True)
-        result = validate_edition(args.validate, root, edition, label, tail, args.work, args.keep, args.timeout, checks)
+    for index, row in enumerate(EDITIONS):
+        print("== %s: %s" % (row[0], row[1]), flush=True)
+        result = validate_edition(args.validate, root, row, args.work, args.keep, args.timeout, checks, index, code_exe)
         failed = [name for name, item in result.get("checks", {}).items() if not item["ok"]]
         print("   %s" % ("ok" if result["ok"] else "FAILED: " + (result.get("error") or "checks " + ", ".join(failed))), flush=True)
         results.append(result)
     untouched = snapshot(root) == before
+    same = same_source_problems(results)
+    for problem in same:
+        print(problem)
     summary = {"platform": args.platform, "date": time.strftime("%Y-%m-%d"), "originals_untouched": untouched,
-               "editions": results, "passed": untouched and all(r["ok"] for r in results)}
+               "same_source_same_files": not same, "editions": results,
+               "passed": untouched and not same and all(r["ok"] for r in results)}
     with open(args.out, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(summary, handle, indent=1)
         handle.write("\n")

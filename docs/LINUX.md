@@ -22,8 +22,9 @@ states, per platform:
 
 ## What is the same as on Windows
 
-- The game: the same supported releases (GOG English, French, German, Brazilian Portuguese and the retail CD with patch
-  1.2), the same import into `game/prepared/<edition>`, and the original installation is never modified.
+- The game: the same supported releases (GOG English, French, German, Brazilian Portuguese and the retail CD, installed
+  or the CD alone, with or without Interplay's patch 1.2), the same import into `game/prepared/<edition>`, and the original installation is never
+  modified.
 - Launcher pages, `user/stonekeep.ini` with the same keys, the F10 menu, cheats, Save Editor, campaign GPS, text
   languages (en, pt-BR, fr, de), movie subtitles and the Bug Report page on the same service.
 - Sound: SDL3 output (PipeWire, PulseAudio or ALSA) with FluidSynth and the bundled GeneralUser GS SoundFont.
@@ -132,7 +133,8 @@ sudo bash packaging/linux/ci-deps.sh
 
 It installs clang 20, CMake 3.31.8, Ninja, glslang 15.1.0, OpenSSL 3.5.9 and SDL 3.4.16, each from a pinned and verified
 source. FluidSynth is fetched by CMake from its pinned commit at the first configure, as on Windows. Python 3 with
-`capstone` and `pefile` (`tools/requirements.txt`) is needed to generate the recompiled C from your own `SK.EXE`.
+`capstone` and `pefile` (`tools/requirements.txt`) is needed to generate the recompiled C from your own copy of
+Interplay's 1.2 executable (`SK.EXE` of GOG.com English, or `PATCH/SK_V12.EXE`).
 
 ```bash
 bash tools/build.sh --game /path/to/Stonekeep   # generate src/recomp/gen when missing, build build/cmake/linux/stonekeep

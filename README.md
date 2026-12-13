@@ -35,7 +35,8 @@
 - **Campaign GPS** and **Minimap**: compass, waypoints and a Map & Objectives panel. See [Campaign GPS](#campaign-gps)
   and [Minimap](#minimap)
 - **Cheats**, including **No Clip**, all Off by default. See [Cheats](#cheats)
-- **Save Editor** with a full backup of the slot before every change. See [Save Editor](#save-editor)
+- **Save Editor** with a full backup of the slot before every change; it also brings in saves from an original
+  installation, those of the localized releases included. See [Save Editor](#save-editor)
 - **Quality of life**: an in-game settings menu (F10), Skip Dialogue, enemy health bars and a frame counter
 - **Four text languages**: English, Brazilian Portuguese, French and German. See
   [Supported languages](#supported-languages)
@@ -61,14 +62,25 @@
 | GOG.com French | the installed game folder | Yes | Yes |
 | GOG.com German | the installed game folder | Yes | Yes |
 | GOG.com Brazilian Portuguese | the installed game folder | Yes | Yes |
-| Retail CD-ROM (1995, version 1.0), installed | the installation, its ISO or BIN/CUE image and Interplay's patch `SK_P12.ZIP` | Yes | Yes |
-| Retail CD-ROM image | the ISO or BIN/CUE image and `SK_P12.ZIP` | Yes | Yes |
+| Retail CD-ROM (1995, version 1.05), installed | the installation and its CD: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
+| Retail CD-ROM (1995, version 1.05), not installed | the CD alone: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
 
-For the retail CD, keep the image and `SK_P12.ZIP` in the same folder tree as the folder you choose.
+For the retail CD, keep the image or the CD's files in the same folder tree as the folder you choose. Interplay's patch
+`SK_P12.ZIP` is not needed; when it is there it is used only for a script the import cannot make from the CD.
 
-Every supported release runs the same 1.2 executable (SHA-256 `5517ddeb...cdbdddd2`). The localized GOG releases play
-it from their `PATCH` folder, as their GOG menu's 1.2 option does; their older executables are recognised and refused
-with the reason.
+The CD can also be imported on its own, with no installation, no DOSBox and no installer: choose the folder holding the
+image or the CD's files. The import makes the hard-disk files as Interplay's installer does for a full install: each
+`DATA\GROUPnn` is the CD's group without its directory, and `CONFIG` is the one its setup writes, with the CD on drive D.
+A GOG.com release's `CD` folder can be imported the same way. An installation found beside its CD is still imported as
+the installation. This is new and has not yet been run on the real CDs (see [Known limitations](#known-limitations)).
+
+Every supported release plays the same recompiled code, that of Interplay's 1.2 executable (SHA-256
+`5517ddeb...cdbdddd2`), over its own data. Each release is recognised by its own executable: `SK.EXE` for GOG.com
+English, `CD\DATA\SK.EXE` for the retail CD (1.05) and the localized GOG releases (French and Brazilian Portuguese 1.05,
+German 1.1). The two script corrections of the 1.2 patch (Dombur accepting the last piece of the stone shooter, and
+Wahooka no longer locking up at x=25 y=8 on level 2) are already in the GOG releases' files; for the retail CD the
+import makes them from the CD's own scripts. No `PATCH` folder is needed, and the originals are never modified.
+Versions, hashes and differences: [docs/supported-versions.md](docs/supported-versions.md).
 
 ## Installing
 
@@ -209,6 +221,11 @@ The launcher's **Save Editor** page edits the saves the game wrote. Close the ga
 - **Skills**: Axe, Brawl, Dagger, Hammer, Magick, Missile, Polearm, Shield, Sword and Stealth (0 to 5).
 - **Floor**: any of the 22 floors the campaign reaches. The party arrives at that floor's main entrance; a floor the
   slot already holds keeps its saved state. Skipping floors skips the story events in between, so keep the backup.
+- **Import Save**: copies a slot from an original installation (its `SAVEGAME` folder, or one `GAMEnn` slot) into a
+  slot of this edition. The original files are only read; a slot already there is backed up first.
+- **Save version**: the localized releases' own executables mark their saves 1.3, the others 1.05. The game here loads
+  1.05 saves, and both mark the same data laid out the same way, so **Convert to 1.05** (and Import Save) changes only
+  the version mark. Inventory, quests, the map and the position stay as they were.
 - **Backups**: before anything is written, the whole slot is copied to
   `user/backups/saves/<edition>/gameNN/<date-time>` and checked. Only the changed fields are written, through a
   temporary file that replaces the save in one step and is read back. **Restore Backup** puts a slot back exactly as a
@@ -283,8 +300,9 @@ report only. Details in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
 You can also open an [issue](https://github.com/saulob/stonekeep-recomp/issues) with the newest log from `logs`. For
 Linux add your distribution, GPU and driver, and on a Steam Deck whether you used Desktop or Gaming Mode.
 
-- **The launcher refuses my installation**: it names the reason. The localized GOG releases need their `PATCH` folder,
-  and the retail CD needs its ISO or BIN/CUE image and `SK_P12.ZIP` in the same folder tree.
+- **The launcher refuses my installation**: it names the reason. The retail CD needs the installed copy and its CD (the
+  ISO or BIN/CUE image, or a copy of the CD's files) in the same folder tree; `SK_P12.ZIP` helps only when the CD's
+  scripts are a revision the import does not know, and the launcher says so.
 - **The picture is black or the game says it uses WARP or GDI**: update the graphics driver, or choose another card in
   Graphics. The log in `logs` says which presenter started and why.
 - **The AppImage does not start**: run it from a terminal. Without FUSE it extracts itself; `APPIMAGE_EXTRACT_AND_RUN=1`
@@ -307,6 +325,11 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 - Inventory and much of the interface have not been played through end to end, and the campaign GPS has known gaps
   ([Campaign coverage](docs/reverse-engineering.md#campaign-coverage)).
 - The Save Editor does not edit inventory, quests or the exact position.
+- Saves written by the localized releases' own executables (marked 1.3) are converted to 1.05 by the Save Editor. Their
+  save routines were compared with the 1.2 ones and write the same fields in the same order, but no real 1.3 save was
+  available to the project, and loading a converted save or a retail CD save has not been tested in the running game.
+- Importing the CD alone (ISO, BIN/CUE or a copy of its files) is covered by synthetic tests only; it has not yet been
+  run on the real CDs or played. The 1.0 and 1.1 executables of the patch notes were never available to the project.
 - Linux and the Steam Deck are **experimental**: the Linux build passes its headless tests, but the game has not been
   run on a Linux desktop, on GPU hardware or on a Steam Deck. Feature by feature in
   [docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
@@ -319,8 +342,12 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 
 ## Building it yourself
 
-Players do not need this: download the release instead. The build needs your own `SK.EXE` (or `PATCH\SK_V12.EXE`): the
-recompiled C is generated from it on your machine, written to `src/recomp/gen/` and never committed.
+Players do not need this: download the release instead. The released program already holds the recompiled 1.2 code,
+so playing any edition needs no 1.2 executable. The build needs your own copy of Interplay's 1.2 executable:
+`SK.EXE` of GOG.com English (its `CD\DATA\SK.EXE` is the same file), or `PATCH\SK_V12.EXE` (kept by the localized GOG
+releases, and inside `SK_P12.ZIP`). The
+recompiled C is generated from it on your machine, written to `src/recomp/gen/` and never committed. The executables of
+the retail CD and of the localized releases are recognised but cannot be used for this.
 
 Windows, with MSYS2 CLANG64 and Python 3.13:
 

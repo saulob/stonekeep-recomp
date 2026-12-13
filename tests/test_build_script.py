@@ -73,12 +73,18 @@ class BuildScriptTests(unittest.TestCase):
         with open(os.path.join(ROOT, "tools", "test.ps1"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertEqual(1, text.count("& cmake --preset windows-clang64-tests"))
-        builds = re.findall(r"^\s+& cmake --build --preset windows-clang64-tests\b", text, re.M)
+        # -UpdaterUI builds inside Invoke-UpdaterUi (_updater_ui.ps1), so that call is its build step.
+        step = r"^\s+(?:& cmake --build --preset windows-clang64-tests\b|if \(\(Invoke-UpdaterUi \$testBuildDir\b)"
+        builds = list(re.finditer(step, text, re.M))
         initializations = re.findall(r"^\s+Initialize-TestBuild\s*$", text, re.M)
-        self.assertGreaterEqual(len(builds), 6)
+        self.assertGreaterEqual(len(builds), 7)
         self.assertEqual(len(builds), len(initializations))
-        for build in re.finditer(r"^\s+& cmake --build --preset windows-clang64-tests\b", text, re.M):
+        for build in builds:
             self.assertTrue(text[:build.start()].rstrip().endswith("Initialize-TestBuild"))
+        with open(os.path.join(ROOT, "tools", "_updater_ui.ps1"), encoding="utf-8") as handle:
+            helper = handle.read()
+        self.assertIn("& cmake --build --preset windows-clang64-tests --parallel 2 ", helper)
+        self.assertNotIn("& cmake --preset", helper)
 
 
 class CopyIfChangedTests(unittest.TestCase):

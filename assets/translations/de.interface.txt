@@ -256,6 +256,8 @@ Enter or double click imports the highlighted one. Controller: D-pad to move, A 
 Original v%s, runs as v%s	Original v%s, läuft als v%s
 Ready to import	Bereit zum Import
 ; the official 1.2 patch from %s is added	; der offizielle Patch 1.2 aus %s wird hinzugefügt
+; the 1.2 script fixes are made from its own files	; die Skriptkorrekturen von 1.2 werden aus den eigenen Dateien erstellt
+; the hard-disk files are made from the CD, as its installer makes them	; die Festplattendateien werden aus der CD erstellt, wie es ihr Installationsprogramm tut
 ; the CD is read from %s	; die CD wird aus %s gelesen
 Close	Schließen
 Settings	Einstellungen
@@ -355,8 +357,11 @@ Downloading update %d%%	Update wird heruntergeladen %d%%
 Version %s is ready. The launcher will restart.	Version %s ist bereit. Der Launcher wird neu gestartet.
 Phrase::A Stonekeep demo or sample, not the full game.	Eine Stonekeep-Demo oder -Probe, nicht das Vollspiel.
 Phrase::Executable found, but no supported release uses it: 	Programmdatei gefunden, aber keine unterstützte Version verwendet sie: 
-Phrase::The official 1.2 patch files are missing: 	Die Dateien des offiziellen Patches 1.2 fehlen: 
-Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Lege Interplays SK_P12.ZIP in den gewählten Ordner und wähle ihn erneut, oder importiere die GOG.com-Version.
+Phrase::The 1.2 script fixes cannot be made from this installation: 	Die Skriptkorrekturen von 1.2 können aus dieser Installation nicht erstellt werden:\s
+Phrase::the 1.2 script fixes cannot be made from this installation: 	die Skriptkorrekturen von 1.2 können aus dieser Installation nicht erstellt werden:\s
+Phrase::. Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.	. Interplays offizieller Patch 1.2 (SK_P12.ZIP) im gewählten Ordner liefert sie.
+Phrase:: is a revision this program does not know (SHA-256 	 ist eine Revision, die dieses Programm nicht kennt (SHA-256\s
+Phrase:: is not the official 1.2 script	 ist nicht das offizielle Skript von 1.2
 Phrase::. The CD data was not found in 	. Die CD-Daten wurden nicht gefunden in 
 Phrase::, and none of the 	, und keines der 
 Phrase:: disc image(s) in the selection holds this edition's CD	 Datenträgerabbilder in der Auswahl enthält die CD dieser Ausgabe
@@ -364,7 +369,7 @@ Phrase::: the DOSBox configuration mounts the CD as 	: Die DOSBox-Konfiguration 
 Phrase::, which is not in the folder	, was nicht im Ordner liegt
 Phrase::Found 	Gefunden: 
 Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 außerhalb eines PATCH-Ordners innerhalb der Auswahl. Wähle den Ordner, der PATCH, DATA und CD enthält.
-Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Spieldateien ohne Stonekeep-Programmdatei (SK.EXE oder PATCH\\SK_V12.EXE).
+Phrase::Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).	Spieldateien ohne Stonekeep-Programmdatei (SK.EXE, CD\\DATA\\SK.EXE oder PATCH\\SK_V12.EXE).
 Phrase::Patch missing	Patch fehlt
 Phrase::Not supported	Nicht unterstützt
 Phrase::No executable	Keine Programmdatei
@@ -404,7 +409,7 @@ Phrase::different from the release: 	abweichend von der Version:
 Phrase::a required file does not match the release: 	eine erforderliche Datei passt nicht zur Version: 
 Phrase::the installation is incomplete: 	die Installation ist unvollständig: 
 Phrase::executable is supported, but the data matches none of the releases that use it (	Programmdatei wird unterstützt, aber die Daten passen zu keiner der Versionen, die sie verwenden (
-Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	keine Stonekeep-Programmdatei (SK.EXE oder PATCH\\SK_V12.EXE) in 
+Phrase::no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in 	keine Stonekeep-Programmdatei (SK.EXE, CD\\DATA\\SK.EXE oder PATCH\\SK_V12.EXE) in\s
 Phrase::the installed version does not match its manifest	die installierte Version passt nicht zu ihrem Manifest
 Bug Report	Problem melden
 Report a problem and send it with one game log.	Melde ein Problem mit einem Spieldokument.
@@ -570,7 +575,7 @@ Close Stonekeep to apply changes or restore a backup.	Schließe Stonekeep, um Ä
 No game imported	Kein Spiel importiert
 Import the game on the Play page. Its saves appear here after you save in the game.	Importiere das Spiel auf der Seite Spielen. Seine Spielstände erscheinen hier, nachdem du im Spiel speicherst.
 No saves yet	Noch keine Spielstände
-Save a game in Stonekeep, then come back to edit it.	Speichere ein Spiel in Stonekeep und komm dann zum Bearbeiten zurück.
+Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.	Speichere ein Spiel in Stonekeep oder importiere einen Spielstand aus einer Originalinstallation und komm dann zum Bearbeiten zurück.
 This save cannot be edited	Dieser Spielstand kann nicht bearbeitet werden
 The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	Die Datei ist kein Spielstand, den der Editor erkennt; nichts kann geändert werden. Sicherung wiederherstellen bleibt verfügbar.
 You have unsaved changes. Apply them, discard them, or cancel.	Du hast ungespeicherte Änderungen. Übernimm sie, verwirf sie oder brich ab.
@@ -603,6 +608,27 @@ The whole slot is backed up first. Keep the game closed.	Der ganze Speicherplatz
 Restore a backup of this save slot	Eine Sicherung dieses Speicherplatzes wiederherstellen
 No backups of this slot yet. The Save Editor makes one before every change it writes.	Noch keine Sicherungen dieses Speicherplatzes. Der Editor legt vor jeder geschriebenen Änderung eine an.
 Damaged backup	Beschädigte Sicherung
+This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.	Dieser Spielstand wurde von der eigenen ausführbaren Datei einer lokalisierten Ausgabe gespeichert (Spielstandversion 1.3). Das Spiel hier lädt Spielstände der Version 1.05, die dieselben Daten im selben Aufbau enthalten. In 1.05 umwandeln ändert nur die Versionsbytes, nachdem der Spielstand gesichert wurde.
+Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.	Kopiert einen Spielstand aus dem SAVEGAME-Ordner einer Originalinstallation in einen Speicherplatz dieser Ausgabe. Die Originaldateien werden nur gelesen; ein Spielstand einer 1.3-Datei wird in 1.05 umgewandelt.
+Before a conversion	Vor einer Umwandlung
+Before an import	Vor einem Import
+Could not convert the save. The log has the reason.	Der Spielstand konnte nicht umgewandelt werden. Das Protokoll nennt den Grund.
+Save converted to version 1.05. The slot was backed up first.	Spielstand in Version 1.05 umgewandelt. Der Speicherplatz wurde vorher gesichert.
+Close the game before importing a save.	Schließe das Spiel, bevor du einen Spielstand importierst.
+That save is already this slot.	Dieser Spielstand ist bereits dieser Speicherplatz.
+Could not import the save. The log has the reason.	Der Spielstand konnte nicht importiert werden. Das Protokoll nennt den Grund.
+Save imported. The slot it replaced was backed up first.	Spielstand importiert. Der ersetzte Speicherplatz wurde vorher gesichert.
+Save version	Spielstandversion
+Saved by another version of the game	Von einer anderen Version des Spiels gespeichert
+Convert to 1.05	In 1.05 umwandeln
+Original saves	Originale Spielstände
+Import Save...	Spielstand importieren...
+Select a SAVEGAME folder or a save slot	Wähle einen SAVEGAME-Ordner oder einen Speicherplatz
+Import a save from another installation	Spielstand aus einer anderen Installation importieren
+No Stonekeep saves were found in this folder.	In diesem Ordner wurden keine Stonekeep-Spielstände gefunden.
+Into	Nach
+empty	leer
+A save already in that slot is backed up first. Keep the game closed.	Ein Spielstand, der schon auf diesem Speicherplatz liegt, wird vorher gesichert. Lass das Spiel geschlossen.
 Replace this save slot with the selected backup? The current slot is backed up first.	Diesen Speicherplatz durch die gewählte Sicherung ersetzen? Der aktuelle Speicherplatz wird vorher gesichert.
 Restore	Wiederherstellen
 Strength	Stärke

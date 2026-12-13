@@ -10,9 +10,11 @@
 #include <vector>
 #include <system_error>
 
+#include "core/cd_install.h"
 #include "core/ini.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/script_fixes.h"
 
 namespace sk {
 namespace {
@@ -166,6 +168,9 @@ bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* e
     plan->prepared_version = check.prepared_version;
     plan->patch_needed = check.patch_needed;
     plan->cd_from_image = check.cd_from_image;
+    plan->hd_from_cd = check.hd_from_cd;
+    plan->scripts_derived = check.scripts_derived;
+    const GameVersion* version = FindVersion(check.version_id);
 
     SourceSet sources(roots);
     std::set<std::string> planned;
@@ -189,16 +194,25 @@ bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* e
         return true;
     };
 
+    SourceFile config = sources.Find("CONFIG");
+    if (check.hd_from_cd && version) {
+        const std::string text = InstallerConfig(version->captions);
+        config.bytes = std::make_shared<const std::vector<uint8_t>>(text.begin(), text.end());
+        config.size = static_cast<long long>(text.size());
+    }
     const std::filesystem::path exe = PathFromUtf8(check.exe);
-    if (!add(exe, sources.Find(check.exe)) || !add(L"CONFIG", sources.Find("CONFIG"))) {
+    if (!add(exe, sources.Find(check.exe)) || !add(L"CONFIG", config)) {
         if (error) *error = "the selected installation is missing " + check.exe + " or CONFIG";
         return false;
     }
-    // The 1.2 executable reads its script fixes from the PATCH folder (WAHOOKA.S02, DOMBUR.S10).
-    if (exe.has_parent_path() && !add_tree("PATCH", false)) return false;
-    if (const GameVersion* version = FindVersion(check.version_id)) {
-        for (const std::string& required : version->required) {
-            if (Lower(required).rfind("patch/", 0) == 0) add(PathFromUtf8(required), sources.Find(required));
+    // The 1.2 code reads a loose PATCH\<script> before the one in its group: only the 1.2 scripts the groups lack go there.
+    if (version) {
+        for (const ScriptCheck& script : CheckScriptFixes(*version, &sources)) {
+            if (script.state == ScriptState::kUnknown) {
+                if (error) *error = script.error;
+                return false;
+            }
+            if (script.state != ScriptState::kCurrent) add(PathFromUtf8(script.fix->patch_path()), script.file);
         }
     }
     return add_tree("DATA", true) && add_tree("CD/DATA", true) && add_tree("CD/MOVIES", true);
@@ -213,9 +227,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     ImportResult result;
     std::string error;
     ImportPlan plan;
-    InstallRoots roots{options.source, options.cd_root.empty() ? RootsOf(options.source).cd : options.cd_root};
+    InstallRoots roots{options.source, options.cd_root.empty() && !options.cd_only ? RootsOf(options.source).cd : options.cd_root};
     roots.disc = options.disc;
     roots.patch = options.patch;
+    roots.cd_only = options.cd_only;
     if (!BuildImportPlan(roots, &plan, &error)) {
         result.error = error;
         return result;
@@ -272,6 +287,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     manifest.Set("install", "prepared_version", plan.prepared_version);
     manifest.Set("install", "official_patch_added", plan.patch_needed ? "1" : "0");
     manifest.Set("install", "cd_from_image", plan.cd_from_image ? "1" : "0");
+    manifest.Set("install", "hd_from_cd", plan.hd_from_cd ? "1" : "0");
+    std::string derived;
+    for (const std::string& name : plan.scripts_derived) derived += (derived.empty() ? "" : "|") + name;
+    manifest.Set("install", "scripts_derived", derived);
     manifest.Set("install", "exe_sha256", plan.exe_sha256);
     manifest.Set("install", "files", std::to_string(plan.files.size()));
     manifest.Set("install", "bytes", std::to_string(plan.total_bytes));
@@ -327,6 +346,8 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     result.prepared_version = plan.prepared_version;
     result.patch_applied = plan.patch_needed;
     result.cd_extracted = plan.cd_from_image;
+    result.hd_from_cd = plan.hd_from_cd;
+    result.scripts_derived = plan.scripts_derived;
     result.files = static_cast<long long>(plan.files.size());
     result.bytes = plan.total_bytes;
     result.installed_path = destination;

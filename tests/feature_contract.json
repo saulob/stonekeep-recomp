@@ -67,7 +67,7 @@
   },
   {
    "id": "editions",
-   "name": "Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (ISO or BIN/CUE) with the official patch 1.2",
+   "name": "Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (installed copy with its ISO, BIN/CUE or CD folder), with or without the official patch 1.2; every edition's CD alone (ISO, BIN/CUE or folder), without an installation",
    "scope": "global",
    "shared": [
     {
@@ -84,38 +84,57 @@
      "suite": "media",
      "file": "tests/media_tests.cpp",
      "pattern": "TestOfficialPatch"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestRetailWithoutPatch"
+    },
+    {
+     "suite": "discovery",
+     "file": "tests/discovery_tests.cpp",
+     "pattern": "TestLocalizedOwnExecutable"
+    },
+    {
+     "suite": "core",
+     "file": "tests/core_tests.cpp",
+     "pattern": "FindScriptFix"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestCdAlone"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestInstallerFiles"
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "All six real sources (4 GOG, 2 retail) import into isolated folders, validate as their edition and give a SHA-256 manifest; the originals were compared before and after.",
+    "reason": "COMPAT-7D4B92 changed the importer: retail 1.05 is imported from its installed copy with its ISO, BIN/CUE or CD folder without SK_P12.ZIP (the 1.2 scripts WAHOOKA.S02 and DOMBUR.S10 are made from the CD's own), and the localized GOG.com releases are identified by their own CD\\DATA\\SK.EXE without needing their PATCH folder. The synthetic suites cover it (retail, discovery, core); the real sources wait for tools/test.ps1 -EditionsRoot and tools/test.sh --editions. COMPAT-A9F327 adds the CD alone: the hard-disk groups are the CD's groups without their directory, as the installer's full install copies them, and CONFIG is the installer's (CD=D:\\, full=1); the synthetic retail suite covers ISO, BIN/CUE and folder, and the six real CD sources are pending in edition_sources.",
     "implementation": [
      "config/game_versions.ini",
-     "src/core/install.cpp"
-    ],
-    "run": [
-     "win-ctest",
-     "win-editions-import",
-     "win-editions-full",
-     "win-final-suite",
-     "win-review-editions"
+     "src/core/install.cpp",
+     "src/core/script_fixes.cpp",
+     "src/core/cd_install.cpp",
+     "src/core/source_files.cpp",
+     "src/core/discovery.cpp"
     ]
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "All six real sources import with manifests equal to Windows' and pass the same 13 checks each.",
+    "reason": "COMPAT-7D4B92 changed the importer: retail 1.05 is imported from its installed copy with its ISO, BIN/CUE or CD folder without SK_P12.ZIP (the 1.2 scripts WAHOOKA.S02 and DOMBUR.S10 are made from the CD's own), and the localized GOG.com releases are identified by their own CD\\DATA\\SK.EXE without needing their PATCH folder. The synthetic suites cover it (retail, discovery, core); the real sources wait for tools/test.ps1 -EditionsRoot and tools/test.sh --editions. COMPAT-A9F327 adds the CD alone: the hard-disk groups are the CD's groups without their directory, as the installer's full install copies them, and CONFIG is the installer's (CD=D:\\, full=1); the synthetic retail suite covers ISO, BIN/CUE and folder, and the six real CD sources are pending in edition_sources.",
     "implementation": [
      "config/game_versions.ini",
-     "src/core/install.cpp"
-    ],
-    "run": [
-     "lin-ctest",
-     "lin-editions-import",
-     "lin-editions-full",
-     "lin-final-suite",
-     "lin-review-editions"
+     "src/core/install.cpp",
+     "src/core/script_fixes.cpp",
+     "src/core/cd_install.cpp",
+     "src/core/source_files.cpp",
+     "src/core/discovery.cpp"
     ]
    }
   },
@@ -136,34 +155,21 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/core/paths.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "win-ctest",
-     "win-editions-import",
-     "win-editions-full",
-     "win-final-suite",
-     "win-review-editions"
-    ]
+    "reason": "Discovery now ranks a CD folder holding only the CD's own executable below the hard-disk install beside it, and reads the 1.2 scripts from the CD's groups in place (folder, ISO or BIN/CUE). The synthetic suites cover it; the real sources wait for the next edition runs. Before that change: folder, ISO and BIN/CUE plus SK_P12.ZIP imports passed on both platforms, the German GOG tree read case-insensitively and non-ASCII paths kept."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "Folder, ISO and BIN/CUE plus SK_P12.ZIP imports run on Linux; the German GOG tree keeps lower-case names and is read case-insensitively. A POSIX path of non-ASCII characters keeps all its bytes (TestUtf8PathsRoundTrip).",
+    "reason": "Discovery now ranks a CD folder holding only the CD's own executable below the hard-disk install beside it, and reads the 1.2 scripts from the CD's groups in place (folder, ISO or BIN/CUE). The synthetic suites cover it; the real sources wait for the next edition runs. Before that change: folder, ISO and BIN/CUE plus SK_P12.ZIP imports passed on both platforms, the German GOG tree read case-insensitively and non-ASCII paths kept.",
     "implementation": [
      "src/core/paths.cpp",
      "src/runtime/main.cpp"
-    ],
-    "run": [
-     "lin-ctest",
-     "lin-editions-import",
-     "lin-editions-full",
-     "lin-final-suite",
-     "lin-review-editions"
     ]
    }
   },
@@ -541,38 +547,45 @@
   },
   {
    "id": "save-editor",
-   "name": "Save Editor page: attributes, skills, floor, backups",
+   "name": "Save Editor page: attributes, skills, floor, backups, 1.3 saves converted to 1.05, import from an original installation",
    "scope": "global",
    "shared": [
     {
      "suite": "save_editor",
      "file": "tests/save_editor_tests.cpp",
      "pattern": "TestAttributeEdits"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "TestConvertSlot"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "TestImportFromOriginalInstallation"
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
-     "src/launcher/save_editor_page.cpp"
+     "src/launcher/save_editor_page.cpp",
+     "src/launcher/save_import.cpp",
+     "src/launcher/save_game.cpp",
+     "src/launcher/save_backup.cpp"
     ],
-    "run": [
-     "win-ctest",
-     "win-final-suite",
-     "win-editions-full"
-    ]
+    "reason": "COMPAT-A9F327 changed the Save Editor: saves of the localized executables (1.3) are read, converted to 1.05 after a backup, and imported from an original installation's SAVEGAME without writing it. Not built or run since; the save_editor suite covers it with synthetic slots and no real 1.3 save exists to check against."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "The save_editor suite passes on Linux; the launcher page was not opened.",
+    "reason": "COMPAT-A9F327 changed the Save Editor: saves of the localized executables (1.3) are read, converted to 1.05 after a backup, and imported from an original installation's SAVEGAME without writing it. Not built or run since; the save_editor suite covers it with synthetic slots and no real 1.3 save exists to check against.",
     "implementation": [
-     "src/launcher/save_editor_page.cpp"
-    ],
-    "run": [
-     "lin-ctest",
-     "lin-editions-full",
-     "lin-final-suite"
+     "src/launcher/save_editor_page.cpp",
+     "src/launcher/save_import.cpp",
+     "src/launcher/save_game.cpp",
+     "src/launcher/save_backup.cpp"
     ]
    }
   },
@@ -1135,19 +1148,19 @@
   },
   {
    "id": "gog-fr",
-   "name": "GOG.com French v1.2"
+   "name": "GOG.com French 1.05 (plays the 1.2 code)"
   },
   {
    "id": "gog-de",
-   "name": "GOG.com German v1.2"
+   "name": "GOG.com German 1.1 (plays the 1.2 code)"
   },
   {
    "id": "gog-ptbr",
-   "name": "GOG.com Brazilian Portuguese v1.2"
+   "name": "GOG.com Brazilian Portuguese 1.05 (plays the 1.2 code)"
   },
   {
    "id": "retail-en",
-   "name": "Retail CD-ROM English v1.0 (patched to 1.2 by the import)"
+   "name": "Retail CD-ROM English 1.05 (plays the 1.2 code, with or without the official patch)"
   }
  ],
  "edition_sources": [
@@ -1159,27 +1172,74 @@
   {
    "id": "French",
    "edition": "gog-fr",
-   "label": "GOG French folder"
+   "label": "GOG French folder",
+   "pending": "Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer."
   },
   {
    "id": "German",
    "edition": "gog-de",
-   "label": "GOG German folder"
+   "label": "GOG German folder",
+   "pending": "Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer."
   },
   {
    "id": "Portuguese_Brazilian",
    "edition": "gog-ptbr",
-   "label": "GOG Brazilian Portuguese folder"
+   "label": "GOG Brazilian Portuguese folder",
+   "pending": "Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer."
   },
   {
    "id": "Stonekeep-Preinstalled/C/STONEK",
    "edition": "retail-en",
-   "label": "Retail: installed copy with the ISO image"
+   "label": "Retail: installed copy with the ISO image",
+   "pending": "Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer."
   },
   {
    "id": "Stonekeep_1995/stonkeep/STONKEEP",
    "edition": "retail-en",
-   "label": "Retail: BIN/CUE image with SK_P12.ZIP"
+   "label": "Retail: BIN/CUE image with SK_P12.ZIP in the folder",
+   "pending": "Not run with the importer in the tree (COMPAT-7D4B92 changed what this source prepares); the result recorded on 2026-12-12 is of the previous importer."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/STONKEEP --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: BIN/CUE image, SK_P12.ZIP ignored",
+   "pending": "Added with COMPAT-7D4B92 (retail without the official patch); never run on the real installation yet."
+  },
+  {
+   "id": "Stonekeep (1995)(Interplay).iso --cd-alone --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: ISO image alone, no installation or patch",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue --cd-alone --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: BIN/CUE image alone, no installation or patch",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
+  },
+  {
+   "id": "EnglishGOG/CD --cd-alone",
+   "edition": "gog-en",
+   "label": "GOG English: its CD folder alone",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
+  },
+  {
+   "id": "French/CD --cd-alone",
+   "edition": "gog-fr",
+   "label": "GOG French: its CD folder alone",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
+  },
+  {
+   "id": "German/CD --cd-alone",
+   "edition": "gog-de",
+   "label": "GOG German: its CD folder alone",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
+  },
+  {
+   "id": "Portuguese_Brazilian/CD --cd-alone",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese: its CD folder alone",
+   "pending": "Added with COMPAT-A9F327 (import from the CD alone); never run on the real files yet."
   }
  ],
  "runs": {

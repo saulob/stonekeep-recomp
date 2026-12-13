@@ -66,6 +66,12 @@ if ((${#missing[@]})); then
 fi
 step "Toolchain: $($cc --version | head -1), $config, $jobs job(s)"
 
+lift_hashes() { # code_sha256 of each supported release, or its exe_sha256 when it plays its own executable
+    awk -F' *= *' 'function out() { if (exe != "" && sup != "0") print tolower(code != "" ? code : exe); exe = code = sup = "" }
+                   /^\[/ { out(); next } $1 == "exe_sha256" { exe = $2 } $1 == "code_sha256" { code = $2 } $1 == "supported" { sup = $2 }
+                   END { out() }' "$root/config/game_versions.ini" | tr -d '\r' | sort -u
+}
+
 find_sk_exe() { # folder: SK.EXE in any case, at most three levels down
     find "$1" -maxdepth 3 -type f -iname 'sk.exe' -print -quit 2>/dev/null
 }
@@ -78,7 +84,8 @@ elif ((force_lift)) || [[ ! -f $gen_dir/recomp_dispatch.c ]]; then
     exe=$(find_sk_exe "$game")
     [[ -n $exe ]] || die "No SK.EXE under $game"
     sha=$(sha256sum -- "$exe" | cut -d' ' -f1)
-    grep -qi "exe_sha256 = $sha" "$root/config/game_versions.ini" || die "$exe ($sha) is not a supported SK.EXE (config/game_versions.ini)"
+    lift_hashes | grep -qx "$sha" ||
+        die "$exe ($sha) is not the official 1.2 executable the recompilation is lifted from (SK.EXE of GOG.com English, or PATCH/SK_V12.EXE; config/game_versions.ini code_sha256)"
     command -v python3 >/dev/null || die 'Missing python3'
     python3 -c 'import capstone' 2>/dev/null || die "Missing the Python module capstone (python3 -m pip install -r tools/requirements.txt)"
     step "Generating the recompilation from $exe"

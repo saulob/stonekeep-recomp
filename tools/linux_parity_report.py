@@ -85,11 +85,15 @@ def edition_problems(contract):
         if not recorded.get("originals_untouched"):
             problems.append(f"edition_results {platform}: the original installations were not proven untouched")
         for source in contract.get("edition_sources", []):
+            if source.get("pending"):
+                continue
             entry = next((e for e in recorded["sources"] if e["source"] == source["id"]), None)
             if not entry or not entry.get("ok"):
                 problems.append(f"edition_results {platform}: {source['id']} did not import and validate")
     if all(results.get(p) for p in PLATFORMS):
         for source in contract.get("edition_sources", []):
+            if source.get("pending"):
+                continue
             digests = {p: next((e.get("manifest") for e in results[p]["sources"] if e["source"] == source["id"]), None)
                        for p in PLATFORMS}
             if digests["windows"] != digests["linux"]:
@@ -97,6 +101,8 @@ def edition_problems(contract):
     for source in contract.get("edition_sources", []):
         if source["edition"] not in ids:
             problems.append(f"edition source {source['id']}: unknown edition {source['edition']}")
+        if "pending" in source and not (isinstance(source["pending"], str) and source["pending"].strip()):
+            problems.append(f"edition source {source['id']}: pending needs a reason")
     return problems
 
 
@@ -150,12 +156,18 @@ def edition_lines(contract):
         lines.append("| " + " | ".join(cell(x) for x in (run_id, run["platform"], run["date"], reads, run["result"],
                                                             f"`{run['command']}`")) + " |")
     lines += ["", "## Real installations: import, validation and file manifests", "",
-              "Every source below was discovered, imported into an isolated temporary folder, validated as the listed edition and",
-              "hashed file by file (`tools/edition_matrix.py`, `stonekeep_validate --manifest`); the originals were compared before",
-              "and after and were not touched. The manifest digest covers every imported path, size and SHA-256.", "",
+              "Every source below that is not PENDING was discovered, imported into an isolated temporary folder, validated as the",
+              "listed edition and hashed file by file (`tools/edition_matrix.py`, `stonekeep_validate --manifest`); the originals",
+              "were compared before and after and were not touched. The manifest digest covers every imported path, size and SHA-256.",
+              "A PENDING source has no result for the importer in the tree; its reason follows the table.", "",
               "| Source | Edition | Windows | Linux | Files | Bytes | Manifest (first 16) | Same on both | Checks passed (Windows / Linux) |",
               "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    pending = []
     for source in contract["edition_sources"]:
+        if source.get("pending"):
+            pending.append(f"- {source['label']}: {source['pending']}")
+            lines.append("| " + " | ".join(cell(x) for x in (source["label"], source["edition"], "PENDING", "PENDING", "-", "-", "-", "-", "-")) + " |")
+            continue
         found = {p: next((e for e in contract["edition_results"][p]["sources"] if e["source"] == source["id"]), {})
                  for p in PLATFORMS}
         both = found["windows"].get("manifest") and found["windows"].get("manifest") == found["linux"].get("manifest")
@@ -164,6 +176,8 @@ def edition_lines(contract):
             "ok" if found["linux"].get("ok") else "FAILED", found["windows"].get("files", "-"), found["windows"].get("bytes", "-"),
             f"`{found['windows'].get('manifest', '-')[:16]}`", "yes" if both else "NO",
             " / ".join(", ".join(n for n, ok in found[p].get("checks", {}).items() if ok) or "-" for p in PLATFORMS))) + " |")
+    if pending:
+        lines += ["", "Pending:", ""] + pending
     return lines
 
 

@@ -32,7 +32,7 @@ std::string Unescaped(const std::string& text) {
     for (size_t i = 0; i < text.size(); ++i) {
         if (text[i] == '\\' && i + 1 < text.size()) {
             const char c = text[++i];
-            out.push_back(c == 'n' ? '\n' : c == 't' ? '\t' : c);
+            out.push_back(c == 'n' ? '\n' : c == 't' ? '\t' : c == 's' ? ' ' : c);
         } else {
             out.push_back(text[i]);
         }

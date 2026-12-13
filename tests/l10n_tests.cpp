@@ -1034,6 +1034,21 @@ void TestEmbeddedGameText() {
         if (record.label == "item_shad_orb") CHECK(record.pieces.size() == 1 && record.pieces[0] == "Khull Khuums Kugel");
 }
 
+void CheckInterfacePhraseRoundTrip(const sk::InterfaceText& text) {
+    const auto revision = std::find_if(text.phrases.begin(), text.phrases.end(), [](const sk::InterfaceRow& phrase) {
+        return phrase.english == " is a revision this program does not know (SHA-256 ";
+    });
+    CHECK(revision != text.phrases.end() && !revision->text.empty());
+    CHECK(revision->text.front() == ' ' && revision->text.back() == ' ');
+
+    sk::InterfaceText back;
+    std::string error;
+    CHECK(sk::ParseInterfaceText(sk::FormatInterfaceText(text), &back, &error) && back.phrases.size() == text.phrases.size());
+    for (size_t i = 0; i < text.phrases.size(); ++i) {
+        CHECK(back.phrases[i].english == text.phrases[i].english && back.phrases[i].text == text.phrases[i].text);
+    }
+}
+
 void TestInterfaceText() {
     sk::InterfaceText text;
     std::string error;
@@ -1052,6 +1067,11 @@ void TestInterfaceText() {
     CHECK(!sk::ParseInterfaceText(header + "A\tB\nA\tC\n", &back, &error) && !sk::ParseInterfaceText(header + "A\t\xC3\x28\n", &back, &error));
     CHECK(sk::ParseInterfaceText(header + "A\tB\nPhrase::A\tC\n", &back, &error) && back.rows.size() == 1 && back.phrases.size() == 1);
     CHECK(sk::ParseInterfaceText(header + "A\tB\r\n\r\nC\tD\r\n", &back, &error) && back.rows.size() == 2 && back.rows[1].text == "D");
+    const std::string escaped_phrase = "Phrase::A\\s\tB\\s\n";
+    CHECK(!sk::ParseInterfaceText(header + escaped_phrase, &back, &error) && error == "the interface text is empty");
+    CHECK(sk::ParseInterfaceText(header + "Plain\tSimple\n" + escaped_phrase, &back, &error));
+    CHECK(back.rows.size() == 1 && back.phrases.size() == 1);
+    CHECK(back.phrases[0].english == "A " && back.phrases[0].text == "B ");
 
     CHECK(sk::FormatConversions("%d of %s") == "d,s," && sk::FormatConversions("100%% %.1f") == ".1f,");
     CHECK(sk::FormatConversions("none") == "" && sk::FormatConversions("%lld bytes %-5s") == "lld,-5s,");
@@ -1062,10 +1082,12 @@ void TestInterfaceText() {
     CHECK(!sk::HasEmbeddedInterface("ru") && !sk::HasEmbeddedInterface("es") && !sk::HasEmbeddedInterface(sk::kOriginalLanguage));
     CHECK(english.rows.size() > 250 && english.phrases.size() > 40);
     for (const sk::InterfaceRow& row : english.rows) CHECK(row.english == row.text);
+    CheckInterfacePhraseRoundTrip(english);
     for (const char* language : {"fr", "de", "pt-BR"}) {
         sk::InterfaceText other;
         CHECK(sk::HasEmbeddedInterface(language) && sk::LoadEmbeddedInterface(language, &other, &error));
         CHECK(other.rows.size() == english.rows.size() && other.phrases.size() == english.phrases.size());
+        CheckInterfacePhraseRoundTrip(other);
         size_t translated = 0;
         for (size_t i = 0; i < english.rows.size(); ++i) {
             CHECK(other.rows[i].english == english.rows[i].english);

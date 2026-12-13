@@ -20,7 +20,7 @@ constexpr size_t kLocationY = kLocationOffset + 2;
 constexpr size_t kLocationFacing = kLocationOffset + 4;
 constexpr size_t kLocationFloor = kLocationOffset + 6;
 constexpr size_t kVersionOffset = 2;
-constexpr char kMazeVersion[] = "1.05";
+constexpr uint8_t kRevisionText[2][kRevisionBytes] = {{'1', '.', '0', '5', 0}, {'1', '.', '3', 0, 0}};
 
 constexpr size_t kStats = 0x10D;
 constexpr size_t kAttributeRecords = kStats + 0x14;
@@ -125,12 +125,11 @@ const char* FloorArea(int floor) { return fe_entry(floor, nullptr) ? kFloorAreas
 
 namespace {
 
-constexpr size_t kLevelSaveHeader = 11; // word 2, "1.05" and its terminator, then the grid's height and width
+constexpr size_t kLevelSaveHeader = 11; // word 2, the revision's five bytes, then the grid's height and width
 constexpr size_t kLevelSaveCell = 21;
 
 std::optional<fe_grid_t> LevelSaveGrid(const std::vector<uint8_t>& bytes) {
-    if (bytes.size() < kLevelSaveHeader || bytes[0] != 2 || bytes[1] != 0 || std::memcmp(bytes.data() + 2, "1.05", 5) != 0)
-        return std::nullopt;
+    if (bytes.size() < kLevelSaveHeader || bytes[0] != 2 || bytes[1] != 0 || !RevisionOf(bytes)) return std::nullopt;
     const int height = bytes[7] | (bytes[8] << 8);
     const int width = bytes[9] | (bytes[10] << 8);
     if (width <= 0 || height <= 0 || size_t(width) * size_t(height) * kLevelSaveCell > bytes.size() - kLevelSaveHeader)
@@ -153,6 +152,28 @@ const char* CharacterName(int type) {
     return type >= kDrake && type <= kLastCompanion ? kNames[type - kDrake] : nullptr;
 }
 
+std::string SaveVersionOf(const std::vector<uint8_t>& bytes) {
+    if (bytes.size() <= kVersionOffset) return {};
+    const size_t limit = std::min<size_t>(bytes.size() - kVersionOffset, 5);
+    const char* text = reinterpret_cast<const char*>(bytes.data() + kVersionOffset);
+    return std::string(text, strnlen(text, limit));
+}
+
+const char* RevisionName(SaveRevision revision) { return revision == SaveRevision::k105 ? "1.05" : "1.3"; }
+
+std::optional<SaveRevision> RevisionOf(const std::vector<uint8_t>& bytes) {
+    if (bytes.size() < kVersionOffset + kRevisionBytes || bytes[1] != 0 || (bytes[0] != 1 && bytes[0] != 2)) return std::nullopt;
+    for (const SaveRevision revision : {SaveRevision::k105, SaveRevision::k13})
+        if (std::memcmp(bytes.data() + kVersionOffset, kRevisionText[int(revision)], kRevisionBytes) == 0) return revision;
+    return std::nullopt;
+}
+
+bool SetRevision(std::vector<uint8_t>* bytes, SaveRevision revision) {
+    if (!RevisionOf(*bytes)) return false;
+    std::memcpy(bytes->data() + kVersionOffset, kRevisionText[int(revision)], kRevisionBytes);
+    return true;
+}
+
 std::optional<GameInfo> GameInfo::Parse(std::vector<uint8_t> bytes, std::string* problem) {
     const auto refuse = [problem](const char* why) -> std::optional<GameInfo> {
         if (problem) *problem = why;
@@ -162,8 +183,7 @@ std::optional<GameInfo> GameInfo::Parse(std::vector<uint8_t> bytes, std::string*
     if (bytes.size() > kMostGameInfoBytes) return refuse("the file is larger than any save");
     GameInfo info(std::move(bytes));
     if (info.Word(kTypeOffset) != 1) return refuse("the file is not a saved game");
-    if (std::memcmp(info.bytes_.data() + kVersionOffset, kMazeVersion, sizeof kMazeVersion) != 0)
-        return refuse("the save was written by another version of the game");
+    if (!RevisionOf(info.bytes_)) return refuse("the save was written by another version of the game");
     if (info.MemberType(0) != kDrake) return refuse("the party does not start with Drake");
     for (int member = 1; member < kPartySize; ++member) {
         const int type = info.MemberType(member);
@@ -339,9 +359,10 @@ std::string FileTimeText(const std::filesystem::path& file) {
     return text;
 }
 
-std::vector<SlotInfo> ListSlots(const std::filesystem::path& saves_dir) {
+std::vector<SlotInfo> ListSlots(const std::filesystem::path& saves_dir) { return ListSlotsIn(SlotRoot(saves_dir)); }
+
+std::vector<SlotInfo> ListSlotsIn(const std::filesystem::path& root) {
     std::vector<SlotInfo> slots;
-    const std::filesystem::path root = SlotRoot(saves_dir);
     std::error_code ec;
     if (IsLink(root) || !std::filesystem::is_directory(root, ec)) return slots;
     for (int number = 0; number < kSlotCount; ++number) {
@@ -361,5 +382,25 @@ std::vector<SlotInfo> ListSlots(const std::filesystem::path& saves_dir) {
 }
 
 std::filesystem::path GameInfoPath(const std::filesystem::path& slot_folder) { return FileNoCase(slot_folder, kGameInfoFile); }
+
+std::vector<SlotInfo> SlotsInFolder(const std::filesystem::path& folder) {
+    std::error_code ec;
+    const std::filesystem::path info = GameInfoPath(folder);
+    if (!IsLink(folder) && !IsLink(info) && std::filesystem::is_regular_file(info, ec)) {
+        SlotInfo slot;
+        slot.number = -1;
+        const std::string leaf = LowerAscii(sk::PathToUtf8(folder.filename()));
+        for (int number = 0; number < kSlotCount; ++number)
+            if (leaf == SlotFolderName(number)) slot.number = number;
+        slot.folder_name = slot.number >= 0 ? leaf : std::string();
+        slot.folder = folder;
+        slot.name = ReadSaveName(folder);
+        slot.modified = FileTimeText(info);
+        return {slot};
+    }
+    std::vector<SlotInfo> slots = ListSlotsIn(folder);
+    if (slots.empty()) slots = ListSlotsIn(FileNoCase(folder, "savegame"));
+    return slots;
+}
 
 } // namespace sk::save

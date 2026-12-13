@@ -63,7 +63,7 @@ def unescape(text):
     while i < len(text):
         if text[i] == "\\" and i + 1 < len(text):
             i += 1
-            out.append({"n": "\n", "t": "\t"}.get(text[i], text[i]))
+            out.append({"n": "\n", "t": "\t", "s": " "}.get(text[i], text[i]))
         else:
             out.append(text[i])
         i += 1

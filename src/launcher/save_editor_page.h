@@ -25,6 +25,7 @@ public:
         std::function<bool()> game_running;
         std::function<void(const std::string&)> log;
         std::function<bool(const std::filesystem::path&, uintmax_t)> has_room = save::HasRoomFor;
+        std::function<void(const char* title)> browse_folder; // answers with ImportFrom
     };
 
     explicit SaveEditorPage(Places places);
@@ -32,6 +33,8 @@ public:
     void Draw(trg::Ui& ui);
     bool dirty() const { return edit_ && edit_->dirty(); }
     std::string DirtyReason() const;
+    // Offers the saves in a folder of another installation for import; nothing is written before the player confirms.
+    void ImportFrom(const std::filesystem::path& folder);
 
 private:
     struct Edition {
@@ -49,6 +52,7 @@ private:
     void LoadBackups();
     void Log(const std::string& line) const;
     bool Editable() const;
+    bool SlotWritable() const;
     std::filesystem::path BackupFolder() const;
 
     void SelectEdition(int index);
@@ -56,6 +60,9 @@ private:
     void ApplyChanges(trg::Ui& ui);
     void DiscardChanges(trg::Ui& ui);
     void RestoreSelectedBackup(trg::Ui& ui);
+    void ConvertSelectedSlot(trg::Ui& ui);
+    void ImportSelected(trg::Ui& ui);
+    void ShowSlot(int number);
 
     void DrawSwitchPrompt(trg::Ui& ui);
     void DrawSelectors(trg::Ui& ui);
@@ -65,6 +72,8 @@ private:
     void DrawMember(trg::Ui& ui);
     void DrawApplyConfirm(trg::Ui& ui);
     void DrawRestore(trg::Ui& ui);
+    void DrawRevision(trg::Ui& ui);
+    void DrawImport(trg::Ui& ui);
     bool NumberControl(trg::Ui& ui, const char* id, int* value, save::Range range, bool changed, bool locked);
 
     Places places_;
@@ -81,6 +90,11 @@ private:
     int pending_target_ = -1;
     bool open_apply_ = false;
     bool open_restore_ = false;
+    bool open_import_ = false;
+    std::filesystem::path import_folder_;
+    std::vector<save::SlotInfo> import_slots_;
+    int import_pick_ = -1;
+    int import_target_ = 0;
     int last_frame_ = -2;
 };
 

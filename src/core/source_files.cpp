@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstddef>
 #include <fstream>
 #include <system_error>
 
+#include "core/cd_install.h"
 #include "core/paths.h"
 #include "core/sha256.h"
 
@@ -28,10 +30,22 @@ std::string Upper(std::string text) {
 }
 
 bool SourceFile::Visit(const std::function<bool(const uint8_t*, size_t)>& sink) const {
-    if (disc_entry) return disc->Visit(*disc_entry, sink);
-    if (bytes) return sink(bytes->data(), bytes->size());
+    if (bytes) return skip <= bytes->size() && sink(bytes->data() + skip, bytes->size() - static_cast<size_t>(skip));
+    if (disc_entry) {
+        uint64_t left = skip;
+        return disc->Visit(*disc_entry, [&](const uint8_t* data, size_t n) {
+            if (left >= n) {
+                left -= n;
+                return true;
+            }
+            const size_t from = static_cast<size_t>(left);
+            left = 0;
+            return sink(data + from, n - from);
+        });
+    }
     std::ifstream input(path, std::ios::binary);
     if (!input) return false;
+    if (skip) input.seekg(static_cast<std::streamoff>(skip));
     std::array<char, 1 << 16> buffer{};
     while (input) {
         input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
@@ -41,9 +55,51 @@ bool SourceFile::Visit(const std::function<bool(const uint8_t*, size_t)>& sink) 
     return input.eof();
 }
 
+bool SourceFile::Read(uint64_t offset, size_t count, std::vector<uint8_t>* out) const {
+    out->clear();
+    if (!found || size < 0 || offset > static_cast<uint64_t>(size) || count > static_cast<uint64_t>(size) - offset) return false;
+    offset += skip;
+    if (bytes) {
+        if (offset + count > bytes->size()) return false;
+        out->assign(bytes->begin() + static_cast<std::ptrdiff_t>(offset), bytes->begin() + static_cast<std::ptrdiff_t>(offset + count));
+        return true;
+    }
+    if (!disc_entry) {
+        std::ifstream input(path, std::ios::binary);
+        out->resize(count);
+        input.seekg(static_cast<std::streamoff>(offset));
+        input.read(reinterpret_cast<char*>(out->data()), static_cast<std::streamsize>(count));
+        if (input && static_cast<size_t>(input.gcount()) == count) return true;
+        out->clear();
+        return false;
+    }
+    out->reserve(count);
+    uint64_t at = 0;
+    const uint64_t end = offset + count;
+    disc->Visit(*disc_entry, [&](const uint8_t* data, size_t n) {
+        const uint64_t from = std::max(at, offset), to = std::min(at + n, end);
+        if (from < to) out->insert(out->end(), data + (from - at), data + (to - at));
+        at += n;
+        return at < end;
+    });
+    if (out->size() == count) return true;
+    out->clear();
+    return false;
+}
+
 bool SourceFile::Sha256(std::string* hex) const {
     if (!known_sha256.empty()) {
         *hex = known_sha256;
+        return true;
+    }
+    if (skip) {
+        Sha256Stream stream;
+        if (!Visit([&](const uint8_t* data, size_t n) {
+                stream.Update(data, n);
+                return true;
+            }))
+            return false;
+        *hex = stream.Finish();
         return true;
     }
     if (disc_entry) return disc->Sha256(*disc_entry, hex);
@@ -61,12 +117,42 @@ SourceSet::SourceSet(const InstallRoots& roots) : roots_(roots) {
 
 fs::path SourceSet::Real(const std::string& relative) const {
     const bool on_cd = StartsWith(relative, "cd/");
+    if (!on_cd && roots_.cd_only) return {};
     const fs::path& base = on_cd ? roots_.cd : roots_.game;
     if (base.empty()) return {};
     return ResolveNoCase(base, on_cd ? relative.substr(3) : relative);
 }
 
+SourceFile SourceSet::HardDiskGroup(const std::string& cd_group) const {
+    SourceFile file = FindStored(cd_group);
+    std::vector<uint8_t> head;
+    uint64_t header = 0;
+    if (!file.found || !file.Read(0, 2, &head) || !GroupHeaderSize(head, file.size, &header)) return {};
+    file.skip = header;
+    file.size -= static_cast<long long>(header);
+    return file;
+}
+
 SourceFile SourceSet::Find(const std::string& relative) const {
+    if (roots_.cd_only) {
+        const std::string lower = Lower(relative);
+        if (lower == "config") {
+            static const auto config = [] {
+                const std::string text = InstallerConfig(true);
+                return std::make_shared<const std::vector<uint8_t>>(text.begin(), text.end());
+            }();
+            SourceFile file;
+            file.bytes = config;
+            file.size = static_cast<long long>(config->size());
+            file.found = true;
+            return file;
+        }
+        if (lower.rfind("data/", 0) == 0 && IsGroupFileName(lower.substr(5))) return HardDiskGroup("CD/" + Upper(relative));
+    }
+    return FindStored(relative);
+}
+
+SourceFile SourceSet::FindStored(const std::string& relative) const {
     SourceFile file;
     std::error_code ec;
     const fs::path real = Real(relative);
@@ -100,13 +186,17 @@ bool SourceSet::FromImage(const std::string& relative) const {
 }
 
 bool SourceSet::FromPatch(const std::string& relative) const {
-    const SourceFile file = Find(relative);
-    return file.found && file.bytes;
+    // The installer-made CONFIG is held in memory too, so bytes alone do not mean the patch archive.
+    return StartsWith(relative, "patch/") && Find(relative).bytes;
 }
 
 bool SourceSet::Exists(const std::string& relative) const {
     std::error_code ec;
     if (fs::exists(Real(relative), ec) || Find(relative).found) return true;
+    if (roots_.cd_only && Lower(relative) == "data") {
+        std::vector<SourceEntry> groups;
+        return List("DATA", &groups, nullptr) && !groups.empty();
+    }
     if (disc_ && StartsWith(relative, "cd/")) {
         const std::string folder = Upper(relative.substr(3)) + "/";
         return std::any_of(disc_->entries().begin(), disc_->entries().end(),
@@ -117,6 +207,23 @@ bool SourceSet::Exists(const std::string& relative) const {
 
 bool SourceSet::List(const std::string& relative, std::vector<SourceEntry>* out, std::string* error) const {
     std::error_code ec;
+    if (roots_.cd_only && Lower(relative) == "data") {
+        std::vector<SourceEntry> cd;
+        if (!List("CD/DATA", &cd, error)) return false;
+        for (const SourceEntry& entry : cd) {
+            const std::string name = PathToUtf8(entry.relative.filename());
+            if (Lower(PathToUtf8(entry.relative.parent_path().generic_string())) != "cd/data" || !IsGroupFileName(name)) continue;
+            SourceEntry group;
+            group.relative = fs::path("DATA") / PathFromUtf8(Upper(name));
+            group.file = HardDiskGroup("CD/DATA/" + Upper(name));
+            if (!group.file.found) {
+                if (error) *error = "the CD's " + name + " is not a group file";
+                return false;
+            }
+            out->push_back(std::move(group));
+        }
+        return true;
+    }
     const fs::path base = PathFromUtf8(relative);
     const fs::path real = Real(relative);
     if (fs::is_directory(real, ec)) {

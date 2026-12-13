@@ -256,6 +256,8 @@ Enter or double click imports the highlighted one. Controller: D-pad to move, A 
 Original v%s, runs as v%s	Original v%s, runs as v%s
 Ready to import	Ready to import
 ; the official 1.2 patch from %s is added	; the official 1.2 patch from %s is added
+; the 1.2 script fixes are made from its own files	; the 1.2 script fixes are made from its own files
+; the hard-disk files are made from the CD, as its installer makes them	; the hard-disk files are made from the CD, as its installer makes them
 ; the CD is read from %s	; the CD is read from %s
 Close	Close
 Settings	Settings
@@ -355,8 +357,11 @@ Downloading update %d%%	Downloading update %d%%
 Version %s is ready. The launcher will restart.	Version %s is ready. The launcher will restart.
 Phrase::A Stonekeep demo or sample, not the full game.	A Stonekeep demo or sample, not the full game.
 Phrase::Executable found, but no supported release uses it: 	Executable found, but no supported release uses it: 
-Phrase::The official 1.2 patch files are missing: 	The official 1.2 patch files are missing: 
-Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.
+Phrase::The 1.2 script fixes cannot be made from this installation: 	The 1.2 script fixes cannot be made from this installation:\s
+Phrase::the 1.2 script fixes cannot be made from this installation: 	the 1.2 script fixes cannot be made from this installation:\s
+Phrase::. Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.	. Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.
+Phrase:: is a revision this program does not know (SHA-256 	 is a revision this program does not know (SHA-256\s
+Phrase:: is not the official 1.2 script	 is not the official 1.2 script
 Phrase::. The CD data was not found in 	. The CD data was not found in 
 Phrase::, and none of the 	, and none of the 
 Phrase:: disc image(s) in the selection holds this edition's CD	 disc image(s) in the selection holds this edition's CD
@@ -364,7 +369,7 @@ Phrase::: the DOSBox configuration mounts the CD as 	: the DOSBox configuration 
 Phrase::, which is not in the folder	, which is not in the folder
 Phrase::Found 	Found 
 Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.
-Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).
+Phrase::Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).	Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).
 Phrase::Patch missing	Patch missing
 Phrase::Not supported	Not supported
 Phrase::No executable	No executable
@@ -404,7 +409,7 @@ Phrase::different from the release: 	different from the release:
 Phrase::a required file does not match the release: 	a required file does not match the release: 
 Phrase::the installation is incomplete: 	the installation is incomplete: 
 Phrase::executable is supported, but the data matches none of the releases that use it (	executable is supported, but the data matches none of the releases that use it (
-Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 
+Phrase::no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in\s
 Phrase::the installed version does not match its manifest	the installed version does not match its manifest
 Bug Report	Bug Report
 Report a problem and send it with one game log.	Report a problem and send it with one game log.
@@ -570,7 +575,7 @@ Close Stonekeep to apply changes or restore a backup.	Close Stonekeep to apply c
 No game imported	No game imported
 Import the game on the Play page. Its saves appear here after you save in the game.	Import the game on the Play page. Its saves appear here after you save in the game.
 No saves yet	No saves yet
-Save a game in Stonekeep, then come back to edit it.	Save a game in Stonekeep, then come back to edit it.
+Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.	Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.
 This save cannot be edited	This save cannot be edited
 The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.
 You have unsaved changes. Apply them, discard them, or cancel.	You have unsaved changes. Apply them, discard them, or cancel.
@@ -603,6 +608,27 @@ The whole slot is backed up first. Keep the game closed.	The whole slot is backe
 Restore a backup of this save slot	Restore a backup of this save slot
 No backups of this slot yet. The Save Editor makes one before every change it writes.	No backups of this slot yet. The Save Editor makes one before every change it writes.
 Damaged backup	Damaged backup
+This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.	This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.
+Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.	Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.
+Before a conversion	Before a conversion
+Before an import	Before an import
+Could not convert the save. The log has the reason.	Could not convert the save. The log has the reason.
+Save converted to version 1.05. The slot was backed up first.	Save converted to version 1.05. The slot was backed up first.
+Close the game before importing a save.	Close the game before importing a save.
+That save is already this slot.	That save is already this slot.
+Could not import the save. The log has the reason.	Could not import the save. The log has the reason.
+Save imported. The slot it replaced was backed up first.	Save imported. The slot it replaced was backed up first.
+Save version	Save version
+Saved by another version of the game	Saved by another version of the game
+Convert to 1.05	Convert to 1.05
+Original saves	Original saves
+Import Save...	Import Save...
+Select a SAVEGAME folder or a save slot	Select a SAVEGAME folder or a save slot
+Import a save from another installation	Import a save from another installation
+No Stonekeep saves were found in this folder.	No Stonekeep saves were found in this folder.
+Into	Into
+empty	empty
+A save already in that slot is backed up first. Keep the game closed.	A save already in that slot is backed up first. Keep the game closed.
 Replace this save slot with the selected backup? The current slot is backed up first.	Replace this save slot with the selected backup? The current slot is backed up first.
 Restore	Restore
 Strength	Strength

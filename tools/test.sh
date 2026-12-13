@@ -127,7 +127,9 @@ case $mode in
               stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests \
               stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests stonekeep_door_unlock_tests stonekeep_noclip_tests \
               stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests stonekeep_present_tests \
-              stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests
+              stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests \
+              stonekeep_core_tests stonekeep_discovery_tests stonekeep_retail_tests
+        ctest_run '^(core|discovery|retail)$'
         work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
         research=()
         if [[ -n ${STONEKEEP_RESEARCH_PYTHON:-} ]]; then

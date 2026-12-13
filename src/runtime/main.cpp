@@ -2451,7 +2451,7 @@ int main(int argc, char** argv) {
     }
     sk::Log().Info("game: " + check.version_name + " (" + check.version_id + "), edition " + check.edition +
                    ", text " + check.text_language + ", voices " + check.voice_language + ", executable " + check.exe);
-    sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256);
+    sk::Log().Info("game: SK.EXE SHA-256 " + check.exe_sha256 + ", code SHA-256 " + check.code_sha256);
     g_edition = sk::EditionFolder(check.version_id);
     g_subtitle_audio = sk::VideoAudioVariant(check.voice_language);
     g_original_build = check.version_name + " (" + check.version_id + "), SK.EXE SHA-256 " + check.exe_sha256;
@@ -2478,8 +2478,9 @@ int main(int argc, char** argv) {
     std::string cd_root = sk::PathToUtf8(sk::ResolveNoCase(game_dir, "CD"));
     g_config.cdroot = cd_root.c_str();
     g_config.cwd = "\\";
-    // As the release's own batch file starts it: PATCH\SK_V12.EXE in the localized GOG releases.
-    std::string progname = "C:\\" + check.exe;
+    // As the release's batch file starts the 1.2 executable (PATCH\SK_V12.EXE for every release but GOG.com English). The
+    // code names its first-run marker after it (SK_V12.DAT), so it stays the same whichever executable identified the release.
+    std::string progname = "C:\\" + check.run_as;
     std::replace(progname.begin(), progname.end(), '/', '\\');
     g_config.progname = progname.c_str();
     g_config.args = "";

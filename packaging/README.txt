@@ -2,11 +2,12 @@ Stonekeep Recompiled for Windows x64
 ====================================
 
 A native recompilation of Stonekeep (Interplay, 1995). No game data is included: you need your own copy of the
-game (GOG.com English, French, German or Brazilian Portuguese, or the retail CD-ROM with Interplay's patch 1.2).
+game (GOG.com English, French, German or Brazilian Portuguese, or the retail CD-ROM, installed or just the
+CD as an ISO or BIN/CUE image or a copy of its files, with or without Interplay's patch 1.2).
 
 1. Unpack this folder anywhere you can write to.
 2. Start stonekeep.exe. The launcher opens.
-3. On the Play page, choose the folder of your Stonekeep installation (or a folder that holds it). The installation
+3. On the Play page, choose the folder of your Stonekeep installation or CD (or a folder that holds it). The installation
    is copied into game\prepared beside the program; the original is never changed.
 4. Press Play.
 

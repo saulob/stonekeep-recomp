@@ -1,7 +1,7 @@
 // The text of the program's own interface (launcher, F10 menu, Map & Objectives panel): English text mapped to the
 // language of the Gameplay > Language setting. Drawing code keeps its English literals and calls Tr; a text without a row
-// is shown as it is. assets/translations/<language>.interface.txt: `English<TAB>translation` per line (\n, \t and \\
-// escaped); `Phrase::English` rows are fragments of messages built at run time (a path or a number between known words).
+// is shown as it is. assets/translations/<language>.interface.txt: `English<TAB>translation` per line (\n, \t, \\ and \s
+// for a space escaped);`Phrase::English` rows are fragments of messages built at run time (a path or a number between known words).
 #pragma once
 
 #include <cstdio>

@@ -159,8 +159,11 @@ try {
         & cmake --build --preset windows-clang64-tests --parallel 2 --target stonekeep_validate stonekeep_speech_tests stonekeep_sos_tests stonekeep_l10n_tests `
             stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests `
             stonekeep_door_unlock_tests stonekeep_noclip_tests stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests `
-            stonekeep_present_tests stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests
+            stonekeep_present_tests stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests `
+            stonekeep_core_tests stonekeep_discovery_tests stonekeep_retail_tests
         if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+        & ctest --preset windows-clang64-tests --parallel 1 --timeout 120 -R '^(core|discovery|retail)$'
+        if ($LASTEXITCODE -ne 0) { throw 'CTest failed' }
         $python = Get-Command py -ErrorAction SilentlyContinue
         if ($python) { $pythonExe = 'py'; $pythonArgs = @('-3') }
         else { $pythonExe = 'python'; $pythonArgs = @() }

@@ -5,8 +5,10 @@ DOS/4GW executable is translated to C ahead of time and compiled into a native p
 on Linux no Wine or Proton.
 
 **No game files are included.** You need your own copy of Stonekeep: GOG.com English, French, German or Brazilian
-Portuguese, or the retail CD-ROM (installed or as an ISO or BIN/CUE image) with Interplay's official patch 1.2
-(`SK_P12.ZIP`). The launcher imports it beside the program and never changes the original.
+Portuguese, or the retail CD-ROM 1.05, installed or not: its ISO or BIN/CUE image or a copy of the CD's files is enough,
+and the hard-disk files are made from the CD as its installer makes them. Interplay's official patch 1.2 (`SK_P12.ZIP`)
+is not needed: the import makes its two script corrections from the CD's own scripts.
+The launcher imports your copy beside the program and never changes the original.
 
 ## Downloads
 
@@ -47,8 +49,9 @@ Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` insi
 
 - **Native Windows x64** and **native Linux x86_64** programs, with **experimental Steam Deck support**, from the static
   recompilation of the 1.2 executable shared by every supported release.
-- **Every supported GOG edition** (English, French, German, Brazilian Portuguese) and the **retail CD-ROM** (installed,
-  ISO or BIN/CUE with the official patch), several editions side by side.
+- **Every supported GOG edition** (English, French, German, Brazilian Portuguese), each recognised by its own executable
+  and without its `PATCH` folder, and the **retail CD-ROM** (installed, with its ISO, BIN/CUE or CD files, or the CD
+  alone; the official patch is optional), several editions side by side.
 - **Enhanced Renderer** (optional): the dungeon composed on the GPU at up to the 4:3 picture of 4K.
 - **Picture**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, Letterbox or Stretch, Nearest
   Neighbor, Bilinear and Sharp filters, Integer scaling and Vivid color.
@@ -59,7 +62,8 @@ Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` insi
   `user/` and `logs/` beside the program.
 - **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, Off by default.
 - **Campaign GPS**: compass, minimap, waypoints and a Map & Objectives panel (F1) that point to the next action.
-- **Save Editor** for attributes, skills, HP and the floor, with a full backup of the slot before every change.
+- **Save Editor** for attributes, skills, HP and the floor, with a full backup of the slot before every change. It
+  imports slots from an original installation and converts the localized releases' 1.3 saves to 1.05.
 - **Localization**: English, Português (Brasil), Français and Deutsch for the game text and the program, with any
   imported release.
 - **Bug reporting**: one privacy-filtered log per report, a preview of everything sent, nothing sent before you press
@@ -87,7 +91,8 @@ This release has no newer release to update to: the first real update will be to
 | --- | --- | --- |
 | Windows 11 x64 | Headless suite: 54 C++ suites, 277 Python tests, Bug Report Worker tests | Pass (42 Python tests skipped: they need gameplay captures or Linux) |
 | Ubuntu 20.04 (glibc 2.31, WSL) | Headless suite: 53 C++ suites (Vulkan on Lavapipe), 277 Python tests, Bug Report Worker tests | Pass (67 Python tests skipped: they need PowerShell, Windows or gameplay captures) |
-| Windows and Linux | Import of the six supported sources (4 GOG, retail ISO, retail BIN/CUE with `SK_P12.ZIP`) | Pass: 6/6 on each platform, 13 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
+| Windows and Linux | Import of the six supported sources (4 GOG, retail ISO, retail BIN/CUE with `SK_P12.ZIP`), with the importer before the optional-patch change | Pass: 6/6 on each platform, 13 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
+| Windows and Linux | Import of the retail CD without `SK_P12.ZIP`, and of the localized GOG releases by their own executables | Synthetic suites updated; the real sources are pending a new run |
 | Windows and Linux | An update and a rolled-back update over each of the six imported editions, with synthetic releases | Pass: 6/6 on each platform, every imported file unchanged |
 | Windows 11 x64 | Updater in the launcher, by hand: development build, simulated 0.1.1 served locally (check, download, verification, helper, restart) | Pass |
 | Ubuntu 20.04 (WSL) | Final AppImage started from the command line in every start mode, without FUSE | Pass: extracted AppRun, extract-and-run, the file itself without FUSE, data beside the AppImage, `STONEKEEP_PORTABLE_DIR`, XDG fallback |
@@ -102,6 +107,10 @@ The automated tests run without a window, a sound device or a controller. The ga
 - The original FM (OPL3) music is not implemented; music is the game's HMP songs through FluidSynth.
 - Inventory and much of the interface have not been played through end to end.
 - The Save Editor does not edit inventory, quests or the exact position.
+- Saves written by the localized releases' own executables (save version 1.3) are converted to 1.05 by changing their
+  version mark; their save routines match the 1.2 ones, but no real 1.3 save was available and loading a converted save
+  has not been tested in the running game.
+- Importing the CD alone is covered by synthetic tests only and has not yet been run on the real CDs.
 - The Linux build and the Steam Deck support are **experimental**. Their state, feature by feature, is in
   [LINUX_PARITY.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX_PARITY.md); nothing there is marked verified without a recorded run.
 - On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.

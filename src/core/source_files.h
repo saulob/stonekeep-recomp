@@ -22,13 +22,16 @@ struct SourceFile {
     const DiscEntry* disc_entry = nullptr;
     std::shared_ptr<const std::vector<uint8_t>> bytes;
     std::string known_sha256;
-    long long size = 0;
+    uint64_t skip = 0;  // bytes of the underlying file left out (a CD group's header, for its hard-disk copy)
+    long long size = 0; // after `skip`
     bool found = false;
 
     bool OnDisk() const { return !disc_entry && !bytes; }
     // Streams the content to `sink` until it returns false (then this returns false too).
     bool Visit(const std::function<bool(const uint8_t*, size_t)>& sink) const;
     bool Sha256(std::string* hex) const;
+    // Exactly `count` bytes from `offset`, or false.
+    bool Read(uint64_t offset, size_t count, std::vector<uint8_t>* out) const;
 };
 
 struct SourceEntry {
@@ -37,7 +40,8 @@ struct SourceEntry {
 };
 
 // The files of an installation addressed by their place in the prepared layout ("DATA/GROUP01", "CD/DATA/MASTER",
-// "PATCH/SK_V12.EXE"). A file that exists on disk wins over the same file inside the disc image or the patch.
+// "PATCH/SK_V12.EXE"). A file that exists on disk wins over the same file inside the disc image or the patch. When the
+// roots are a CD alone (InstallRoots::cd_only), DATA and CONFIG are the ones the original installer makes from it.
 class SourceSet {
 public:
     explicit SourceSet(const InstallRoots& roots);
@@ -54,6 +58,8 @@ public:
 
 private:
     std::filesystem::path Real(const std::string& relative) const;
+    SourceFile FindStored(const std::string& relative) const;
+    SourceFile HardDiskGroup(const std::string& cd_group) const;
 
     InstallRoots roots_;
     std::shared_ptr<const DiscImage> disc_;

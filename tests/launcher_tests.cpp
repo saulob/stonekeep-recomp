@@ -161,7 +161,7 @@ public:
         const std::filesystem::path root = file.parent_path();
         save_editor = std::make_unique<sk::SaveEditorPage>(sk::SaveEditorPage::Places{
             [root](const std::string& id) { return root / "saves" / id; }, [root](const std::string& id) { return root / "prepared" / id; },
-            root / "backups", [] { return std::string("gog-en"); }, [] { return false; }, nullptr, sk::save::HasRoomFor});
+            root / "backups", [] { return std::string("gog-en"); }, [] { return false; }, nullptr, sk::save::HasRoomFor, nullptr});
         config.pages.push_back({"Save Editor", "", [this](trg::Ui& ui) { save_editor->Draw(ui); }, nullptr, nullptr});
         config.pages.push_back({"Controls", "", [this](trg::Ui& ui) { sk::ControlsRows(ui, controls); }, nullptr, nullptr});
         config.pages.push_back({"Bug Report", "", [this](trg::Ui& ui) {
@@ -516,9 +516,11 @@ void TestImportedEdition() {
     const sk::GameVersion* version = sk::FindVersion(check.version_id);
     Check(check.ok && version && version->id == id, "the imported folder is accepted as its own edition");
     if (!check.ok || !version) return;
-    Check(version->supported && version->exe_sha256 == sk::save::kProvenExeSha256,
+    Check(version->supported && version->code_sha256 == sk::save::kProvenExeSha256,
           "the Save Editor writes this edition's saves");
-    Check(check.exe_sha256 == sk::save::kProvenExeSha256, "it runs the executable the cheats and hooks are proven on");
+    Check(check.code_sha256 == sk::save::kProvenExeSha256, "it runs the executable the cheats and hooks are proven on");
+    Check(version->executables.front().sha256 == check.exe_sha256 || check.exe_sha256 == sk::save::kProvenExeSha256,
+          "the edition is identified by its own executable or by the official 1.2 one");
     Check(!check.edition.empty() && !check.version_number.empty() && !check.version_name.empty() &&
               !check.text_language.empty() && !check.voice_language.empty(),
           "a bug report can name the edition, the version and both languages");

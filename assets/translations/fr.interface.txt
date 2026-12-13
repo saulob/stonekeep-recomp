@@ -256,6 +256,8 @@ Enter or double click imports the highlighted one. Controller: D-pad to move, A 
 Original v%s, runs as v%s	Original v%s, fonctionne comme v%s
 Ready to import	Prêt à importer
 ; the official 1.2 patch from %s is added	 ; le correctif officiel 1.2 de %s est ajouté
+; the 1.2 script fixes are made from its own files	 ; les corrections de scripts 1.2 sont faites à partir de ses propres fichiers
+; the hard-disk files are made from the CD, as its installer makes them	 ; les fichiers du disque dur sont créés à partir du CD, comme le fait son installateur
 ; the CD is read from %s	 ; le CD est lu depuis %s
 Close	Fermer
 Settings	Réglages
@@ -355,8 +357,11 @@ Downloading update %d%%	Téléchargement de la mise à jour %d%%
 Version %s is ready. The launcher will restart.	La version %s est prête. Le lanceur va redémarrer.
 Phrase::A Stonekeep demo or sample, not the full game.	Une démo ou un échantillon de Stonekeep, pas le jeu complet.
 Phrase::Executable found, but no supported release uses it: 	Exécutable trouvé, mais aucune version prise en charge ne l'utilise : 
-Phrase::The official 1.2 patch files are missing: 	Les fichiers du correctif officiel 1.2 sont manquants : 
-Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Placez le SK_P12.ZIP d'Interplay dans le dossier sélectionné et sélectionnez-le à nouveau, ou importez la version GOG.com.
+Phrase::The 1.2 script fixes cannot be made from this installation: 	Les corrections de scripts 1.2 ne peuvent pas être faites à partir de cette installation :\s
+Phrase::the 1.2 script fixes cannot be made from this installation: 	les corrections de scripts 1.2 ne peuvent pas être faites à partir de cette installation :\s
+Phrase::. Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.	. Le correctif officiel 1.2 d'Interplay (SK_P12.ZIP) dans le dossier sélectionné les fournit.
+Phrase:: is a revision this program does not know (SHA-256 	 est une révision que ce programme ne connaît pas (SHA-256\s
+Phrase:: is not the official 1.2 script	 n'est pas le script officiel 1.2
 Phrase::. The CD data was not found in 	. Les données du CD sont introuvables dans 
 Phrase::, and none of the 	, et aucune des 
 Phrase:: disc image(s) in the selection holds this edition's CD	 image(s) disque de la sélection ne contient le CD de cette édition
@@ -364,7 +369,7 @@ Phrase::: the DOSBox configuration mounts the CD as 	 : la configuration DOSBox 
 Phrase::, which is not in the folder	, qui ne se trouve pas dans le dossier
 Phrase::Found 	Trouvé : 
 Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 en dehors d'un dossier PATCH dans la sélection. Sélectionnez le dossier qui contient PATCH, DATA et CD.
-Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Fichiers du jeu sans exécutable de Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE).
+Phrase::Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).	Fichiers du jeu sans exécutable de Stonekeep (SK.EXE, CD\\DATA\\SK.EXE ou PATCH\\SK_V12.EXE).
 Phrase::Patch missing	Correctif manquant
 Phrase::Not supported	Non pris en charge
 Phrase::No executable	Aucun exécutable
@@ -404,7 +409,7 @@ Phrase::different from the release: 	différent de la version :
 Phrase::a required file does not match the release: 	un fichier requis ne correspond pas à la version : 
 Phrase::the installation is incomplete: 	l'installation est incomplète : 
 Phrase::executable is supported, but the data matches none of the releases that use it (	exécutable est pris en charge, mais les données ne correspondent à aucune des versions qui l'utilisent (
-Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	aucun exécutable de Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE) dans 
+Phrase::no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in 	aucun exécutable de Stonekeep (SK.EXE, CD\\DATA\\SK.EXE ou PATCH\\SK_V12.EXE) dans\s
 Phrase::the installed version does not match its manifest	la version installée ne correspond pas à son manifeste
 Bug Report	Signaler un problème
 Report a problem and send it with one game log.	Signalez un problème avec un journal du jeu.
@@ -570,7 +575,7 @@ Close Stonekeep to apply changes or restore a backup.	Fermez Stonekeep pour appl
 No game imported	Aucun jeu importé
 Import the game on the Play page. Its saves appear here after you save in the game.	Importez le jeu sur la page Jouer. Ses sauvegardes apparaissent ici après un enregistrement en jeu.
 No saves yet	Aucune sauvegarde
-Save a game in Stonekeep, then come back to edit it.	Enregistrez une partie dans Stonekeep, puis revenez la modifier.
+Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.	Enregistrez une partie dans Stonekeep, ou importez une sauvegarde d'une installation originale, puis revenez la modifier.
 This save cannot be edited	Cette sauvegarde ne peut pas être modifiée
 The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	Le fichier n'est pas une sauvegarde reconnue par l'éditeur : rien ne peut être modifié. Restaurer une copie reste disponible.
 You have unsaved changes. Apply them, discard them, or cancel.	Vous avez des modifications non enregistrées. Appliquez-les, annulez-les ou abandonnez.
@@ -603,6 +608,27 @@ The whole slot is backed up first. Keep the game closed.	Tout l'emplacement est 
 Restore a backup of this save slot	Restaurer une copie de cet emplacement
 No backups of this slot yet. The Save Editor makes one before every change it writes.	Aucune copie de secours de cet emplacement. L'éditeur en fait une avant chaque modification qu'il écrit.
 Damaged backup	Copie endommagée
+This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.	Cet emplacement a été enregistré par l'exécutable d'une version localisée (sauvegarde version 1.3). Le jeu ici charge les sauvegardes de version 1.05, qui contiennent les mêmes données dans la même disposition. Convertir en 1.05 ne change que les octets de version, après une copie de l'emplacement.
+Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.	Copie une sauvegarde du dossier SAVEGAME d'une installation originale dans un emplacement de cette édition. Les fichiers originaux sont seulement lus ; une sauvegarde d'un exécutable 1.3 est convertie en 1.05.
+Before a conversion	Avant une conversion
+Before an import	Avant une importation
+Could not convert the save. The log has the reason.	Impossible de convertir la sauvegarde. Le journal en indique la raison.
+Save converted to version 1.05. The slot was backed up first.	Sauvegarde convertie en version 1.05. L'emplacement a d'abord été copié.
+Close the game before importing a save.	Fermez le jeu avant d'importer une sauvegarde.
+That save is already this slot.	Cette sauvegarde est déjà cet emplacement.
+Could not import the save. The log has the reason.	Impossible d'importer la sauvegarde. Le journal en indique la raison.
+Save imported. The slot it replaced was backed up first.	Sauvegarde importée. L'emplacement remplacé a d'abord été copié.
+Save version	Version de la sauvegarde
+Saved by another version of the game	Enregistré par une autre version du jeu
+Convert to 1.05	Convertir en 1.05
+Original saves	Sauvegardes originales
+Import Save...	Importer une sauvegarde...
+Select a SAVEGAME folder or a save slot	Sélectionnez un dossier SAVEGAME ou un emplacement de sauvegarde
+Import a save from another installation	Importer une sauvegarde d'une autre installation
+No Stonekeep saves were found in this folder.	Aucune sauvegarde de Stonekeep n'a été trouvée dans ce dossier.
+Into	Vers
+empty	vide
+A save already in that slot is backed up first. Keep the game closed.	Une sauvegarde déjà présente dans cet emplacement est d'abord copiée. Gardez le jeu fermé.
 Replace this save slot with the selected backup? The current slot is backed up first.	Remplacer cet emplacement par la copie choisie ? L'emplacement actuel est d'abord copié.
 Restore	Restaurer
 Strength	Force

@@ -67,6 +67,7 @@ add_custom_command(OUTPUT "${STONEKEEP_TRANSLATION_SOURCE}"
 add_library(stonekeep_core STATIC
     "${STONEKEEP_TRANSLATION_SOURCE}"
     src/common/sk_l10n.c
+    src/core/cd_install.cpp
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
@@ -81,6 +82,7 @@ add_library(stonekeep_core STATIC
     src/core/paths.cpp
     src/core/process.cpp
     src/core/save_vfs.cpp
+    src/core/script_fixes.cpp
     src/core/settings.cpp
     src/core/sha256.cpp
     src/core/source_files.cpp
@@ -457,6 +459,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         src/launcher/save_edit.cpp
         src/launcher/save_editor_page.cpp
         src/launcher/save_game.cpp
+        src/launcher/save_import.cpp
         src/launcher/settings_store.cpp
         "${STONEKEEP_PAGE_ICON_SOURCE}"
         "${STONEKEEP_HEADER_ART_SOURCE}")
@@ -477,7 +480,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
                                 src/launcher/bug_report_page.cpp src/launcher/http_post.cpp src/launcher/json_lite.cpp
                                 src/launcher/log_scrubber.cpp src/launcher/my_reports_page.cpp src/launcher/report_history.cpp
                                 src/launcher/save_backup.cpp src/launcher/save_edit.cpp src/launcher/save_editor_page.cpp
-                                src/launcher/save_game.cpp
+                                src/launcher/save_game.cpp src/launcher/save_import.cpp
                                 PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 

@@ -1,6 +1,7 @@
 #ifdef NDEBUG
 #undef NDEBUG
 #endif
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -9,12 +10,14 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "core/game_config.h"
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/ini.h"
 #include "core/paths.h"
+#include "core/script_fixes.h"
 #include "core/settings.h"
 #include "core/sha256.h"
 
@@ -57,7 +60,7 @@ void TestPaths() {
 }
 
 // Releases that share one executable at PATCH/SK_V12.EXE are told apart by their data; a build that is only identified
-// is refused with its note; an import copies the release's executable and its PATCH scripts.
+// is refused with its note; an import copies the release's executable and no PATCH script the release does not need.
 std::string Hash(const std::string& text) { return sk::Sha256Hex(reinterpret_cast<const uint8_t*>(text.data()), text.size()); }
 
 void MakeLocalized(const std::filesystem::path& source, const std::string& master) {
@@ -76,7 +79,7 @@ std::string VariantSections() {
     for (const std::string master : {"A", "B"}) {
         out += "[variant-" + master + "]\nname = Variant " + master + "\nversion = 1.2\ntext_language = Lang" + master +
                "\nvoice_language = English\nexe = PATCH/SK_V12.EXE\nexe_size = " + std::to_string(exe.size()) +
-               "\nexe_sha256 = " + Hash(exe) + "\nrequired = PATCH/SK_V12.EXE|PATCH/WAHOOKA.S02|CONFIG|DATA|CD/DATA" +
+               "\nexe_sha256 = " + Hash(exe) + "\nrequired = PATCH/SK_V12.EXE|CONFIG|DATA|CD/DATA" +
                "\nkey_files = CD/DATA/MASTER|1|" + Hash(master) + "\n";
     }
     out += "[variant-native]\nname = Variant native\nversion = 1.05\nexe = CD/DATA/SK.EXE\nexe_size = " +
@@ -106,7 +109,7 @@ void TestVariants(const std::filesystem::path& root) {
     const sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
     assert(result.ok && result.version_id == "variant-a");
     assert(std::filesystem::exists(options.destination / "PATCH" / "SK_V12.EXE"));
-    assert(std::filesystem::exists(options.destination / "PATCH" / "WAHOOKA.S02"));
+    assert(!std::filesystem::exists(options.destination / "PATCH" / "WAHOOKA.S02"));
     assert(!std::filesystem::exists(options.destination / "CD" / "DATA" / "SK.EXE"));
     assert(sk::ValidateInstalled(options.destination).ok);
 
@@ -194,20 +197,56 @@ void TestVersions() {
     assert(version->exe_size == 1203449);
     assert(version->version == "1.2" && version->edition == "GOG.com" && version->supported);
     assert(sk::VersionLabel(*version) == "GOG.com English v1.2");
-    const sk::GameVersion* retail = sk::FindVersion("retail-en");
-    assert(retail != nullptr && retail->supported && retail->official_patch && retail->exe == "PATCH/SK_V12.EXE");
-    assert(retail->version == "1.0" && retail->prepared_version == "1.2" && retail->exe_sha256 == version->exe_sha256);
-    assert(sk::FindVersion("retail-cd-en-1.0") == nullptr);
-    assert(version->prepared_version == "1.2" && !version->official_patch);
-    for (const char* id : {"gog-fr", "gog-de", "gog-ptbr"}) {
-        const sk::GameVersion* localized = sk::FindVersion(id);
-        assert(localized && localized->supported && localized->exe == "PATCH/SK_V12.EXE");
-        assert(localized->exe_sha256 == version->exe_sha256); // the English 1.2 executable over the release's data
+    assert(version->prepared_version == "1.2" && version->code_sha256 == version->exe_sha256 && version->run_as == "SK.EXE");
+    // Its CD holds the same 1.2 executable, which identifies the CD imported alone.
+    assert(version->executables.size() == 2 && version->executables[1].relative_path == "CD/DATA/SK.EXE" &&
+           version->executables[1].sha256 == version->exe_sha256 && version->executables[1].size == version->exe_size);
+    assert(std::find(version->required.begin(), version->required.end(), "SK.EXE") == version->required.end());
+    for (const char* id : {"gog-en", "retail-en", "gog-fr", "gog-ptbr"}) assert(sk::FindVersion(id)->captions);
+    assert(!sk::FindVersion("gog-de")->captions);  // its SETUP.EXE writes #caption_on_
+    // Every other release is identified by its own CD\DATA\SK.EXE (or by the official 1.2 one an earlier import kept)
+    // and plays the recompiled 1.2 code, started as PATCH\SK_V12.EXE.
+    const struct {
+        const char* id;
+        const char* version;
+        const char* exe_sha256;
+    } own[] = {{"retail-en", "1.05", "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a"},
+               {"gog-fr", "1.05", "61fb6be3ddcc812eb263721031658949605cd64ea36c5a11dac426a4483dcb09"},
+               {"gog-de", "1.1", "dc729e4fea0b7177d65b4a3ac604e6d8f29b4b25ca30f3049c38d5b45b772416"},
+               {"gog-ptbr", "1.05", "e9def6e13c2038614fff739cacbf334d0a38a3af6c990f4f6be2a6dec1a79acd"}};
+    for (const auto& expected : own) {
+        const sk::GameVersion* release = sk::FindVersion(expected.id);
+        assert(release && release->supported && release->exe == "CD/DATA/SK.EXE" && release->exe_sha256 == expected.exe_sha256);
+        assert(release->version == expected.version && release->prepared_version == "1.2");
+        assert(release->code_sha256 == version->exe_sha256 && release->run_as == "PATCH/SK_V12.EXE");
+        assert(release->executables.size() == 2 && release->executables[1].relative_path == "PATCH/SK_V12.EXE" &&
+               release->executables[1].sha256 == version->exe_sha256 && release->executables[1].size == version->exe_size);
+        for (const std::string& required : release->required) assert(required.rfind("PATCH/", 0) != 0);
     }
+    for (const char* id : {"gog-en", "retail-en", "gog-fr", "gog-de", "gog-ptbr"})
+        assert((sk::FindVersion(id)->script_fixes == std::vector<std::string>{"WAHOOKA.S02", "DOMBUR.S10"}));
+    for (const char* id : {"retail-cd-en-1.0", "gog-fr-native", "gog-de-native", "gog-ptbr-native"}) assert(sk::FindVersion(id) == nullptr);
     assert(sk::FindVersion("gog-de")->voice_language == "German");
     assert(sk::FindVersion("gog-fr")->voice_language == "English" && sk::FindVersion("gog-ptbr")->voice_language == "English");
-    for (const char* id : {"gog-fr-native", "gog-de-native", "gog-ptbr-native"})
-        assert(sk::FindVersion(id) && !sk::FindVersion(id)->supported && sk::FindVersion(id)->exe == "CD/DATA/SK.EXE");
+
+    // The official 1.1 fixes the 1.2 patch carries (README_PATCH.TXT #7 and #8), as edits within each script's size.
+    const sk::ScriptFix* wahooka = sk::FindScriptFix("wahooka.s02");
+    const sk::ScriptFix* dombur = sk::FindScriptFix("DOMBUR.S10");
+    assert(wahooka && wahooka->group == "CD/DATA/GROUP02" && wahooka->from_size == 3828 && wahooka->to_size == 3828);
+    assert(wahooka->to_sha256 == "4a129d7659fa73ebee67d7a2b001854deae25ef94783bf22a9c4666457e5b2d7");
+    assert(dombur && dombur->group == "CD/DATA/GROUP24" && dombur->from_size == 5065 && dombur->to_size == 5088);
+    assert(dombur->to_sha256 == "790e5bb860467b808d0ed8622bd762031bcf1248f978eaffa4dc8e42b2b0bba1");
+    for (const sk::ScriptFix* fix : {wahooka, dombur}) {
+        size_t changed = 0;
+        uint64_t end = 0;
+        for (const sk::ByteEdit& edit : fix->edits) {
+            assert(edit.offset >= end && !edit.bytes.empty());
+            end = edit.offset + edit.bytes.size();
+            changed += edit.bytes.size();
+        }
+        assert(end <= static_cast<uint64_t>(fix->to_size) && changed < 32);  // a few bytes, never a copy of the script
+    }
+    assert(sk::FindScriptFix("OTHER.S01") == nullptr);
 }
 
 void TestSettingsMigration() {

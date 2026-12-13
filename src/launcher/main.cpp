@@ -82,12 +82,14 @@ std::string FormatBytes(long long bytes) {
     return text;
 }
 
-// What the import adds beyond copying: files the installation lacks that come from the official patch or a disc image.
+// What the import adds beyond copying: the 1.2 script fixes, and files that come from the official patch or a disc image.
 std::string ReadyNote(const sk::Candidate& candidate) {
     std::string note = sk::Tr("Ready to import");
+    if (!candidate.check.scripts_derived.empty()) note += sk::Tr("; the 1.2 script fixes are made from its own files");
     if (candidate.check.patch_needed)
         note += sk::TrFormat("; the official 1.2 patch from %s is added", PathToUtf8(candidate.patch.filename()).c_str());
     if (candidate.check.cd_from_image) note += sk::TrFormat("; the CD is read from %s", PathToUtf8(candidate.disc.filename()).c_str());
+    if (candidate.check.hd_from_cd) note += sk::Tr("; the hard-disk files are made from the CD, as its installer makes them");
     return note;
 }
 
@@ -121,10 +123,12 @@ public:
             header_art_aspect_ = float(header_art_image_.width) / float(header_art_image_.height);
         else
             sk::Log().Warn("launcher header art unavailable");
-        save_editor_ = std::make_unique<sk::SaveEditorPage>(sk::SaveEditorPage::Places{
+        sk::SaveEditorPage::Places save_places{
             [](const std::string& id) { return sk::SavesDirFor(id); }, [](const std::string& id) { return sk::InstallDirFor(id); },
             sk::UserDataDir() / "backups" / "saves", [this] { return settings_.Get(keys::kGameVersion); }, [] { return GameRunning(); },
-            [](const std::string& line) { sk::Log().Info(line); }, sk::save::HasRoomFor});
+            [](const std::string& line) { sk::Log().Info(line); }, sk::save::HasRoomFor,
+            [this](const char* title) { BrowseForFolder(FolderUse::kSaves, title); }};
+        save_editor_ = std::make_unique<sk::SaveEditorPage>(std::move(save_places));
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
@@ -157,7 +161,7 @@ public:
             if (*picked < offered_.size()) StartImport(offered_[*picked]);
         }
         if (const std::optional<std::filesystem::path> folder = folder_browser_.Draw(fonts_.regular, fonts_.size, LauncherTheme()))
-            StartSearch(PathToUtf8(*folder));
+            FolderChosen(*folder);
         switch (result) {
         case trg::Result::kPlay: RequestPlay(); break;
         case trg::Result::kQuit:
@@ -597,9 +601,24 @@ private:
         sk::Log().Info("release selected: " + installed_.version_name);
     }
 
+    enum class FolderUse { kInstall, kSaves };
+
     void BrowseAndImport(bool reinstall) {
+        BrowseForFolder(FolderUse::kInstall,
+                        reinstall ? "Select the Stonekeep installation to reinstall from" : "Select your Stonekeep installation folder");
+    }
+
+    void FolderChosen(const std::filesystem::path& folder) {
+        if (folder_use_ == FolderUse::kSaves) {
+            if (save_editor_) save_editor_->ImportFrom(folder);
+        } else {
+            StartSearch(PathToUtf8(folder));
+        }
+    }
+
+    void BrowseForFolder(FolderUse use, const char* title) {
         if (task_.running() || chooser_.active() || folder_browser_.active()) return;
-        const char* title = reinstall ? "Select the Stonekeep installation to reinstall from" : "Select your Stonekeep installation folder";
+        folder_use_ = use;
 #ifdef _WIN32
         constexpr bool is_windows = true;
 #else
@@ -616,7 +635,7 @@ private:
             return;
         }
         const std::string picked = trg::BrowseForFolder(sk::Tr(title));
-        if (!picked.empty()) StartSearch(picked);
+        if (!picked.empty()) FolderChosen(sk::PathFromUtf8(picked));
     }
 
     void Refuse(const std::string& title, const std::string& text) {
@@ -703,12 +722,14 @@ private:
         const std::filesystem::path cd_root = candidate.cd_root;
         const std::filesystem::path disc = candidate.disc;
         const std::filesystem::path patch = candidate.patch;
-        const bool started = task_.Start(sk::Tr("Reading the folder..."), [root, cd_root, disc, patch, destination](trg::Task& task) -> std::string {
+        const bool cd_only = candidate.cd_only;
+        const bool started = task_.Start(sk::Tr("Reading the folder..."), [root, cd_root, disc, patch, cd_only, destination](trg::Task& task) -> std::string {
             sk::ImportOptions options;
             options.source = root;
             options.cd_root = cd_root;
             options.disc = disc;
             options.patch = patch;
+            options.cd_only = cd_only;
             options.destination = destination;
             sk::ImportResult result = sk::ImportGame(
                 options,
@@ -796,6 +817,7 @@ private:
     std::string search_folder_;
     sk::InstallChooser chooser_;
     sk::FolderBrowser folder_browser_;
+    FolderUse folder_use_ = FolderUse::kInstall;
     std::string importing_;
     std::string failure_title_, failure_text_;
     SDL_Renderer* renderer_ = nullptr;
