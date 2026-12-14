@@ -134,7 +134,8 @@ sudo bash packaging/linux/ci-deps.sh
 It installs clang 20, CMake 3.31.8, Ninja, glslang 15.1.0, OpenSSL 3.5.9 and SDL 3.4.16, each from a pinned and verified
 source. FluidSynth is fetched by CMake from its pinned commit at the first configure, as on Windows. Python 3 with
 `capstone` and `pefile` (`tools/requirements.txt`) is needed to generate the recompiled C from your own copy of
-Interplay's 1.2 executable (`SK.EXE` of GOG.com English, or `PATCH/SK_V12.EXE`).
+Interplay's 1.2 executable (`SK.EXE` of GOG.com English, or `PATCH/SK_V12.EXE`). When `test-deps.sh` (under Testing)
+has run, `tools/build.sh` and `tools/test.sh` use its Python by themselves, with no virtual environment to activate.
 
 ```bash
 bash tools/build.sh --game /path/to/Stonekeep   # generate src/recomp/gen when missing, build build/cmake/linux/stonekeep

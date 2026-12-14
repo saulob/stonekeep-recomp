@@ -104,7 +104,7 @@ The script fixes, the identification, the import with and without the patch, the
 folder), the installer's `CONFIG`, the import of a folder an earlier version prepared, the refusal of unknown script
 revisions, and the save conversion and import are covered by synthetic tests (`tests/retail_tests.cpp`,
 `tests/discovery_tests.cpp`, `tests/core_tests.cpp`, `tests/save_editor_tests.cpp`, `tests/test_original_validation.py`).
-The real CD sources are rows of the edition matrix and have not been run yet. The real installations are run
-by `tools/test.ps1 -EditionsRoot` and `tools/test.sh --editions`; their current state is in
+The real installations and CDs, each CD alone included, are rows of the edition matrix, run by
+`tools/test.ps1 -EditionsRoot` and `tools/test.sh --editions`; the recorded results are in
 [LINUX_PARITY.md](LINUX_PARITY.md). Playing the retail data and the localized data on the 1.2 code is the same thing the
 official patch and GOG.com's "1.2" option do, but it has not been played through by the project.

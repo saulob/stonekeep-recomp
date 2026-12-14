@@ -182,6 +182,15 @@ void TestImport(const std::filesystem::path& root) {
     assert(!cancelled.ok);
     assert(cancelled.cancelled);
     assert(!std::filesystem::exists(cancelled_destination));
+    for (const std::filesystem::path& held :
+         {destination, destination / "originals", root / "install.old" / "originals"}) {
+        FakeVersionFile(root, held);
+        sk::ImportOptions holding = options;
+        holding.source = held;
+        const sk::ImportResult refused = sk::ImportGame(holding, nullptr, nullptr);
+        assert(!refused.ok && refused.error.find("inside the folder") != std::string::npos);
+        assert(std::filesystem::exists(held / "SK.EXE"));
+    }
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
     assert(!sk::UserDataDir().empty());

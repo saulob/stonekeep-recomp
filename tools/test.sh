@@ -63,13 +63,9 @@ exec > >(tee -a "$log") 2>&1
 
 build_dir=$root/build/cmake/linux-tests
 
-deps=${STONEKEEP_TEST_DEPS:-/opt/stonekeep-test}
-if [[ -x $deps/node/bin/node ]]; then export PATH=$deps/node/bin:$PATH; fi
-if [[ -z ${STONEKEEP_RESEARCH_PYTHON:-} && -x $deps/venv/bin/python ]]; then
-    export STONEKEEP_RESEARCH_PYTHON=$deps/venv/bin/python
-fi
-python=${STONEKEEP_RESEARCH_PYTHON:-python3}
-icd=$deps/mesa/share/vulkan/icd.d/lvp_icd.x86_64.json
+. "$root/tools/_linux_env.sh"
+python=$sk_python
+icd=$sk_deps/mesa/share/vulkan/icd.d/lvp_icd.x86_64.json
 if [[ -f $icd ]]; then
     # llvmpipe's float sampling path; the 8-bit one rounds differently from any hardware.
     export VK_ICD_FILENAMES=$icd STONEKEEP_REQUIRE_GPU=1 GALLIVM_PERF=no_aos_sampling,nobrilinear,no_rho_approx
@@ -139,13 +135,13 @@ case $mode in
             done
             research+=(--check "gps_party=$STONEKEEP_RESEARCH_PYTHON -B $root/tests/party_has_retail.py $build_dir/stonekeep_objective_tests")
         fi
-        timeout 3600 python3 -B "$root/tools/edition_matrix.py" --validate "$build_dir/stonekeep_validate" \
+        timeout 3600 "$python" -B "$root/tools/edition_matrix.py" --validate "$build_dir/stonekeep_validate" \
             --editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json" --platform linux \
             --check "speech=$build_dir/stonekeep_speech_tests" --check "sos_host=$build_dir/stonekeep_sos_tests" \
             --check "l10n=$build_dir/stonekeep_l10n_tests" \
             --check "updater=$build_dir/stonekeep_update_tests --imported-edition" \
             --check "objectives_retail=$python -B $root/tests/objectives_retail.py" \
-            --check "gps_floors=python3 -B $root/tests/waypoint_floors.py $build_dir/stonekeep_nav_evidence" \
+            --check "gps_floors=$python -B $root/tests/waypoint_floors.py $build_dir/stonekeep_nav_evidence" \
             --check "gps_progression=$python -B $root/tests/objectives_progression.py $build_dir/stonekeep_objective_tests $build_dir/stonekeep_nav_evidence" \
             --check "shared=ctest --test-dir $build_dir --output-on-failure --timeout 120 -R ^($shared)\$" "${research[@]}"
         rmdir "$work"
@@ -171,7 +167,7 @@ case $mode in
         mkdir -p "$log_dir/scene/linux"
         STONEKEEP_SCENE_DUMP=$log_dir/scene/linux ctest_run '^(gfx_scene|video_pass)$'
         if [[ -f $log_dir/scene/windows/scene.list ]]; then
-            timeout 600 python3 -B "$root/tools/scene_parity.py" "$log_dir/scene/windows" "$log_dir/scene/linux" \
+            timeout 600 "$python" -B "$root/tools/scene_parity.py" "$log_dir/scene/windows" "$log_dir/scene/linux" \
                 --out "$log_dir/scene_parity.json"
         else
             echo 'No Windows pixels to compare: run tools/test.ps1 -SceneParity first'
@@ -215,7 +211,7 @@ case $mode in
         step 'Python checks'
         python_tests 'test_*.py'
         step 'Application icon'
-        timeout 120 python3 "$root/tools/make-app-icon.py" --check
+        timeout 120 "$python" "$root/tools/make-app-icon.py" --check
         step 'SoundFont'
         "$root/tools/fetch-soundfont.sh"
         step 'CMake test targets'

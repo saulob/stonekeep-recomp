@@ -80,9 +80,8 @@ std::optional<Location> FloorEntrance(int floor, const std::vector<uint8_t>* flo
 inline constexpr char kLocalizedSaveVersion[] = "1.3";
 std::string SaveVersionOf(const std::vector<uint8_t>& bytes);
 
-// The two revisions are one format: the executables that write them read and write the same fields in the same order
-// (0x44B81C, 0x44CDC5, 0x44D3B6, 0x44D731 and their counterparts), and differ only in the five bytes after the type word
-// of gameinfo.sav (type 1) and of every levelNN.sav (type 2). The 1.2 code reads only k105.
+// One save format: the two differ only in the five bytes after the type word of gameinfo.sav (type 1) and of every
+// levelNN.sav (type 2). The 1.2 code reads only k105.
 enum class SaveRevision { k105, k13 };
 inline constexpr size_t kRevisionBytes = 5;
 const char* RevisionName(SaveRevision revision); // "1.05", "1.3"

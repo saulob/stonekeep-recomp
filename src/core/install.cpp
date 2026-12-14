@@ -45,6 +45,18 @@ bool StaysInside(const std::filesystem::path& relative) {
     return true;
 }
 
+bool IsWithin(const std::filesystem::path& path, const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::path current = std::filesystem::weakly_canonical(Absolute(path), ec);
+    if (ec) current = Absolute(path);
+    while (!current.empty()) {
+        if (std::filesystem::equivalent(current, folder, ec)) return true;
+        if (current == current.parent_path()) break;
+        current = current.parent_path();
+    }
+    return false;
+}
+
 bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
               long long* done, long long total, const ImportProgress& progress,
               const std::function<bool()>& cancel, std::string* error) {
@@ -241,6 +253,15 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
         staging_root.empty() || staging_root == staging_root.root_path()) {
         result.error = "invalid import destination";
         return result;
+    }
+    // The destination and its .old backup are replaced and deleted: an original in either would be lost.
+    std::filesystem::path previous = destination;
+    previous += ".old";
+    for (const std::filesystem::path& input : {options.source, roots.cd, roots.disc, roots.patch}) {
+        if (!input.empty() && (IsWithin(input, destination) || IsWithin(input, previous))) {
+            result.error = "the folder to import is inside the folder the import replaces: " + PathToUtf8(input);
+            return result;
+        }
     }
     if (!EnsureDirectory(staging_root, &error)) {
         result.error = error;

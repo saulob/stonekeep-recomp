@@ -1,4 +1,4 @@
-# Stonekeep PC v0.1.0
+# Stonekeep Recompiled v0.1.0
 
 **The first public release.** *Stonekeep* (Interplay, 1995) running as native code through static recompilation: the
 DOS/4GW executable is translated to C ahead of time and compiled into a native program. No DOSBox, no CPU emulator, and
@@ -10,14 +10,18 @@ and the hard-disk files are made from the CD as its installer makes them. Interp
 is not needed: the import makes its two script corrections from the CD's own scripts.
 The launcher imports your copy beside the program and never changes the original.
 
+The program itself contains code translated from the 1.2 executable, that executable's code and initial data, and the
+game's text and fonts for the four text languages. They remain the property of their owner.
+
 ## Downloads
 
-| File | Platform | Size | SHA-256 |
-| --- | --- | --- | --- |
-| `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` | Windows 10/11 x64 | 42.4 MiB (44,464,982 bytes) | `841420b6a62e61d19a9be3b486880267926f62e48576464f74ada41f205a3085` |
-| `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` | Linux x86_64 (glibc 2.31 or newer, Vulkan) and Steam Deck, **experimental** | 44.1 MiB (46,274,880 bytes) | `eeb574db964450db62ca73c24dbc837b054c4e3602fa32f56688269da9309339` |
+| File | Platform |
+| --- | --- |
+| `Stonekeep-Recompiled-v0.1.0-windows-x64.zip` | Windows 10/11 x64 |
+| `Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` | Linux x86_64 (glibc 2.31 or newer, Vulkan) and Steam Deck, **experimental** |
 
-Each file has a `.sha256` beside it. The Windows program is `stonekeep.exe` inside the ZIP; the Linux program is
+Each file has a `.sha256` beside it: verify it before running the file, and download only from this repository's
+Releases page. The Windows program is `stonekeep.exe` inside the ZIP; the Linux program is
 `usr/bin/stonekeep` inside the AppImage.
 
 ## Installing
@@ -89,18 +93,16 @@ This release has no newer release to update to: the first real update will be to
 
 | System | Test group | Result |
 | --- | --- | --- |
-| Windows 11 x64 | Headless suite: 54 C++ suites, 277 Python tests, Bug Report Worker tests | Pass (42 Python tests skipped: they need gameplay captures or Linux) |
-| Ubuntu 20.04 (glibc 2.31, WSL) | Headless suite: 53 C++ suites (Vulkan on Lavapipe), 277 Python tests, Bug Report Worker tests | Pass (67 Python tests skipped: they need PowerShell, Windows or gameplay captures) |
-| Windows and Linux | Import of the six supported sources (4 GOG, retail ISO, retail BIN/CUE with `SK_P12.ZIP`), with the importer before the optional-patch change | Pass: 6/6 on each platform, 13 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
-| Windows and Linux | Import of the retail CD without `SK_P12.ZIP`, and of the localized GOG releases by their own executables | Synthetic suites updated; the real sources are pending a new run |
-| Windows and Linux | An update and a rolled-back update over each of the six imported editions, with synthetic releases | Pass: 6/6 on each platform, every imported file unchanged |
+| Windows 11 x64 | Headless suite: C++ suites, 301 Python tests, Bug Report Worker tests | Pass (43 Python tests skipped: they need gameplay captures or Linux) |
+| Windows and Linux | Import of thirteen real sources: the four GOG installations and their `CD` folders, the installed retail CD with its ISO, the retail BIN/CUE with and without `SK_P12.ZIP`, and the retail ISO and BIN/CUE alone | Pass: 13/13 on each platform, 14 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
+| Windows and Linux | An update and a rolled-back update over each of the thirteen imports, with synthetic releases | Pass: 13/13 on each platform, every imported file unchanged |
 | Windows 11 x64 | Updater in the launcher, by hand: development build, simulated 0.1.1 served locally (check, download, verification, helper, restart) | Pass |
-| Ubuntu 20.04 (WSL) | Final AppImage started from the command line in every start mode, without FUSE | Pass: extracted AppRun, extract-and-run, the file itself without FUSE, data beside the AppImage, `STONEKEEP_PORTABLE_DIR`, XDG fallback |
 | Windows | An update from a published GitHub release | Not done: it needs a release after this one |
 | Linux desktop, Steam Deck | The updater in the launcher | Pending manual validation |
 | Windows, Linux desktop, Steam Deck | The running game, picture, sound and controllers | Pending manual validation |
 
-The automated tests run without a window, a sound device or a controller. The game itself is played by hand.
+The automated tests run without a window, a sound device or a controller, on test builds rather than on the downloads.
+The game itself is played by hand.
 
 ## Known limitations
 
@@ -110,24 +112,12 @@ The automated tests run without a window, a sound device or a controller. The ga
 - Saves written by the localized releases' own executables (save version 1.3) are converted to 1.05 by changing their
   version mark; their save routines match the 1.2 ones, but no real 1.3 save was available and loading a converted save
   has not been tested in the running game.
-- Importing the CD alone is covered by synthetic tests only and has not yet been run on the real CDs.
+- A game imported from the CD alone passes the automated checks with the real CDs, but has not been played.
 - The Linux build and the Steam Deck support are **experimental**. Their state, feature by feature, is in
   [LINUX_PARITY.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX_PARITY.md); nothing there is marked verified without a recorded run.
 - On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.
 - Linux writes no minidump; crash reports are text only.
 - The Windows executables are not code-signed.
-- **Antivirus detection on Linux**: Microsoft's engine reports `Trojan:Script/Wacatac.B!ml`, a machine-learning
-  detection, on the Linux program. It was the only engine to do so when the release was scanned. The cause has not been
-  confirmed.
-
-## Checksums
-
-```
-841420b6a62e61d19a9be3b486880267926f62e48576464f74ada41f205a3085  Stonekeep-Recompiled-v0.1.0-windows-x64.zip
-eeb574db964450db62ca73c24dbc837b054c4e3602fa32f56688269da9309339  Stonekeep-Recompiled-v0.1.0-x86_64.AppImage
-```
-
-Verify the SHA-256 before running a file, and download only from this repository's Releases page.
 
 See [README.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/README.md), [LINUX.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX.md), [BUG_REPORTS.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/BUG_REPORTS.md) and
 [storage-and-diagnostics.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/storage-and-diagnostics.md).

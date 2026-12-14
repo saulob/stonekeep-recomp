@@ -38,6 +38,7 @@ done
 
 step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
+. "$root/tools/_linux_env.sh"
 
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die 'tools/build.sh builds on Linux x86_64 (Windows: tools\build.ps1).'
 if [[ -z $jobs ]]; then
@@ -72,8 +73,18 @@ lift_hashes() { # code_sha256 of each supported release, or its exe_sha256 when 
                    END { out() }' "$root/config/game_versions.ini" | tr -d '\r' | sort -u
 }
 
-find_sk_exe() { # folder: SK.EXE in any case, at most three levels down
-    find "$1" -maxdepth 3 -type f -iname 'sk.exe' -print -quit 2>/dev/null
+find_sk_exe() { # folder: the shallowest SK.EXE or PATCH/SK_V12.EXE the lift accepts, else the first one found
+    local file first= known
+    known=$(lift_hashes)
+    while IFS= read -r file; do
+        : "${first:=$file}"
+        if grep -qx "$(sha256sum -- "$file" | cut -d' ' -f1)" <<<"$known"; then
+            printf '%s\n' "$file"
+            return
+        fi
+    done < <(find "$1" -maxdepth 6 -type f \( -iname 'sk.exe' -o -ipath '*/patch/sk_v12.exe' \) -printf '%d\t%p\n' 2>/dev/null |
+             sort -n | cut -f2-)
+    printf '%s\n' "$first"
 }
 
 if ((skip_lift)); then
@@ -82,14 +93,15 @@ if ((skip_lift)); then
 elif ((force_lift)) || [[ ! -f $gen_dir/recomp_dispatch.c ]]; then
     [[ -n $game ]] || die 'The recompilation must be generated: pass --game <folder with SK.EXE> or set STONEKEEP_GAME.'
     exe=$(find_sk_exe "$game")
-    [[ -n $exe ]] || die "No SK.EXE under $game"
+    [[ -n $exe ]] || die "No SK.EXE or PATCH/SK_V12.EXE under $game"
     sha=$(sha256sum -- "$exe" | cut -d' ' -f1)
     lift_hashes | grep -qx "$sha" ||
         die "$exe ($sha) is not the official 1.2 executable the recompilation is lifted from (SK.EXE of GOG.com English, or PATCH/SK_V12.EXE; config/game_versions.ini code_sha256)"
-    command -v python3 >/dev/null || die 'Missing python3'
-    python3 -c 'import capstone' 2>/dev/null || die "Missing the Python module capstone (python3 -m pip install -r tools/requirements.txt)"
+    command -v "$sk_python" >/dev/null || die "Missing $sk_python"
+    "$sk_python" -c 'import capstone, pefile' 2>/dev/null ||
+        die "$sk_python lacks capstone or pefile (packaging/linux/test-deps.sh installs them; tools/requirements.txt)"
     step "Generating the recompilation from $exe"
-    PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 python3 "$root/tools/run_lift.py" --exe "$exe"
+    PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 "$sk_python" "$root/tools/run_lift.py" --exe "$exe"
     [[ -f $gen_dir/recomp_dispatch.c ]] || die 'run_lift.py did not produce recomp_dispatch.c'
 else
     step 'Generated recompilation: present (--force-lift generates it again)'

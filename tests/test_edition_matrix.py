@@ -1,10 +1,13 @@
 """tools/edition_matrix.py: what it may delete, how it reads the importer's output, and what the parity report demands of it."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -76,15 +79,6 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(values["version"], "GOG.com English v1.2")
         self.assertEqual(values["official patch added"], "no")
 
-    def test_the_snapshot_sees_a_changed_original(self):
-        with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder, "SK.EXE")
-            target.write_bytes(b"one")
-            before = matrix.snapshot(folder)
-            self.assertEqual(before, matrix.snapshot(folder))
-            target.write_bytes(b"three")
-            self.assertNotEqual(before, matrix.snapshot(folder))
-
     def test_a_lower_case_german_import_is_found(self):
         with tempfile.TemporaryDirectory() as folder:
             os.makedirs(os.path.join(folder, "cd", "data"))
@@ -125,6 +119,100 @@ class ReadingTests(unittest.TestCase):
             Path(folder, "EnglishGOG").mkdir()
             Path(folder, "EnglishGOG", "SK.EXE").write_bytes(b"not the 1.2 executable")
             self.assertIsNone(matrix.find_code_exe(folder))
+
+
+class OriginalsTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(os.path.realpath(self.temp.name))
+        self.root = self.base / "originals"
+        (self.root / "gog").mkdir(parents=True)
+        self.exe = self.root / "gog" / "SK.EXE"
+        self.exe.write_bytes(b"one")
+        self.other = self.root / "gog" / "CONFIG"
+        self.other.write_bytes(b"cfg")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def found(self, before):
+        return {(c["path"].replace(os.sep, "/"), c["change"].split(" (")[0]) for c in
+                matrix.changes(before, matrix.snapshot(self.root))}
+
+    def test_reading_changes_nothing(self):
+        before = matrix.snapshot(self.root)
+        self.exe.read_bytes()
+        self.assertEqual(self.found(before), set())
+
+    def test_new_content_with_the_old_size_and_time_is_found_by_its_hash(self):
+        before = matrix.snapshot(self.root)
+        times = os.stat(self.exe)
+        self.exe.write_bytes(b"two")
+        os.utime(self.exe, ns=(times.st_atime_ns, times.st_mtime_ns))
+        self.assertEqual(self.found(before), {("gog/SK.EXE", "content changed")})
+        change = matrix.changes(before, matrix.snapshot(self.root))[0]
+        self.assertNotEqual(change["before"]["sha256"], change["after"]["sha256"])
+
+    def test_a_new_time_alone_is_told_apart(self):
+        before = matrix.snapshot(self.root)
+        os.utime(self.exe, ns=(0, 1000000000))
+        self.assertEqual(self.found(before), {("gog/SK.EXE", "timestamp only")})
+
+    def test_created_and_removed_files_and_folders_are_found(self):
+        os.utime(self.root / "gog", ns=(0, 1000000000))
+        os.utime(self.root, ns=(0, 1000000000))
+        before = matrix.snapshot(self.root)
+        self.other.unlink()
+        (self.root / "added").mkdir()
+        (self.root / "added.iso").write_bytes(b"image")
+        self.assertEqual(self.found(before), {("gog/CONFIG", "removed"), ("added", "created"), ("added.iso", "created"),
+                                              (".", "folder touched"), ("gog", "folder touched")})
+
+    def test_the_report_names_the_file_with_sizes_times_and_hashes(self):
+        before = matrix.snapshot(self.root)
+        self.exe.write_bytes(b"three")
+        change = next(c for c in matrix.changes(before, matrix.snapshot(self.root)) if c["path"].endswith("SK.EXE"))
+        text = matrix.describe_change(str(self.root), change)
+        for expected in ("content changed", str(self.exe), "3 bytes", "5 bytes", "modified ", change["before"]["sha256"],
+                         change["after"]["sha256"]):
+            self.assertIn(expected, text)
+
+    def run_matrix(self, work, out, step):
+        def fake(_validate, _root, row, *_rest):
+            step()
+            return {"edition": row[0], "label": row[1], "source": row[2], "ok": True, "manifest": "1"}
+
+        argv = ["edition_matrix.py", "--validate", "unused", "--editions-root", str(self.root), "--work", str(work),
+                "--out", str(out)]
+        text = io.StringIO()
+        with mock.patch.object(matrix, "validate_edition", fake), mock.patch("sys.argv", argv), \
+                contextlib.redirect_stdout(text), contextlib.redirect_stderr(text):
+            code = matrix.main()
+        return code, text.getvalue()
+
+    def test_a_run_that_touches_an_original_fails_and_says_which(self):
+        out = self.base / "out.json"
+        code, text = self.run_matrix(self.base / "work", out, lambda: (self.root / "stray.iso").write_bytes(b"x"))
+        summary = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(code, 1)
+        self.assertFalse(summary["originals_untouched"])
+        stray = next(c for c in summary["original_changes"] if c["path"].endswith("stray.iso"))
+        self.assertEqual(stray["change"], "created")
+        self.assertIn("after " + matrix.EDITIONS[0][1], stray["seen"])
+        self.assertIn(str(self.root / "stray.iso"), text)
+
+    def test_a_run_that_only_reads_passes(self):
+        out = self.base / "out.json"
+        code, _text = self.run_matrix(self.base / "work", out, lambda: self.exe.read_bytes())
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out.read_text(encoding="utf-8"))["original_changes"], [])
+
+    def test_nothing_may_be_written_among_the_originals(self):
+        for work, out in ((self.root, self.base / "out.json"), (self.root / "work", self.base / "out.json"),
+                          (self.base / "work", self.root / "out.json")):
+            with self.assertRaises(SystemExit):
+                self.run_matrix(work, out, lambda: None)
+        self.assertEqual(sorted(os.listdir(self.root)), ["gog"])
 
 
 class ContractTests(unittest.TestCase):

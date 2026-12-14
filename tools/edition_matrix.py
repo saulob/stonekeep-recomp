@@ -5,8 +5,9 @@
 
 For every edition the importer recognises it discovers the installation, imports it into a folder under --work, validates the
 import, lists every imported file with its SHA-256 (stonekeep_validate --manifest) and checks that the originals were not
-touched (size and modification time of every file under the editions root, before and after). One installation imported with and
-without Interplay's patch archive must give the same files. The JSON written to --out is what tests/feature_contract.json cites;
+touched (size, modification time and SHA-256 of every file and the modification time of every folder under the editions root,
+before and after; each difference is reported). One installation imported with and without Interplay's patch archive must give
+the same files. The JSON written to --out is what tests/feature_contract.json cites;
 --compare checks a Windows and a Linux result against each other.
 
 Nothing here starts the game. Only folders this script created under --work are ever removed, and only when they hold its marker."""
@@ -64,18 +65,72 @@ def find_code_exe(root):
     return None
 
 
-def snapshot(root):
+def snapshot(root, hashed=True):
+    """What every file and folder under root is now, by relative path."""
+
+    def fail(error):
+        raise error
+
     state = {}
-    for folder, subfolders, names in os.walk(root):
+    for folder, subfolders, names in os.walk(root, onerror=fail):
         subfolders.sort()
-        for name in names:
-            path = os.path.join(folder, name)
+        for path, is_folder in [(folder, True)] + [(os.path.join(folder, name), False) for name in sorted(names)]:
             try:
                 info = os.stat(path)
-            except OSError:
-                continue
-            state[os.path.relpath(path, root)] = (info.st_size, info.st_mtime_ns)
+                entry = {"mtime_ns": info.st_mtime_ns}
+                if not is_folder:
+                    entry["size"] = info.st_size
+                    if hashed:
+                        entry["sha256"] = sha256_of(path)
+            except OSError as error:
+                entry = {"error": str(error)}
+            state[os.path.relpath(path, root)] = entry
     return state
+
+
+def without_hashes(state):
+    return {path: {key: value for key, value in entry.items() if key != "sha256"} for path, entry in state.items()}
+
+
+def changes(before, after):
+    found = []
+    for path in sorted(set(before) | set(after)):
+        old, new = before.get(path), after.get(path)
+        if old is None:
+            kind = "created"
+        elif new is None:
+            kind = "removed"
+        elif "error" in old or "error" in new:
+            kind = "unreadable"
+        elif old == new:
+            continue
+        elif "size" not in old and "size" not in new:
+            kind = "folder touched (an entry in it was created, removed or renamed)"
+        elif (old.get("size"), old.get("sha256")) != (new.get("size"), new.get("sha256")):
+            kind = "content changed"
+        else:
+            kind = "timestamp only"
+        found.append({"path": path, "change": kind, "before": old, "after": new})
+    return found
+
+
+def describe_entry(entry):
+    if entry is None:
+        return "absent"
+    if "error" in entry:
+        return "unreadable: " + entry["error"]
+    parts = ["%d bytes" % entry["size"] if "size" in entry else "folder"]
+    seconds, nanoseconds = divmod(entry["mtime_ns"], 1000000000)
+    parts.append("modified %s.%09d" % (time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds)), nanoseconds))
+    if "sha256" in entry:
+        parts.append("sha256 " + entry["sha256"])
+    return ", ".join(parts)
+
+
+def describe_change(root, change):
+    return "original %s: %s\n   before: %s\n   after:  %s\n   first seen: %s" % (
+        change["change"], os.path.normpath(os.path.join(root, change["path"])), describe_entry(change["before"]),
+        describe_entry(change["after"]), change.get("seen", "at the final check"))
 
 
 def run(command, timeout):
@@ -90,7 +145,7 @@ def run(command, timeout):
 
 
 def inside(path, folder):
-    path, folder = os.path.realpath(path), os.path.realpath(folder)
+    path, folder = (os.path.normcase(os.path.realpath(item)) for item in (path, folder))
     try:
         return path != folder and os.path.commonpath([path, folder]) == folder
     except ValueError:
@@ -219,6 +274,8 @@ def same_source_problems(results):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--validate", help="the stonekeep_validate executable")
     parser.add_argument("--editions-root", help="the folder holding the original installations (read only)")
@@ -248,22 +305,44 @@ def main():
     args.validate = os.path.abspath(args.validate)
     checks = [(item.split("=", 1)[0], shlex.split(item.split("=", 1)[1])) for item in args.check]
     root = os.path.abspath(args.editions_root)
+    if not os.path.isdir(root):
+        parser.error("--editions-root is not a folder: " + root)
+    for option, path in (("--work", args.work), ("--out", args.out)):
+        if inside(path, root) or inside(path + os.sep + "_", root):
+            parser.error(option + " must be outside the originals")
+    print("hashing the originals", flush=True)
     before = snapshot(root)
-    code_exe = find_code_exe(root) if checks else None
-    if checks:
-        print("code executable for the emulated checks: %s" % (code_exe or "none found"), flush=True)
+    last, seen = without_hashes(before), {}
     results = []
-    for index, row in enumerate(EDITIONS):
-        print("== %s: %s" % (row[0], row[1]), flush=True)
-        result = validate_edition(args.validate, root, row, args.work, args.keep, args.timeout, checks, index, code_exe)
-        failed = [name for name, item in result.get("checks", {}).items() if not item["ok"]]
-        print("   %s" % ("ok" if result["ok"] else "FAILED: " + (result.get("error") or "checks " + ", ".join(failed))), flush=True)
-        results.append(result)
-    untouched = snapshot(root) == before
+    try:
+        code_exe = find_code_exe(root) if checks else None
+        if checks:
+            print("code executable for the emulated checks: %s" % (code_exe or "none found"), flush=True)
+        for index, row in enumerate(EDITIONS):
+            print("== %s: %s" % (row[0], row[1]), flush=True)
+            result = validate_edition(args.validate, root, row, args.work, args.keep, args.timeout, checks, index, code_exe)
+            failed = [name for name, item in result.get("checks", {}).items() if not item["ok"]]
+            print("   %s" % ("ok" if result["ok"] else "FAILED: " + (result.get("error") or "checks " + ", ".join(failed))),
+                  flush=True)
+            results.append(result)
+            now = snapshot(root, hashed=False)
+            for change in changes(last, now):
+                seen.setdefault(change["path"], "after %s, %s" % (row[1], time.strftime("%H:%M:%S")))
+                print("   WARNING: original %s: %s" % (change["change"], os.path.join(root, change["path"])), flush=True)
+            last = now
+    finally:
+        print("hashing the originals again", flush=True)
+        modified = changes(before, snapshot(root))
+        for change in modified:
+            if change["path"] in seen:
+                change["seen"] = seen[change["path"]]
+            print(describe_change(root, change), flush=True)
+    untouched = not modified
     same = same_source_problems(results)
     for problem in same:
         print(problem)
     summary = {"platform": args.platform, "date": time.strftime("%Y-%m-%d"), "originals_untouched": untouched,
+               "original_changes": [dict(change, path=os.path.normpath(os.path.join(root, change["path"]))) for change in modified],
                "same_source_same_files": not same, "editions": results,
                "passed": untouched and not same and all(r["ok"] for r in results)}
     with open(args.out, "w", encoding="utf-8", newline="\n") as handle:

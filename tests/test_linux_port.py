@@ -1,4 +1,5 @@
 """The Linux port's build, packaging and parity contract, checked from the sources (no build, no window)."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -84,6 +85,74 @@ class BuildTests(unittest.TestCase):
             if preset["name"].endswith("-tests"):
                 skipped = windows_only if preset["name"].startswith("linux") else set()
                 self.assertEqual([], sorted(set(programs) - set(preset["targets"]) - skipped), preset["name"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "build.sh runs on Linux")
+    def test_the_lift_takes_the_executable_the_catalog_accepts(self):
+        script = read("tools", "build.sh")
+        functions = script[script.index("lift_hashes() {"):script.index("if ((skip_lift)); then")]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            files = {"install/CD/DATA/SK.EXE": b"own executable", "install/PATCH/SK_V12.EXE": b"the 1.2 executable"}
+            for name, content in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(content)
+            (root / "config").mkdir()
+            digest = hashlib.sha256(b"the 1.2 executable").hexdigest()
+            (root / "config" / "game_versions.ini").write_text(f"[t]\nexe_sha256 = 00\ncode_sha256 = {digest}\n")
+            run = subprocess.run(["bash", "-c", 'set -euo pipefail; root=$1\n' + functions + 'find_sk_exe "$1/install"',
+                                  "bash", temp], capture_output=True, text=True, timeout=30)
+            self.assertEqual(0, run.returncode, run.stderr)
+            self.assertEqual(str(root / "install" / "PATCH" / "SK_V12.EXE"), run.stdout.strip())
+
+    def test_the_linux_scripts_share_one_python_environment(self):
+        for name in ("build.sh", "test.sh"):
+            script = read("tools", name)
+            self.assertIn('. "$root/tools/_linux_env.sh"', script, name)
+            self.assertNotRegex(script, r'python3 (-\S+ )*"?\$root', name)
+            self.assertNotIn("/opt/stonekeep-test/", script, name)
+        self.assertIn('"$root/tools/build.sh" --release --skip-lift', read("tools", "package-linux.sh"))
+        self.assertIn("bash tools/package-linux.sh", read("tools", "package-release-linux.sh"))
+        self.assertIn("tools/package-release-linux.sh", read("tools", "package-release.ps1"))
+        self.assertIn("\nprefix=/opt/stonekeep-test\n", read("packaging", "linux", "test-deps.sh"))
+        self.assertIn("${STONEKEEP_TEST_DEPS:-/opt/stonekeep-test}", read("tools", "_linux_env.sh"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "build.sh runs on Linux")
+    def test_the_lift_runs_on_the_prepared_python_without_any_setup(self):
+        def stub(path, body):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#!/bin/sh\n" + body + "\n")
+            path.chmod(0o755)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name in ("build.sh", "_linux_env.sh"):
+                (root / "tools").mkdir(exist_ok=True)
+                (root / "tools" / name).write_bytes(read("tools", name).encode("utf-8"))
+            (root / "game").mkdir()
+            (root / "game" / "SK.EXE").write_bytes(b"the 1.2 executable")
+            (root / "config").mkdir()
+            digest = hashlib.sha256(b"the 1.2 executable").hexdigest()
+            (root / "config" / "game_versions.ini").write_text(f"[t]\nexe_sha256 = 00\ncode_sha256 = {digest}\n")
+            for tool in ("clang", "clang++", "cmake", "ninja", "pkg-config", "glslangValidator"):
+                stub(root / "bin" / tool, "exit 0")
+            stub(root / "bin" / "python3", "exit 1")
+            stub(root / "deps" / "venv" / "bin" / "python", 'echo "prepared $*" >> "$SK_CALLS"')
+            stub(root / "own", 'echo "own $*" >> "$SK_CALLS"')
+            calls = root / "calls"
+            env = {"PATH": f"{root}/bin:/usr/bin:/bin", "STONEKEEP_TEST_DEPS": str(root / "deps"), "SK_CALLS": str(calls)}
+            for override, expected in (({}, "prepared"), ({"STONEKEEP_RESEARCH_PYTHON": str(root / "own")}, "own")):
+                calls.write_text("")
+                run = subprocess.run(["bash", str(root / "tools" / "build.sh"), "--game", str(root / "game")],
+                                     env={**env, **override}, capture_output=True, text=True, timeout=30)
+                self.assertIn("did not produce recomp_dispatch.c", run.stderr)
+                lines = calls.read_text().splitlines()
+                self.assertEqual(f"{expected} -c import capstone, pefile", lines[0])
+                self.assertTrue(lines[1].startswith(f"{expected} {root}/tools/run_lift.py --exe "), lines)
+            run = subprocess.run(["bash", str(root / "tools" / "build.sh"), "--game", str(root / "game")],
+                                 env={**env, "STONEKEEP_TEST_DEPS": str(root / "none")}, capture_output=True, text=True,
+                                 timeout=30)
+            self.assertNotEqual(0, run.returncode)
+            self.assertIn("python3 lacks capstone or pefile", run.stderr)
 
     def test_the_build_and_test_scripts_never_start_the_game_by_themselves(self):
         build = read("tools", "build.sh")

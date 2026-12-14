@@ -354,7 +354,7 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
         const bool patch_only = check.differs.empty() && AllUnder(check.missing, "patch/");
         c.state = patch_only ? CandidateState::kPatchMissing : CandidateState::kIncomplete;
         if (patch_only) {
-            c.reason = check.error + ". Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.";
+            c.reason = check.error + ". Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.";
             c.reason[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(c.reason[0])));
             return c;
         }

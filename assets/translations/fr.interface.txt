@@ -359,7 +359,7 @@ Phrase::A Stonekeep demo or sample, not the full game.	Une démo ou un échantil
 Phrase::Executable found, but no supported release uses it: 	Exécutable trouvé, mais aucune version prise en charge ne l'utilise : 
 Phrase::The 1.2 script fixes cannot be made from this installation: 	Les corrections de scripts 1.2 ne peuvent pas être faites à partir de cette installation :\s
 Phrase::the 1.2 script fixes cannot be made from this installation: 	les corrections de scripts 1.2 ne peuvent pas être faites à partir de cette installation :\s
-Phrase::. Interplay's official 1.2 patch (SK_P12.ZIP) in the selected folder supplies them.	. Le correctif officiel 1.2 d'Interplay (SK_P12.ZIP) dans le dossier sélectionné les fournit.
+Phrase::. Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.	. Placez le correctif 1.2 d'Interplay (SK_P12.ZIP) dans le dossier sélectionné et supprimez toute autre copie dans PATCH.
 Phrase:: is a revision this program does not know (SHA-256 	 est une révision que ce programme ne connaît pas (SHA-256\s
 Phrase:: is not the official 1.2 script	 n'est pas le script officiel 1.2
 Phrase::. The CD data was not found in 	. Les données du CD sont introuvables dans 

@@ -1,7 +1,7 @@
 Stonekeep Recompiled - third-party components shipped with the game
 ===================================================================
 
-The Stonekeep Recompiled source is MIT licensed (LICENSE). Game data is not included: the player imports their own files.
+The Stonekeep Recompiled source is MIT licensed (LICENSE). No game files are included: the player imports their own.
 
 FluidSynth 2.6.3 - GNU LGPL 2.1 or later (FluidSynth-LGPL-2.1.txt)
   Plays the Enhanced music. Linked dynamically as libfluidsynth-3.dll, built from the unmodified source at
@@ -71,5 +71,6 @@ the same terms as pcrecomp), Trespasser Recompiled's audio mixer, pacer and SDL3
 which includes its downloader) are MIT or zlib licensed; the automatic updater is this project's author's own, MIT licensed.
 NOTICE.txt beside this file lists their origins and pinned commits.
 
-The game's text and fonts that the Text language setting uses are Interplay's, taken from the GOG.com releases of Stonekeep;
-they are not covered by this project's licence.
+The program contains code translated from Interplay's executable, that executable's code and initial data image, and the
+game's text and fonts that the Text language setting uses, taken from the GOG.com releases of Stonekeep. They are not
+covered by this project's licence.

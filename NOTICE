@@ -1,9 +1,14 @@
 Stonekeep Recompiled
 ====================
 
-The project source is MIT licensed. It does not contain Stonekeep game data.
-The recompiled C is generated locally from the user's own installation and is
-not part of the repository or of any source package.
+The project source is MIT licensed. It holds no Stonekeep executable, data,
+audio or movie files; assets/translations holds the game's own text and glyph
+cells. The recompiled C is generated locally from the user's own installation
+and is not part of the repository or of any source package.
+
+The released programs contain that recompiled code, the original executable's
+code and initial data image, and that text. These remain the property of their
+owner and are not covered by the MIT licence.
 
 Third-party components
 ----------------------

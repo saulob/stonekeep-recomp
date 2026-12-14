@@ -72,7 +72,8 @@ The CD can also be imported on its own, with no installation, no DOSBox and no i
 image or the CD's files. The import makes the hard-disk files as Interplay's installer does for a full install: each
 `DATA\GROUPnn` is the CD's group without its directory, and `CONFIG` is the one its setup writes, with the CD on drive D.
 A GOG.com release's `CD` folder can be imported the same way. An installation found beside its CD is still imported as
-the installation. This is new and has not yet been run on the real CDs (see [Known limitations](#known-limitations)).
+the installation. It has been imported and checked from the real CDs, but not yet played from such an import (see
+[Known limitations](#known-limitations)).
 
 Every supported release plays the same recompiled code, that of Interplay's 1.2 executable (SHA-256
 `5517ddeb...cdbdddd2`), over its own data. Each release is recognised by its own executable: `SK.EXE` for GOG.com
@@ -328,17 +329,14 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 - Saves written by the localized releases' own executables (marked 1.3) are converted to 1.05 by the Save Editor. Their
   save routines were compared with the 1.2 ones and write the same fields in the same order, but no real 1.3 save was
   available to the project, and loading a converted save or a retail CD save has not been tested in the running game.
-- Importing the CD alone (ISO, BIN/CUE or a copy of its files) is covered by synthetic tests only; it has not yet been
-  run on the real CDs or played. The 1.0 and 1.1 executables of the patch notes were never available to the project.
+- A game imported from the CD alone (ISO, BIN/CUE or a copy of its files) passes the automated checks with the real CDs,
+  but has not been played. The 1.0 and 1.1 executables of the patch notes were never available to the project.
 - Linux and the Steam Deck are **experimental**: the Linux build passes its headless tests, but the game has not been
   run on a Linux desktop, on GPU hardware or on a Steam Deck. Feature by feature in
   [docs/LINUX_PARITY.md](docs/LINUX_PARITY.md).
 - On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.
 - Linux writes no minidump; its crash reports are text only.
 - The Windows executables are not code-signed.
-- **Antivirus detection on Linux**: Microsoft's engine reports `Trojan:Script/Wacatac.B!ml`, a machine-learning
-  detection, on the Linux program. It was the only engine to do so when the release was scanned. The cause has not been
-  confirmed.
 
 ## Building it yourself
 
@@ -412,5 +410,5 @@ their own licences ([THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOT
 Stonekeep is a trademark of its respective owner. This project is not affiliated with, endorsed by or sponsored by
 Interplay Entertainment or any rights holder. It does not include and does not distribute the original game's data
 files, music, voices or movies: you need your own legally obtained copy, which the launcher imports. The program
-contains code translated from the original executable and the game's own text and fonts for the four text languages;
-they remain the property of their owner.
+contains code translated from the original executable, that executable's code and initial data image, and the game's
+own text and fonts for the four text languages; they remain the property of their owner.

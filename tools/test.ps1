@@ -187,8 +187,8 @@ try {
                          '--check', "cheats=$venv -B -m unittest tests.test_unicorn",
                          '--check', "gps_party=$venv -B tests/party_has_retail.py $testExes/stonekeep_objective_tests.exe")
         }
-        & $pythonExe @pythonArgs -B (Join-Path $PSScriptRoot 'edition_matrix.py') --validate (Join-Path $testBuildDir 'stonekeep_validate.exe') `
-            --editions-root $EditionsRoot --work $work --out (Join-Path (Split-Path $log) 'editions_windows.json') --platform windows @checks
+        & $pythonExe @pythonArgs -B -u (Join-Path $PSScriptRoot 'edition_matrix.py') --validate (Join-Path $testBuildDir 'stonekeep_validate.exe') `
+            --editions-root $EditionsRoot --work $work --out (Join-Path (Split-Path $log) 'editions_windows.json') --platform windows @checks | Out-Host
         $matrixExit = $LASTEXITCODE
         Remove-Item -LiteralPath $work -Force
         if ($matrixExit -ne 0) { throw 'Edition tests failed' }
