@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-25 features. Windows: 21 HEADLESS PASS, 3 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 20 HEADLESS PASS, 2 IMPLEMENTED, 3 PENDING.
+30 features. Windows: 20 HEADLESS PASS, 9 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 8 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **f10-menu** F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys | IMPLEMENTED | PENDING | `launcher` | `launcher` | Windows: The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings. Linux: Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux. |
 | **keyboard-mouse** Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The SDL key tables match the Windows codes; no real keyboard or mouse input was tried. |
 | **gamepad** Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected. |
-| **localization** Interface and game text in English, Brazilian Portuguese, French and German | HEADLESS PASS | HEADLESS PASS | `l10n` | `l10n` | Linux: l10n, the translation tests and localization_unicorn pass, on every edition's real files. |
+| **localization** Interface and game text in English, Brazilian Portuguese, French and German | IMPLEMENTED | IMPLEMENTED | `l10n` | `l10n` | Windows: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. Linux: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. |
 | **bug-report** Bug Report: the same Worker, privacy filter, crash summary, My reports (no real sends in tests) | HEADLESS PASS | HEADLESS PASS | `bug_report` | `bug_report` | Linux: The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server. |
 | **crash-report** Crash report: report block in the log and stonekeep_NNN.crash.txt; a minidump on Windows only | HEADLESS PASS | HEADLESS PASS | `bug_report` | `bug_report`, `crash_guard` | Linux: crash_guard runs a real fault, abort and stop in child processes and reads the report (15 checks). Linux has no minidump and none is faked. |
 | **single-instance** One game session at a time; the launcher sees a running game | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The session lock suite passes with a second process refused. |
@@ -38,6 +38,11 @@ feature of the other platform only. Steam Deck is never called validated without
 | **auto-update** Automatic updates from the repository's releases: startup and manual check, release notes, cancel, SHA-256, rollback, restart; no player or game data touched | HEADLESS PASS | HEADLESS PASS | `update`, `update_network`, `download`, `launcher`, `update_helper` | `update`, `update_network`, `download`, `launcher` | Windows: The helper replaces an isolated installation and rolls it back headless. The launcher's update panel was not opened and no release is published yet. Linux: The AppImage swap, restart and recovery run headless on synthetic AppImages. Not run on a desktop or a Steam Deck. |
 | **packaging** Release artifacts: Windows x64 ZIP and Linux x86_64 AppImage with SHA-256, no game data, saves, logs, local paths or debug symbols | HEADLESS PASS | HEADLESS PASS | `tests/test_linux_port.py`, `package` | `tests/test_linux_port.py`, `headless-test` | Windows: tools\package-release.ps1 built the release ZIP: every staged file and the written ZIP were checked for game data, debug symbols and local paths (ASCII and UTF-16), and the SHA-256 written. The program was not started. Linux: The release AppImage was built by tools\package-release.ps1: no ELF needs more than glibc 2.29, each carries DT_RPATH $ORIGIN, the runtime is the pinned build (only the MD5 digest appimagetool writes differs), the AppStream and desktop metadata validate and headless-test.sh passes every start mode without FUSE. The launcher was not opened. |
 | **steam-deck** Steam Deck: Gaming Mode (Gamescope), controller-only use, built-in folder picker, View + Menu for F10 | NOT APPLICABLE | PENDING | - | `platform` | Windows: Steam Deck runs Linux; the Windows build is not offered there. Linux: Implemented for Gamescope (GAMESCOPE_WAYLAND_DISPLAY selects the built-in picker; the pad chord replaces F10); the platform suite covers them and how the picture fits 1280x800. Not validated: no Steam Deck hardware was available. |
+| **direct-import** Play page file and folder selection, ISO, BIN, CUE and ZIP staging | IMPLEMENTED | IMPLEMENTED | `retail`, `launcher` | `retail`, `launcher` | Windows: New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%. Linux: New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%. |
+| **installer-import** GOG.com installers read without running them (Inno Setup 5.5/5.6, Galaxy parts, slices, CD image inside) | IMPLEMENTED | IMPLEMENTED | `retail`, `launcher` | `retail`, `launcher` | Windows: New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py. Linux: New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py. |
+| **repack-media** Russian edition detection and separate saves | IMPLEMENTED | IMPLEMENTED | `retail`, `save_editor` | `retail`, `save_editor` | Windows: Static media comparison only. Repack import, save round-trip and audio language need verification. Linux: Static media comparison only. Repack import, save round-trip and audio language need verification. |
+| **interface-language** Interface in English or Brazilian Portuguese, following the game text | IMPLEMENTED | IMPLEMENTED | `l10n`, `tests/test_supported_languages.py` | `l10n`, `tests/test_supported_languages.py` | Windows: Pack checks only. The native selector tests have not been run in this state. Linux: Pack checks only. The native selector tests have not been run in this state. |
+| **original-game-text** Executable messages, book records and the intro title card are each release's own, or the original English | IMPLEMENTED | IMPLEMENTED | `tests/test_original_messages.py`, `exit_text` | `tests/test_original_messages.py`, `exit_text` | Windows: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. Linux: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. |
 
 ## Platform x edition x feature
 
@@ -46,33 +51,38 @@ and NA (NOT APPLICABLE). HP† means the passing suite uses edition-independent 
 IM on a feature whose suites passed means no recorded run read that edition's data. Each feature's runs are listed
 below the table.
 
-| Feature | Win gog-en | Linux gog-en | Win gog-fr | Linux gog-fr | Win gog-de | Linux gog-de | Win gog-ptbr | Linux gog-ptbr | Win retail-en | Linux retail-en |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| native-runtime | HP | PE | HP | PE | HP | PE | HP | PE | HP | PE |
-| editions | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| importer-filesystem | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| portable-layout | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| presenter | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| enhanced-renderer | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| fmv | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| audio | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| cheats | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| gps-objectives | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| save-editor | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| launcher | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| file-picker | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
-| keyboard-mouse | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| gamepad | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| localization | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| bug-report | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| crash-report | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| single-instance | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| gpu-selection | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
-| monitors | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
-| auto-update | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP |
-| packaging | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
-| steam-deck | NA | PE | NA | PE | NA | PE | NA | PE | NA | PE |
+| Feature | Win gog-en | Linux gog-en | Win gog-fr | Linux gog-fr | Win gog-de | Linux gog-de | Win gog-ptbr | Linux gog-ptbr | Win retail-en | Linux retail-en | Win repack-ru | Linux repack-ru |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| native-runtime | HP | PE | HP | PE | HP | PE | HP | PE | HP | PE | HP† | PE |
+| editions | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | IM |
+| importer-filesystem | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| portable-layout | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| presenter | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| enhanced-renderer | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| fmv | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| audio | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| cheats | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| gps-objectives | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| save-editor | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | IM |
+| launcher | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| file-picker | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
+| keyboard-mouse | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| gamepad | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| localization | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| bug-report | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| crash-report | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| single-instance | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| gpu-selection | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| monitors | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| auto-update | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| packaging | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| steam-deck | NA | PE | NA | PE | NA | PE | NA | PE | NA | PE | NA | PE |
+| direct-import | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| installer-import | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| repack-media | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| interface-language | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| original-game-text | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 
 ## Recorded runs
 
@@ -138,3 +148,34 @@ A PENDING source has no result for the importer in the tree; its reason follows 
 | GOG French: its CD folder alone | gog-fr | ok | ok | 200 | 606256998 | `7329c1f969082e2e` | yes | speech, sos_host, l10n, updater, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, updater, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
 | GOG German: its CD folder alone | gog-de | ok | ok | 200 | 621616304 | `e0567b704302e724` | yes | speech, sos_host, l10n, updater, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, updater, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
 | GOG Brazilian Portuguese: its CD folder alone | gog-ptbr | ok | ok | 206 | 606400873 | `eba614759bef9bb8` | yes | speech, sos_host, l10n, updater, gps_floors, shared, objectives_retail, gps_progression, noclip, localization, campaign, movies, cheats, gps_party / speech, sos_host, l10n, updater, objectives_retail, gps_floors, gps_progression, shared, noclip, localization, campaign, movies, cheats, gps_party |
+| Retail ISO selected directly | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail BIN selected directly | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail CUE selected directly | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Retail ZIP with installation and BIN/CUE | retail-en | PENDING | PENDING | - | - | - | - | - |
+| Russian ISO | repack-ru | PENDING | PENDING | - | - | - | - | - |
+| GOG English installer on ISO | gog-en | PENDING | PENDING | - | - | - | - | - |
+| GOG French installer on ISO | gog-fr | PENDING | PENDING | - | - | - | - | - |
+| GOG German installer on ISO | gog-de | PENDING | PENDING | - | - | - | - | - |
+| GOG Brazilian Portuguese installer on ISO | gog-ptbr | PENDING | PENDING | - | - | - | - | - |
+| GOG 2012 installer of the GOG English CD on BIN | gog-en | PENDING | PENDING | - | - | - | - | - |
+| GOG 2012 installer of the GOG English CD on CUE | gog-en | PENDING | PENDING | - | - | - | - | - |
+| GOG French installer (EXE + BIN) | gog-fr | PENDING | PENDING | - | - | - | - | - |
+| GOG German installer (EXE + BIN) | gog-de | PENDING | PENDING | - | - | - | - | - |
+| GOG Brazilian Portuguese installer (EXE + BIN) | gog-ptbr | PENDING | PENDING | - | - | - | - | - |
+
+Pending:
+
+- Retail ISO selected directly: Direct file import and manifest comparison have not run on either platform.
+- Retail BIN selected directly: Direct file import and manifest comparison have not run on either platform.
+- Retail CUE selected directly: Direct file import and manifest comparison have not run on either platform.
+- Retail ZIP with installation and BIN/CUE: Direct file import and manifest comparison have not run on either platform.
+- Russian ISO: Direct file import and manifest comparison have not run on either platform.
+- GOG English installer on ISO: Static Inno Setup import not built or run yet on either platform.
+- GOG French installer on ISO: Static Inno Setup import not built or run yet on either platform.
+- GOG German installer on ISO: Static Inno Setup import not built or run yet on either platform.
+- GOG Brazilian Portuguese installer on ISO: Static Inno Setup import not built or run yet on either platform.
+- GOG 2012 installer of the GOG English CD on BIN: Static Inno Setup import not built or run yet on either platform.
+- GOG 2012 installer of the GOG English CD on CUE: Static Inno Setup import not built or run yet on either platform.
+- GOG French installer (EXE + BIN): Static Inno Setup import not built or run yet on either platform.
+- GOG German installer (EXE + BIN): Static Inno Setup import not built or run yet on either platform.
+- GOG Brazilian Portuguese installer (EXE + BIN): Static Inno Setup import not built or run yet on either platform.

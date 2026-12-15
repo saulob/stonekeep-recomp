@@ -297,7 +297,7 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
         return false;
     }
     sk::Log().Info("text: " + std::string(LanguageName(language)) + ", " + std::to_string(result.replaced) + " of " +
-                   std::to_string(voices.entries.size()) + " dialogue entries; the voices stay " + LanguageName(g_edition_language));
+                   std::to_string(voices.entries.size()) + " dialogue entries; original audio retained");
     if (game_file_count)
         sk::Log().Info("text: " + std::to_string(game_result.replaced) + " book records (" + std::to_string(game_result.kept) +
                        " keep the release's text), " + std::to_string(game_file_count) + " PATCH files");
@@ -312,7 +312,7 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
 // The farewell the executable writes goes to the console in its code page; its message boxes draw with the caption font of
 // the text language.
 size_t ConsoleText(const char* english, char* out, size_t capacity) {
-    const std::string text = sk::Tr(std::string(english));
+    const std::string text = sk::GameMessage(g_text_language, english);
     if (text == english) return 0;
 #ifdef _WIN32
     const int wide_size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.c_str(), -1, nullptr, 0);
@@ -331,7 +331,7 @@ size_t ConsoleText(const char* english, char* out, size_t capacity) {
 
 size_t DialogText(const char* english, char* out, size_t capacity) {
     bool found = false;
-    const std::string text = sk::TrIn(g_text_language, english, &found);
+    const std::string text = sk::GameMessage(g_text_language, english, &found);
     if (!found) return 0;
     const size_t n = sk_l10n_from_utf8(g_text_language.c_str(), text.c_str(), out, capacity);
     return n == static_cast<size_t>(-1) ? 0 : n;
@@ -904,9 +904,9 @@ sm_values_t MenuValues() {
     return v;
 }
 
-// The program's own text (F10 menu, Map & Objectives, compass) follows the launcher's Language setting.
+// The program's own text (F10 menu, Map & Objectives, compass).
 void RefreshUiLanguage() {
-    sk::SetUiLanguage(sk::ResolveLanguage(Setting(keys::kLanguage), g_edition_language));
+    sk::SetUiLanguage(sk::InterfaceLanguageFor(g_text_language));
     g_ob_lang = ob_language(sk::UiLanguage().c_str());
 }
 
@@ -1784,7 +1784,7 @@ void EnemiesHud(op_hud_t& hud) {
     std::copy(g_enemy_view.enemy, g_enemy_view.enemy + g_enemy_view.count, hud.enemy);
 }
 
-// The subtitles of the movies, in the interface language, over the picture: the cue is the one of the frame the player has
+// The subtitles of the movies, in the game text language, over the picture: the cue is the one of the frame the player has
 // presented (movie_clock.h). The French and Portuguese releases' own executables draw their TXT files; the 1.2 executable
 // every release runs here reads none, so the program draws the embedded pack for every release.
 std::mutex g_movie_lock;
@@ -1847,7 +1847,7 @@ bool BuildSubtitle(op_subtitle_t& out) {
         generation = g_movie_open_generation;
         file = g_movie_file;
     }
-    const std::string language = sk::UiLanguage();
+    const std::string& language = g_text_language;
     const present_effective e = present_get_effective();
     if (!g_video_subtitles) {
         EndSubtitleSession("Video Subtitles Off");
@@ -2545,7 +2545,7 @@ int main(int argc, char** argv) {
                    (cp_minimap_enabled() ? "on" : "off") + ", Reveal Full Map " + (cp_reveal_map() ? "on" : "off") +
                    ", Waypoints " + (cp_waypoints_enabled() ? "on" : "off") + ", Waypoint Route " + (cp_route_enabled() ? "on" : "off") +
                    ", Objective Text " + (cp_objective_text_enabled() ? "on" : "off") + "; objectives in " +
-                   (g_ob_lang == OB_LANG_PT_BR ? "pt-BR" : g_ob_lang == OB_LANG_FR ? "fr" : g_ob_lang == OB_LANG_DE ? "de" : "en"));
+                   sk::UiLanguage());
     sk_sos_set_frame_count(FramesPresented);
 
     if (!midi_log_path.empty()) {

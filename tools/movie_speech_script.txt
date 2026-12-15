@@ -1,354 +1,469 @@
 # Reviewed speech of the Stonekeep movies: one unit per subtitle, `en` from the English audio, `de` from the German dub.
-# Each text is aligned to the word timing of its own audio by `movie_speech.py build`; the two sides are independent.
+# Each text is aligned to the word timing of its own audio by `movie_speech.py build`; the sides are independent.
+# `ru` is what the Russian dub says: it only times the English and German text over that dub and is never shown.
+# `absent <languages>` marks a unit those dubs do not speak; it has no cue under that audio.
 # Proper names follow the game's own spelling (Iaenni, Khull-Khuum, Wahooka, Thera, Shadowking).
 
 [END1]
 en Well done, my hero. You have freed the gods from their prisons.
 de Gut gemacht, mein Held. Du hast die Götter aus ihren Gefängnissen befreit.
+ru Прекрасно, мой герой! Ты освободил всех духов из их темниц.
 
 en You did well to defeat Khull-Khuum in battle.
 de Du hast Khull-Khuum ehrenvoll im Kampf besiegt.
+ru Ты доблестно вступил в битву с Кулл-Кумом.
 
 en I return you to your flesh and restore to you your life.
 de Ich führe dich in dein Fleisch zurück und gebe dir dein Leben wieder.
+ru Я возвращаю тебя к твоему телу и даю тебе новые жизненные силы.
 
 [END2]
 en Well done, my hero. You have freed the gods from their prisons.
 de Gut gemacht, mein Held. Du hast die Götter aus ihren Gefängnissen befreit.
+ru Прекрасно, мой герой! Ты освободил всех духов из их темниц.
 
 en You have restored to us the strength to deal with Khull-Khuum.
 de Du hast uns die Kraft zurückgegeben, um gegen Khull-Khuum zu bestehen.
+ru И вернул нам силы, чтобы мы смогли противостоять Кулл-Куму.
 
 en I return you to your flesh, and restore to you your life.
 de Ich führe dich in dein Fleisch zurück und gebe dir dein Leben wieder.
+ru Я возвращаю тебя к твоему телу и даю тебе новые жизненные силы.
 
 [FQUEEN1]
 en I am Iaenni, Queen of the Fae.
 de Ich bin Iaenni, Königin der Feen.
+ru Я Айенни, королева всех фейри.
 
 en Please sit a while and enjoy some refreshments,
 de Bitte nehmt Platz und bedient euch.
+ru Передохни немного,
 
 en for you may rest safely in my court.
 de Ruht euch aus in der Sicherheit meines Hofes,
+ru здесь ты можешь чувствовать себя в безопасности.
 
 en But it is unsafe elsewhere.
 de aber außerhalb ist es gefährlich.
+ru Но за пределами дворца неспокойно.
 
 en Beware the trolls, for they are a corruption of everything fairy and good.
 de Hütet euch vor den Trollen, sie sind der Untergang alles Feenhaften und Guten.
+ru Берегись троллей. Они причиняют немало вреда фейри и всему хорошему.
 
 en Without preparation, they can be deadly foes.
 de Trifft man sie unvorbereitet, können sie den Tod bedeuten.
+ru Они смертельно опасны для неподготовленного путника.
 
 en Since they are still fairy, even tainted, I cannot act against them directly.
 de Da sie immer noch feenhaft sind, wenn auch belastet, kann ich selbst nichts gegen sie tun.
+ru Я не могу бороться с ними напрямую.
 
 [FQUEEN3]
 en My fairies say you have an offering to me. May I see it?
 de Meine Feen sagen, dass du etwas für mich hast. Darf ich es sehen?
+ru Мои фейри сказали, что у тебя есть кое-что для меня. Могу я взглянуть?
 
 [FQUEEN4]
 en This is very beautiful. Thank you.
 de Das ist sehr schön, danke.
+ru Это очень красиво. Спасибо.
 
 en Please accept this gift in return.
 de Bitte nimm als Gegenleistung dieses Geschenk.
+ru Пожалуйста, прими это в знак благодарности.
 
 [FQUEEN5]
 en That is nice, but you might need it.
 de Das ist nett, aber vielleicht brauchst du es noch.
+ru Мило, но это может пригодиться тебе.
 
 [FQUEEN6]
 en I cannot accept that.
 de Ich kann das nicht annehmen.
+ru Я не могу принять это.
 
 [FQUEEN7]
 en I have used my magic to watch your progress.
 de Ich habe mit der Hilfe meiner Magie deinen Fortschritt betrachtet.
+ru Я использовала магию, чтобы посмотреть на твои успехи.
 
 en You have traveled a great distance,
 de Du bist von weit her gereist,
+ru Ты проделал большой путь.
 
 en but many tasks await you before your battle with Khull-Khuum will be over.
 de doch viele Aufgaben erwarten dich, bevor dein Kampf mit Khull-Khuum vorüber ist.
+ru Но тебя ждёт много событий, пока ты не окончишь битву с Кулл-Кумом.
 
 en This started long ago, when the human world was divided into two great lands,
 de Es begann vor langer Zeit, als die menschliche Welt in zwei große Länder geteilt war,
+ru Это началось давным-давно, когда мир людей был разделён на две части:
 
 en Atlantis and Ys.
 de Atlantis und Ys.
+ru Ис и Атлантиду.
 
 en The rulers of these realms despised and mistrusted each other,
 de Die Herrscher dieser Reiche verachteten und misstrauten sich,
+ru Правители этих земель издавна враждовали,
 
 en and there were many conflicts.
 de und es gab viele Streitigkeiten.
+ru между ними было много конфликтов.
 
 en There might have been war and suffering among your kind, but there was balance as well.
 de Es mag zwar Krieg und Not unter euch gegeben haben, aber es bestand auch ein Gleichgewicht.
+ru Мир был на грани войны, но всё же существовало равновесие.
 
 en Then one day, a mysterious figure appeared before the rulers of Ys
 de Eines Tages dann erschien eine merkwürdige Gestalt vor den Herrschern von Ys
+ru До тех пор, пока перед правителями Иса не появился таинственный незнакомец.
 
 en and offered magic potent enough to destroy their enemies.
 de und bot ihnen genug magische Kraft an, um ihre Feinde zu vernichten.
+ru Он предложил им силу, способную уничтожить их врагов.
 
 en He did not lie, but he did not tell the truth.
 de Er log nicht, aber es war auch nicht die volle Wahrheit.
+ru Незнакомец не лгал, но и не сказал всей правды.
 
 en Ys cast the mighty ritual, and Atlantis used their most powerful countermagics.
 de Ys beschwor das mächtige Ritual und Atlantis nutzte seine stärksten Gegenmagien,
+ru И началась ужасная война. Атлантида использовала против врага самые разрушительные чары.
 
 en But all was lost.
 de doch alles war verloren.
+ru Но всё было напрасно.
 
 en Atlantis was destroyed, but as planned by Khull-Khuum,
 de Atlantis wurde zerstört, aber wie von Khull-Khuum geplant,
+ru Атлантида была разрушена.
 
 en the backlash caused a cataclysm that nearly destroyed the world.
 de rief die Gegenreaktion eine Zerstörung hervor, die die Welt fast vernichtete.
+ru В этой битве столкнулись две великие силы, так задумал Кулл-Кум.
 
 en This was the devastation.
 de Das war die große Vernichtung.
+ru И началось Опустошение.
 
 en All the races were affected, not just you young humans.
 de Alle Rassen waren betroffen, nicht nur ihr jungen Menschen.
+ru Выжить удалось лишь нескольким расам.
 
 en In defending my children, my powers are taxed to this day.
 de Von der Verteidigung meiner Kinder bin ich bis heute geschwächt.
+ru Силой и магией я сохранила свой народ. Не пострадала лишь самая юная раса - вы, люди.
 
 en I must rest for a while.
 de Ich muss mich ein wenig ausruhen.
+ru А теперь мне нужно отдохнуть.
 
 en Return if you will hear more of your adversary.
 de Komm zurück, wenn du mehr von deinem Gegner erfahren willst.
+ru Возвращайся, когда захочешь узнать больше о своём противнике.
 
 [FQUEEN8]
 en Tell me what you know of Khull-Khuum's role in the Devastation.
 de Sag mir, was du über Khull-Khuums Rolle bei der Vernichtung weißt.
+ru Расскажи, что ты узнал о роли Кулл-Кума в Опустошении?
 
 en Drake: I know little, my lady.
 de Drake: Ich weiß wenig, meine Dame.
+absent ru
 
 en Drake: Only that the gods were captured by the Shadowking,
 de Drake: Nur, dass die Götter vom Schattenkönig gefangen wurden
+absent ru
 
 en Drake: and he rose to take power.
 de Drake: und er aufstieg, um mehr Macht zu erlangen.
+absent ru
 
 en That much is true, though there is much more to be learned.
 de So viel ist wahr, doch es gibt noch viel mehr zu wissen.
+ru Это правда, но тебе нужно знать о нём больше.
 
 en Khull-Khuum did not challenge the immortals.
 de Khull-Khuum hat die Götter nicht herausgefordert.
+ru Кулл-Кум предал бессмертных.
 
 en He betrayed them and used the power from the deaths of their own followers
 de Er verriet sie und benutzte die Macht des Todes ihrer eigenen Anhänger,
+ru Он хитростью заманил их в ловушку и использует их силу.
 
 en to entrap them in the orbs you are carrying.
 de um sie in den magischen Kugeln, die du trägst, gefangen zu halten.
+ru Кулл-Кум обманул своих последователей и заточил их в орбы.
 
 en While the other weakened immortals fought a hopeless battle
 de Während zum Zeitpunkt der Verwüstung die anderen geschwächten Götter
+ru Некоторые из бессмертных вступили в безнадёжную борьбу с Кулл-Кумом,
 
 en against Khull-Khuum during the moments of the devastation,
 de eine hoffnungslose Schlacht gegen Khull-Khuum fochten,
+ru но было поздно.
 
 en Thera damaged one of her own temples, a source of her magic power.
 de beschädigte Thera einen ihrer eigenen Tempel, eine Quelle ihrer magischen Kraft.
+ru В этой борьбе пострадал храм Теры, и она лишилась источника своего могущества.
 
 en She hid some of her powers away and cast a spell
 de Sie versteckte einige ihrer Kräfte und vollzog einen Zauber,
+ru Но у неё ещё оставались силы,
 
 en that made it impossible for Khull-Khuum to recover the trapped immortals.
 de der es Khull-Khuum unmöglich machte, die gefangenen Götter wieder zu bergen,
+ru и Тера смогла наложить чары, которые не дают Кулл-Куму взять под контроль бессмертных.
 
 en This left her with a small measure of freedom.
 de während es ihr einen kleinen Rest Freiheit ließ.
+ru Это всё, что она смогла сделать.
 
 en Since then, Thera has worked for the return of the orbs to her temple.
 de Seit damals hat sich Thera um die Rückkehr der Kugeln in ihren Tempel bemüht.
+ru Надо вернуть орбы в храм Теры, чтобы она обрела утраченную силу.
 
 en Now I must rest. I will return soon.
 de Nun muss ich ruhen. Ich komme bald wieder.
+ru А сейчас мне надо отдохнуть. Я скоро вернусь.
 
 [FQUEEN11]
 en There is another who you should be aware of.
 de Es gibt noch einen, vor dem du gewarnt sein sollst.
+ru Но это не всё, чего тебе нужно опасаться.
 
 en Wahooka is not from this world,
 de Wahooka ist nicht von dieser Welt.
+ru Вахука не из нашего мира,
 
 en and he is shadowed from my magics.
 de Und er ist gefeit gegen meine Magie.
+ru и он недоступен для моих чар.
 
 en I fear that he is something primal,
 de Ich fürchte, er ist mächtig.
+ru Я боюсь его первобытных инстинктов.
 
 en perhaps more dangerous than Khull-Khuum.
 de Vielleicht gefährlicher als Khull-Khuum.
+ru Возможно, он более опасен, чем Кулл-Кум.
 
 en Wahooka's involvement might be nothing more than a trick.
 de Vielleicht ist Wahookas Einmischung nur ein Trick.
+ru Но то, что делает Вахука, не более чем просто фокусы.
 
 en Drake: He did all of this as a prank?
 de Drake: All das nur ein Streich?
+absent ru
 
 en Drake: I find that hard to believe, Lady Iaenni.
 de Drake: Das kann ich mir nur schwer vorstellen, Lady Iaenni.
+absent ru
 
 en For whatever purpose, only he could tell you for certain.
 de Wofür auch immer, nur er weiß es.
+ru Я могу это понять. Только он один знает это наверняка.
 
 en I believe there is more to him than he wants you to see.
 de Ich glaube, er ist mehr, als er zeigt.
+ru Но у меня есть основания, чтобы так считать.
 
 en If you succeed in your quest, then all we know will change,
 de Wenn dein Vorhaben gelingt, wird sich alles ändern, was wir kennen.
+ru Если ты добьёшься успеха, изменится мир, изменимся мы все,
 
 en and he might want that.
 de Und das ist vielleicht in seinem Sinn.
+ru и он может бояться этого.
 
 en Leave me for a while, but return.
 de Lass mich nun ein wenig allein, aber komm zurück.
+ru А сейчас оставь меня, но возвращайся.
 
 [FQUEEN14]
 en I am grateful that you have returned.
 de Ich bin froh, dass du zurückgekehrt bist.
+ru Ты вернулся. Я восхищена тобой.
 
 en Drake: You are gracious to see us, my lady.
 de Drake: So gütig, uns zu empfangen, meine Damen.
+absent ru
 
 en Drake: Do you have another tale for us?
 de Drake: Haben Sie eine weitere Geschichte für uns?
+ru Есть ли у вас ещё что-нибудь для нас?
 
 en Yes, I have one final tale.
 de Ja, ich habe eine letzte Geschichte.
+ru Да. Вот финальная история.
 
 en It is the story of the last elf, one who is dear to me.
 de Es ist die Geschichte vom Letzten der Elfen, einem, der mir sehr lieb ist.
+ru Это рассказ о последнем эльфе. О том, кто пожертвовал собой ради меня.
 
 en The Dark One was opposed by many, including the fairies and elves with our magics.
 de Der Dunkle hatte viele Gegner, darunter die Feen und Elfen mit ihrer Magie.
+ru Тёмный возненавидел многих, в том числе фейри и эльфов.
 
 en Khull-Khuum was only annoyed,
 de Khull-Khuum war nur gereizt,
+ru Кулл-Кум хотел уничтожить нас.
 
 en and while I used my powers to hide my people from his damning gaze,
 de und als ich meine Kräfte nutzte, um mein Gefolge vor seinen höllischen Blicken zu schützen,
+ru Мне пришлось применить всю мою силу, чтобы спасти мой народ от злых чар Кулл-Кума.
 
 en the elves were not so fortunate.
 de stand es um die Elfen nicht so gut.
+ru Эльфам повезло меньше.
 
 en Every city and stronghold of the elves was destroyed.
 de Jede Stadt und Festung der Elfen wurde zerstört.
+ru Все города и укрепления эльфов были разрушены.
 
 en The few elves that survived were hunted to death by his followers.
 de Die wenigen Elfen, die überlebten, wurden von seinem Gefolge zu Tode gejagt.
+ru Немногие уцелевшие эльфы были добиты воинами Кулл-Кума.
 
 en Only one survived, for he was my lover
 de Nur einer überlebte. Er war mein Geliebter
+ru И только одному удалось спастись, моему возлюбленному.
 
 en and stood by my side while his people were ravaged.
 de und stand an meiner Seite, als sein Volk vernichtet wurde.
+absent ru
 
 en For hundreds of years afterwards, he contained his grief and misery,
 de Hunderte von Jahren hielt er seinen Kummer und seine Traurigkeit zurück.
+ru Много веков он страдал от позора,
 
 en but his heart and his love for me was overcome with vengeance.
 de Aber sein Herz und seine Liebe zu mir wurde durch Hass verdrängt.
+ru но его любовь ко мне придала ему силы.
 
 en He left to destroy the Dark One.
 de Er verließ mich, um den Dunklen zu vernichten.
+ru Он отправился в далёкий путь
 
 en He journeyed far, and I aided as well as I could.
 de Er reiste weit, und ich half so gut ich konnte,
+absent ru
 
 en But he has been captured by the Ice Queen, a minion of the Shadows.
 de aber er wurde von der Eiskönigin gefangen, einer Schergin des Schattenreichs.
+ru и был схвачен Ледяной Королевой, порождением теней.
 
 en The Keeper of my heart is but a living statue in her realm,
 de Der, der mein Herz mit sich trägt, ist nichts als eine Statue in ihrem Reich,
+ru Теперь мой возлюбленный превращён в живую статую в ледяном королевстве.
 
 en trapped in ice, and I can do nothing.
 de gefangen im Eis, und ich kann nichts tun.
+ru Он скован льдом, и я ничем не могу помочь ему.
 
 en As you seek to destroy Khull-Khuum, seek my love and free him.
 de Wenn ihr auszieht, um Khull-Khuum zu vernichten, sucht meinen Lieben und befreit ihn.
+ru Если ты хочешь одолеть Кулл-Кума, найди и освободи сначала моего любимого.
 
 en He is a mighty warrior and knowledgeable in the ways of the Dark One.
 de Er ist ein mutiger Krieger und weiß viel über den Dunklen.
+ru Он могущественный воин и знает слабые места Тёмного.
 
 en Even if he chooses not to return to my side, I will be eternally grateful.
 de Auch wenn er nicht an meine Seite zurückkehren will, wäre ich auf ewig dankbar.
+ru Даже если ты после всего не встанешь на мою сторону, я всё равно буду благодарна тебе.
 
 en Drake: We shall try to find him, Lady Iaenni.
 de Drake: Wir werden versuchen, ihn zu finden, Lady Iaenni.
+absent ru
 
 en Then take this.
 de Dann nimm dies hier.
+ru Возьми мой медальон.
 
 en It is my pendant, and I have placed what magic I could within it.
 de Es ist mein Anhänger und ich habe so viel Magie wie möglich hineingelegt.
+ru В нём заключена сильная магия.
 
 en Now please go.
 de Nun geht bitte.
+ru Теперь, пожалуйста, иди.
 
 en I have used too much of my strength in this.
 de Ich habe zu viel von meiner Kraft aufgewendet.
+ru У меня почти не осталось сил.
 
 [SKINTRO]
 en Thanks, my lady.
 de Danke, meine Damen.
+ru Благодарю, миледи.
 
 en A careful one, would you?
 de Darf ich dir einen anbieten?
+ru Не желаете ли яблока?
 
 en Might it be this one?
 de Den hier vielleicht?
+ru Может быть, это?
 
 en Perhaps it's this one.
 de Oder vielleicht diesen hier?
+ru Или вам нравится это?
 
 en Thanks!
 de Danke.
+ru Спасибо!
 
 en Ha! I think she loves me!
 de Ich glaube, sie liebt mich.
+ru А, по-моему, я ей нравлюсь!
 
 en Oh, terrible dragon! I slay thee in the name of fair maiden Elizabeth!
 de Oh, schrecklicher Drache, ich vernichte dich im Namen Elisabeth, dem Feenmädchen.
+ru О, ужасный дракон! Разрублю тебя во имя прекрасной леди Элизабет!
 
 en Down, Wolf! Down!
 de Runter, Wolf! Runter!
+ru Терри, Терри!
 
 en No! No!
 de Nein! Nein!
+ru Нет, нет!
 
 en Wolf!
 de Wolf!
+ru Стойте!
 
 en I am Thera, Goddess of Earth.
 de Ich bin Thera, Göttin der Erde.
+ru Я Тера, богиня Земли.
 
 en Prepare yourself. Your journey awaits.
 de Bereite dich vor, deine Reise beginnt.
+ru Приготовься, ты поможешь мне.
 
 en You must descend to the lost city of Stonekeep and retrieve the nine receptacles.
 de Steige hinab zur vergessenen Stadt Stonekeep und finde die neuen Behältnisse.
+ru Ты должен спуститься в потерянный город Стоункип и добыть там девять древних реликвий.
 
 en To protect you from the magic of the Dark Realm,
 de Um dich vor der Magie des dunklen Reiches zu beschützen,
+ru Чтобы оградить тебя от чар тёмных сил,
 
 en I must free your spirit from the confines of your body.
 de muss ich deine Seele von den Fesseln deines Körpers befreien.
+ru я освобожу твой дух от оков тела.
 
 en Achieve your goal, and Stonekeep and I will be set free.
 de Erreiche dein Ziel, so werden Stonekeep und ich frei sein.
+ru Разыщи реликвии, и ты спасёшь меня и освободишь Стоункип.
 
 en Fail, and you shall be entombed by the forces of darkness
 de Da sagst du, bist du für immer an die Mächte der Dunkelheit verloren.
+ru Неудача, и ты навсегда окажешься во власти сил тьмы.
 
 en forever.
 de Für immer.
+absent ru

@@ -4,12 +4,43 @@ The launcher, `stonekeep_validate`, the importer and `tools/build.ps1` answer "w
 with the same rules: `src/core/discovery.cpp` (C++) and `Get-ExeCandidates` / `Get-InstallRoot` / `Get-CdRoot` /
 `Test-OriginalInstall` in `tools/build.ps1` (PowerShell port, tested against synthetic installs in `tests/test_original_validation.py`).
 
+## Direct files
+
+**Import Game File** and the validator's `--source` also accept a single ISO, BIN, CUE, ZIP or GOG.com installer (EXE). A BIN must have a
+recognizable ISO 9660 data track (2048-byte sectors or 2352-byte sectors with a 16- or 24-byte prefix). The CUE
+reader resolves companion names beside the sheet, ignoring case. It refuses absolute paths and traversal.
+
+ZIP files use stored or Deflate entries with CRC checks. The limits are 1 GiB for the archive or any one file,
+2 GiB expanded and 20,000 entries. Unsafe paths, links, duplicate names, encryption, split archives and ZIP64
+are refused. A private temporary copy feeds the same discovery and import transaction as a selected folder.
+An archive may contain an installation, a CD folder, an ISO or a BIN/CUE pair. A patch ZIP alone is insufficient.
+The [Russian edition](supported-versions.md#russian) has an additional cabinet and inner image
+fingerprint check. The launcher keeps only the selected source path in settings.
+
+## GOG.com installers
+
+`src/core/inno_setup.cpp` reads Inno Setup 5.5 and 5.6 Unicode installers, the format of GOG.com's offline
+installers, without starting them. It parses the setup header and file list, decodes the LZMA1, LZMA2 or stored
+chunks, undoes the x86 call filter, joins GOG Galaxy's zlib parts and checks every file's SHA-1. Only files bound for
+the application folder are kept; DOSBox, temporary and helper files are skipped. The data files (`setup-1.bin`,
+or `SETUP_ST.BIN` on a CD) must sit beside the EXE, matched without regard to case. Password-protected installers,
+other Inno Setup versions, unsafe or duplicate paths, damaged data, a missing data file and archives over 8 GiB
+expanded are refused. The files are unpacked into a private temporary folder, searched like a selected folder (the
+result may be an installation, a CD folder or a CD image) and imported through the same transaction; the temporary
+folder is removed afterwards and the player sees only the original file's name.
+
+An installer is searched for when a selected folder, ZIP or image holds no ready installation: every other EXE in the
+folder, and every EXE on an image that has no `DATA\SK.EXE`. GOG.com's CD-ROM compilation therefore offers its four
+editions, and an image that holds a single installer imports the CD that installer carries.
+
 ## What is searched
 
 The folder the player selects is depth 0. Subfolders are searched down to **five levels**, at most 20,000 folders, in name order.
 
 - Never outside the selected folder: a symlink or junction is followed only when its target is inside it; one that leaves it is
   counted and skipped. A visited set (canonical paths) ends cycles and merges the same install reached twice.
+- Game files are never read or imported through a link, wherever it points: the import stops with "Cannot import a linked game
+  file." Replace the link with the real file or folder.
 - A folder that cannot be read (access denied) is counted and reported; the search goes on.
 - Nothing else is read: no other disk, no registry, no scan of the machine. DOSBox `.conf` files are read as text, only to say
   which CD an installation expects; no executable, BAT, installer or DOSBox is ever started.
@@ -110,3 +141,22 @@ pass over real ones (it checks that nothing in the folder changed).
 `ValidateSource` and the build script looked for `SK.EXE` or `PATCH\SK_V12.EXE` only directly below the selected folder and assumed
 `DATA` and `CD` beside it. A folder one level up ("a folder with several installs", `Stonekeep-Preinstalled\C\STONEK`) reached
 the fallback "cannot read ...\SK.EXE".
+
+## Replacing an installed edition
+
+The import writes the new files to `user/cache/staging`, validates them, then swaps folders in two renames: the installed
+edition becomes `<edition>.old`, the staged folder becomes `<edition>`. Saves, `CONFIG` and `.sav`/`.dat` files of the old
+folder are copied into the staged one first. If the second rename fails the first is undone and the old edition stays.
+
+Windows refuses to rename a folder while any program has a file inside it open, answering "Access is denied" (or a
+sharing violation). A virus scanner or indexer does that for a moment after files are written, so both renames are retried
+for up to ten seconds, and only for those errors. A failure names the step (`backup`, `commit`, `recover`, `cleanup`),
+the operation, the native error code, the two paths, the attempts, the rollback result and the state of the previous
+edition in the session log (`import transaction failed: ...`); the player sees the reason and that the installation was kept.
+
+An import that stopped between the renames leaves the edition in `<edition>.old` with no `<edition>`: the next import puts
+it back before doing anything else. A `.old` beside an existing edition is a backup whose removal failed and is removed by the
+next import.
+
+A ZIP (or folder) whose DOSBox configuration mounts `CD\Stonekeep.iso` but whose `CD` folder holds only a placeholder is
+refused as incomplete, and the message names the missing image.

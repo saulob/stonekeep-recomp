@@ -4,11 +4,31 @@
 147	Tu as bien battu Khuul-Khuum\nen bataille.
 185	Je te retourne à ta chair, et te\nrestaure ta vie.
 215	
+[END1@de]
+89	Bien fait mon héros, tu as libéré\nles dieux de leurs prisons.
+144	Tu as bien battu Khuul-Khuum\nen bataille.
+187	Je te retourne à ta chair, et te\nrestaure ta vie.
+217	
+[END1@ru]
+98	Bien fait mon héros, tu as libéré\nles dieux de leurs prisons.
+147	Tu as bien battu Khuul-Khuum\nen bataille.
+184	Je te retourne à ta chair, et te\nrestaure ta vie.
+224	
 [END2]
 91	Bien fait mon héros, tu as libéré\nles dieux de leurs prisons.
 147	Tu nous a restauré la force\nde combattre Khuum-Khuul.
 185	Je te retourne ta chair, et te\nrestaure ta vie.
 215	
+[END2@de]
+84	Bien fait mon héros, tu as libéré\nles dieux de leurs prisons.
+139	Tu nous a restauré la force\nde combattre Khuum-Khuul.
+185	Je te retourne ta chair, et te\nrestaure ta vie.
+213	
+[END2@ru]
+93	Bien fait mon héros, tu as libéré\nles dieux de leurs prisons.
+149	Tu nous a restauré la force\nde combattre Khuum-Khuul.
+195	Je te retourne ta chair, et te\nrestaure ta vie.
+236	
 [FQUEEN1]
 1	Je suis Iaenni, Reine des Fées
 30	Assieds-toi pendant un moment,\net savoure ces rafraîchissements
@@ -31,6 +51,32 @@
 355	Si tu réussis ta quète, alors tout\nce que nous savons changera...
 392	et il voudras  cela.
 422	Laisses-moi pendant un moment, mais reviens.
+[FQUEEN11@de]
+1	Il y a un autre que tu devrai faire\nattention à
+37	Wahooka n'est pas de ce monde,
+78	et il est ombré par mes magies.
+113	Je crains qu'il est quelque chose primitive,
+143	peut-être plus dangereuse que Khuul-Khuum.
+167	L'implication de wahooka peut être rien\nde plus qu'une ruse.
+213	Drake: Il a fait tout ceci comme une escapade?\nJe trouve cela difficile à croire, Madame Iaenni.
+264	Pour quelconque but, seulement lui\npourrait vous dire pour sûr.
+309	Je pense qu'il y a plus en lui qu'il\nne veut que vous voyez.
+352	Si tu réussis ta quète, alors tout\nce que nous savons changera...
+392	et il voudras  cela.
+422	Laisses-moi pendant un moment, mais reviens.
+[FQUEEN11@ru]
+1	Il y a un autre que tu devrai faire\nattention à
+33	Wahooka n'est pas de ce monde,
+59	et il est ombré par mes magies.
+96	Je crains qu'il est quelque chose primitive,
+136	peut-être plus dangereuse que Khuul-Khuum.
+156	L'implication de wahooka peut être rien\nde plus qu'une ruse.
+208	Drake: Il a fait tout ceci comme une escapade?\nJe trouve cela difficile à croire, Madame Iaenni.
+255	Pour quelconque but, seulement lui\npourrait vous dire pour sûr.
+303	Je pense qu'il y a plus en lui qu'il\nne veut que vous voyez.
+334	Si tu réussis ta quète, alors tout\nce que nous savons changera...
+379	et il voudras  cela.
+408	Laisses-moi pendant un moment, mais reviens.
 [FQUEEN14]
 1	Je suis reconnaissante que tu es\nretourné
 27	DRAKE: Vous êtes courtoise de\nnous recevoir madame.
@@ -72,15 +118,135 @@
 1045	avec tous mes pouvoirs de \nmagies dedans.
 1082	Maintenant, vas.
 1103	J'ai trop utilisé ma force\npour ceci.
+[FQUEEN14@de]
+1	Je suis reconnaissante que tu es\nretourné
+26	DRAKE: Vous êtes courtoise de\nnous recevoir madame.
+48	DRAKE: Avez-vous un autre conte\npour nous?
+73	Oui
+83	J'ai un dernier conte.
+107	C'est un conte du dernier elfe.
+134	Celui qui est cher vers moi.
+164	L'Homme Noir était opposé par plusieurs.
+186	Y compris les Fées et les elfes,\navec nos magies.
+229	Khull-Khuum était seulement contrarié.
+249	et pendant que j'utilisais mes pouvoirs pour\nfaire fuir mes gens contre son regard sacré.
+297	Les elfes n'étaient pas tellement fortunés.
+329	Toutes les cités et les forts des\nelfes ont été détruit.
+357	Les quelques elfes qui ont survit, ont été\npoursuit à mort par ses monstres.
+415	Seulement un a survit.
+433	Pour cela, il a été mon amoureux,
+448	et resté près de moi, pendant que\nson peuple était ravagé.
+486	Pendant des centaines d'années après
+503	Il gardait sa peine et sa misère,
+538	mais son coeur
+548	et son amour pour moi étaient\ndominés par sa vengeance.
+583	Il est parti détruire l'Homme Noir.
+618	Il voyageait loin, et je les\naider de mon mieux,
+654	mais il a été capturé par la\nReine des Glaces,
+681	une servante de l'Homme Noir.
+717	Le gardien de mon amour
+734	n'est qu'une vivante statue\ndans son royaume,
+764	trappé dans la glace,
+776	et je ne peux rien faire.
+804	Quand tu cherches à détruire Khull-Khuum,
+836	cherches mon amour, et libère le.
+857	Il est un puissant guerrier, et connait\nles directions saillies du Dark One.
+908	Même s'il choisit de ne pas retourner\nprès de moi,
+941	Je te serai éternellement reconnaissante.
+972	DRAKE: Nous devons essayer de le trouver,\nMadame Iaenni.
+1003	Alors prends ceci.
+1018	C'est mon pendantif,
+1037	avec tous mes pouvoirs de \nmagies dedans.
+1074	Maintenant, vas.
+1095	J'ai trop utilisé ma force\npour ceci.
+[FQUEEN14@ru]
+1	Je suis reconnaissante que tu es\nretourné
+32	DRAKE: Vous êtes courtoise de\nnous recevoir madame.
+50	DRAKE: Avez-vous un autre conte\npour nous?
+80	Oui
+92	J'ai un dernier conte.
+122	C'est un conte du dernier elfe.
+156	Celui qui est cher vers moi.
+186	L'Homme Noir était opposé par plusieurs.
+210	Y compris les Fées et les elfes,\navec nos magies.
+247	Khull-Khuum était seulement contrarié.
+277	et pendant que j'utilisais mes pouvoirs pour\nfaire fuir mes gens contre son regard sacré.
+356	Les elfes n'étaient pas tellement fortunés.
+385	Toutes les cités et les forts des\nelfes ont été détruit.
+437	Les quelques elfes qui ont survit, ont été\npoursuit à mort par ses monstres.
+494	Seulement un a survit.
+518	Pour cela, il a été mon amoureux,
+533	et resté près de moi, pendant que\nson peuple était ravagé.
+544	Pendant des centaines d'années après
+553	Il gardait sa peine et sa misère,
+568	mais son coeur
+575	et son amour pour moi étaient\ndominés par sa vengeance.
+615	Il est parti détruire l'Homme Noir.
+633	Il voyageait loin, et je les\naider de mon mieux,
+649	mais il a été capturé par la\nReine des Glaces,
+659	une servante de l'Homme Noir.
+681	Le gardien de mon amour
+700	n'est qu'une vivante statue\ndans son royaume,
+738	trappé dans la glace,
+755	et je ne peux rien faire.
+792	Quand tu cherches à détruire Khull-Khuum,
+827	cherches mon amour, et libère le.
+854	Il est un puissant guerrier, et connait\nles directions saillies du Dark One.
+918	Même s'il choisit de ne pas retourner\nprès de moi,
+952	Je te serai éternellement reconnaissante.
+984	DRAKE: Nous devons essayer de le trouver,\nMadame Iaenni.
+1020	Alors prends ceci.
+1038	C'est mon pendantif,
+1047	avec tous mes pouvoirs de \nmagies dedans.
+1079	Maintenant, vas.
+1104	J'ai trop utilisé ma force\npour ceci.
+[FQUEEN1@de]
+1	Je suis Iaenni, Reine des Fées
+32	Assieds-toi pendant un moment,\net savoure ces rafraîchissements
+76	Repose-toi en sûreté dans\nma cour
+107	Mais ailleurs c'est dangereux
+133	Fais attention aux nains monstrueux, ils sont une\ndépravation de tout ce qui est féerique et bon
+184	Sans préparations, ils peuvent être tes\nennemis de mort
+221	Ils sont toujours féeriques,\nmême s'ils se ternissent
+255	Je ne peux pas leur confronter directement
+[FQUEEN1@ru]
+1	Je suis Iaenni, Reine des Fées
+33	Assieds-toi pendant un moment,\net savoure ces rafraîchissements
+59	Repose-toi en sûreté dans\nma cour
+96	Mais ailleurs c'est dangereux
+129	Fais attention aux nains monstrueux, ils sont une\ndépravation de tout ce qui est féerique et bon
+200	Sans préparations, ils peuvent être tes\nennemis de mort
+246	Ils sont toujours féeriques,\nmême s'ils se ternissent
+262	Je ne peux pas leur confronter directement
 [FQUEEN3]
+1	Mes fées disent que vous avez\nune offrande pour moi.
+30	Puis-je la voir?
+[FQUEEN3@de]
+1	Mes fées disent que vous avez\nune offrande pour moi.
+30	Puis-je la voir?
+[FQUEEN3@ru]
 1	Mes fées disent que vous avez\nune offrande pour moi.
 30	Puis-je la voir?
 [FQUEEN4]
 1	Ceci est très joli,\nmerci.
 30	Veuillez accepter ce cadeau\nen retour.
+[FQUEEN4@de]
+1	Ceci est très joli,\nmerci.
+23	Veuillez accepter ce cadeau\nen retour.
+[FQUEEN4@ru]
+1	Ceci est très joli,\nmerci.
+29	Veuillez accepter ce cadeau\nen retour.
 [FQUEEN5]
 1	C'est joli, et tu en\nauras probablement besoin.
+[FQUEEN5@de]
+1	C'est joli, et tu en\nauras probablement besoin.
+[FQUEEN5@ru]
+1	C'est joli, et tu en\nauras probablement besoin.
 [FQUEEN6]
+1	Je ne peux point accepter ceci.
+[FQUEEN6@de]
+1	Je ne peux point accepter ceci.
+[FQUEEN6@ru]
 1	Je ne peux point accepter ceci.
 [FQUEEN7]
 1	J'ai utilisé ma magie pour\nregarder tes progrès.
@@ -103,6 +269,48 @@
 690	Toutes les races étaient touchées, pas\nseulement vous, les jeunes humains.
 735	En défendant mes enfants, mes pouvoirs\nont contribué jusqu'à ce jour.
 789	Je dois me reposer pendant un moment, reviens\nsi tu veux entendre de ton adversaire.
+[FQUEEN7@de]
+1	J'ai utilisé ma magie pour\nregarder tes progrès.
+45	Tu as voyagé une immense\ndistance.
+67	Beaucoup de choses t'attendent avant\nque ta bataille avec Khull-Khuum sera fini.
+118	Ceci a commençé il y a longtemps, quand le monde\nhumain était divisé en deux territoires immenses:
+179	Atlantis et Ys
+221	Les maîtres de ces royaumes méprisaient,\net se méfiaient l'un et l'autre,
+252	et il y avaient beaucoup de conflits.
+292	Il y avaient probablement guerre et \nsouffrance parmi vos gens,
+326	mais il y avait la stabilité aussi.
+353	Puis un jour, une mystérieuse silhouette\na apparût devant les maîtres de Ys,
+403	et a offert une magie efficace, assez\npour détruire leurs ennemies.
+452	Elle n'a pas menti, mais elle n'a pas dit\ntoute la vérité.
+498	Ys a lançé le puissant rituel, et Atlantis\na utilisé leurs plus fortes magies,
+554	mais tout était perdu.
+578	Atlantis était détruit,
+599	mais comme planifié par Khull-Khuum, the\nbacklash a causé un cataclysme,
+637	qui a presque détruit le monde.\nC'était une Dévastation.
+691	Toutes les races étaient touchées, pas\nseulement vous, les jeunes humains.
+735	En défendant mes enfants, mes pouvoirs\nont contribué jusqu'à ce jour.
+784	Je dois me reposer pendant un moment, reviens\nsi tu veux entendre de ton adversaire.
+[FQUEEN7@ru]
+1	J'ai utilisé ma magie pour\nregarder tes progrès.
+38	Tu as voyagé une immense\ndistance.
+67	Beaucoup de choses t'attendent avant\nque ta bataille avec Khull-Khuum sera fini.
+125	Ceci a commençé il y a longtemps, quand le monde\nhumain était divisé en deux territoires immenses:
+172	Atlantis et Ys
+206	Les maîtres de ces royaumes méprisaient,\net se méfiaient l'un et l'autre,
+232	et il y avaient beaucoup de conflits.
+265	Il y avaient probablement guerre et \nsouffrance parmi vos gens,
+296	mais il y avait la stabilité aussi.
+316	Puis un jour, une mystérieuse silhouette\na apparût devant les maîtres de Ys,
+365	et a offert une magie efficace, assez\npour détruire leurs ennemies.
+409	Elle n'a pas menti, mais elle n'a pas dit\ntoute la vérité.
+455	Ys a lançé le puissant rituel, et Atlantis\na utilisé leurs plus fortes magies,
+547	mais tout était perdu.
+569	Atlantis était détruit,
+579	mais comme planifié par Khull-Khuum, the\nbacklash a causé un cataclysme,
+615	qui a presque détruit le monde.\nC'était une Dévastation.
+689	Toutes les races étaient touchées, pas\nseulement vous, les jeunes humains.
+712	En défendant mes enfants, mes pouvoirs\nont contribué jusqu'à ce jour.
+789	Je dois me reposer pendant un moment, reviens\nsi tu veux entendre de ton adversaire.
 [FQUEEN8]
 1	Dis-moi ce que tu sais sur le rôle de\nKhuul-Khuum dans la Dévastation.
 40	Drake: Je sais peu Madame.
@@ -120,6 +328,40 @@
 498	Cela lui a laissé une petite mesure\nde liberté.
 532	Depuis ce temps, Thera a travaillé pour le\nretour des sphères dans son temple.
 600	Maintenant, je dois me reposer. Je reviendrai très bientôt.
+[FQUEEN8@de]
+1	Dis-moi ce que tu sais sur le rôle de\nKhuul-Khuum dans la Dévastation.
+37	Drake: Je sais peu Madame.
+57	Drake: Seulement que les dieux étaient capturés par le\nShadowking et il s'est renchéri pour prendre le pouvoir.
+111	Tout cela est vrai, quoique qu'il y a\nbeaucoup plus de choses à apprendre.
+157	Khuul-Khuum n'a pas défié les\nImmortels.
+187	Il les a trahi et a utilisé le pouvoir\ndes morts de leurs suivants,
+238	pour les entrapper dans les sphères\nque tu portes.
+279	Pendant que les autres faibles Immortels\nse battaient dans une bataille sans espoir
+309	contre Khull-Khuum pendant les moments de\nDévastation,
+350	Thera a damagé un de ses propres temples,une\nsource de ses pouvoirs magiques.
+405	Elle a caché certains de ses pouvoirs,
+432	et disposé un sortilège tellement impossible,\nque Khull-Khuum ne pouvait recouvrir le piège.
+487	Immortels.
+497	Cela lui a laissé une petite mesure\nde liberté.
+528	Depuis ce temps, Thera a travaillé pour le\nretour des sphères dans son temple.
+596	Maintenant, je dois me reposer. Je reviendrai très bientôt.
+[FQUEEN8@ru]
+1	Dis-moi ce que tu sais sur le rôle de\nKhuul-Khuum dans la Dévastation.
+39	Drake: Je sais peu Madame.
+58	Drake: Seulement que les dieux étaient capturés par le\nShadowking et il s'est renchéri pour prendre le pouvoir.
+107	Tout cela est vrai, quoique qu'il y a\nbeaucoup plus de choses à apprendre.
+160	Khuul-Khuum n'a pas défié les\nImmortels.
+194	Il les a trahi et a utilisé le pouvoir\ndes morts de leurs suivants,
+238	pour les entrapper dans les sphères\nque tu portes.
+291	Pendant que les autres faibles Immortels\nse battaient dans une bataille sans espoir
+318	contre Khull-Khuum pendant les moments de\nDévastation,
+350	Thera a damagé un de ses propres temples,une\nsource de ses pouvoirs magiques.
+411	Elle a caché certains de ses pouvoirs,
+427	et disposé un sortilège tellement impossible,\nque Khull-Khuum ne pouvait recouvrir le piège.
+484	Immortels.
+507	Cela lui a laissé une petite mesure\nde liberté.
+543	Depuis ce temps, Thera a travaillé pour le\nretour des sphères dans son temple.
+604	Maintenant, je dois me reposer. Je reviendrai très bientôt.
 [SKINTRO]
 196	Merci Madame.
 206	
@@ -165,3 +407,93 @@
 1710	et tu seras enterré par les\nforces des ténèbres
 1738	pour toujours.
 1750	
+[SKINTRO@de]
+189	Merci Madame.
+204	
+318	Voudriez-vous une?
+340	Est-ce que c'est.....celle-ci?
+363	Peut-être que c'est celle-ci.
+383	
+404	Merci Madame.
+416	
+436	Oh, je pense qu'elle m'aime!
+453	
+470	Oh dragon terrible, je te massacre\nle nom de la belle jeune fille Elizabeth
+518	
+699	A terre loup, A TERRE!
+725	
+732	Non!
+739	
+741	Nooooon!
+759	
+764	Looooup!
+772	
+1053	Dix ans plus tard, Drake retourne
+1103	
+1410	Je suis Théra, Déesse de la Terre.
+1437	
+1452	Prépares-toi
+1471	Ton voyage t'attend
+1492	
+1500	Tu dois déscendre
+1509	
+1513	È la cité perdue de Stonekeep
+1532	et regagner les neufs réceptacles.
+1553	
+1564	Pour te protéger
+1578	de la magie du royaume noir
+1597	Je dois libérer ton esprit
+1616	des limites de ton corps.
+1631	
+1648	Achèves ton objectif,
+1659	et Stonekeep; et je serai libre
+1682	
+1684	Echoues
+1705	et tu seras enterré par les\nforces des ténèbres
+1732	pour toujours.
+1750	
+[SKINTRO@ru]
+196	Merci Madame.
+206	
+317	Voudriez-vous une?
+336	Est-ce que c'est.....celle-ci?
+361	Peut-être que c'est celle-ci.
+383	
+405	Merci Madame.
+418	
+439	Oh, je pense qu'elle m'aime!
+455	
+474	Oh dragon terrible, je te massacre\nle nom de la belle jeune fille Elizabeth
+522	
+702	A terre loup, A TERRE!
+712	
+722	Non!
+735	
+738	Nooooon!
+742	
+759	Looooup!
+771	
+1053	Dix ans plus tard, Drake retourne
+1104	
+1412	Je suis Théra, Déesse de la Terre.
+1440	
+1456	Prépares-toi
+1471	Ton voyage t'attend
+1489	
+1497	Tu dois déscendre
+1508	
+1513	È la cité perdue de Stonekeep
+1537	et regagner les neufs réceptacles.
+1562	
+1567	Pour te protéger
+1578	de la magie du royaume noir
+1596	Je dois libérer ton esprit
+1616	des limites de ton corps.
+1632	
+1649	Achèves ton objectif,
+1664	et Stonekeep; et je serai libre
+1693	
+1696	Echoues
+1721	et tu seras enterré par les\nforces des ténèbres
+1750	pour toujours.
+1762	

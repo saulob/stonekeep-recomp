@@ -8,6 +8,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -509,6 +510,15 @@ void TestRestore() {
           "a backup of another slot is refused");
 }
 
+std::map<std::string, std::string> Catalog(const char* language) {
+    std::map<std::string, std::string> rows;
+    sk::InterfaceText text;
+    std::string error;
+    if (sk::LoadEmbeddedInterface(language, &text, &error))
+        for (const sk::InterfaceRow& row : text.rows) rows.emplace(row.english, row.text);
+    return rows;
+}
+
 void TestTranslations() {
     const char* keys[] = {"Save Editor", "Strength", "Agility", "Health", "Current HP", "Max HP", "Axe", "Brawl", "Dagger", "Hammer",
                           "Magick", "Missile", "Polearm", "Shield", "Sword", "Stealth", "Apply Changes...", "Discard Changes",
@@ -519,23 +529,15 @@ void TestTranslations() {
                           "Import a save from another installation", "No Stonekeep saves were found in this folder.",
                           "Before a conversion", "Before an import", "Could not convert the save. The log has the reason.",
                           "Could not import the save. The log has the reason.", "Close the game before importing a save."};
-    for (const char* language : {"fr", "de", "pt-BR"}) {
-        for (const char* key : keys) {
-            bool found = false;
-            const std::string text = sk::TrIn(language, key, &found);
-            Check(found && !text.empty(), "every Save Editor text has a row in French, German and Brazilian Portuguese");
-        }
-    }
-    const char* names[][4] = {
-        {"Strength", "For\xC3\xA7" "a", "Force", "St\xC3\xA4rke"},  {"Health", "Sa\xC3\xBA" "de", "Sant\xC3\xA9", "Gesundheit"},
-        {"Axe", "Machado", "Hache", "Axt"},                         {"Brawl", "Luta", "Bagarre", "Faustkampf"},
-        {"Shield", "Escudo", "Bouclier", "Schild"},                 {"Stealth", "Invisibilidade", "Ruse", "List"},
-        {"Magick", "Magicka", "Magie", "Magie"},                    {"Polearm", "Bast\xC3\xA3o", "Epieu", "Streitpr\xC3\xBCgel"},
+    auto portuguese = Catalog("pt-BR");
+    for (const char* key : keys) Check(!portuguese[key].empty(), "every Save Editor text has a row in Brazilian Portuguese");
+    Check(Catalog("fr").empty() && Catalog("de").empty(), "the interface has no French or German");
+    const char* names[][2] = {
+        {"Strength", "For\xC3\xA7" "a"}, {"Health", "Sa\xC3\xBA" "de"}, {"Axe", "Machado"},      {"Brawl", "Luta"},
+        {"Shield", "Escudo"},            {"Stealth", "Invisibilidade"}, {"Magick", "Magicka"}, {"Polearm", "Bast\xC3\xA3o"},
     };
-    for (const auto& name : names) {
-        Check(sk::TrIn("pt-BR", name[0]) == name[1] && sk::TrIn("fr", name[0]) == name[2] && sk::TrIn("de", name[0]) == name[3],
-              "attributes and skills use the names the game's own book gives them");
-    }
+    for (const auto& name : names)
+        Check(portuguese[name[0]] == name[1], "attributes and skills use the names the game's own book gives them");
 }
 
 save::Location At(int floor, int x, int y, int facing) { return {floor, x, y, facing}; }
@@ -922,6 +924,15 @@ void TestImportFromOriginalInstallation() {
 
     const save::SlotImport second = save::InspectSlot(install / "SAVEGAME" / "GAME07", save::SaveRevision::k105);
     Check(second.valid && second.found == save::SaveRevision::k105 && second.converted == 0, "a 1.05 slot is imported without conversion");
+    const auto repack = temp.path() / "user" / "saves" / "repack-ru";
+    const auto repack_slot = save::SlotRoot(repack) / "game05";
+    const auto repack_backups = temp.path() / "user" / "backups" / "repack-ru" / "game05";
+    Check(!save::CommitSlot(second, repack_slot, repack_backups, "repack-ru", "game05", "import") &&
+              Bytes(repack_slot / "gameinfo.sav") == fixture::GameInfo() && Snapshot(target) == imported,
+          "the repack keeps 1.05 bytes in its own slot");
+    Check(!save::CommitSlot(inspected, repack_slot, repack_backups, "repack-ru", "game05", "import") &&
+              save::ListSlotBackups(repack_backups).size() == 1 && save::ListSlotBackups(backups).empty(),
+          "a localized slot converted for the repack keeps a separate backup");
     Check(!save::CommitSlot(second, target, backups, "gog-de", "game05", "import") && Bytes(target / "gameinfo.sav") == fixture::GameInfo() &&
               !std::filesystem::exists(target / "level05a.sav"),
           "importing over a slot replaces it whole");
@@ -990,12 +1001,10 @@ void TestFloorUiAndTranslations() {
           "the notice says progression and objectives are not updated");
     for (const char* text : {"\"Advanced\"", "\"Facing\"", "\"Position", "\"X\"", "\"Y\"", "\"Location\"", "\"North\""})
         Check(page.find(text) == std::string::npos, "the page shows no Advanced section, X, Y, position or facing");
-    for (const char* language : {"en", "fr", "de", "pt-BR"}) {
-        for (const char* key : {"Advanced", "Facing", "Location", "North", "Position X", "Floor %d (%s), X %d, Y %d"}) {
-            bool found = false;
-            sk::TrIn(language, key, &found);
-            Check(!found, "no translation row is left for the removed position fields");
-        }
+    for (const char* language : {"en", "pt-BR"}) {
+        const auto rows = Catalog(language);
+        for (const char* key : {"Advanced", "Facing", "Location", "North", "Position X", "Floor %d (%s), X %d, Y %d"})
+            Check(!rows.count(key), "no translation row is left for the removed position fields");
     }
     std::vector<const char*> keys = {"Floor",
         "Moves the party to the main entrance of another floor when the save is loaded. The party, attributes, skills, HP and items stay as they are.",
@@ -1007,15 +1016,9 @@ void TestFloorUiAndTranslations() {
     const std::string english = ReadSource("assets/translations/en.interface.txt");
     for (const char* key : keys)
         Check(english.find(std::string("\n") + key + "\t" + key + "\n") != std::string::npos, "every floor text has a row in English");
-    for (const char* language : {"fr", "de", "pt-BR"}) {
-        for (const char* key : keys) {
-            bool found = false;
-            const std::string text = sk::TrIn(language, key, &found);
-            Check(found && !text.empty(), "every floor text has a row in French, German and Brazilian Portuguese");
-        }
-    }
-    Check(sk::TrIn("pt-BR", "Floor") == "Andar" && sk::TrIn("fr", "Floor") == "\xC3\x89tage" && sk::TrIn("de", "Floor") == "Ebene",
-          "the floor row is named in each language");
+    auto portuguese = Catalog("pt-BR");
+    for (const char* key : keys) Check(!portuguese[key].empty(), "every floor text has a row in Brazilian Portuguese");
+    Check(portuguese["Floor"] == "Andar", "the floor row is named in Portuguese");
 }
 
 } // namespace

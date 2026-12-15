@@ -8,7 +8,10 @@
 #include <system_error>
 #include <utility>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
 #include <unistd.h>
 #endif
 
@@ -19,6 +22,8 @@ namespace fs = std::filesystem;
 
 namespace sk {
 namespace {
+
+constexpr std::string_view kGameExtensions[] = {".iso", ".bin", ".cue", ".zip", ".exe"};
 
 std::string Lower(std::string text) {
     std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -54,9 +59,30 @@ void AddChildren(std::vector<Place>& places, const fs::path& parent) {
 
 } // namespace
 
-FolderListing ListFolders(const fs::path& folder, bool show_hidden) {
+std::string GameFilePatterns() {
+    std::string patterns;
+    for (const auto extension : kGameExtensions) {
+#ifdef _WIN32
+        constexpr unsigned variants = 1;
+#else
+        const unsigned variants = 1U << (extension.size() - 1);
+#endif
+        for (unsigned mask = 0; mask < variants; ++mask) {
+            if (!patterns.empty()) patterns += ';';
+            patterns += "*.";
+            for (size_t i = 1; i < extension.size(); ++i) {
+                const char c = extension[i];
+                patterns += (mask & (1U << (i - 1))) ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c;
+            }
+        }
+    }
+    return patterns;
+}
+
+FolderListing ListFolders(const fs::path& folder, bool show_hidden, bool game_files) {
     FolderListing listing;
     listing.folder = folder;
+    if (folder.empty() || HasLinkComponent(folder)) return listing;
     std::error_code ec;
     fs::directory_iterator it(folder, ec), end;
     if (ec) return listing;
@@ -65,10 +91,19 @@ FolderListing ListFolders(const fs::path& folder, bool show_hidden) {
         if (ec) break;
         std::error_code type_ec;
         FolderEntry entry{PathToUtf8(it->path().filename())};
-        if (entry.name.empty() || (!show_hidden && entry.name.front() == '.') || !it->is_directory(type_ec)) continue;
+        if (entry.name.empty() || (!show_hidden && entry.name.front() == '.')) continue;
+        const fs::file_status status = it->symlink_status(type_ec);
+        if (type_ec) continue;
+        entry.directory = fs::is_directory(status);
+        if (!entry.directory) {
+            if (!game_files || !fs::is_regular_file(status)) continue;
+            const std::string extension = Lower(PathToUtf8(it->path().extension()));
+            if (std::find(std::begin(kGameExtensions), std::end(kGameExtensions), extension) == std::end(kGameExtensions)) continue;
+        }
         listing.entries.push_back(std::move(entry));
     }
     std::sort(listing.entries.begin(), listing.entries.end(), [](const FolderEntry& a, const FolderEntry& b) {
+        if (a.directory != b.directory) return a.directory;
         const std::string left = Lower(a.name), right = Lower(b.name);
         return left != right ? left < right : a.name < b.name;
     });
@@ -83,7 +118,14 @@ std::vector<Place> StandardPlaces(const fs::path& program_folder) {
         AddIfFolder(places, "Home", home);
         for (const char* name : {"Downloads", "Desktop", "Documents"}) AddIfFolder(places, name, home / name);
     }
-#ifndef _WIN32
+#ifdef _WIN32
+    const DWORD drives = GetLogicalDrives();
+    for (unsigned i = 0; i < 26; ++i) {
+        if (!(drives & (1UL << i))) continue;
+        const std::string drive = std::string(1, static_cast<char>('A' + i)) + ":\\";
+        places.push_back({drive, PathFromUtf8(drive)});
+    }
+#else
     // SteamOS mounts SD cards at /run/media/<device>; other desktops use /run/media/<user> or /media/<user>.
     AddChildren(places, "/run/media");
     if (const char* user = std::getenv("USER"); user && *user) {
@@ -136,8 +178,9 @@ bool NativePickerAvailable() {
 #endif
 }
 
-void FolderBrowser::Open(const fs::path& program_folder, std::string title) {
+void FolderBrowser::Open(const fs::path& program_folder, std::string title, bool game_files) {
     title_ = std::move(title);
+    game_files_ = game_files;
     places_ = StandardPlaces(program_folder);
     active_ = true;
     popup_open_ = false;
@@ -147,10 +190,8 @@ void FolderBrowser::Open(const fs::path& program_folder, std::string title) {
 }
 
 void FolderBrowser::Go(const fs::path& folder) {
-    std::error_code ec;
-    const fs::path resolved = fs::weakly_canonical(folder, ec);
-    folder_ = ec ? folder : resolved;
-    listing_ = ListFolders(folder_, false);
+    folder_ = folder.lexically_normal();
+    listing_ = ListFolders(folder_, false, game_files_);
     focus_list_ = true;
 }
 
@@ -196,7 +237,10 @@ std::optional<fs::path> FolderBrowser::Draw(ImFont* font, float font_size, const
     ImGui::SameLine();
     ImGui::TextDisabled("%s", PathToUtf8(folder_).c_str());
 
-    const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+    const char* hint = Tr(game_files_ ? "Choose the file. Controller: D-pad to move, A to choose, B to cancel."
+                                     : "Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.");
+    const float hint_height = ImGui::CalcTextSize(hint, nullptr, false, ImGui::GetContentRegionAvail().x).y;
+    const float footer = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y + hint_height;
     const float places_width = ImGui::GetContentRegionAvail().x * 0.24f;
     fs::path enter;
     if (ImGui::BeginChild("places", ImVec2(places_width, -footer), ImGuiChildFlags_Borders)) {
@@ -210,27 +254,55 @@ std::optional<fs::path> FolderBrowser::Draw(ImFont* font, float font_size, const
     ImGui::SameLine();
     if (ImGui::BeginChild("folders", ImVec2(0, -footer), ImGuiChildFlags_Borders)) {
         if (!listing_.readable) ImGui::TextDisabled("%s", Tr("This folder cannot be read."));
-        else if (listing_.entries.empty()) ImGui::TextDisabled("%s", Tr("No folders here."));
+        else if (listing_.entries.empty())
+            ImGui::TextDisabled("%s", Tr(game_files_ ? "No matching files or folders here." : "No folders here."));
         if (!parent.empty() && parent != folder_ && ImGui::Selectable(Tr("../  (parent folder)"))) enter = parent;
         for (size_t i = 0; i < listing_.entries.size(); ++i) {
             if (focus_list_) {
                 ImGui::SetKeyboardFocusHere();
+                ImGui::SetNavCursorVisible(true);
                 focus_list_ = false;
             }
             ImGui::PushID(static_cast<int>(i));
-            const std::string label = listing_.entries[i].name + "/";
-            if (ImGui::Selectable(label.c_str())) enter = folder_ / PathFromUtf8(listing_.entries[i].name);
+            const FolderEntry& entry = listing_.entries[i];
+            const std::string label = entry.directory ? entry.name + "/" : entry.name;
+            const ImVec2 origin = ImGui::GetCursorScreenPos();
+            const float width = ImGui::GetContentRegionAvail().x;
+            if (ImGui::Selectable("##path", false, ImGuiSelectableFlags_NoAutoClosePopups, ImVec2(0, ImGui::GetTextLineHeight()))) {
+                const fs::path path = folder_ / PathFromUtf8(entry.name);
+                if (entry.directory) enter = path;
+                else picked = path;
+            }
+            if (ImGui::IsItemVisible()) {
+                ImGui::GetWindowDrawList()->AddText(origin, ImGui::GetColorU32(ImGuiCol_Text), label.c_str());
+                if ((ImGui::IsItemHovered() || ImGui::IsItemFocused()) && ImGui::CalcTextSize(label.c_str()).x > width &&
+                    ImGui::BeginTooltip()) {
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+                    ImGui::TextUnformatted(label.c_str());
+                    ImGui::PopTextWrapPos();
+                    ImGui::EndTooltip();
+                }
+            }
             ImGui::PopID();
         }
     }
     ImGui::EndChild();
 
-    if (ImGui::Button(Tr("Choose this folder"))) picked = folder_;
-    ImGui::SameLine();
+    if (!game_files_) {
+        ImGui::BeginDisabled(!listing_.readable);
+        if (ImGui::Button(Tr("Choose this folder"))) picked = folder_;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+    }
     if (ImGui::Button(Tr("Cancel"))) keep = false;
-    ImGui::SameLine();
-    ImGui::TextDisabled("%s", Tr("Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel."));
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+        (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        keep = false;
+    ImGui::PushStyleColor(ImGuiCol_Text, theme.dim);
+    ImGui::TextWrapped("%s", hint);
+    ImGui::PopStyleColor();
 
+    if (!keep) picked.reset();
     if (!enter.empty()) Go(enter);
     if (picked || !keep) {
         ImGui::CloseCurrentPopup();

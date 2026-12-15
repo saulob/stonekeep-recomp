@@ -25,6 +25,25 @@ def supported_sections(parser):
 
 
 class IdentityTests(unittest.TestCase):
+    def test_russian_edition_has_english_data_and_russian_voices(self):
+        data = catalog()
+        repack = data["repack-ru"]
+        retail = data["retail-en"]
+        self.assertEqual(repack["name"], "Russian")
+        # Shown as name + " v" + version (src/core/game_version.cpp).
+        self.assertEqual("%s v%s" % (repack["name"], repack["version"]), "Russian v1.05")
+        for word in ("Experimental", "Repack"):
+            self.assertNotIn(word, repack["name"])
+        self.assertEqual(repack["edition"], "Russian")
+        self.assertNotIn("Interplay", repack["source"])
+        self.assertEqual(repack["variant_of"], "retail-en")
+        self.assertEqual(repack["text_language"], "English")
+        self.assertEqual(repack["voice_language"], "Russian")
+        self.assertEqual(repack["variant_marker"], "CD/MOVIES/FQUEEN6.MVE|173966|6023488ca12e644f63b7a3a87584c53bc7c20b50a84001af0fed91ffec814155")
+        for field in ("version", "prepared_version", "exe_sha256", "run_as", "code_sha256", "script_fixes", "required"):
+            self.assertEqual(repack[field], retail[field])
+        self.assertIn("VOICES|336019726|70342415f2a0f1f76f969fde1aa5bc14560ce841fc223db2f14945eb7543e843", repack["key_files"])
+
     def test_known_gog_version(self):
         parser = catalog()
         self.assertIn("gog-en", parser)

@@ -73,14 +73,15 @@ class BuildScriptTests(unittest.TestCase):
         with open(os.path.join(ROOT, "tools", "test.ps1"), encoding="utf-8") as handle:
             text = handle.read()
         self.assertEqual(1, text.count("& cmake --preset windows-clang64-tests"))
-        # -UpdaterUI builds inside Invoke-UpdaterUi (_updater_ui.ps1), so that call is its build step.
-        step = r"^\s+(?:& cmake --build --preset windows-clang64-tests\b|if \(\(Invoke-UpdaterUi \$testBuildDir\b)"
-        builds = list(re.finditer(step, text, re.M))
-        initializations = re.findall(r"^\s+Initialize-TestBuild\s*$", text, re.M)
-        self.assertGreaterEqual(len(builds), 7)
-        self.assertEqual(len(builds), len(initializations))
+        # Every build goes through Build-TestTargets, which configures first; -UpdaterUI builds inside Invoke-UpdaterUi.
+        step = r"& cmake --build --preset windows-clang64-tests\b"
+        function = re.search(r"function Build-TestTargets.*?\n}\n", text, re.S)
+        self.assertIsNotNone(function)
+        builds = list(re.finditer(step, text))
+        self.assertGreaterEqual(len(builds), 2)
         for build in builds:
-            self.assertTrue(text[:build.start()].rstrip().endswith("Initialize-TestBuild"))
+            self.assertTrue(function.start() < build.start() < function.end(), "a build outside Build-TestTargets")
+        self.assertTrue(function.group(0).split("\n", 1)[1].lstrip().startswith("Initialize-TestBuild"))
         with open(os.path.join(ROOT, "tools", "_updater_ui.ps1"), encoding="utf-8") as handle:
             helper = handle.read()
         self.assertIn("& cmake --build --preset windows-clang64-tests --parallel 2 ", helper)

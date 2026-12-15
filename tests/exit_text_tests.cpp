@@ -91,11 +91,26 @@ const char* const kMessages[] = {
 
 const char* const kLanguages[] = {"fr", "de", "pt-BR"};
 
+// The messages a release's own executable does not have in its language (tools/original_messages.json).
+bool KeepsEnglish(const std::string& language, const char* english) {
+    static const struct {
+        const char* language;
+        const char* english;
+    } kKept[] = {{"fr", "Unable to save game."},
+                 {"fr", "Error during digital audio initialization."},
+                 {"fr", "Internal error allocating low memory"},
+                 {"de", "Stonekeep requires a VGA or Super VGA card."},
+                 {"pt-BR", "Unable to load drum data for FM music."}};
+    for (const auto& kept : kKept)
+        if (language == kept.language && !std::strcmp(english, kept.english)) return true;
+    return false;
+}
+
 std::string g_language;
 
 size_t Utf8Text(const char* english, char* out, size_t capacity) {
     bool found = false;
-    const std::string text = sk::TrIn(g_language, english, &found);
+    const std::string text = sk::GameMessage(g_language, english, &found);
     if (!found || text.size() + 1 > capacity) return 0;
     std::memcpy(out, text.c_str(), text.size() + 1);
     return text.size();
@@ -103,7 +118,7 @@ size_t Utf8Text(const char* english, char* out, size_t capacity) {
 
 size_t CaptionText(const char* english, char* out, size_t capacity) {
     bool found = false;
-    const std::string text = sk::TrIn(g_language, english, &found);
+    const std::string text = sk::GameMessage(g_language, english, &found);
     if (!found) return 0;
     const size_t n = sk_l10n_from_utf8(g_language.c_str(), text.c_str(), out, capacity);
     return n == static_cast<size_t>(-1) ? 0 : n;
@@ -152,7 +167,7 @@ void TestDeathLines() {
         for (int i = 0; i < SK_EXIT_LINE_COUNT; ++i) {
             const std::string line = ReadString(kStack + i * SK_EXIT_LINE_BYTES);
             bool found = false;
-            const std::string expected = sk::TrIn(language, kFarewell[i], &found);
+            const std::string expected = sk::GameMessage(language, kFarewell[i], &found);
             CHECK(found && line == "\n" + expected + "\n");
             CHECK(line.size() < SK_EXIT_LINE_BYTES);
             for (int tail = static_cast<int>(line.size()) + 1; tail < SK_EXIT_LINE_BYTES; ++tail)
@@ -194,10 +209,10 @@ void TestEndingLines() {
             WriteString(kEndingLines[i], text);
             g_eax = kEndingLines[i];
             sk_exit_text_ending();
-            CHECK(g_eax == kStack + static_cast<uint32_t>(i) * SK_EXIT_LINE_BYTES);
+            CHECK(g_eax >= 0x600000 && g_eax != kEndingLines[i]);
             bool found = false;
             std::string expected = layouts[i];
-            expected.replace(expected.find("%s"), 2, sk::TrIn(language, kEnding[i], &found));
+            expected.replace(expected.find("%s"), 2, sk::GameMessage(language, kEnding[i], &found));
             CHECK(found && ReadString(g_eax) == expected);
             CHECK(ReadString(kEndingLines[i]) == text);
         }
@@ -237,17 +252,18 @@ void TestMessageFormats() {
             g_esp = kStack;
             *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp) = 0x401000;
             *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) = kFormat;
+            const bool kept = KeepsEnglish(language, english);
             sk_message_error(RecordFormat);
-            CHECK(g_seen_format != kFormat && g_seen_text != english);
+            CHECK((g_seen_format == kFormat) == kept && (g_seen_text == english) == kept);
             CHECK(sk::FormatConversions(g_seen_text) == sk::FormatConversions(english));
-            CHECK(g_seen_format >= 0x600000 && g_seen_text.size() < 255);
+            CHECK((kept || g_seen_format >= 0x600000) && g_seen_text.size() < 255);
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) == kFormat);
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp) == 0x401000);
 
             *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG) = kFormat;
             *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) = 0x77777;
             sk_message_prompt(RecordPromptFormat);
-            CHECK(g_seen_format != kFormat && sk::FormatConversions(g_seen_text) == sk::FormatConversions(english));
+            CHECK((g_seen_format == kFormat) == kept && sk::FormatConversions(g_seen_text) == sk::FormatConversions(english));
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG) == kFormat);
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) == 0x77777);
         }
@@ -288,38 +304,42 @@ void TestMessageFormats() {
 }
 
 void TestCoverage() {
-    sk::InterfaceText english;
-    std::string error;
-    CHECK(sk::LoadEmbeddedInterface("en", &english, &error));
-    auto has_row = [&](const char* key) {
-        for (const sk::InterfaceRow& row : english.rows)
-            if (row.english == key) return true;
-        return false;
-    };
     std::vector<const char*> keys(std::begin(kFarewell), std::end(kFarewell));
     keys.insert(keys.end(), std::begin(kEnding), std::end(kEnding));
     keys.insert(keys.end(), std::begin(kMessages), std::end(kMessages));
-    for (const char* key : keys) CHECK(has_row(key));
+    std::string error;
+    for (const char* language : {"en", "pt-BR"}) {
+        sk::InterfaceText catalog;
+        CHECK(sk::LoadEmbeddedInterface(language, &catalog, &error));
+        for (const sk::InterfaceRow& row : catalog.rows)
+            CHECK(std::none_of(keys.begin(), keys.end(), [&](const char* key) { return row.english == key; }));
+    }
+    sk::InterfaceText none;
+    CHECK(!sk::LoadEmbeddedMessages("en", &none, &error));
     for (const char* language : kLanguages) {
+        sk::InterfaceText messages;
+        CHECK(sk::LoadEmbeddedMessages(language, &messages, &error) && messages.rows.size() == keys.size() &&
+              messages.phrases.empty());
         for (const char* key : keys) {
             bool found = false;
-            const std::string text = sk::TrIn(language, key, &found);
-            CHECK(found && text != key && !text.empty());
+            const std::string text = sk::GameMessage(language, key, &found);
+            CHECK(found && !text.empty() && (text == key) == KeepsEnglish(language, key));
         }
         for (const char* key : kMessages) {
-            const std::string text = sk::TrIn(language, key);
+            const std::string text = sk::GameMessage(language, key);
             char out[256];
             const size_t n = sk_l10n_from_utf8(language, text.c_str(), out, sizeof out);
             CHECK(n != static_cast<size_t>(-1) && n < 120);
         }
         for (int i = 0; i < SK_EXIT_LINE_COUNT; ++i) {
-            CHECK(sk::TrIn(language, kFarewell[i]).size() < SK_EXIT_LINE_BYTES - 2);
-            CHECK(sk::TrIn(language, kEnding[i]).size() < SK_EXIT_LINE_BYTES - 8);
+            CHECK(sk::GameMessage(language, kFarewell[i]).size() < SK_EXIT_LINE_BYTES - 2);
+            CHECK(sk::GameMessage(language, kEnding[i]).size() < 128);
         }
     }
     bool found = true;
-    CHECK(sk::TrIn("en", kMessages[0], &found) == kMessages[0] && !found);
-    CHECK(sk::TrIn("ru", kMessages[0], &found) == kMessages[0] && !found);
+    CHECK(sk::GameMessage("en", kMessages[0], &found) == kMessages[0] && !found);
+    CHECK(sk::GameMessage("ru", kMessages[0], &found) == kMessages[0] && !found);
+    CHECK(sk::GameMessage("es", kMessages[0], &found) == kMessages[0] && !found);
 }
 
 }  // namespace

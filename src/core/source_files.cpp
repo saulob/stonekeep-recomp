@@ -120,7 +120,8 @@ fs::path SourceSet::Real(const std::string& relative) const {
     if (!on_cd && roots_.cd_only) return {};
     const fs::path& base = on_cd ? roots_.cd : roots_.game;
     if (base.empty()) return {};
-    return ResolveNoCase(base, on_cd ? relative.substr(3) : relative);
+    const auto path = ResolveNoCase(base, on_cd ? relative.substr(3) : relative);
+    return HasLinkComponent(path) ? fs::path() : path;
 }
 
 SourceFile SourceSet::HardDiskGroup(const std::string& cd_group) const {
@@ -227,12 +228,15 @@ bool SourceSet::List(const std::string& relative, std::vector<SourceEntry>* out,
     const fs::path base = PathFromUtf8(relative);
     const fs::path real = Real(relative);
     if (fs::is_directory(real, ec)) {
-        for (fs::recursive_directory_iterator it(real, ec), end; it != end; it.increment(ec)) {
-            if (ec) {
-                if (error) *error = ec.message();
+        for (fs::recursive_directory_iterator it(real, ec), end; !ec && it != end; it.increment(ec)) {
+            if (HasLinkComponent(it->path())) {
+                if (error) *error = "Cannot import a linked game file.";
                 return false;
             }
-            if (!it->is_regular_file(ec)) continue;
+            if (!it->is_regular_file(ec)) {
+                if (ec) break;
+                continue;
+            }
             SourceEntry entry;
             entry.relative = base / it->path().lexically_relative(real);
             entry.file.path = it->path();
@@ -243,6 +247,10 @@ bool SourceSet::List(const std::string& relative, std::vector<SourceEntry>* out,
                 return false;
             }
             out->push_back(std::move(entry));
+        }
+        if (ec) {
+            if (error) *error = ec.message();
+            return false;
         }
         return true;
     }

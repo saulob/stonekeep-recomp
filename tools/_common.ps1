@@ -79,3 +79,21 @@ function Copy-IfChanged([string]$Source, [string]$Destination) {
     Copy-Item -LiteralPath $Source -Destination $Destination -Force
     return $true
 }
+
+function Stop-Tool([string]$Text) {
+    Write-Host "ERROR: $Text" -ForegroundColor Red
+    exit 1
+}
+
+# The WSL distribution that builds and tests the Linux side: STONEKEEP_WSL_DISTRO, else DcpFocalBuild (Ubuntu 20.04, the release
+# environment), else the first one with clang and CMake. $null when there is none.
+function Find-LinuxDistro {
+    if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return $null }
+    $names = @(& wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
+    $preferred = @($env:STONEKEEP_WSL_DISTRO, 'DcpFocalBuild') | Where-Object { $_ -and $names -contains $_ }
+    foreach ($name in @($preferred) + @($names | Where-Object { $preferred -notcontains $_ })) {
+        & wsl.exe -d $name --exec bash -c 'command -v clang >/dev/null && command -v cmake >/dev/null && command -v ninja >/dev/null' 2>$null
+        if ($LASTEXITCODE -eq 0) { return $name }
+    }
+    return $null
+}

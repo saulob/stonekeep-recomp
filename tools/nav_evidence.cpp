@@ -675,8 +675,9 @@ void SelfTestWaypoint(Dump* dump, const char* dir) {
     }
     Keep(dir, "self_map_panel", panel, view);
 
-    // Each language of the game versions lays the panel out.
-    for (const char* tag : {"pt-BR", "fr-FR", "de-DE"}) {
+    // Portuguese lays the panel out; every other game language keeps the English one.
+    Check(ob_language("fr-FR") == OB_LANG_EN && ob_language("de-DE") == OB_LANG_EN, "other languages show English");
+    for (const char* tag : {"pt-BR"}) {
         shown.lang = ob_language(tag);
         op_map_t local;
         std::vector<uint32_t> img;

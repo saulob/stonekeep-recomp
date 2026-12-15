@@ -1,7 +1,7 @@
 // The subtitles of the movies: the French and Portuguese releases carry them as text files in GROUP24 (FQUEENn.TXT,
 // END1H/END2H.TXT, SKINTH.TXT) that their own executables draw; the executable every release runs here (1.2) reads none, and
 // the English and German releases have none. Each language is embedded as assets/translations/<language>.video.txt, so any
-// release shows the interface language's subtitles. fr and pt-BR are the releases' own texts; en and de are transcribed from
+// release shows the game text language's subtitles. fr and pt-BR are the releases' own texts; en and de are transcribed from
 // the English audio and the German dub. Only the German release's movies have other speech, so a pack may hold a second
 // timing under `<movie>@de` that is used when the release's voices are German.
 //
@@ -30,7 +30,7 @@ using VideoSubtitles = std::map<std::string, VideoCues>;  // by movie name: END1
 bool HasVideoEncoding(const std::string& language);
 // One native file's text. A byte or digit the language's table does not know is an error, never a guess.
 bool DecodeNativeSubtitles(const std::string& language, const std::string& bytes, VideoCues* out, std::string* error);
-// The timing variant of a release's voices: "de" for German, empty for the English audio every other release carries.
+// The timing variant of a release's voices: "de" for German, "ru" for Russian, empty for the English audio of the others.
 std::string VideoAudioVariant(const std::string& voice_language);
 // The movie name a native file or a MOVIES file belongs to: END1H.TXT and END1L.MVE are END1, SKINTH.TXT is SKINTRO.
 std::string VideoMovieName(const std::string& file);

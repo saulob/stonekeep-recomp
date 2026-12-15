@@ -2,13 +2,17 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "core/game_version.h"
 #include "core/source_files.h"
 
 namespace sk {
+
+struct ImportMedia;
 
 struct ImportFile {
     SourceFile source;
@@ -38,6 +42,11 @@ struct ImportOptions {
     std::filesystem::path destination;
     std::filesystem::path staging_root;
     bool preserve_user_data = true;
+    std::shared_ptr<const ImportMedia> media;
+    // Replaces std::filesystem::rename for the two renames that swap the installation in; tests use it to fail them.
+    std::function<std::error_code(const std::filesystem::path& from, const std::filesystem::path& to)> rename;
+    int rename_attempts = 50;  // a rename the system refuses as busy is retried: a scanner holds new files for a moment
+    int rename_pause_ms = 200;
 };
 
 using ImportProgress = std::function<void(long long done, long long total, const std::string& current)>;
@@ -57,6 +66,7 @@ struct ImportResult {
     long long files = 0;
     long long bytes = 0;
     std::filesystem::path installed_path;
+    std::string transaction;  // what a failed swap of the installation did, for the log; empty otherwise
 };
 
 bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* error);

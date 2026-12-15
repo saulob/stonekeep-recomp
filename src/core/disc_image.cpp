@@ -4,6 +4,7 @@
 #include <array>
 #include <cctype>
 #include <fstream>
+#include <iomanip>
 #include <map>
 #include <mutex>
 #include <sstream>
@@ -35,27 +36,30 @@ std::string Lower(std::string text) {
     return text;
 }
 
-// A record name becomes a path component of the imported copy: it must not leave its folder.
-bool SafeRecordName(const std::string& name) {
-    if (name.empty() || name == "." || name == "..") return false;
-    return std::none_of(name.begin(), name.end(), [](char c) {
-        const unsigned char u = static_cast<unsigned char>(c);
-        return c == '/' || c == '\\' || c == ':' || u < 0x20 || u == 0x7F;
-    });
-}
-
-// The data file a .cue names (its first FILE line), beside the .cue.
-fs::path ImageNamedBy(const fs::path& cue) {
+fs::path ImageNamedBy(const fs::path& cue, std::string* error) {
+    std::error_code ec;
+    if (error) *error = "Invalid CUE file. Select the data BIN or its matching CUE.";
+    if (fs::file_size(cue, ec) > 65536 || ec) return {};
     std::ifstream stream(cue);
     std::string line;
-    for (int n = 0; n < 200 && std::getline(stream, line); ++n) {
-        const size_t file = Lower(line).find("file");
-        const size_t open = line.find('"');
-        const size_t close = open == std::string::npos ? open : line.find('"', open + 1);
-        if (file == std::string::npos || close == std::string::npos) continue;
-        return ResolveNoCase(cue.parent_path(), line.substr(open + 1, close - open - 1));
+    fs::path data;
+    while (std::getline(stream, line)) {
+        if (line.rfind("\xef\xbb\xbf", 0) == 0) line.erase(0, 3);
+        std::istringstream fields(line);
+        std::string keyword, name, format;
+        if (!(fields >> keyword) || Lower(keyword) != "file") continue;
+        if (!(fields >> std::quoted(name, '"', '\0') >> format)) return {};
+        if (name.rfind(".\\", 0) == 0 || name.rfind("./", 0) == 0) name.erase(0, 2);
+        if (!SafeMediaName(name) || PathFromUtf8(name).empty()) return {};
+        const auto file = ResolveNoCase(cue.parent_path(), name);
+        if (HasLinkComponent(file) || !fs::is_regular_file(file, ec)) {
+            if (error) *error = "Missing or unsafe CUE companion: " + name;
+            return {};
+        }
+        if (data.empty() && Lower(format) == "binary") data = file;
     }
-    return {};
+    if (!data.empty() && error) error->clear();
+    return data;
 }
 
 struct Cached {
@@ -64,6 +68,11 @@ struct Cached {
     std::shared_ptr<const DiscImage> image;
 };
 
+}
+
+bool IsCueSheet(const fs::path& path) {
+    const std::string ext = Lower(PathToUtf8(path.extension()));
+    return ext == ".cue" || ext == ".inst";
 }
 
 bool DiscImage::ReadSector(std::istream& stream, uint32_t lba, uint8_t* out) const {
@@ -76,7 +85,8 @@ bool DiscImage::ReadSector(std::istream& stream, uint32_t lba, uint8_t* out) con
 }
 
 bool DiscImage::ReadDirectory(std::istream& stream, uint32_t extent, uint32_t size, const std::string& prefix, int depth) {
-    if (depth > kMaxDepth || size > (64u << 20)) return false;
+    directory_bytes_ += size;
+    if (depth > kMaxDepth || directory_bytes_ > (64u << 20) || ++directories_ > 20000) return false;
     if (size == 0) return true;
     std::vector<uint8_t> data(static_cast<size_t>((size + kSector - 1) / kSector) * kSector);
     for (size_t i = 0; i < data.size() / kSector; ++i)
@@ -98,14 +108,16 @@ bool DiscImage::ReadDirectory(std::istream& stream, uint32_t extent, uint32_t si
         const size_t version = name.find(';');
         if (version != std::string::npos) name.resize(version);
         if (!name.empty() && name.back() == '.') name.pop_back();
-        if (!SafeRecordName(name)) return false;
+        if (!SafeMediaName(name) || PathFromUtf8(name).empty()) return false;
         const uint32_t child_extent = U32(record + 2);
         const uint32_t child_size = U32(record + 10);
+        if (child_size && (static_cast<uint64_t>(child_extent) + (child_size + 2047ull) / kSector) * stride_ > file_size_) return false;
         const std::string path = prefix.empty() ? Upper(name) : prefix + "/" + Upper(name);
         if (record[25] & 2) {
             if (!ReadDirectory(stream, child_extent, child_size, path, depth + 1)) return false;
         } else {
-            if (entries_.size() >= kMaxEntries) return false;
+            payload_bytes_ += child_size;
+            if (entries_.size() >= kMaxEntries || payload_bytes_ > (2ull << 30)) return false;
             entries_.push_back({path, child_extent, child_size});
         }
     }
@@ -117,8 +129,7 @@ bool DiscImage::Load(const fs::path& path, std::string* error) {
         if (error) *error = text;
         return false;
     };
-    fs::path file = path;
-    if (Lower(PathToUtf8(path.extension())) == ".cue") file = ImageNamedBy(path);
+    const fs::path& file = path;
     std::error_code ec;
     if (file.empty() || !fs::is_regular_file(file, ec)) return fail("the disc image named by " + PathToUtf8(path) + " was not found");
     file_size_ = static_cast<uint64_t>(fs::file_size(file, ec));
@@ -146,6 +157,8 @@ bool DiscImage::Load(const fs::path& path, std::string* error) {
         return fail("the directory of " + PathToUtf8(file) + " is damaged");
     }
     std::sort(entries_.begin(), entries_.end(), [](const DiscEntry& a, const DiscEntry& b) { return a.path < b.path; });
+    for (size_t i = 1; i < entries_.size(); ++i)
+        if (entries_[i - 1].path == entries_[i].path) return fail("duplicate disc path");
     return true;
 }
 
@@ -153,6 +166,14 @@ std::shared_ptr<const DiscImage> DiscImage::Open(const fs::path& path, std::stri
     static std::mutex mutex;
     static std::map<std::string, Cached> cache;
     std::error_code ec;
+    if (HasLinkComponent(path)) {
+        if (error) *error = "Cannot import a linked disc image.";
+        return nullptr;
+    }
+    if (IsCueSheet(path)) {
+        const auto file = ImageNamedBy(path, error);
+        return file.empty() || IsCueSheet(file) ? nullptr : Open(file, error);
+    }
     const long long size = static_cast<long long>(fs::file_size(path, ec));
     const long long stamp = static_cast<long long>(fs::last_write_time(path, ec).time_since_epoch().count());
     if (ec) {
@@ -168,6 +189,7 @@ std::shared_ptr<const DiscImage> DiscImage::Open(const fs::path& path, std::stri
     std::shared_ptr<DiscImage> image(new DiscImage());
     if (!image->Load(path, error)) return nullptr;
     std::lock_guard<std::mutex> lock(mutex);
+    if (cache.size() >= 32) cache.erase(cache.begin());
     cache[key] = {size, stamp, image};
     return image;
 }
@@ -193,6 +215,30 @@ bool DiscImage::Visit(const DiscEntry& entry, const std::function<bool(const uin
         if (!sink(buffer.data(), bytes)) return false;
         lba += static_cast<uint32_t>(sectors);
         left -= bytes;
+    }
+    return true;
+}
+
+bool DiscImage::Read(std::istream& stream, const DiscEntry& entry, uint64_t offset, uint8_t* out, size_t size) const {
+    if (offset > entry.size || size > entry.size - offset) return false;
+    std::array<uint8_t, kSector> sector{};
+    while (size > 0) {
+        const uint32_t lba = entry.extent + static_cast<uint32_t>(offset / kSector);
+        const size_t skip = static_cast<size_t>(offset % kSector);
+        const size_t take = std::min(size, static_cast<size_t>(kSector) - skip);
+        if (stride_ == kSector && header_ == 0) {
+            const uint64_t at = static_cast<uint64_t>(lba) * kSector + skip;
+            if (at + size > file_size_) return false;
+            stream.clear();
+            stream.seekg(static_cast<std::streamoff>(at));
+            stream.read(reinterpret_cast<char*>(out), static_cast<std::streamsize>(size));
+            return static_cast<size_t>(stream.gcount()) == size;
+        }
+        if (!ReadSector(stream, lba, sector.data())) return false;
+        std::copy_n(sector.data() + skip, take, out);
+        out += take;
+        offset += take;
+        size -= take;
     }
     return true;
 }

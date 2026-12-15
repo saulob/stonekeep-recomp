@@ -470,7 +470,11 @@ function Test-OriginalInstall($Original) {
     $installed = if (Test-Path -LiteralPath $prepared -PathType Leaf) { Get-IniValue (Read-Ini $prepared) 'install' 'name' } else { $null }
     $best = $null
     $bestScore = 0
+    $variants = @($editions | Where-Object {
+        $_.Value['variant_of'] -and $_.Value['variant_marker'] -and (Test-KeyFile $root $_.Value['variant_marker'] $cd) })
     foreach ($edition in $editions) {
+        if ($edition.Value['variant_of'] -and $edition -notin $variants) { continue }
+        if ($variants | Where-Object { $_.Value['variant_of'] -eq $edition.Key }) { continue }
         $keys = @($edition.Value['key_files'].Split(';') | Where-Object { $_ })
         $score = 0
         foreach ($key in $keys) { if (Test-KeyFile $root $key $cd) { $score += $(if ($key -eq $keys[0]) { 1 } else { 2 }) } }

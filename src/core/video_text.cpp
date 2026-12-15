@@ -338,6 +338,9 @@ const VideoCues* FindVideoCues(const VideoSubtitles& subtitles, const std::strin
     return found == subtitles.end() ? nullptr : &found->second;
 }
 
-std::string VideoAudioVariant(const std::string& voice_language) { return voice_language == "German" ? "de" : std::string(); }
+std::string VideoAudioVariant(const std::string& voice_language) {
+    if (voice_language == "German") return "de";
+    return voice_language == "Russian" ? "ru" : std::string();
+}
 
 }  // namespace sk

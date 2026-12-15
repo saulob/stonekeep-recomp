@@ -1,4 +1,4 @@
-// The launcher's own folder picker, for desktops without zenity or kdialog and for Gamescope (Steam Deck Gaming Mode),
+// The launcher's own file and folder picker, for desktops without zenity or kdialog and for Gamescope (Steam Deck Gaming Mode),
 // where a desktop dialog cannot be shown. Usable with the mouse, the keyboard and a controller.
 #pragma once
 
@@ -17,11 +17,12 @@ namespace sk {
 
 struct FolderEntry {
     std::string name;
+    bool directory = false;
 };
 
 struct FolderListing {
     std::filesystem::path folder;
-    std::vector<FolderEntry> entries;  // subfolders only, sorted case-insensitively
+    std::vector<FolderEntry> entries;
     bool readable = false;
 };
 
@@ -30,7 +31,8 @@ struct Place {
     std::filesystem::path path;
 };
 
-FolderListing ListFolders(const std::filesystem::path& folder, bool show_hidden);
+std::string GameFilePatterns();
+FolderListing ListFolders(const std::filesystem::path& folder, bool show_hidden, bool game_files = false);
 std::vector<Place> StandardPlaces(const std::filesystem::path& program_folder);
 
 // "native", "builtin", or "" from STONEKEEP_FILE_CHOOSER.
@@ -41,10 +43,10 @@ bool NativePickerAvailable();
 
 class FolderBrowser {
 public:
-    void Open(const std::filesystem::path& program_folder, std::string title);
+    void Open(const std::filesystem::path& program_folder, std::string title, bool game_files = false);
     bool active() const { return active_; }
 
-    // The chosen folder, once; nullopt while the window is open or after it is cancelled.
+    // The chosen path, once; nullopt while the window is open or after it is cancelled.
     std::optional<std::filesystem::path> Draw(ImFont* font, float font_size, const trg::Theme& theme);
 
 private:
@@ -53,6 +55,7 @@ private:
     bool active_ = false;
     bool popup_open_ = false;
     bool focus_list_ = false;
+    bool game_files_ = false;
     std::string title_;
     std::filesystem::path folder_;
     std::vector<Place> places_;

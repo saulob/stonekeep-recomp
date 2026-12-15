@@ -171,7 +171,9 @@ class MessageBox:
 
         def display(m):
             esp = m.reg("esp")
-            shown.append(bytes(m.read(m.u32(esp + 0x10), 512)).split(b"\0")[0])
+            data = bytes(m.read(m.u32(esp + 0x10), 512))
+            # The box breaks its format at line feeds: the first control byte counts the NUL-terminated lines.
+            shown.append(b"\n".join(data.split(b"\0")[:data[0]]))
             return 0
 
         machine.stub(MESSAGE_DISPLAY, "display", display,

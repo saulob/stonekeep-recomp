@@ -32,6 +32,7 @@ std::string Leaf(const std::string& name) {
 }
 
 bool ReadFile(const fs::path& path, std::vector<uint8_t>* out) {
+    if (HasLinkComponent(path)) return false;
     std::error_code ec;
     const uintmax_t size = fs::file_size(path, ec);
     if (ec || size > kMaxArchive) return false;
@@ -46,7 +47,10 @@ using Found = std::map<std::string, std::vector<uint8_t>>;
 bool FromZip(std::vector<uint8_t> bytes, int nesting, Found* found, std::string* error) {
     ZipArchive zip;
     if (!zip.Parse(std::move(bytes), error)) return false;
+    uint64_t total = 0;
     for (const ZipEntry& entry : zip.entries()) {
+        total += entry.size;
+        if (total > kMaxArchive) return false;
         const std::string leaf = Upper(Leaf(entry.name));
         std::vector<uint8_t> data;
         if (IsPatchFileName(leaf)) {

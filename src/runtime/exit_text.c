@@ -57,6 +57,15 @@ size_t sk_exit_text_line(sk_exit_text_translate_fn translate, const char* line, 
 static uint32_t guest_dword(uint32_t va) { return *(const uint32_t*)dos32_mem(va); }
 static void set_guest_dword(uint32_t va, uint32_t value) { *(uint32_t*)dos32_mem(va) = value; }
 
+static uint32_t pooled(const char* text, size_t n) {
+    if (!g_pool) g_pool = dos32_heap_alloc(FORMAT_POOL_BYTES);
+    if (!g_pool || g_pool_used + n + 1u > FORMAT_POOL_BYTES) return 0;
+    const uint32_t guest = g_pool + g_pool_used;
+    memcpy(dos32_mem(guest), text, n + 1u);
+    g_pool_used += (uint32_t)n + 1u;
+    return guest;
+}
+
 static uint32_t translated_format(const char* english) {
     if (!g_dialog || strlen(english) >= FORMAT_KEY_BYTES) return 0;
     for (size_t i = 0; i < g_format_count; ++i)
@@ -64,15 +73,7 @@ static uint32_t translated_format(const char* english) {
     if (g_format_count >= FORMAT_CACHE_SIZE) return 0;
     char text[FORMAT_BYTES];
     const size_t n = g_dialog(english, text, sizeof text);
-    uint32_t guest = 0;
-    if (n && n < sizeof text && strcmp(text, english)) {
-        if (!g_pool) g_pool = dos32_heap_alloc(FORMAT_POOL_BYTES);
-        if (g_pool && g_pool_used + n + 1u <= FORMAT_POOL_BYTES) {
-            guest = g_pool + g_pool_used;
-            memcpy(dos32_mem(guest), text, n + 1u);
-            g_pool_used += (uint32_t)n + 1u;
-        }
-    }
+    const uint32_t guest = n && n < sizeof text && strcmp(text, english) ? pooled(text, n) : 0;
     format_entry_t* entry = &g_formats[g_format_count++];
     strcpy(entry->english, english);
     entry->guest = guest;
@@ -114,13 +115,10 @@ void sk_exit_text_ending(void) {
     if (!g_console) return;
     for (int i = 0; i < SK_EXIT_LINE_COUNT; ++i) {
         if (g_eax != k_ending_lines[i]) continue;
-        const uint32_t slot = g_esp + (uint32_t)i * SK_EXIT_LINE_BYTES;
-        char text[SK_EXIT_LINE_BYTES];
+        char text[FORMAT_BYTES];
         const size_t n = sk_exit_text_line(g_console, (const char*)dos32_mem(g_eax), text, sizeof text);
-        if (!n) return;
-        memset(dos32_mem(slot), 0, SK_EXIT_LINE_BYTES);
-        memcpy(dos32_mem(slot), text, n + 1u);
-        g_eax = slot;
+        const uint32_t guest = n ? pooled(text, n) : 0;
+        if (guest) g_eax = guest;
         return;
     }
 }

@@ -808,30 +808,20 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "assets/translations/pt-BR.interface.txt"
     ],
-    "run": [
-     "win-ctest",
-     "win-editions-unicorn",
-     "win-final-suite",
-     "win-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "l10n, the translation tests and localization_unicorn pass, on every edition's real files.",
     "implementation": [
      "assets/translations/pt-BR.interface.txt"
     ],
-    "run": [
-     "lin-ctest",
-     "lin-final-suite",
-     "lin-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
    }
   },
   {
@@ -1157,6 +1147,214 @@
      "lin-ctest"
     ]
    }
+  },
+  {
+   "id": "direct-import",
+   "name": "Play page file and folder selection, ISO, BIN, CUE and ZIP staging",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestDirectMedia"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestSwapFailures"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestConsecutiveImports"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestPreinstalledArchive"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestGameFilePicker"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/install.cpp",
+     "src/launcher/folder_browser.cpp"
+    ],
+    "reason": "New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/install.cpp",
+     "src/launcher/folder_browser.cpp"
+    ],
+    "reason": "New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%."
+   }
+  },
+  {
+   "id": "installer-import",
+   "name": "GOG.com installers read without running them (Inno Setup 5.5/5.6, Galaxy parts, slices, CD image inside)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestInnoInstallers"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestPlayPageShowsImportOutcomes"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/inno_setup.cpp",
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/disc_image.cpp",
+     "third_party/lzma/Lzma2Dec.c"
+    ],
+    "reason": "New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/inno_setup.cpp",
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/disc_image.cpp",
+     "third_party/lzma/Lzma2Dec.c"
+    ],
+    "reason": "New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py."
+   }
+  },
+  {
+   "id": "repack-media",
+   "name": "Russian edition detection and separate saves",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "changed soundtrack"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "repack_slot"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "config/game_versions.ini",
+     "src/core/game_version.cpp"
+    ],
+    "reason": "Static media comparison only. Repack import, save round-trip and audio language need verification."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "config/game_versions.ini",
+     "src/core/game_version.cpp"
+    ],
+    "reason": "Static media comparison only. Repack import, save round-trip and audio language need verification."
+   }
+  },
+  {
+   "id": "interface-language",
+   "name": "Interface in English or Brazilian Portuguese, following the game text",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "l10n",
+     "file": "tests/l10n_tests.cpp",
+     "pattern": "InterfaceLanguageFor"
+    },
+    {
+     "suite": "tests/test_supported_languages.py",
+     "file": "tests/test_supported_languages.py",
+     "pattern": "test_interface_language_follows_game_text"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "assets/translations/en.interface.txt",
+     "src/core/ui_text.cpp",
+     "src/runtime/objective_policy.c",
+     "src/runtime/overlay_panel.cpp"
+    ],
+    "reason": "Pack checks only. The native selector tests have not been run in this state."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "assets/translations/en.interface.txt",
+     "src/core/ui_text.cpp",
+     "src/runtime/objective_policy.c",
+     "src/runtime/overlay_panel.cpp"
+    ],
+    "reason": "Pack checks only. The native selector tests have not been run in this state."
+   }
+  },
+  {
+   "id": "original-game-text",
+   "name": "Executable messages, book records and the intro title card are each release's own, or the original English",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "tests/test_original_messages.py",
+     "file": "tests/test_original_messages.py",
+     "pattern": "test_the_packs_match_each_releases_executable"
+    },
+    {
+     "suite": "exit_text",
+     "file": "tests/exit_text_tests.cpp",
+     "pattern": "KeepsEnglish"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "tools/original_messages.py",
+     "tools/original_messages.json",
+     "src/runtime/exit_text.c"
+    ],
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "tools/original_messages.py",
+     "tools/original_messages.json",
+     "src/runtime/exit_text.c"
+    ],
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+   }
   }
  ],
  "editions": [
@@ -1179,6 +1377,10 @@
   {
    "id": "retail-en",
    "name": "Retail CD-ROM English 1.05 (plays the 1.2 code, with or without the official patch)"
+  },
+  {
+   "id": "repack-ru",
+   "name": "Russian 1.05 (Retail CD data with Russian dubbing; plays the 1.2 code)"
   }
  ],
  "edition_sources": [
@@ -1246,6 +1448,90 @@
    "id": "Portuguese_Brazilian/CD --cd-alone",
    "edition": "gog-ptbr",
    "label": "GOG Brazilian Portuguese: its CD folder alone"
+  },
+  {
+   "id": "Stonekeep (1995)(Interplay).iso",
+   "edition": "retail-en",
+   "label": "Retail ISO selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.bin",
+   "edition": "retail-en",
+   "label": "Retail BIN selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue",
+   "edition": "retail-en",
+   "label": "Retail CUE selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995.zip",
+   "edition": "retail-en",
+   "label": "Retail ZIP with installation and BIN/CUE",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "STONEKEEP.RUS.WINDOWS7.iso",
+   "edition": "repack-ru",
+   "label": "Russian ISO",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-en]",
+   "edition": "gog-en",
+   "label": "GOG English installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-fr]",
+   "edition": "gog-fr",
+   "label": "GOG French installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-de]",
+   "edition": "gog-de",
+   "label": "GOG German installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-ptbr]",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "ik-skeep.bin",
+   "edition": "gog-en",
+   "label": "GOG 2012 installer of the GOG English CD on BIN",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "ik-skeep.cue",
+   "edition": "gog-en",
+   "label": "GOG 2012 installer of the GOG English CD on CUE",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(french)_(81082).exe",
+   "edition": "gog-fr",
+   "label": "GOG French installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(german)_(81082).exe",
+   "edition": "gog-de",
+   "label": "GOG German installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(portuguese_brazilian)_(81082).exe",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
   }
  ],
  "runs": {

@@ -71,6 +71,7 @@ bool ParseSpriteCells(const std::string& data, GameCells* cells, std::string* er
 // differently from English's, completed with English's for every cell any language changes.
 struct EmbeddedGameText {
     std::vector<BookRecord> book;
+    std::vector<BookRecord> book_fallback;  // original English for the labels this language's release has no record for
     GameCells fonts;
     GameCells sprites;
 };
@@ -94,9 +95,6 @@ struct ExtractedGameText {
     GameCells sprites;
 };
 bool ExtractGameText(const std::filesystem::path& cd_dir, const std::string& language, ExtractedGameText* out, std::string* error);
-
-// Labels a release's script lacks, in the languages that have to supply them (project translations).
-void AddBookSupplements(const std::string& language, const std::vector<BookRecord>& english, std::vector<BookRecord>* book);
 
 // The files a language needs, by resource name, composed from the installed resources (same names).
 bool ComposeGameFiles(const std::string& language, const EmbeddedGameText& text,

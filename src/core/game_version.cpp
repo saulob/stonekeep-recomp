@@ -58,6 +58,9 @@ std::vector<GameVersion> ParseVersions(const std::string& text) {
         version.name = ini.Get(id, "name");
         if (version.name.empty()) continue;
         version.source = ini.Get(id, "source");
+        version.variant_of = ini.Get(id, "variant_of");
+        if (!version.variant_of.empty() && (!ParseKeyFile(ini.Get(id, "variant_marker"), &version.variant_marker) ||
+                                            version.variant_marker.sha256.empty())) continue;
         version.edition = ini.Get(id, "edition", version.source);
         version.version = ini.Get(id, "version");
         version.prepared_version = ini.Get(id, "prepared_version", version.version);
@@ -142,6 +145,7 @@ const GameVersion* IdentifyExecutable(const std::filesystem::path& executable, s
     if (!Sha256File(executable, &hash, error)) return nullptr;
     if (actual_sha256) *actual_sha256 = hash;
     for (const auto& version : KnownVersions()) {
+        if (!version.variant_of.empty()) continue;
         for (const KeyFile& known : version.executables)
             if (known.size == size && known.sha256 == Lower(hash)) return &version;
     }
@@ -268,6 +272,16 @@ InstallCheck ValidateRoots(const InstallRoots& roots) {
         return check;
     }
     SourceSet sources(roots);
+    const auto applies = [&](const GameVersion& version) {
+        for (const auto& variant : KnownVersions()) {
+            if (variant.variant_of.empty() || (variant.variant_of != version.id && variant.id != version.id)) continue;
+            const auto& marker = variant.variant_marker;
+            const auto file = sources.Find(marker.relative_path);
+            const bool match = file.found && file.size == marker.size && sources.Hash(marker.relative_path) == marker.sha256;
+            if (match || variant.id == version.id) return match && variant.id == version.id;
+        }
+        return true;
+    };
     const auto identify = [&](const GameVersion& version) -> const KeyFile* {
         for (const KeyFile& known : version.executables) {
             const SourceFile exe = sources.Find(known.relative_path);
@@ -316,7 +330,7 @@ InstallCheck ValidateRoots(const InstallRoots& roots) {
     std::vector<std::pair<const GameVersion*, const KeyFile*>> supported, identified;
     for (const auto& version : KnownVersions()) {
         const KeyFile* exe = matches(version);
-        if (!exe) continue;
+        if (!exe || !applies(version)) continue;
         (version.supported ? supported : identified).push_back({&version, exe});
     }
     if (!supported.empty()) {
@@ -372,7 +386,7 @@ InstallCheck ValidateRoots(const InstallRoots& roots) {
     }
     // A hard-disk installation whose executable is on the CD: its own data names the release, the CD is what is missing.
     for (const auto& version : KnownVersions()) {
-        if (!version.supported || !HasPrefixNoCase(version.exe, "cd/")) continue;
+        if (!version.supported || !HasPrefixNoCase(version.exe, "cd/") || !applies(version)) continue;
         const FileReport report = CheckFiles(version, &sources);
         if (!report.differs.empty() || report.matched_on_disk < 2) continue;
         check.exe_state = ExeState::kSupported;

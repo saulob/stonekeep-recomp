@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <set>
 
 #include "core/inflate.h"
+#include "core/paths.h"
 
 namespace sk {
 namespace {
@@ -43,6 +45,12 @@ bool ZipArchive::Parse(std::vector<uint8_t> bytes, std::string* error) {
     if (end == std::string::npos) return fail("not a zip archive");
     const uint16_t count = U16(&bytes_[end + 10]);
     size_t pos = U32(&bytes_[end + 16]);
+    if (count > 20000 || U32(&bytes_[end + 4]) || U16(&bytes_[end + 8]) != count ||
+        end + 22 + U16(&bytes_[end + 20]) != bytes_.size() || pos + U32(&bytes_[end + 12]) != end)
+        return fail("invalid or unsupported zip directory");
+    const size_t directory = pos;
+    std::set<std::string> names;
+    uint64_t total = 0;
     for (uint16_t i = 0; i < count; ++i) {
         if (pos + 46 > bytes_.size() || U32(&bytes_[pos]) != kCentralSignature) return fail("damaged zip directory");
         const uint8_t* p = &bytes_[pos];
@@ -56,10 +64,39 @@ bool ZipArchive::Parse(std::vector<uint8_t> bytes, std::string* error) {
         entry.header_offset = U32(p + 42);
         entry.name.assign(reinterpret_cast<const char*>(p + 46), name_length);
         if (entry.compressed == 0xFFFFFFFFu || entry.size == 0xFFFFFFFFu) return fail("zip64 archives are not supported");
-        if (!entry.name.empty() && entry.name.back() != '/') entries_.push_back(std::move(entry));
+        const uint32_t attributes = U32(p + 38);
+        const uint32_t type = (attributes >> 16) & 0170000u;
+        if ((attributes & 0x400u) || (type && type != 0100000u && type != 0040000u)) return fail("unsafe zip link");
+        if ((U16(p + 8) & 0x2041u) || U16(p + 34) || (entry.method != 0 && entry.method != 8))
+            return fail("encrypted or unsupported zip entry");
+        const size_t at = entry.header_offset;
+        if (at + 30 > directory || U32(&bytes_[at]) != kLocalSignature ||
+            U16(&bytes_[at + 6]) != U16(p + 8) || U16(&bytes_[at + 8]) != entry.method ||
+            U16(&bytes_[at + 26]) != name_length ||
+            at + 30 + name_length + U16(&bytes_[at + 28]) + entry.compressed > directory ||
+            !std::equal(p + 46, p + 46 + name_length, bytes_.data() + at + 30))
+            return fail("damaged zip entry");
+        if (!(U16(p + 8) & 8) && (U32(&bytes_[at + 14]) != entry.crc || U32(&bytes_[at + 18]) != entry.compressed ||
+                                 U32(&bytes_[at + 22]) != entry.size)) return fail("damaged zip entry");
+        std::replace(entry.name.begin(), entry.name.end(), '\\', '/');
+        if (entry.name.empty() || entry.name.size() > 1024) return fail("unsafe zip path");
+        const bool folder = entry.name.back() == '/';
+        if (folder) entry.name.pop_back();
+        size_t start = 0;
+        for (size_t depth = 0;; ++depth) {
+            const size_t slash = entry.name.find('/', start);
+            if (depth >= 32 || !SafeMediaName(entry.name.substr(start, slash - start))) return fail("unsafe zip path");
+            if (slash == std::string::npos) break;
+            start = slash + 1;
+        }
+        if (!names.insert(Normal(entry.name)).second) return fail("duplicate zip path");
+        total += entry.size;
+        if (entry.size > (1u << 30) || total > (2ull << 30)) return fail("zip contents are too large");
+        if (folder && (entry.size || entry.crc)) return fail("damaged zip folder");
+        if (!folder) entries_.push_back(std::move(entry));
         pos += 46 + name_length + extra_length + comment_length;
     }
-    return true;
+    return pos == end || fail("damaged zip directory");
 }
 
 const ZipEntry* ZipArchive::Find(const std::string& name) const {
@@ -69,7 +106,8 @@ const ZipEntry* ZipArchive::Find(const std::string& name) const {
     return nullptr;
 }
 
-bool ZipArchive::Read(const ZipEntry& entry, std::vector<uint8_t>* out, std::string* error) const {
+bool ZipArchive::Read(const ZipEntry& entry, std::vector<uint8_t>* out, std::string* error,
+                      const std::function<bool(size_t)>& progress) const {
     const auto fail = [&](const char* text) {
         if (error) *error = entry.name + ": " + text;
         return false;
@@ -81,9 +119,14 @@ bool ZipArchive::Read(const ZipEntry& entry, std::vector<uint8_t>* out, std::str
     const uint8_t* data = bytes_.data() + start;
     if (entry.method == 0) {
         if (entry.compressed != entry.size) return fail("damaged zip entry");
-        out->assign(data, data + entry.size);
+        out->clear();
+        out->reserve(entry.size);
+        for (size_t i = 0; i < entry.size; i += 1u << 20) {
+            if (progress && !progress(i)) return fail("cancelled");
+            out->insert(out->end(), data + i, data + std::min<size_t>(i + (1u << 20), entry.size));
+        }
     } else if (entry.method == 8) {
-        if (!Inflate(data, entry.compressed, entry.size, out)) return fail("cannot inflate");
+        if (!Inflate(data, entry.compressed, entry.size, out, progress)) return fail("cannot inflate");
     } else {
         return fail("unsupported compression method");
     }
