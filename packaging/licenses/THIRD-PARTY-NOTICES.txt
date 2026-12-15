@@ -23,6 +23,10 @@ SDL3_mixer 3.2.4 - zlib license (SDL3_mixer-zlib.txt)
   https://github.com/libsdl-org/SDL_mixer commit 72a81869b45e249e8e67102db4e98dd2441f05a1 (release-3.2.4) with every decoder and
   optional dependency off: only raw PCM is used. Copyright (C) 1997-2026 Sam Lantinga.
 
+LZMA SDK 26.06 - public domain (Igor Pavlov)
+  The LZMA and LZMA2 decoders (third_party/lzma), linked statically, read the compressed data of GOG.com's Inno Setup
+  installers during an import. https://github.com/ip7z/7zip commit d3296e39e1f1f92c7b41c0c3848e65640428d42d.
+
 LLVM libc++ and libunwind - Apache License 2.0 with LLVM Exceptions (libc++-LLVM-Apache-2.0.txt)
   C++ runtime of the MSYS2 CLANG64 toolchain the executables are built with.
 

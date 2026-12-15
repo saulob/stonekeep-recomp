@@ -31,4 +31,5 @@ checksum is written; the AppImage check also rejects any ELF that needs a glibc 
 Debug information goes to `dist/<name>-symbols`, which is never packaged. `packaging/linux/` holds the AppImage's `AppRun`,
 desktop entry, the Ubuntu 20.04 build environment (`ci-deps.sh`) and a manual smoke test; `patches/appimage-runtime/` pins
 the AppImage runtime (type2-runtime with the extract-and-run fallback when FUSE is missing). Names come from
-`config/release.json`, the version from `VERSION`. Nothing is uploaded or published by any of them; see docs/LINUX.md.
+`config/release.json`, the version from `VERSION`. With `-SkipBuild` (`--skip-build`) the scripts ask Ninja for the Release build's
+pending work and refuse to package when there is any; on Windows the staged program must also be the Release build's. Nothing is uploaded or published by any of them; see docs/LINUX.md.

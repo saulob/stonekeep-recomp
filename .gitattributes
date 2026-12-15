@@ -1,3 +1,4 @@
+assets/translations/*.txt text eol=lf
 assets/translations/*.video.txt whitespace=-blank-at-eol
 
 # Read by Linux shells and tools, which fail on CRLF.

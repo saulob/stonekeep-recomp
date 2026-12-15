@@ -643,12 +643,12 @@ private:
         if (!picked.empty()) SourceChosen(sk::PathFromUtf8(picked));
     }
 
-    void Refuse(const std::string& title, const std::string& text) {
+    void Refuse(const std::string& title, const std::string& text, const std::string& selected = {}) {
         failure_title_ = title;
-        failure_text_ = text;
+        failure_text_ = selected.empty() ? text : sk::TrFormat("Selected: %s", selected.c_str()) + "\n" + text;
         notice_title_.clear();
         notice_text_.clear();
-        sk::Log().Warn(title + ": " + text);
+        sk::Log().Warn(title + ": " + (selected.empty() ? "" : "Selected: " + selected + " | ") + text);
     }
 
     void Notice(const std::string& title, const std::string& text) {
@@ -714,7 +714,7 @@ private:
             return;
         }
         if (ready.empty()) {
-            Refuse(RefusalTitle(result), sk::TrFormat("Selected: %s", search_source_.c_str()) + "\n" + sk::DescribeNoInstallation(result));
+            Refuse(RefusalTitle(result), sk::DescribeNoInstallation(result), search_source_);
             return;
         }
         offered_.clear();
@@ -768,6 +768,7 @@ private:
             options.patch = patch;
             options.cd_only = cd_only;
             options.destination = destination;
+            options.game_running = [] { return sk::GameRunning(); };
             sk::ImportResult result = sk::ImportGame(
                 options,
                 [&task](long long done, long long total, const std::string& current) {
@@ -798,8 +799,7 @@ private:
                 Notice(sk::Tr("Import cancelled"), sk::Tr("Search cancelled. Nothing was changed."));
                 launcher_->SetStatus(sk::Tr("Search cancelled. Nothing was changed."), 6.0);
             } else {
-                Refuse("The search failed", sk::TrFormat("Selected: %s", search_source_.c_str()) + "\n" +
-                                                (error.empty() ? "The source could not be searched" : error));
+                Refuse("The search failed", error.empty() ? "The source could not be searched" : error, search_source_);
             }
             found_.reset();
             return;
@@ -823,7 +823,7 @@ private:
             break;
         case trg::Task::State::kFailed:
             Recheck();
-            Refuse("Import failed", sk::TrFormat("Selected: %s", search_source_.c_str()) + "\n" + error);
+            Refuse("Import failed", error, search_source_);
             sk::Log().Error("import failed: " + error);
             launcher_->SetStatus(sk::TrFormat("Import failed: %s", sk::TrMessage(error).c_str()), 8.0);
             break;

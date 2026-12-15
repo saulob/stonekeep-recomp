@@ -47,6 +47,7 @@ struct ImportOptions {
     std::function<std::error_code(const std::filesystem::path& from, const std::filesystem::path& to)> rename;
     int rename_attempts = 50;  // a rename the system refuses as busy is retried: a scanner holds new files for a moment
     int rename_pause_ms = 200;
+    std::function<bool()> game_running;  // an import is refused while it says a game session is using the installations
 };
 
 using ImportProgress = std::function<void(long long done, long long total, const std::string& current)>;
@@ -66,6 +67,7 @@ struct ImportResult {
     long long files = 0;
     long long bytes = 0;
     std::filesystem::path installed_path;
+    bool busy = false;  // refused: another import holds the lock of the prepared folder
     std::string transaction;  // what a failed swap of the installation did, for the log; empty otherwise
 };
 

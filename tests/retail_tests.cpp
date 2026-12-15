@@ -5,6 +5,8 @@
 #undef NDEBUG
 #endif
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -13,13 +15,18 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #include "core/cd_install.h"
 #include "core/discovery.h"
+#include "core/file_lock.h"
 #include "core/game_version.h"
 #include "core/inflate.h"
 #include "core/ini.h"
@@ -34,6 +41,12 @@
 #include "inno_builder.h"
 #include "support/test_isolation.h"
 #include "support/zip_fixture.h"
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -1314,10 +1327,15 @@ bool CanBeRenamed(const fs::path& folder) {
     return !ec;
 }
 
+bool ImportLockGone(const fs::path& destination) {
+    std::error_code ec;
+    return !fs::exists(destination.parent_path() / "import.lock", ec);
+}
+
 bool Settled(const fs::path& out, const fs::path& destination) {
     fs::path backup = destination;
     backup += ".old";
-    return EntriesIn(out / "staging") == 0 && !fs::exists(backup) && CanBeRenamed(destination);
+    return EntriesIn(out / "staging") == 0 && !fs::exists(backup) && CanBeRenamed(destination) && ImportLockGone(destination);
 }
 
 // The launcher's own sequence: a first import, then a search of a disc with four installers whose candidates stay offered
@@ -1460,6 +1478,16 @@ void TestSwapFailures(const Temp& temp) {
         CHECK(result.ok && !fs::exists(backup) && Settled(out, destination));
         CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress");
     }
+    {   // a backup is kept while the installation beside it cannot be verified
+        const std::string manifest = Read(destination / "install.ini");
+        Write(destination / "install.ini", "[install]\nversion=another\n");
+        Write(backup / "left-over", "the previous generation");
+        const sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
+        CHECK(!result.ok && Contains(result.transaction, "step=cleanup") && Contains(result.error, "ending in .old"));
+        CHECK(Read(backup / "left-over") == "the previous generation" && EntriesIn(out / "staging") == 0);
+        Write(destination / "install.ini", manifest);
+        CHECK(sk::ImportGame(options, nullptr, nullptr).ok && !fs::exists(backup) && Settled(out, destination));
+    }
 #ifdef _WIN32
     {   // a file another program holds open inside the installation blocks the rename on Windows
         before = Snapshot(destination);
@@ -1474,6 +1502,303 @@ void TestSwapFailures(const Temp& temp) {
         CHECK(sk::ImportGame(options, nullptr, nullptr).ok && Settled(out, destination));
     }
 #endif
+}
+
+// A process of its own, started from this executable.
+class ChildProcess {
+public:
+    explicit ChildProcess(const std::vector<std::string>& arguments) {
+#ifdef _WIN32
+        std::wstring module(32768, L'\0');
+        module.resize(GetModuleFileNameW(nullptr, module.data(), static_cast<DWORD>(module.size())));
+        std::wstring command = L"\"" + module + L"\"";
+        for (const std::string& argument : arguments) command += L" \"" + sk::PathFromUtf8(argument).wstring() + L"\"";
+        STARTUPINFOW startup{};
+        startup.cb = sizeof(startup);
+        PROCESS_INFORMATION process{};
+        if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process)) {
+            process_ = process.hProcess;
+            CloseHandle(process.hThread);
+        }
+#else
+        pid_ = fork();
+        if (pid_ == 0) {
+            std::vector<char*> argv{const_cast<char*>("stonekeep-retail-tests")};
+            for (const std::string& argument : arguments) argv.push_back(const_cast<char*>(argument.c_str()));
+            argv.push_back(nullptr);
+            execv("/proc/self/exe", argv.data());
+            _exit(127);
+        }
+#endif
+    }
+    // The exit code, or -1 when the process is still running after the limit.
+    int Wait(int milliseconds) {
+#ifdef _WIN32
+        if (!process_ || WaitForSingleObject(process_, static_cast<DWORD>(milliseconds)) != WAIT_OBJECT_0) return -1;
+        DWORD code = 0;
+        GetExitCodeProcess(process_, &code);
+        CloseHandle(process_);
+        process_ = nullptr;
+        return static_cast<int>(code);
+#else
+        for (int waited = 0; pid_ > 0 && waited <= milliseconds; waited += 10) {
+            int status = 0;
+            if (waitpid(pid_, &status, WNOHANG) == pid_) {
+                pid_ = -1;
+                return WIFEXITED(status) ? WEXITSTATUS(status) : -2;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+        return -1;
+#endif
+    }
+    void Kill() {
+#ifdef _WIN32
+        if (process_) {
+            TerminateProcess(process_, 1);
+            WaitForSingleObject(process_, 10000);
+            CloseHandle(process_);
+            process_ = nullptr;
+        }
+#else
+        if (pid_ > 0) {
+            kill(pid_, SIGKILL);
+            waitpid(pid_, nullptr, 0);
+            pid_ = -1;
+        }
+#endif
+    }
+    ~ChildProcess() { Kill(); }
+    ChildProcess(const ChildProcess&) = delete;
+    ChildProcess& operator=(const ChildProcess&) = delete;
+
+private:
+#ifdef _WIN32
+    HANDLE process_ = nullptr;
+#else
+    pid_t pid_ = -1;
+#endif
+};
+
+// The processes agree through files: each side waits for the other's file, with a limit.
+bool WaitForFile(const fs::path& path, int milliseconds = 60000) {
+    std::error_code ec;
+    for (int waited = 0; waited <= milliseconds; waited += 5) {
+        if (fs::exists(path, ec)) return true;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return false;
+}
+
+// An import that stops, with the installation moved aside and the new one staged, until the parent lets it commit.
+int RunPausedImport(char** arguments) {
+    const fs::path selection = sk::PathFromUtf8(arguments[0]);
+    const std::string edition = arguments[1];
+    const fs::path out = sk::PathFromUtf8(arguments[2]);
+    const fs::path ready = sk::PathFromUtf8(arguments[3]);
+    const fs::path go = sk::PathFromUtf8(arguments[4]);
+    const std::vector<sk::Candidate> offered = Offer(selection);
+    const sk::Candidate* candidate = WithEdition(offered, edition);
+    if (!candidate) return 20;
+    sk::ImportOptions options = OptionsFor(out, edition, *candidate);
+    const fs::path destination = options.destination;
+    options.rename = [&](const fs::path& from, const fs::path& to) {
+        if (to.filename() == destination.filename() && from.filename().string().rfind("install-", 0) == 0) {
+            std::ofstream(ready).put('x');
+            if (!WaitForFile(go)) return std::make_error_code(std::errc::timed_out);
+        }
+        std::error_code ec;
+        fs::rename(from, to, ec);
+        return ec;
+    };
+    return sk::ImportGame(options, nullptr, nullptr).ok ? 0 : 21;
+}
+
+class LockGate {
+public:
+    void Open() {
+        {
+            std::lock_guard<std::mutex> guard(mutex_);
+            open_ = true;
+        }
+        changed_.notify_all();
+    }
+    bool Wait() {
+        std::unique_lock<std::mutex> guard(mutex_);
+        return changed_.wait_for(guard, std::chrono::seconds(20), [&] { return open_; });
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable changed_;
+    bool open_ = false;
+};
+
+std::set<std::string> NamesIn(const fs::path& folder) {
+    std::set<std::string> names;
+    std::error_code ec;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) names.insert(it->path().filename().string());
+    return names;
+}
+
+// The lock is a file only its holder removes: whoever opened it before the removal never shares a path with a later holder.
+void TestFileLock(const Temp& temp) {
+    const fs::path path = temp.Dir("file-lock") / "prepared" / "import.lock";
+    {
+        sk::FileLock first(path);
+        sk::FileLock second(path);
+        CHECK(first.held() && !second.held() && second.busy());
+    }
+    std::error_code ec;
+    CHECK(!fs::exists(path, ec));
+
+    LockGate a_held, a_release, a_released, b_opened, b_resume, b_done, c_held, c_release;
+    bool a_ok = false, b_ok = true, c_ok = false;
+    std::atomic<int> opens{0};
+    std::thread a([&] {
+        {
+            sk::FileLock lock(path);
+            a_ok = lock.held();
+            a_held.Open();
+            a_release.Wait();
+        }
+        a_released.Open();
+    });
+    CHECK(a_held.Wait());
+    std::thread b([&] {
+        sk::FileLock lock(path, [&] {
+            if (opens++ == 0) {
+                b_opened.Open();
+                b_resume.Wait();
+            }
+        });
+        b_ok = lock.held();
+        b_done.Open();
+        c_release.Wait();
+    });
+    CHECK(b_opened.Wait());
+    a_release.Open();
+    CHECK(a_released.Wait());
+    std::thread c([&] {
+        sk::FileLock lock(path);
+        c_ok = lock.held();
+        c_held.Open();
+        b_resume.Open();
+        b_done.Wait();
+        c_release.Open();
+    });
+    c.join();
+    a.join();
+    b.join();
+    CHECK(a_ok && c_ok && !b_ok);
+    {
+        sk::FileLock later(path);
+        CHECK(later.held());
+    }
+    CHECK(!fs::exists(path, ec));
+}
+
+// Two processes import into one prepared folder: the second is refused before it touches anything, an interrupted
+// import is settled only when nobody holds the lock, and the player's saves and the previous installation survive.
+void TestImportLock(const Temp& temp) {
+    const fs::path selection = temp.Dir("lock-selection");
+    BuildRetailRoot(selection / "install");
+    WriteDiscs(selection, true, false);
+    const fs::path gog = temp.Dir("lock-gog");
+    BuildGogRoot(gog);
+    const std::vector<sk::Candidate> retail = Offer(selection);
+    const std::vector<sk::Candidate> english = Offer(gog);
+    const sk::Candidate* candidate = WithEdition(retail, "t-retail");
+    const sk::Candidate* other = WithEdition(english, "t-gog");
+    CHECK(candidate && other);
+    if (!candidate || !other) return;
+    const fs::path out = temp.Dir("lock-out");
+    const sk::ImportOptions options = OptionsFor(out, "t-retail", *candidate);
+    const sk::ImportOptions other_options = OptionsFor(out, "t-gog", *other);
+    const fs::path destination = options.destination;
+    const fs::path prepared = destination.parent_path();
+    fs::path backup = destination;
+    backup += ".old";
+    CHECK(sk::ImportGame(options, nullptr, nullptr).ok && Settled(out, destination));
+    Write(destination / "savegame" / "GAME01" / "SAVE", "progress");
+    Write(destination / "CONFIG", "settings");
+    auto before = Snapshot(destination);
+    const fs::path flags = temp.Dir("lock-flags");
+
+    const auto pause = [&](int round, fs::path* go) {
+        const fs::path ready = flags / ("ready" + std::to_string(round));
+        *go = flags / ("go" + std::to_string(round));
+        auto child = std::make_unique<ChildProcess>(std::vector<std::string>{
+            "--import-paused", sk::PathToUtf8(selection), "t-retail", sk::PathToUtf8(out), sk::PathToUtf8(ready), sk::PathToUtf8(*go)});
+        const bool paused = WaitForFile(ready);
+        CHECK(paused);
+        return child;
+    };
+    const auto lock_free = [&] {
+        for (int waited = 0; waited < 10000; waited += 20) {
+            if (sk::FileLock(prepared / "import.lock").held()) return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        return false;
+    };
+
+    {   // paused between the two renames: the installation is in .old and nothing is at its place
+        fs::path go;
+        const auto child = pause(1, &go);
+        const auto staged = Snapshot(out / "staging");
+        const auto names = NamesIn(prepared);
+        CHECK(!fs::exists(destination) && Snapshot(backup) == before && staged.size() > 0);
+
+        const sk::ImportResult same = sk::ImportGame(options, nullptr, nullptr);
+        CHECK(!same.ok && same.busy && Contains(same.error, "Another import or reinstallation is running"));
+        const sk::ImportResult different = sk::ImportGame(other_options, nullptr, nullptr);
+        CHECK(!different.ok && different.busy && !fs::exists(other_options.destination));
+        CHECK(!fs::exists(destination) && Snapshot(backup) == before && Snapshot(out / "staging") == staged &&
+              NamesIn(prepared) == names);
+
+        Write(go, "go");
+        CHECK(child->Wait(60000) == 0);
+        CHECK(Settled(out, destination) && sk::ValidateInstalled(destination).version_id == "t-retail");
+        CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress" && Read(destination / "CONFIG") == "settings");
+        CHECK(lock_free());
+        before = Snapshot(destination);
+    }
+    {   // the other edition goes in once the lock is free
+        CHECK(sk::ImportGame(other_options, nullptr, nullptr).ok && ImportLockGone(destination));
+        CHECK(sk::ValidateInstalled(other_options.destination).version_id == "t-gog" && sk::ValidateInstalled(destination).ok);
+    }
+    {   // the process dies mid-transaction: the lock goes with it, and the next import settles .old and keeps the saves
+        fs::path go;
+        auto child = pause(2, &go);
+        child->Kill();
+        CHECK(lock_free() && ImportLockGone(destination));
+        CHECK(!fs::exists(destination) && Snapshot(backup) == before && NamesIn(out / "staging").size() == 1);
+        const sk::ImportResult next = sk::ImportGame(options, nullptr, nullptr);
+        CHECK(next.ok && !next.busy && !fs::exists(backup) && ImportLockGone(destination));
+        CHECK(sk::ValidateInstalled(destination).version_id == "t-retail");
+        CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress" && Read(destination / "CONFIG") == "settings");
+        std::error_code ec;
+        for (const std::string& name : NamesIn(out / "staging")) fs::remove_all(out / "staging" / name, ec);
+        CHECK(Settled(out, destination));
+    }
+    {   // a game session in use refuses the import and changes nothing
+        const auto installed = Snapshot(destination);
+        sk::ImportOptions running = options;
+        running.game_running = [] { return true; };
+        const sk::ImportResult result = sk::ImportGame(running, nullptr, nullptr);
+        CHECK(!result.ok && !result.busy && Contains(result.error, "The game is running"));
+        CHECK(Snapshot(destination) == installed && Settled(out, destination));
+    }
+    {   // a lock that cannot be taken refuses it too
+        const auto installed = Snapshot(destination);
+        fs::create_directory(prepared / "import.lock");
+        const sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
+        std::error_code ec;
+        fs::remove(prepared / "import.lock", ec);
+        CHECK(!result.ok && !result.busy && Contains(result.error, "lock could not be taken"));
+        CHECK(Snapshot(destination) == installed && Settled(out, destination));
+        CHECK(sk::ImportGame(options, nullptr, nullptr).ok && Settled(out, destination));
+    }
 }
 
 // The "Preinstalled" ZIP: the installation and a CD folder as siblings, the CD itself an image the DOSBox configuration
@@ -1529,7 +1854,8 @@ void TestPreinstalledArchive(const Temp& temp) {
 
 }
 
-int main() {
+int main(int argc, char** argv) {
+    if (argc == 7 && std::string_view(argv[1]) == "--import-paused") return RunPausedImport(argv + 2);
     isolation::TestTemporaryRoot isolated("stonekeep-retail", STONEKEEP_SOURCE_DIR);
     const fs::path catalog = fs::temp_directory_path() / "stonekeep_retail_catalog.ini";
     {
@@ -1563,6 +1889,8 @@ int main() {
         TestReimportKeepsSaves(temp);
         TestConsecutiveImports(temp);
         TestSwapFailures(temp);
+        TestFileLock(temp);
+        TestImportLock(temp);
         TestPreinstalledArchive(temp);
         TestInstallerFiles();
         TestCdAlone(temp);

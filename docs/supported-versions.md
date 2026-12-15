@@ -14,6 +14,7 @@ releases. The catalog is `config/game_versions.ini`; how a folder is searched is
 | GOG.com French | French / English | `CD\DATA\SK.EXE` | 1,216,333 | `61fb6be3...483dcb09` | README 1.05, executable 1.3 | supported |
 | GOG.com German | German / German | `CD\DATA\SK.EXE` | 1,201,945 | `dc729e4f...5b772416` | README 1.1, executable 1.3 | supported |
 | GOG.com Brazilian Portuguese | Brazilian Portuguese / English | `CD\DATA\SK.EXE` | 1,214,833 | `e9def6e1...c1a79acd` | README 1.05, executable 1.3 | supported |
+| Russian v1.05, an unofficial third-party compilation ([details](#russian)) | English / Russian | `CD\DATA\SK.EXE` of its CD | 1,203,009 | `a9ef6071...eba1d63a` | 1.05 | supported: its ISO |
 | Interplay's official patch 1.2 (`SK_P12.ZIP`, 5 January 1996) | - | `PATCH\SK_V12.EXE` | 1,203,449 | `5517ddeb...cdbdddd2` | 1.2 | optional |
 
 The full hashes are in the catalog. GOG.com English's `SK.EXE` is byte for byte the patch's `SK_V12.EXE`. The four GOG.com

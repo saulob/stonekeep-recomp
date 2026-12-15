@@ -4,11 +4,28 @@
 DOS/4GW executable is translated to C ahead of time and compiled into a native program. No DOSBox, no CPU emulator, and
 on Linux no Wine or Proton.
 
-**No game files are included.** You need your own copy of Stonekeep: GOG.com English, French, German or Brazilian
-Portuguese, or the retail CD-ROM 1.05, installed or not: its ISO or BIN/CUE image or a copy of the CD's files is enough,
-and the hard-disk files are made from the CD as its installer makes them. Interplay's official patch 1.2 (`SK_P12.ZIP`)
-is not needed: the import makes its two script corrections from the CD's own scripts.
-The launcher imports your copy beside the program and never changes the original.
+**No game files are included.** You need your own copy of Stonekeep. The launcher imports it beside the program and never
+changes the original. It reads a folder (an installation, a CD's files or a folder of installers), an ISO, a BIN/CUE
+pair, a ZIP archive or a GOG.com offline installer directly: nothing is mounted, extracted by hand or run, and installers
+are read, never started. A retail CD works with or without an installation, and its hard-disk files are made from the CD
+as its installer makes them.
+
+## Supported editions
+
+| Edition | Text / voices | Version in the catalog |
+| --- | --- | --- |
+| GOG.com English | English / English | 1.2 |
+| Retail CD-ROM, English (1995) | English / English | 1.05 |
+| GOG.com French | French / English | 1.05 |
+| GOG.com German | German / German | 1.1 |
+| GOG.com Brazilian Portuguese | Brazilian Portuguese / English | 1.05 |
+| Russian v1.05, an unofficial third-party compilation | English / Russian | 1.05 |
+
+Every edition plays the same recompiled code, that of Interplay's 1.2 executable, over its own data, text and voices; each is
+recognised by its own executable. The two script corrections of Interplay's 1.2 patch that the 1995 retail data lacks (Dombur
+and Wahooka) are made by the import from the CD's own scripts, so the patch archive (`SK_P12.ZIP`) is not needed. The GOG.com
+editions already hold them. Versions, hashes and differences:
+[supported-versions.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/supported-versions.md).
 
 The program itself contains code translated from the 1.2 executable, that executable's code and initial data, and the
 game's text and fonts for the four text languages. They remain the property of their owner.
@@ -51,33 +68,30 @@ Releases page. The Windows program is `stonekeep.exe` inside the ZIP; the Linux 
 
 ## Highlights
 
-- **Play** offers **Import Game File or Folder...**: a file (ISO, BIN, CUE, ZIP or GOG.com installer) or a folder
-  (installed copies, CD directories, folders of installers). ZIP files and images may hold a full installation, CD
-  files, images or GOG.com installers, which are read without being started. The outcome is shown at the top of the
-  page.
-- The [Russian v1.05](supported-versions.md#russian) edition, with its English text and Russian dubbing.
-
+- **Direct import**: **Import Game File or Folder...** on the Play page takes a file (ISO, BIN, CUE, ZIP or GOG.com
+  installer) or a folder (installed copies, CD directories, folders of installers). ZIP files and images may hold a full
+  installation, CD files, images or installers, even one inside another. An image with several installers offers each
+  edition it holds, an installed edition can be reinstalled, and the outcome shows at the top of the page. The new
+  copy is built in a staging folder, checked, and only then replaces the old one, which stays in place if anything fails;
+  saves and settings are kept.
 - **Native Windows x64** and **native Linux x86_64** programs, with **experimental Steam Deck support**, from the static
   recompilation of the 1.2 executable shared by every supported release.
-- **Every supported GOG edition** (English, French, German, Brazilian Portuguese), each recognised by its own executable
-  and without its `PATCH` folder, and the **retail CD-ROM** (installed, with its ISO, BIN/CUE or CD files, or the CD
-  alone; the official patch is optional), several editions side by side.
+- **Six editions**, side by side, as in the table above; the official patch is optional.
 - **Enhanced Renderer** (optional): the dungeon composed on the GPU at up to the 4:3 picture of 4K.
 - **Picture**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, Letterbox or Stretch, Nearest
   Neighbor, Bilinear and Sharp filters, Integer scaling and Vivid color.
 - **Enhanced video playback**: softened codec blocks, smoothed dither and subtitles in four languages.
 - **Modern audio**: SDL3 mixing with a peak limiter, and the game's music through FluidSynth.
 - **Controller support** with rebindable buttons, on Windows and Linux.
-- **Languages**: game text in English, Brazilian Portuguese, French or German; the program's own interface in Brazilian
-  Portuguese with Portuguese game text and in English otherwise.
+- **Languages**: the game text is the edition's own (**Original**), or English, Português (Brasil), Français or Deutsch;
+  voices and movies stay with the edition. The program's own interface (launcher, F10 menu, map, objectives, Save Editor)
+  is in Brazilian Portuguese when the game text is, and in English otherwise; it has no separate language setting.
 - **Quality of life**: the F10 menu in game, Skip Dialogue, enemy health bars, frame counter, and portable `game/`,
   `user/` and `logs/` beside the program.
 - **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, Off by default.
 - **Campaign GPS**: compass, minimap, waypoints and a Map & Objectives panel (F1) that point to the next action.
 - **Save Editor** for attributes, skills, HP and the floor, with a full backup of the slot before every change. It
   imports slots from an original installation and converts the localized releases' 1.3 saves to 1.05.
-- **Localization**: English, Português (Brasil), Français and Deutsch for the game text and the program, with any
-  imported release.
 - **Bug reporting**: one privacy-filtered log per report, a preview of everything sent, nothing sent before you press
   Send.
 - **Automatic Updates** (see below).
@@ -99,21 +113,22 @@ This release has no newer release to update to: the first real update will be to
 
 ## Validation
 
-The recorded results below cover the earlier five editions. Direct selection and the
-Russian edition still need native builds, headless tests and manual checks on Windows and Linux.
-
 | System | Test group | Result |
 | --- | --- | --- |
-| Windows 11 x64 | Headless suite: C++ suites, 301 Python tests, Bug Report Worker tests | Pass (43 Python tests skipped: they need gameplay captures or Linux) |
-| Windows and Linux | Import of thirteen real sources: the four GOG installations and their `CD` folders, the installed retail CD with its ISO, the retail BIN/CUE with and without `SK_P12.ZIP`, and the retail ISO and BIN/CUE alone | Pass: 13/13 on each platform, 14 checks per source, identical SHA-256 manifests on Windows and Linux, originals untouched |
-| Windows and Linux | An update and a rolled-back update over each of the thirteen imports, with synthetic releases | Pass: 13/13 on each platform, every imported file unchanged |
-| Windows 11 x64 | Updater in the launcher, by hand: development build, simulated 0.1.1 served locally (check, download, verification, helper, restart) | Pass |
+| Windows 11 x64 and Linux (WSL, Ubuntu) | Self-contained headless suite (`tools\test.ps1 -Full`): C++ suites, Python tests, Bug Report Worker tests; every fixture is generated by the tests | To be recorded on the release candidate |
+| Windows and Linux | Import of thirteen real sources: the four GOG installations and their `CD` folders, the installed retail CD with its ISO, the retail BIN/CUE with and without `SK_P12.ZIP`, and the retail ISO and BIN/CUE alone | Pass: 13/13 on each platform, identical SHA-256 manifests, originals untouched |
+| Windows | Import by hand of a GOG.com installer with its `.bin`, an ISO holding four GOG.com installers, a reinstallation, and the retail CD image | Imported; a ZIP without its CD image was refused with the reason |
+| Windows and Linux | An update and a rolled-back update over each of the thirteen imports, with synthetic releases | Pass: 13/13 on each platform |
+| Windows 11 x64 | Updater in the launcher, by hand: simulated 0.1.1 served locally | Pass |
 | Windows | An update from a published GitHub release | Not done: it needs a release after this one |
-| Linux desktop, Steam Deck | The updater in the launcher | Pending manual validation |
-| Windows, Linux desktop, Steam Deck | The running game, picture, sound and controllers | Pending manual validation |
+| Linux desktop, Steam Deck | The launcher, the updater and the running game | Pending manual validation |
+| Windows, Linux desktop, Steam Deck | The running game, picture, sound and controllers of every edition | Pending manual validation |
 
-The automated tests run without a window, a sound device or a controller, on test builds rather than on the downloads.
-The game itself is played by hand.
+The automated tests run without a window, a sound device or a controller, on test builds rather than on the downloads, and
+synthetic fixtures prove the importer's rules, not that a real release is accepted. The game itself is played by hand.
+Importing an edition does not mean it has been played through: the localized editions and games imported from a CD alone
+have been imported and checked, not played end to end, and the Russian edition has not been imported from its real ISO on
+either platform yet.
 
 ## Known limitations
 
@@ -123,7 +138,10 @@ The game itself is played by hand.
 - Saves written by the localized releases' own executables (save version 1.3) are converted to 1.05 by changing their
   version mark; their save routines match the 1.2 ones, but no real 1.3 save was available and loading a converted save
   has not been tested in the running game.
-- A game imported from the CD alone passes the automated checks with the real CDs, but has not been played.
+- A game imported from the CD alone passes the automated checks with the real CDs, but has not been played. The same
+  holds for the localized editions and the Russian edition, which play the 1.2 code over their own data.
+- Importing from installers, ZIP files and disc images has been tried with real files by hand on Windows only; Linux is
+  covered by headless tests.
 - The Linux build and the Steam Deck support are **experimental**. Their state, feature by feature, is in
   [LINUX_PARITY.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.0/docs/LINUX_PARITY.md); nothing there is marked verified without a recorded run.
 - On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen.

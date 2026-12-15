@@ -134,6 +134,11 @@ symbols=$dist/$name-symbols
 step "Stonekeep Recompiled $version - Linux AppImage (local only)"
 ((skip_build)) || "$root/tools/build.sh" --release --skip-lift
 [[ -x $program ]] || die "Missing $program (run without --skip-build)"
+if ((skip_build)); then
+    command -v ninja >/dev/null || die 'ninja is needed to check that the Release build is current.'
+    if ! pending=$(ninja -C "$build_dir" -n stonekeep 2>&1); then die 'The pending work of the Release build could not be read.'; fi
+    grep -qE '^\[[0-9]+/[0-9]+\]' <<<"$pending" && die 'The Release build has pending work: its inputs changed after it was built (run without --skip-build).'
+fi
 grep -qsx 'CMAKE_BUILD_TYPE:STRING=Release' "$build_dir/CMakeCache.txt" ||
     die 'The program must be built in Release configuration (run without --skip-build).'
 [[ $program -nt $root/VERSION ]] || die "$program is older than VERSION: build again so the packaged version is the program's"

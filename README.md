@@ -40,7 +40,8 @@
 - **Quality of life**: an in-game settings menu (F10), Skip Dialogue, enemy health bars and a frame counter
 - **Four text languages**: English, Brazilian Portuguese, French and German. See
   [Supported languages](#supported-languages)
-- **Every GOG.com edition and the retail CD-ROM**, kept side by side by the **TRG launcher**
+- **Six editions**: every GOG.com edition, the retail CD-ROM and an unofficial Russian compilation, kept side by side by the
+  **TRG launcher**. See [What you need](#what-you-need)
 - **Automatic updates** on Windows and in the Linux AppImage. See [Automatic updates](#automatic-updates)
 - **Bug Report** in the launcher, with a preview of exactly what is sent. See [Bug Report](#bug-report)
 - **Portable**: the game copy, saves, settings and logs stay beside the program
@@ -65,7 +66,7 @@
 | Retail CD-ROM (1995, version 1.05), installed | the installation and its CD: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
 | Retail CD-ROM (1995, version 1.05), not installed | the CD alone: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
 | GOG.com installers | the offline installer (`setup_stonekeep_*.exe` with its `-1.bin`), or an ISO or BIN/CUE holding installers | Yes | Yes |
-| Russian (1.05) | its ISO (`STONEKEEP.RUS.WINDOWS7.iso`) | Yes | Yes |
+| Russian v1.05, an unofficial third-party compilation | its ISO (`STONEKEEP.RUS.WINDOWS7.iso`): English text with Russian voices | Yes | Yes |
 
 On **Play**, open **Import Game File or Folder...**. Choose **Import Game File** for an ISO, BIN, CUE, ZIP or GOG.com
 installer (EXE), or **Import Game Folder** for an installation or a folder holding CDs or installers. A ZIP can contain
@@ -73,8 +74,8 @@ the complete installation, CD files, an ISO, a BIN/CUE pair or the installers. K
 the file that names it. No mounting, manual extraction or installer run is needed: GOG.com installers (Inno Setup 5.5 and
 5.6, including the 2012 one that carries its CD as `STONKEEP.GOG`, imported as GOG.com English) are read, never started. The result of an
 import (the edition added or reinstalled, or why nothing could be imported) shows at the top of the Play page.
-Direct file import, the installers and the [Russian edition](docs/supported-versions.md#russian) await validation on
-both platforms.
+Direct file import and the installers have been tried by hand on Windows with real files; they and the
+[Russian edition](docs/supported-versions.md#russian) still await full validation on both platforms.
 
 For an installed retail copy, keep the image or the CD's files in the same folder tree as the folder you choose. Interplay's patch
 `SK_P12.ZIP` is not needed; when it is there it is used only for a script the import cannot make from the CD.
@@ -370,12 +371,14 @@ pacman -S --needed mingw-w64-clang-x86_64-toolchain mingw-w64-clang-x86_64-cmake
 py -3 -m pip install -r tools\requirements.txt
 .\tools\build.ps1                          # finds SK.EXE, generates the C when needed, builds, stages build\stage
 .\tools\build.ps1 -Configuration Release   # build\cmake\clang64-release
-.\tools\test.ps1                           # the importer focus and the quick shared checks; -Full runs every headless test (and the Linux ones in WSL), -Verbose prints every line
+.\tools\test.ps1                           # the importer focus and the quick shared checks
+.\tools\test.ps1 -Full                     # every self-contained group in parallel lanes, then the Linux groups in WSL when available
+.\tools\test.ps1 -FullSequential           # the same groups one at a time, to diagnose a failure
 .\tools\package-release.ps1                # dist\: the Windows ZIP, then the AppImage in WSL
 ```
 
 `-GamePath` (or `STONEKEEP_GAME`) points at an installation. Linux uses `bash tools/build.sh` and `bash tools/test.sh`
-on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The tests need no game file: [docs/TESTING.md](docs/TESTING.md) lists
+(`--full`, `--full-sequential`) on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The tests need no game file: [docs/TESTING.md](docs/TESTING.md) lists
 the commands (`-Full`, `--full`, focus areas) and the optional validation with real editions. The known executable is identified by SHA-256; an unknown one is
 refused instead of being lifted on assumptions. The lift and the analysis tools are described in
 [docs/reverse-engineering.md](docs/reverse-engineering.md) and [docs/bringup.md](docs/bringup.md).

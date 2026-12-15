@@ -13,6 +13,7 @@
 
 #include "core/cd_install.h"
 #include "core/discovery.h"
+#include "core/file_lock.h"
 #include "core/ini.h"
 #include "core/log.h"
 #include "core/paths.h"
@@ -185,6 +186,13 @@ constexpr const char* kKept = "Close any program that is using the game folder a
 constexpr const char* kInBackup =
     "Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.";
 
+constexpr const char* kImportBusy = "Another import or reinstallation is running. Wait for it to finish, then try again.";
+constexpr const char* kLockUnavailable = "The import cannot be started because its lock could not be taken. Check that the game folder can be written to.";
+constexpr const char* kGameInUse = "The game is running. Close it before importing.";
+
+constexpr const char* kUnverified =
+    "The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.";
+
 bool IsBusy(const std::error_code& ec) {
 #ifdef _WIN32
     return ec.value() == 5 || ec.value() == 32 || ec.value() == 33 || ec == std::errc::permission_denied;  // Win32 access denied, sharing and lock violations
@@ -254,6 +262,11 @@ bool SettleBackup(const ImportOptions& options, const std::filesystem::path& des
         }
         Log().Warn("import transaction: the installation of an interrupted import was restored from " + PathToUtf8(previous));
         return true;
+    }
+    if (!ValidateInstalled(destination).ok) {
+        Fail(result, "cleanup", "verify", previous, destination, {}, 0,
+             std::string("cannot remove the backup of an earlier import. ") + kUnverified, "none", "kept-in-backup");
+        return false;
     }
     if (!RemoveBackup(options, previous, destination.parent_path())) {
         Fail(result, "cleanup", "remove", previous, {}, std::make_error_code(std::errc::device_or_resource_busy), options.rename_attempts,
@@ -392,6 +405,18 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
             result.error = "Cannot replace game files inside an original installation.";
             return result;
         }
+    }
+    const FileLock lock(destination.parent_path() / "import.lock");
+    if (!lock.held()) {
+        result.busy = lock.busy();
+        result.error = lock.busy() ? kImportBusy : kLockUnavailable;
+        Log().Warn(std::string("import refused: ") + (lock.busy() ? "the import lock is held by another process" : "the import lock cannot be taken") +
+                   " (" + PathToUtf8(destination.parent_path() / "import.lock") + ")");
+        return result;
+    }
+    if (options.game_running && options.game_running()) {
+        result.error = kGameInUse;
+        return result;
     }
     if (!SettleBackup(options, destination, previous, &result)) return result;
     if (!EnsureDirectory(staging_root, &error)) {

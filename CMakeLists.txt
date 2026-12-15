@@ -60,7 +60,7 @@ file(CONFIGURE OUTPUT "${STONEKEEP_TRANSLATION_LIST}" CONTENT "${STONEKEEP_TRANS
 set(STONEKEEP_TRANSLATION_SOURCE "${CMAKE_BINARY_DIR}/generated/translation_data.cpp")
 add_custom_command(OUTPUT "${STONEKEEP_TRANSLATION_SOURCE}"
     COMMAND ${CMAKE_COMMAND} -DINPUT_LIST=${STONEKEEP_TRANSLATION_LIST} -DOUTPUT=${STONEKEEP_TRANSLATION_SOURCE}
-            -DSYMBOL=kTranslationFiles -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+            -DSYMBOL=kTranslationFiles -DNORMALIZE_EOL=ON -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
     DEPENDS "${STONEKEEP_TRANSLATION_LIST}" ${STONEKEEP_TRANSLATIONS} "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
     COMMENT "Embedding the translated text")
 
@@ -79,6 +79,7 @@ add_library(stonekeep_core STATIC
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
+    src/core/file_lock.cpp
     src/core/import_media.cpp
     src/core/game_config.cpp
     src/core/game_version.cpp

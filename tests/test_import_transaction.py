@@ -34,7 +34,7 @@ class SwapTests(unittest.TestCase):
         texts = re.findall(r'"((?:cannot (?:replace the existing installation|commit the installation|restore the installation of an '
                            r'interrupted import|remove the backup of an earlier import))[^"]*)"', source)
         texts += re.findall(r'constexpr const char\* k\w+ =\s*"([^"]+)"', source)
-        self.assertEqual(len(texts), 6)
+        self.assertEqual(len(texts), 11)
         english, brazilian = phrases("en"), phrases("pt-BR")
         for text in texts:
             key = text.rstrip(" :")
@@ -55,10 +55,24 @@ class SwapTests(unittest.TestCase):
         message = re.search(r'result\.error = "cannot commit the installation: "', source)
         self.assertIsNone(message, "the player's message holds no path; the paths are in result.transaction")
 
+    def test_the_import_lock_is_held_before_anything_is_recovered_or_changed_and_to_the_end(self):
+        source = read("src", "core", "install.cpp")
+        lock = source.index("const FileLock lock(")
+        for later in ("SettleBackup(options, destination, previous, &result)", "create_directory(staging", "EnsureDirectory(staging_root"):
+            self.assertLess(lock, source.index(later), later)
+        self.assertLess(lock, source.index("PreserveUserData(destination, staging"))
+        self.assertEqual(source.count("FileLock"), 1)
+        header = read("src", "core", "file_lock.h")
+        self.assertIn("FILE_FLAG_DELETE_ON_CLOSE", read("src", "core", "file_lock.cpp"))
+        self.assertIn("flock(fd, LOCK_EX | LOCK_NB)", read("src", "core", "file_lock.cpp"))
+        self.assertNotIn("PID", header)
+        self.assertIn("src/core/file_lock.cpp", read("CMakeLists.txt"))
+
     def test_the_regressions_are_part_of_the_retail_tests(self):
         source = read("tests", "retail_tests.cpp")
-        main = source[source.index("int main()"):]
-        for name in ("TestConsecutiveImports", "TestSwapFailures", "TestPreinstalledArchive", "TestReimportKeepsSaves"):
+        main = source[source.index("int main("):]
+        for name in ("TestConsecutiveImports", "TestSwapFailures", "TestFileLock", "TestImportLock", "TestPreinstalledArchive",
+                     "TestReimportKeepsSaves"):
             self.assertIn(name + "(temp);", main)
         self.assertIn("rename_attempts", source)
         self.assertIn("#ifdef _WIN32", source[source.index("void TestSwapFailures"):])

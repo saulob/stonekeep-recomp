@@ -1,6 +1,7 @@
 # Turns the files a list names (one CMake list in a text file) into one C++ source: an EmbeddedFile table
 # (embedded_file.h) of their names and bytes, in the list's order.
-#   cmake -DINPUT_LIST=<list.txt> -DOUTPUT=<file.cpp> -DSYMBOL=<name> -P embed_files.cmake
+#   cmake -DINPUT_LIST=<list.txt> -DOUTPUT=<file.cpp> -DSYMBOL=<name> [-DNORMALIZE_EOL=ON] -P embed_files.cmake
+# NORMALIZE_EOL stores text with LF line ends, so a checkout converted to CRLF embeds the same bytes as one that was not.
 file(READ "${INPUT_LIST}" inputs)
 set(arrays "")
 set(table "")
@@ -10,6 +11,11 @@ foreach(input IN LISTS inputs)
     string(LENGTH "${hex}" hex_length)
     math(EXPR size "${hex_length} / 2")
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+    if(NORMALIZE_EOL)
+        string(REPLACE "0x0d,0x0a," "0x0a," bytes "${bytes}")
+        string(REGEX MATCHALL "0x" byte_marks "${bytes}")
+        list(LENGTH byte_marks size)
+    endif()
     get_filename_component(name "${input}" NAME)
     string(APPEND arrays "const uint8_t k${count}[] = {${bytes}0};\n")
     string(APPEND table "    {\"${name}\", k${count}, ${size}},\n")

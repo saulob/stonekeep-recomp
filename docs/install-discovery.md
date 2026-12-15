@@ -154,9 +154,18 @@ for up to ten seconds, and only for those errors. A failure names the step (`bac
 the operation, the native error code, the two paths, the attempts, the rollback result and the state of the previous
 edition in the session log (`import transaction failed: ...`); the player sees the reason and that the installation was kept.
 
-An import that stopped between the renames leaves the edition in `<edition>.old` with no `<edition>`: the next import puts
-it back before doing anything else. A `.old` beside an existing edition is a backup whose removal failed and is removed by the
-next import.
+One import runs at a time in a prepared folder, whichever edition and however many launchers are open. It takes an
+exclusive lock on `game/prepared/import.lock` before it recovers, stages, swaps or removes anything, and keeps it until the
+swap, any rollback and the cleanup are done. A second import is refused at once, before it touches a file, with "Another
+import or reinstallation is running"; so is an import while a game session is running. The lock is the system's own
+(a handle opened without sharing and deleted on close on Windows, `flock` on a file only its holder unlinks on Linux), so it
+is released when the process ends, even by a crash, and a lock file left behind by a crash holds nothing. A lock that cannot
+be taken (a read-only folder) refuses the import too.
+
+An import that stopped between the renames leaves the edition in `<edition>.old` with no `<edition>`: the next import, once it
+holds the lock, puts it back before doing anything else. A `.old` beside an existing edition is a backup whose removal failed;
+it is removed by the next import only after the installed edition validates, and kept, with the import refused, when it does
+not. A staging folder left by a process that died stays in `user/cache/staging` until it is deleted by hand.
 
 A ZIP (or folder) whose DOSBox configuration mounts `CD\Stonekeep.iso` but whose `CD` folder holds only a placeholder is
 refused as incomplete, and the message names the missing image.

@@ -98,6 +98,9 @@ Nothing in the automatic suite reads a file of the game. The importer tests buil
   official patch archive embedded in `tests/media_tests.cpp`;
 * Inno Setup installers, GOG Galaxy parts with slices, installers that carry a CD image, and a CD image inside an installer
   on a BIN/CUE, written by `tests/inno_builder.h`;
+* import-lock tests, which start the retail test executable again as a second process (`--import-paused`) that stops
+  between the two renames of an import; the processes agree through files, never through timing, and one is killed to show
+  that the lock and an interrupted import are settled by the next one;
 * folders with upper- and lower-case names, incomplete installs, corrupt and truncated files, unknown executables and
   archives, which must be refused with the right message.
 

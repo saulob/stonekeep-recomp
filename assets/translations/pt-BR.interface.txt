@@ -369,6 +369,10 @@ Phrase::Close any program that is using the game folder and try again. Your curr
 Phrase::Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.	Não foi possível restaurar automaticamente a instalação anterior; ela foi mantida na pasta com o mesmo nome terminada em .old.
 Phrase::cannot restore the installation of an interrupted import:	não foi possível restaurar a instalação de uma importação interrompida:
 Phrase::cannot remove the backup of an earlier import.	não foi possível remover o backup de uma importação anterior.
+Phrase::The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.	Não foi possível verificar a instalação atual; por isso o backup de uma importação anterior foi mantido na pasta com o mesmo nome terminada em .old.
+Phrase::Another import or reinstallation is running. Wait for it to finish, then try again.	Outra importação ou reinstalação está em andamento. Aguarde o término e tente novamente.
+Phrase::The import cannot be started because its lock could not be taken. Check that the game folder can be written to.	Não foi possível iniciar a importação porque a trava não pôde ser obtida. Verifique se a pasta do jogo pode ser gravada.
+Phrase::The game is running. Close it before importing.	O jogo está em execução. Feche-o antes de importar.
 Phrase::unsupported Stonekeep executable (SHA-256 	executável do Stonekeep não suportado (SHA-256 
 Phrase::the selected folder does not exist	a pasta selecionada não existe
 Phrase::different from the release: 	diferente da versão: 

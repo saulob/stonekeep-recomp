@@ -1154,6 +1154,31 @@ void TestInterfaceText() {
     sk::SetUiLanguage("en");
 }
 
+// Empty when the embedded pack is the canonical text of its cues; otherwise the language, file and first difference.
+std::string VideoPackDifference(const std::string& language, const sk::VideoSubtitles& pack) {
+    std::string embedded;
+    const std::string file = language + ".video.txt";
+    if (!sk::EmbeddedTranslation(file, &embedded)) return file + " is not embedded";
+    const std::string canonical = sk::FormatVideoPack(pack);
+    if (embedded == canonical) return {};
+    size_t at = 0;
+    while (at < embedded.size() && at < canonical.size() && embedded[at] == canonical[at]) ++at;
+    const auto around = [at](const std::string& text) {
+        std::string shown;
+        for (size_t i = at; i < std::min(text.size(), at + 24); ++i)
+            shown += text[i] == '\r' ? "\\r" : text[i] == '\n' ? "\\n" : std::string(1, text[i]);
+        return shown;
+    };
+    return language + " " + file + " differs at byte " + std::to_string(at) + " (embedded " + std::to_string(embedded.size()) + " bytes \"" +
+           around(embedded) + "\", canonical " + std::to_string(canonical.size()) + " bytes \"" + around(canonical) + "\")";
+}
+
+void CheckVideoPackIsCanonical(const std::string& language, const sk::VideoSubtitles& pack) {
+    const std::string difference = VideoPackDifference(language, pack);
+    if (!difference.empty()) std::fprintf(stderr, "%s\n", difference.c_str());
+    CHECK(difference.empty());
+}
+
 // The English and German packs are transcribed from the English audio and the German dub; `@de` and `@ru` are the dubs'
 // timing, used when the release's voices are German or Russian.
 void TestSpokenVideo(const std::string& language) {
@@ -1217,8 +1242,7 @@ void TestSpokenVideo(const std::string& language) {
     CHECK(sk::FindVideoCues(pack, "MOVIES\\END1L.MVE", "de") == &pack["END1@de"] && sk::FindVideoCues(pack, "MOVIES\\SKINTROH.MVE", "de") == &pack["SKINTRO@de"]);
     CHECK(sk::FindVideoCues(pack, "MOVIES\\ETTIN.MVE", "de") == nullptr);
 
-    std::string raw;
-    CHECK(sk::EmbeddedTranslation(language + ".video.txt", &raw) && sk::FormatVideoPack(pack) == raw);
+    CheckVideoPackIsCanonical(language, pack);
 }
 
 sk::VideoSubtitles BaseVideoSections(sk::VideoSubtitles pack) {
@@ -1241,6 +1265,23 @@ void TestOriginalVideoPacks() {
         CHECK(sk::LoadEmbeddedVideo(pack.language, &loaded, &error));
         raw = sk::FormatVideoPack(BaseVideoSections(loaded));
         CHECK(sk::Sha256Hex(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == pack.sha256);
+    }
+}
+
+// A pack checked out with CRLF line ends reads as the same cues, and the canonical text always uses LF.
+void TestVideoPackLineEnds() {
+    const std::string lf = std::string("# Stonekeep Recompiled video subtitles 1\n[A]\n5\tOne\\ntwo\n9\t\n[A@de]\n6\tEins\n");
+    std::string crlf;
+    for (const char c : lf) crlf += c == '\n' ? std::string("\r\n") : std::string(1, c);
+    sk::VideoSubtitles from_lf, from_crlf;
+    std::string error;
+    CHECK(sk::ParseVideoPack(lf, &from_lf, &error) && sk::ParseVideoPack(crlf, &from_crlf, &error));
+    CHECK(sk::FormatVideoPack(from_lf) == sk::FormatVideoPack(from_crlf) && from_lf["A"].size() == 2 && from_lf["A"][0].text == "One\ntwo" && from_lf["A"][1].text.empty());
+    CHECK(sk::FormatVideoPack(from_crlf) == lf && sk::FormatVideoPack(from_crlf).find('\r') == std::string::npos);
+    CHECK(VideoPackDifference("en", from_crlf).find("differs at byte") != std::string::npos);
+    for (const char* language : {"en", "de", "fr", "pt-BR"}) {
+        std::string embedded;
+        CHECK(sk::EmbeddedTranslation(std::string(language) + ".video.txt", &embedded) && embedded.find('\r') == std::string::npos);
     }
 }
 
@@ -1291,6 +1332,7 @@ void TestVideoSubtitles() {
     size_t cue_total = 0;
     for (const auto& [movie, cues] : reference) cue_total += cues.size();
     CHECK(reference.size() == 12 && cue_total == 154);
+    TestVideoPackLineEnds();
     TestOriginalVideoPacks();
     TestSpokenVideo("en");
     TestSpokenVideo("de");
@@ -1329,8 +1371,7 @@ void TestVideoSubtitles() {
                 for (const char c : cue.text) CHECK(c != '\r' && c != '\t');
             }
         }
-        std::string raw;
-        CHECK(sk::EmbeddedTranslation(std::string(language) + ".video.txt", &raw) && sk::FormatVideoPack(pack) == raw);
+        CheckVideoPackIsCanonical(language, pack);
     }
     CHECK(!sk::HasEmbeddedVideo("es") && !sk::LoadEmbeddedVideo("es", &back, &error));
 }

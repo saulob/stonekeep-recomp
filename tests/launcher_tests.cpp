@@ -270,6 +270,7 @@ void TestPlayPageShowsImportOutcomes() {
                              "The game files are incomplete", "Unknown Stonekeep version", "The selection cannot be imported",
                              "Selected: %s", "entry.path = sk::CandidateLocation(candidate);", "reinstalling_ = std::any_of"})
         Check(main.find(text) != std::string::npos, (std::string("the import outcome names ") + text).c_str());
+    Check(main.find("\"Selected: \" + selected") != std::string::npos, "a refusal is logged in English whatever the interface language");
     Check(!sk::HasEmbeddedInterface("fr") && !sk::HasEmbeddedInterface("de"), "the interface has no French or German");
     Check(ReadSource("src/launcher/launcher_pages.cpp").find("Interface language") == std::string::npos,
           "there is no separate interface language selector");
