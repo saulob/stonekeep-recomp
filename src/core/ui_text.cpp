@@ -72,7 +72,7 @@ std::string FormatInterfaceText(const InterfaceText& text) {
     return out;
 }
 
-bool ParseInterfaceText(const std::string& data, InterfaceText* out, std::string* error) {
+bool ParseInterfaceText(const std::string& data, InterfaceText* out, std::string* error, const char* header) {
     *out = {};
     size_t at = 0;
     bool first = true;
@@ -85,7 +85,7 @@ bool ParseInterfaceText(const std::string& data, InterfaceText* out, std::string
         if (!line.empty() && line.back() == '\r') line.pop_back();
         if (first) {
             first = false;
-            if (line != kInterfaceHeader) return (*error = "not an interface text file"), false;
+            if (line != header) return (*error = "not an interface text file"), false;
             continue;
         }
         if (line.empty()) continue;
@@ -109,10 +109,22 @@ bool HasEmbeddedInterface(const std::string& language) {
     return EmbeddedTranslation(language + ".interface.txt", &unused);
 }
 
-bool LoadEmbeddedInterface(const std::string& language, InterfaceText* out, std::string* error) {
+std::string InterfaceLanguageFor(const std::string& game_text) {
+    return game_text == "pt-BR" ? "pt-BR" : SK_L10N_ENGLISH;
+}
+
+static bool LoadEmbeddedRows(const std::string& name, const char* header, InterfaceText* out, std::string* error) {
     std::string data;
-    if (!EmbeddedTranslation(language + ".interface.txt", &data)) return (*error = "no " + language + " interface text is part of the program"), false;
-    return ParseInterfaceText(data, out, error);
+    if (!EmbeddedTranslation(name, &data)) return (*error = name + " is not part of the program"), false;
+    return ParseInterfaceText(data, out, error, header);
+}
+
+bool LoadEmbeddedInterface(const std::string& language, InterfaceText* out, std::string* error) {
+    return LoadEmbeddedRows(language + ".interface.txt", kInterfaceHeader, out, error);
+}
+
+bool LoadEmbeddedMessages(const std::string& language, InterfaceText* out, std::string* error) {
+    return LoadEmbeddedRows(language + ".messages.txt", kMessagesHeader, out, error);
 }
 
 std::string FormatConversions(const std::string& format) {
@@ -135,14 +147,13 @@ std::string FormatConversions(const std::string& format) {
     return out;
 }
 
-static const Table* TableFor(const std::string& language) {
-    if (language == SK_L10N_ENGLISH || !HasEmbeddedInterface(language)) return nullptr;
-    auto found = g_tables.find(language);
+static const Table* TableFor(const std::string& name, const char* header) {
+    auto found = g_tables.find(name);
     if (found == g_tables.end()) {
         InterfaceText text;
         std::string error;
-        if (!LoadEmbeddedInterface(language, &text, &error)) return nullptr;
-        found = g_tables.emplace(language, BuildTable(std::move(text))).first;
+        if (!LoadEmbeddedRows(name, header, &text, &error)) return nullptr;
+        found = g_tables.emplace(name, BuildTable(std::move(text))).first;
     }
     return found->second.get();
 }
@@ -153,14 +164,14 @@ void SetUiLanguage(const std::string& language) {
     if (chosen && language == g_language) return;
     chosen = true;
     g_language = language;
-    g_current = TableFor(language);
+    g_current = language == SK_L10N_ENGLISH ? nullptr : TableFor(language + ".interface.txt", kInterfaceHeader);
 }
 
-std::string TrIn(const std::string& language, const std::string& english, bool* found) {
+std::string GameMessage(const std::string& language, const std::string& english, bool* found) {
     const Table* table;
     {
         std::lock_guard<std::mutex> lock(g_mutex);
-        table = TableFor(language);
+        table = TableFor(language + ".messages.txt", kMessagesHeader);
     }
     std::string text = english;
     bool translated = false;

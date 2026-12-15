@@ -1,7 +1,8 @@
-// The text of the program's own interface (launcher, F10 menu, Map & Objectives panel): English text mapped to the
-// language of the Gameplay > Language setting. Drawing code keeps its English literals and calls Tr; a text without a row
-// is shown as it is. assets/translations/<language>.interface.txt: `English<TAB>translation` per line, with \n, \t, \\
-// and \s (a space) escaped; `Phrase::English` rows are fragments of messages built at run time.
+// The text of the program's own interface (launcher, F10 menu, Map & Objectives panel): English, or Brazilian Portuguese
+// when the game's text is. Drawing code keeps its English literals and calls Tr; a text without a row is shown as it is.
+// assets/translations/<language>.interface.txt: `English<TAB>translation` per line, with \n, \t, \\ and \s (a space)
+// escaped; `Phrase::English` rows are fragments of messages built at run time. <language>.messages.txt holds the
+// messages of the game's executable in the same format, one language per game text.
 #pragma once
 
 #include <cstdio>
@@ -12,6 +13,7 @@
 namespace sk {
 
 constexpr char kInterfaceHeader[] = "# Stonekeep Recompiled interface text 1";
+constexpr char kMessagesHeader[] = "# Stonekeep Recompiled game messages 1";
 constexpr char kPhrasePrefix[] = "Phrase::";
 
 struct InterfaceRow {
@@ -25,9 +27,12 @@ struct InterfaceText {
 };
 
 std::string FormatInterfaceText(const InterfaceText& text);
-bool ParseInterfaceText(const std::string& data, InterfaceText* out, std::string* error);
+bool ParseInterfaceText(const std::string& data, InterfaceText* out, std::string* error,
+                        const char* header = kInterfaceHeader);
 bool HasEmbeddedInterface(const std::string& language);
+std::string InterfaceLanguageFor(const std::string& game_text);
 bool LoadEmbeddedInterface(const std::string& language, InterfaceText* out, std::string* error);
+bool LoadEmbeddedMessages(const std::string& language, InterfaceText* out, std::string* error);
 
 // The `%` conversions of a format in order (for checking that a translation keeps its arguments).
 std::string FormatConversions(const std::string& format);
@@ -36,9 +41,9 @@ std::string FormatConversions(const std::string& format);
 void SetUiLanguage(const std::string& language);
 std::string UiLanguage();
 
-// The text of a language other than the UI's; `found` tells whether the language has a row for it (the English text comes
-// back otherwise).
-std::string TrIn(const std::string& language, const std::string& english, bool* found = nullptr);
+// A message of the game's executable in a game text language; `found` tells whether the language has it (the English
+// text comes back otherwise).
+std::string GameMessage(const std::string& language, const std::string& english, bool* found = nullptr);
 
 // The result outlives the call. A text with no row, or in English, comes back as it was given.
 const char* Tr(const char* english);

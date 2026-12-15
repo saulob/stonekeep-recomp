@@ -1262,13 +1262,12 @@ static int utf8_valid(const char* s) {
 }
 
 static void test_texts(void) {
-    CHECK(ob_language("en-US") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr-FR") == OB_LANG_FR &&
-              ob_language("de-DE") == OB_LANG_DE && ob_language("es-ES") == OB_LANG_EN && ob_language(NULL) == OB_LANG_EN,
+    CHECK(ob_language("en-US") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr-FR") == OB_LANG_EN &&
+              ob_language("de-DE") == OB_LANG_EN && ob_language("es-ES") == OB_LANG_EN && ob_language(NULL) == OB_LANG_EN,
           "the languages of the game versions");
-    CHECK(ob_language("en") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr") == OB_LANG_FR &&
-              ob_language("de") == OB_LANG_DE && ob_language("ru") == OB_LANG_EN && ob_language("es") == OB_LANG_EN &&
-              ob_language("it") == OB_LANG_EN,
-          "the objectives follow the text language setting (gameplay.language codes)");
+    CHECK(ob_language("en") == OB_LANG_EN && ob_language("pt-BR") == OB_LANG_PT_BR && ob_language("fr") == OB_LANG_EN &&
+              ob_language("de") == OB_LANG_EN && ob_language("ru") == OB_LANG_EN && OB_LANG_COUNT == 2,
+          "the objectives are in English or Brazilian Portuguese");
     for (int l = 0; l < OB_LANG_COUNT; l++) {
         for (int t = 0; t < OB_TEXT_COUNT; t++)
             CHECK(ob_text((ob_text_t)t, (ob_lang_t)l)[0] && utf8_valid(ob_text((ob_text_t)t, (ob_lang_t)l)), "text %d in %d", t, l);
@@ -1284,8 +1283,6 @@ static void test_texts(void) {
     CHECK(!strcmp(out, "1 step"), "%s", out);
     ob_format_steps(12, OB_LANG_PT_BR, out, sizeof out);
     CHECK(!strcmp(out, "12 passos"), "%s", out);
-    ob_format_steps(3, OB_LANG_DE, out, sizeof out);
-    CHECK(!strcmp(out, "3 Schritte"), "%s", out);
     CHECK(ob_title(-1, OB_LANG_EN)[0] == 0 && ob_text(OB_TEXT_COUNT, OB_LANG_EN)[0] == 0 && ob_title(0, (ob_lang_t)9)[0],
           "out of range");
     char help[192];

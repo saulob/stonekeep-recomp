@@ -64,8 +64,19 @@
 | GOG.com Brazilian Portuguese | the installed game folder | Yes | Yes |
 | Retail CD-ROM (1995, version 1.05), installed | the installation and its CD: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
 | Retail CD-ROM (1995, version 1.05), not installed | the CD alone: the ISO or BIN/CUE image, or a copy of the CD's files | Yes | Yes |
+| GOG.com installers | the offline installer (`setup_stonekeep_*.exe` with its `-1.bin`), or an ISO or BIN/CUE holding installers | Yes | Yes |
+| Russian (1.05) | its ISO (`STONEKEEP.RUS.WINDOWS7.iso`) | Yes | Yes |
 
-For the retail CD, keep the image or the CD's files in the same folder tree as the folder you choose. Interplay's patch
+On **Play**, open **Import Game File or Folder...**. Choose **Import Game File** for an ISO, BIN, CUE, ZIP or GOG.com
+installer (EXE), or **Import Game Folder** for an installation or a folder holding CDs or installers. A ZIP can contain
+the complete installation, CD files, an ISO, a BIN/CUE pair or the installers. Keep a CUE, and an installer's `.bin`, with
+the file that names it. No mounting, manual extraction or installer run is needed: GOG.com installers (Inno Setup 5.5 and
+5.6, including the 2012 one that carries its CD as `STONKEEP.GOG`, imported as GOG.com English) are read, never started. The result of an
+import (the edition added or reinstalled, or why nothing could be imported) shows at the top of the Play page.
+Direct file import, the installers and the [Russian edition](docs/supported-versions.md#russian) await validation on
+both platforms.
+
+For an installed retail copy, keep the image or the CD's files in the same folder tree as the folder you choose. Interplay's patch
 `SK_P12.ZIP` is not needed; when it is there it is used only for a script the import cannot make from the CD.
 
 The CD can also be imported on its own, with no installation, no DOSBox and no installer: choose the folder holding the
@@ -91,7 +102,7 @@ Versions, hashes and differences: [docs/supported-versions.md](docs/supported-ve
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
-4. On the **Play** page, choose the folder of your Stonekeep installation, or a folder that holds it. Subfolders are
+4. On **Play**, import a game file or select the folder of your Stonekeep installation. Subfolders are
    searched up to five levels down; with several installations you choose which one to import.
 5. When the Play page says the game is ready, press **Play**.
 
@@ -124,18 +135,22 @@ published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0
 
 ## Supported languages
 
-**Gameplay > Language** chooses the text of the game and the program, independently of the release that is played. The
-voices, lip-sync and movies stay the release's own. Original, the default, shows the imported release's own text.
+**Gameplay > Language** chooses game text and subtitles. Original uses the imported release's text. Voices and movies
+stay with the edition. The program's own interface (launcher, F10 menu, map, objectives and save editor) is in
+Brazilian Portuguese when the game text is, and in English otherwise.
 
 | Language | Game text | Program interface | Movie subtitles |
 | --- | --- | --- | --- |
 | English | complete | complete | all 12 movies |
 | Português (Brasil) | complete | complete | all 12 movies |
-| Français | complete | complete | all 12 movies |
-| Deutsch | complete | complete | all 12 movies |
+| Français | complete | English | all 12 movies |
+| Deutsch | complete | English | all 12 movies |
 
-Game text covers dialogue, menus, items, spells, journal, books, fonts and word pictures. Spanish, Italian and Russian
-are not available. Details in [docs/localization.md](docs/localization.md).
+Game text covers dialogue, menus, items, spells, journal, books, fonts and word pictures. It comes from each
+language's own release and is not translated for this program: where a release has no text of its own, a few error
+messages and one item description appear in English. The Russian edition shows English text and keeps its Russian
+voices and movies. Spanish, Italian and Russian text are not available. Details in
+[docs/localization.md](docs/localization.md).
 
 ## Graphics and display
 
@@ -355,12 +370,13 @@ pacman -S --needed mingw-w64-clang-x86_64-toolchain mingw-w64-clang-x86_64-cmake
 py -3 -m pip install -r tools\requirements.txt
 .\tools\build.ps1                          # finds SK.EXE, generates the C when needed, builds, stages build\stage
 .\tools\build.ps1 -Configuration Release   # build\cmake\clang64-release
-.\tools\test.ps1                           # every headless test
+.\tools\test.ps1                           # the importer focus and the quick shared checks; -Full runs every headless test (and the Linux ones in WSL), -Verbose prints every line
 .\tools\package-release.ps1                # dist\: the Windows ZIP, then the AppImage in WSL
 ```
 
 `-GamePath` (or `STONEKEEP_GAME`) points at an installation. Linux uses `bash tools/build.sh` and `bash tools/test.sh`
-on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The known executable is identified by SHA-256; an unknown one is
+on Ubuntu 20.04 ([docs/LINUX.md](docs/LINUX.md)). The tests need no game file: [docs/TESTING.md](docs/TESTING.md) lists
+the commands (`-Full`, `--full`, focus areas) and the optional validation with real editions. The known executable is identified by SHA-256; an unknown one is
 refused instead of being lifted on assumptions. The lift and the analysis tools are described in
 [docs/reverse-engineering.md](docs/reverse-engineering.md) and [docs/bringup.md](docs/bringup.md).
 

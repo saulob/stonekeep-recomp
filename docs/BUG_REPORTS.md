@@ -115,5 +115,5 @@ touches production storage.
 
 runs the headless launcher and report checks, validates `wrangler.toml` with
 `tools\worker.ps1 -Check`, and runs the Worker tests against an in-memory database. The
-full `.\tools\test.ps1` runs the same Worker tests when Node.js is installed. Nothing in
+`.\tools\test.ps1 -Full` runs the same Worker tests when Node.js is installed. Nothing in
 the tests opens a window, deploys a Worker or uses a real report.

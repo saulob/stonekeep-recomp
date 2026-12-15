@@ -7,6 +7,7 @@
 
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/text_language.h"
 #include "core/ui_text.h"
 #include "core/version.h"
 #include "runtime/gamepad.h"
@@ -35,9 +36,11 @@ constexpr char kAboutRenderer[] = "Vulkan through SDL3 (the original 320x200 pic
 #endif
 
 constexpr char kGameFilesHelp[] =
-    "Import your original Stonekeep installation and start playing. Reinstalling keeps your saves and settings.";
+    "Import your original Stonekeep installation, CD image, ZIP archive or GOG.com installer. Reinstalling preserves your "
+    "saves and settings.";
+constexpr char kSupportedFormats[] = "ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder";
 constexpr const char* kSupportedVersions[] = {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese",
-                                              "Original CD-ROM - English"};
+                                              "Original CD-ROM - English", "Russian"};
 constexpr char kGameplayF10Help[] =
     "Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.";
 constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.";
@@ -241,6 +244,13 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
         ImGui::PopStyleColor();
         ui.Help((TrMessage(view.failure_text) + "\n" + Tr("The installed game was not changed.")).c_str());
         ui.Spacer(4);
+    } else if (!view.notice_title.empty()) {
+        ui.Spacer(4);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().good_dot);
+        ImGui::TextUnformatted(view.notice_title.c_str());
+        ImGui::PopStyleColor();
+        if (!view.notice_text.empty()) ui.Help(view.notice_text.c_str());
+        ui.Spacer(4);
     }
     if (!view.crash_lines.empty()) {
         std::string detail;
@@ -273,12 +283,32 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
     }
     ui.Row("Game files");
     if (!view.install || !ui.TaskProgress(*view.install)) {
-        const char* label = "Import or Reinstall Game...";
-        const bool clicked = view.ready ? ImGui::Button(label, ImVec2(-FLT_MIN, 0)) : ui.AccentButton(label);
-        if (clicked && actions.import) actions.import(view.ready);
+        const char* label = "Import Game File or Folder...";
+        const bool clicked = view.ready ? ImGui::Button(Tr(label), ImVec2(-FLT_MIN, 0)) : ui.AccentButton(label);
+        const ImVec2 button_min = ImGui::GetItemRectMin(), button_max = ImGui::GetItemRectMax();
+        if (clicked) ImGui::OpenPopup("install_source");
+        const float gap = ImGui::GetStyle().ItemSpacing.y;
+        const float popup_height = 2 * (ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().WindowPadding.y);
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        const bool above = button_max.y + popup_height + gap > viewport->WorkPos.y + viewport->WorkSize.y;
+        ImGui::SetNextWindowPos(ImVec2(button_min.x, above ? button_min.y - gap : button_max.y + gap),
+                                ImGuiCond_Always, ImVec2(0, above ? 1.0f : 0.0f));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(button_max.x - button_min.x, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
+        if (ImGui::BeginPopup("install_source")) {
+            std::optional<InstallSource> chosen;
+            for (const InstallSource source : {InstallSource::kFile, InstallSource::kFolder}) {
+                const char* name = source == InstallSource::kFile ? "Import Game File" : "Import Game Folder";
+                if (ImGui::Selectable(Tr(name))) chosen = source;
+                if (source == InstallSource::kFile) ImGui::SetItemDefaultFocus();
+            }
+            ImGui::EndPopup();
+            if (chosen && actions.import) actions.import(*chosen);
+        }
     }
     ui.EndRows();
     ui.Help(kGameFilesHelp);
+    ui.Info("Supported file formats", Tr(kSupportedFormats));
+    ui.EndRows();
     std::string supported;
     for (const char* name : kSupportedVersions) supported += std::string(supported.empty() ? "" : ", ") + Tr(name);
     ui.Info("Supported versions", supported.c_str());

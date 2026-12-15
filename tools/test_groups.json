@@ -1,0 +1,1118 @@
+{
+  "schema": 1,
+  "default_focus": "importer",
+  "build_presets": {
+    "windows": "windows-clang64-tests",
+    "linux": "linux-clang-tests"
+  },
+  "build_dirs": {
+    "windows": "build/cmake/tests",
+    "linux": "build/cmake/linux-tests"
+  },
+  "data_environment": [
+    "STONEKEEP_GAME",
+    "STONEKEEP_GAME_DIR",
+    "STONEKEEP_VOICES",
+    "STONEKEEP_VOICES_EDITION",
+    "STONEKEEP_HMP",
+    "STONEKEEP_CODE_EXE",
+    "STONEKEEP_L10N_PREPARED",
+    "STONEKEEP_EDITIONS",
+    "STONEKEEP_REAL_INSTALLS",
+    "STONEKEEP_SCENE_CAPTURES",
+    "STONEKEEP_PARTY_CASES",
+    "STONEKEEP_PROGRESSION",
+    "STONEKEEP_DOOR_AUDIT",
+    "STONEKEEP_AUDIO_BLOCKS",
+    "STONEKEEP_SOUNDFONT",
+    "STONEKEEP_VERSIONS_FILE"
+  ],
+  "focus": {
+    "importer": [
+      "core",
+      "storage",
+      "discovery",
+      "media",
+      "retail",
+      "l10n",
+      "launcher",
+      "python-edition-matrix",
+      "python-self-contained"
+    ],
+    "navigation": [
+      "navigation",
+      "navigation_overlay",
+      "waypoints",
+      "objectives",
+      "gates"
+    ],
+    "localization": [
+      "l10n",
+      "exit_text",
+      "movie_clock",
+      "present",
+      "launcher",
+      "save_editor",
+      "objectives",
+      "platform"
+    ],
+    "bug-report": [
+      "bug_report",
+      "launcher",
+      "worker"
+    ],
+    "save-editor": [
+      "save_editor",
+      "launcher",
+      "l10n",
+      "objectives"
+    ],
+    "noclip": [
+      "noclip",
+      "core",
+      "present",
+      "launcher",
+      "l10n",
+      "waypoints"
+    ],
+    "updater": [
+      "update",
+      "update_network",
+      "update_helper",
+      "download",
+      "launcher",
+      "l10n",
+      "python-updater-ui"
+    ],
+    "platform": [
+      "platform",
+      "storage",
+      "launcher",
+      "gfx_scene",
+      "video_pass",
+      "crash_guard",
+      "codegen",
+      "python-linux-port",
+      "python-edition-matrix",
+      "python-self-contained",
+      "platform-contract"
+    ],
+    "renderer": [
+      "gfx_scene",
+      "video_pass"
+    ],
+    "test-infra": [
+      "python-self-contained",
+      "test-runner",
+      "test-progress",
+      "test-validation",
+      "test-validation-sh",
+      "python-build-script",
+      "python-linux-port"
+    ]
+  },
+  "groups": [
+    {
+      "name": "core",
+      "kind": "ctest",
+      "tests": [
+        "core"
+      ],
+      "targets": [
+        "stonekeep_core_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "core library: versions, catalogs, paths, text"
+    },
+    {
+      "name": "storage",
+      "kind": "ctest",
+      "tests": [
+        "storage"
+      ],
+      "targets": [
+        "stonekeep_storage_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "portable layout, save redirect, migration, crash guard folders"
+    },
+    {
+      "name": "discovery",
+      "kind": "ctest",
+      "tests": [
+        "discovery"
+      ],
+      "targets": [
+        "stonekeep_discovery_tests"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "installation discovery on synthetic folders, images and archives"
+    },
+    {
+      "name": "media",
+      "kind": "ctest",
+      "tests": [
+        "media"
+      ],
+      "targets": [
+        "stonekeep_media_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "disc images, BIN/CUE, ZIP and Inno Setup readers on synthetic media"
+    },
+    {
+      "name": "retail",
+      "kind": "ctest",
+      "tests": [
+        "retail"
+      ],
+      "targets": [
+        "stonekeep_retail_tests"
+      ],
+      "lane": "main",
+      "nominal": 6,
+      "title": "importer: every edition and source format on synthetic installations"
+    },
+    {
+      "name": "l10n",
+      "kind": "ctest",
+      "tests": [
+        "l10n"
+      ],
+      "targets": [
+        "stonekeep_l10n_tests"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "interface and original-text localization packs"
+    },
+    {
+      "name": "launcher",
+      "kind": "ctest",
+      "tests": [
+        "launcher"
+      ],
+      "targets": [
+        "stonekeep_launcher_tests"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "launcher pages, settings and import messages without a window"
+    },
+    {
+      "name": "present",
+      "kind": "ctest",
+      "tests": [
+        "present"
+      ],
+      "targets": [
+        "stonekeep_present_tests"
+      ],
+      "lane": "c",
+      "nominal": 3,
+      "title": "presenter, overlay, F10 menu, hotkeys and pad"
+    },
+    {
+      "name": "platform",
+      "kind": "ctest",
+      "tests": [
+        "platform"
+      ],
+      "targets": [
+        "stonekeep_platform_tests"
+      ],
+      "lane": "c",
+      "nominal": 3,
+      "title": "Linux port checks shared with Windows"
+    },
+    {
+      "name": "update",
+      "kind": "ctest",
+      "tests": [
+        "update"
+      ],
+      "targets": [
+        "stonekeep_update_tests"
+      ],
+      "lane": "d",
+      "nominal": 3,
+      "title": "updater: versions, release JSON, SHA-256, ZIP safety, staging, rollback"
+    },
+    {
+      "name": "update_network",
+      "kind": "ctest",
+      "tests": [
+        "update_network"
+      ],
+      "targets": [
+        "stonekeep_update_network_tests"
+      ],
+      "lane": "d",
+      "timing": true,
+      "nominal": 55,
+      "title": "updater against a scripted loopback HTTP server"
+    },
+    {
+      "name": "update_helper",
+      "kind": "ctest",
+      "tests": [
+        "update_helper"
+      ],
+      "targets": [
+        "stonekeep_update_helper_tests"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "lane": "d",
+      "timing": true,
+      "nominal": 10,
+      "title": "Windows update helper on isolated installations"
+    },
+    {
+      "name": "download",
+      "kind": "ctest",
+      "tests": [
+        "download"
+      ],
+      "targets": [
+        "stonekeep_download_tests"
+      ],
+      "lane": "d",
+      "timing": true,
+      "nominal": 13,
+      "title": "downloader against loopback"
+    },
+    {
+      "name": "navigation",
+      "kind": "ctest",
+      "tests": [
+        "navigation"
+      ],
+      "targets": [
+        "stonekeep_navigation_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "compass, minimap and visibility policy"
+    },
+    {
+      "name": "navigation_overlay",
+      "kind": "ctest",
+      "tests": [
+        "navigation_overlay"
+      ],
+      "targets": [
+        "stonekeep_nav_evidence"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "navigation overlay pixels on a level of its own"
+    },
+    {
+      "name": "waypoints",
+      "kind": "ctest",
+      "tests": [
+        "waypoints"
+      ],
+      "targets": [
+        "stonekeep_waypoint_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "waypoints, routes and the map panel"
+    },
+    {
+      "name": "objectives",
+      "kind": "ctest",
+      "tests": [
+        "objectives"
+      ],
+      "targets": [
+        "stonekeep_objective_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "campaign objectives table and tracker"
+    },
+    {
+      "name": "gates",
+      "kind": "ctest",
+      "tests": [
+        "gates"
+      ],
+      "targets": [
+        "stonekeep_gates_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "gate planner on a floor shaped like level02"
+    },
+    {
+      "name": "sprite_code",
+      "kind": "ctest",
+      "tests": [
+        "sprite_code"
+      ],
+      "targets": [
+        "stonekeep_sprite_tests"
+      ],
+      "lane": "c",
+      "nominal": 2,
+      "title": "sprite code"
+    },
+    {
+      "name": "gfx_scene",
+      "kind": "ctest",
+      "tests": [
+        "gfx_scene"
+      ],
+      "targets": [
+        "stonekeep_gfx_tests"
+      ],
+      "lane": "c",
+      "nominal": 8,
+      "title": "scene renderer on a device with no window"
+    },
+    {
+      "name": "video_pass",
+      "kind": "ctest",
+      "tests": [
+        "video_pass"
+      ],
+      "targets": [
+        "stonekeep_video_pass_tests"
+      ],
+      "lane": "c",
+      "nominal": 3,
+      "title": "video pass"
+    },
+    {
+      "name": "codegen",
+      "kind": "ctest",
+      "tests": [
+        "codegen"
+      ],
+      "targets": [
+        "stonekeep_codegen_tests"
+      ],
+      "lane": "c",
+      "nominal": 2,
+      "title": "recompiler code generation patterns"
+    },
+    {
+      "name": "crash_guard",
+      "kind": "ctest",
+      "tests": [
+        "crash_guard"
+      ],
+      "targets": [
+        "stonekeep_crash_guard_tests"
+      ],
+      "lane": "c",
+      "nominal": 5,
+      "title": "crash guard in child processes"
+    },
+    {
+      "name": "hmi_host",
+      "kind": "ctest",
+      "tests": [
+        "hmi_host"
+      ],
+      "targets": [
+        "stonekeep_hmi_tests"
+      ],
+      "lane": "b",
+      "nominal": 2,
+      "title": "HMI music host"
+    },
+    {
+      "name": "audio",
+      "kind": "ctest",
+      "tests": [
+        "audio"
+      ],
+      "targets": [
+        "stonekeep_audio_tests"
+      ],
+      "lane": "b",
+      "nominal": 3,
+      "title": "audio mixer"
+    },
+    {
+      "name": "synth",
+      "kind": "ctest",
+      "tests": [
+        "synth"
+      ],
+      "targets": [
+        "stonekeep_synth_tests"
+      ],
+      "lane": "b",
+      "nominal": 3,
+      "title": "FluidSynth with the pinned SoundFont"
+    },
+    {
+      "name": "speech",
+      "kind": "ctest",
+      "tests": [
+        "speech"
+      ],
+      "targets": [
+        "stonekeep_speech_tests"
+      ],
+      "lane": "b",
+      "nominal": 3,
+      "title": "speech through SDL3_mixer on synthetic speeches"
+    },
+    {
+      "name": "dialogue_skip",
+      "kind": "ctest",
+      "tests": [
+        "dialogue_skip"
+      ],
+      "targets": [
+        "stonekeep_dialogue_skip_tests"
+      ],
+      "lane": "b",
+      "nominal": 2,
+      "title": "dialogue skip"
+    },
+    {
+      "name": "audio_pacer",
+      "kind": "ctest",
+      "tests": [
+        "audio_pacer"
+      ],
+      "targets": [
+        "stonekeep_audio_pacer_tests"
+      ],
+      "lane": "b",
+      "timing": true,
+      "nominal": 3,
+      "title": "audio pacer timing"
+    },
+    {
+      "name": "audio_backend",
+      "kind": "ctest",
+      "tests": [
+        "audio_backend"
+      ],
+      "targets": [
+        "stonekeep_audio_backend_tests"
+      ],
+      "lane": "b",
+      "timing": true,
+      "nominal": 3,
+      "title": "audio backend"
+    },
+    {
+      "name": "audio_portable",
+      "kind": "ctest",
+      "tests": [
+        "audio_portable"
+      ],
+      "targets": [
+        "stonekeep_audio_portable_tests"
+      ],
+      "lane": "b",
+      "nominal": 2,
+      "title": "portable audio"
+    },
+    {
+      "name": "sos_host",
+      "kind": "ctest",
+      "tests": [
+        "sos_host"
+      ],
+      "targets": [
+        "stonekeep_sos_tests"
+      ],
+      "lane": "b",
+      "nominal": 8,
+      "title": "SOS driver host on synthetic music and voices"
+    },
+    {
+      "name": "infinite_health",
+      "kind": "ctest",
+      "tests": [
+        "infinite_health"
+      ],
+      "targets": [
+        "stonekeep_infinite_health_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "infinite health"
+    },
+    {
+      "name": "damage_multiplier",
+      "kind": "ctest",
+      "tests": [
+        "damage_multiplier"
+      ],
+      "targets": [
+        "stonekeep_damage_multiplier_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "damage multiplier"
+    },
+    {
+      "name": "door_unlock",
+      "kind": "ctest",
+      "tests": [
+        "door_unlock"
+      ],
+      "targets": [
+        "stonekeep_door_unlock_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "door unlock"
+    },
+    {
+      "name": "noclip",
+      "kind": "ctest",
+      "tests": [
+        "noclip"
+      ],
+      "targets": [
+        "stonekeep_noclip_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "No Clip"
+    },
+    {
+      "name": "exit_text",
+      "kind": "ctest",
+      "tests": [
+        "exit_text"
+      ],
+      "targets": [
+        "stonekeep_exit_text_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "exit messages"
+    },
+    {
+      "name": "movie_clock",
+      "kind": "ctest",
+      "tests": [
+        "movie_clock"
+      ],
+      "targets": [
+        "stonekeep_movie_clock_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "movie clock"
+    },
+    {
+      "name": "levels",
+      "kind": "ctest",
+      "tests": [
+        "levels"
+      ],
+      "targets": [
+        "stonekeep_levels_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "level table"
+    },
+    {
+      "name": "bug_report",
+      "kind": "ctest",
+      "tests": [
+        "bug_report"
+      ],
+      "targets": [
+        "stonekeep_bug_report_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "Bug Report client, privacy filter and crash dump rules"
+    },
+    {
+      "name": "save_editor",
+      "kind": "ctest",
+      "tests": [
+        "save_editor"
+      ],
+      "targets": [
+        "stonekeep_save_editor_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "Save Editor on synthetic saves"
+    },
+    {
+      "name": "python-edition-matrix",
+      "kind": "python",
+      "modules": [
+        "test_edition_matrix"
+      ],
+      "lane": "main",
+      "nominal": 4,
+      "title": "edition matrix tool and parity contract"
+    },
+    {
+      "name": "python-self-contained",
+      "kind": "python",
+      "modules": [
+        "test_self_contained",
+        "test_test_groups",
+        "test_validation_contract",
+        "test_import_transaction"
+      ],
+      "lane": "main",
+      "nominal": 25,
+      "title": "test infrastructure: groups, hermetic environment, independence of personal paths"
+    },
+    {
+      "name": "test-runner",
+      "kind": "script",
+      "windows": [
+        "tests/test_runner_tests.ps1"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "lane": "main",
+      "nominal": 25,
+      "title": "test runner: lanes, timing, logs, timeouts, blocked groups, markers"
+    },
+    {
+      "name": "test-progress",
+      "kind": "script",
+      "windows": [
+        "tests/progress_script_tests.ps1"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "progress reporter: percentage, ETA, animation"
+    },
+    {
+      "name": "test-validation",
+      "kind": "script",
+      "windows": [
+        "tests/validation_tests.ps1"
+      ],
+      "platforms": [
+        "windows"
+      ],
+      "lane": "main",
+      "nominal": 30,
+      "title": "validation runs: compact output, run folders, summaries, interruption (Windows)"
+    },
+    {
+      "name": "test-validation-sh",
+      "kind": "script",
+      "linux": [
+        "tests/validation_sh_tests.sh"
+      ],
+      "platforms": [
+        "linux"
+      ],
+      "lane": "main",
+      "nominal": 40,
+      "title": "validation runs: compact output, run folders, summaries, interruption (Linux)"
+    },
+    {
+      "name": "python-contracts",
+      "kind": "python",
+      "modules": [
+        "test_launcher_contract",
+        "test_supported_languages",
+        "test_vendor_patches",
+        "test_scene_parity",
+        "test_presenter_failover",
+        "test_music_packaging",
+        "test_dynamic_modrm",
+        "test_lift_ranges",
+        "test_identity"
+      ],
+      "needs_python_packages": [
+        "capstone",
+        "pefile"
+      ],
+      "lane": "main",
+      "nominal": 10,
+      "title": "source contracts, lifter and identity tables"
+    },
+    {
+      "name": "python-linux-port",
+      "kind": "python",
+      "modules": [
+        "test_linux_port"
+      ],
+      "lane": "main",
+      "nominal": 15,
+      "title": "Linux port scripts, packaging and parity contract"
+    },
+    {
+      "name": "python-build-script",
+      "kind": "python",
+      "modules": [
+        "test_build_script"
+      ],
+      "lane": "main",
+      "nominal": 8,
+      "title": "build script behaviour"
+    },
+    {
+      "name": "python-original-validation",
+      "kind": "python",
+      "modules": [
+        "test_original_validation"
+      ],
+      "lane": "main",
+      "nominal": 8,
+      "title": "original-file validation scripts"
+    },
+    {
+      "name": "python-updater-ui",
+      "kind": "python",
+      "modules": [
+        "test_updater_ui"
+      ],
+      "lane": "main",
+      "nominal": 5,
+      "title": "updater UI scenarios"
+    },
+    {
+      "name": "platform-contract",
+      "kind": "command",
+      "command": [
+        "{python}",
+        "-I",
+        "tools/linux_parity_report.py",
+        "--check"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "Linux parity contract against docs/LINUX_PARITY.md"
+    },
+    {
+      "name": "app-icon",
+      "kind": "command",
+      "command": [
+        "{python}",
+        "-B",
+        "tools/make-app-icon.py",
+        "--check"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "application icon against its SVG"
+    },
+    {
+      "name": "soundfont",
+      "kind": "script",
+      "windows": [
+        "tools/fetch-soundfont.ps1"
+      ],
+      "linux": [
+        "tools/fetch-soundfont.sh"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "pinned SoundFont present and verified"
+    },
+    {
+      "name": "worker",
+      "kind": "node",
+      "directory": "server/stonekeep-bug-reports",
+      "lane": "d",
+      "nominal": 6,
+      "title": "Bug Report Worker (Node.js)"
+    },
+    {
+      "name": "git-diff-check",
+      "kind": "git",
+      "always": true,
+      "lane": "main",
+      "nominal": 2,
+      "title": "git diff --check (read only)"
+    }
+  ],
+  "research": {
+    "melee_flow": {
+      "kind": "ctest",
+      "tests": [
+        "melee_flow"
+      ],
+      "targets": [
+        "stonekeep_melee_flow_tests"
+      ],
+      "needs": [
+        "lifted"
+      ],
+      "nominal": 3,
+      "title": "melee swing routines lifted from the original executable"
+    },
+    "checks": [
+      {
+        "name": "speech",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{exe:stonekeep_speech_tests}"
+        ],
+        "targets": [
+          "stonekeep_speech_tests"
+        ]
+      },
+      {
+        "name": "sos_host",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{exe:stonekeep_sos_tests}"
+        ],
+        "targets": [
+          "stonekeep_sos_tests"
+        ]
+      },
+      {
+        "name": "l10n",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{exe:stonekeep_l10n_tests}"
+        ],
+        "targets": [
+          "stonekeep_l10n_tests"
+        ]
+      },
+      {
+        "name": "updater",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{exe:stonekeep_update_tests}",
+          "--imported-edition"
+        ],
+        "targets": [
+          "stonekeep_update_tests"
+        ]
+      },
+      {
+        "name": "gps_floors",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{python}",
+          "-B",
+          "tests/waypoint_floors.py",
+          "{exe:stonekeep_nav_evidence}"
+        ],
+        "targets": [
+          "stonekeep_nav_evidence"
+        ]
+      },
+      {
+        "name": "shared",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "ctest",
+          "--test-dir",
+          "{build}",
+          "--output-on-failure",
+          "--timeout",
+          "120",
+          "-R",
+          "^(infinite_health|damage_multiplier|door_unlock|noclip|save_editor|launcher|bug_report|present|platform|navigation|navigation_overlay|waypoints)$"
+        ],
+        "targets": [
+          "stonekeep_infinite_health_tests",
+          "stonekeep_damage_multiplier_tests",
+          "stonekeep_door_unlock_tests",
+          "stonekeep_noclip_tests",
+          "stonekeep_save_editor_tests",
+          "stonekeep_launcher_tests",
+          "stonekeep_bug_report_tests",
+          "stonekeep_present_tests",
+          "stonekeep_platform_tests",
+          "stonekeep_navigation_tests",
+          "stonekeep_waypoint_tests",
+          "stonekeep_nav_evidence"
+        ]
+      },
+      {
+        "name": "objectives_retail",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{game_python}",
+          "-B",
+          "tests/objectives_retail.py"
+        ]
+      },
+      {
+        "name": "gps_progression",
+        "needs": [
+          "game"
+        ],
+        "command": [
+          "{game_python}",
+          "-B",
+          "tests/objectives_progression.py",
+          "{exe:stonekeep_objective_tests}",
+          "{exe:stonekeep_nav_evidence}"
+        ],
+        "targets": [
+          "stonekeep_objective_tests",
+          "stonekeep_nav_evidence"
+        ]
+      },
+      {
+        "name": "noclip",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_noclip"
+        ]
+      },
+      {
+        "name": "localization",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_localization"
+        ]
+      },
+      {
+        "name": "campaign",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_gates"
+        ]
+      },
+      {
+        "name": "movies",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_movie_decoders"
+        ]
+      },
+      {
+        "name": "cheats",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_unicorn"
+        ]
+      },
+      {
+        "name": "gps_party",
+        "needs": [
+          "game",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "tests/party_has_retail.py",
+          "{exe:stonekeep_objective_tests}"
+        ],
+        "targets": [
+          "stonekeep_objective_tests"
+        ]
+      }
+    ],
+    "capture_checks": [
+      {
+        "name": "scene_captures",
+        "needs": [
+          "scene_captures",
+          "research_python"
+        ],
+        "command": [
+          "{research_python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_scene_captures"
+        ]
+      },
+      {
+        "name": "audio_sources",
+        "needs": [
+          "audio_blocks",
+          "game"
+        ],
+        "command": [
+          "{python}",
+          "-B",
+          "-m",
+          "unittest",
+          "tests.test_audio_sources"
+        ]
+      }
+    ],
+    "edition_text": {
+      "name": "original_messages",
+      "needs": [
+        "editions"
+      ],
+      "command": [
+        "{game_python}",
+        "-B",
+        "-m",
+        "unittest",
+        "tests.test_original_messages"
+      ]
+    }
+  }
+}

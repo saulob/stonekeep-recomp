@@ -10,6 +10,11 @@
 179	
 184	Ich führe dich in dein Fleisch zurück\nund gebe dir dein Leben wieder.
 238	
+[END1@ru]
+94	Gut gemacht, mein Held. Du hast die\nGötter aus ihren Gefängnissen befreit.
+145	Du hast Khull-Khuum ehrenvoll im Kampf besiegt.
+180	Ich führe dich in dein Fleisch zurück\nund gebe dir dein Leben wieder.
+253	
 [END2]
 88	Gut gemacht, mein Held. Du hast die\nGötter aus ihren Gefängnissen befreit.
 144	Du hast uns die Kraft zurückgegeben,\num gegen Khull-Khuum zu bestehen.
@@ -22,6 +27,11 @@
 136	Du hast uns die Kraft zurückgegeben,\num gegen Khull-Khuum zu bestehen.
 182	Ich führe dich in dein Fleisch zurück\nund gebe dir dein Leben wieder.
 234	
+[END2@ru]
+90	Gut gemacht, mein Held. Du hast die\nGötter aus ihren Gefängnissen befreit.
+145	Du hast uns die Kraft zurückgegeben,\num gegen Khull-Khuum zu bestehen.
+192	Ich führe dich in dein Fleisch zurück\nund gebe dir dein Leben wieder.
+265	
 [FQUEEN1]
 1	Ich bin Iaenni, Königin der Feen.
 29	
@@ -83,6 +93,24 @@
 413	
 418	Lass mich nun ein wenig allein, aber komm zurück.
 450	
+[FQUEEN11@ru]
+1	Es gibt noch einen, vor\ndem du gewarnt sein sollst.
+26	
+33	Wahooka ist nicht von dieser Welt.
+54	Und er ist gefeit gegen meine Magie.
+81	
+88	Ich fürchte, er ist mächtig.
+117	
+126	Vielleicht gefährlicher als Khull-Khuum.
+157	Vielleicht ist Wahookas Einmischung nur ein Trick.
+201	
+253	Wofür auch immer, nur er weiß es.
+298	Ich glaube, er ist mehr, als er zeigt.
+330	Wenn dein Vorhaben gelingt, wird\nsich alles ändern, was wir kennen.
+382	Und das ist vielleicht in seinem Sinn.
+401	
+405	Lass mich nun ein wenig allein, aber komm zurück.
+438	
 [FQUEEN14]
 1	Ich bin froh, dass du zurückgekehrt bist.
 19	
@@ -182,6 +210,53 @@
 1085	
 1089	Ich habe zu viel von meiner Kraft aufgewendet.
 1125	
+[FQUEEN14@ru]
+1	Ich bin froh, dass du zurückgekehrt bist.
+27	
+48	Drake: Haben Sie eine weitere Geschichte für uns?
+72	
+81	Ja, ich habe eine letzte Geschichte.
+108	
+116	Es ist die Geschichte vom Letzten der\nElfen, einem, der mir sehr lieb ist.
+173	
+185	Der Dunkle hatte viele Gegner, darunter\ndie Feen und Elfen mit ihrer Magie.
+235	
+244	Khull-Khuum war nur gereizt,
+267	
+276	und als ich meine Kräfte nutzte, um mein Gefolge\nvor seinen höllischen Blicken zu schützen,
+346	
+357	stand es um die Elfen nicht so gut.
+373	
+379	Jede Stadt und Festung der Elfen wurde zerstört.
+419	
+435	Die wenigen Elfen, die überlebten,\nwurden von seinem Gefolge zu Tode gejagt.
+476	
+489	Nur einer überlebte. Er war mein Geliebter
+533	
+544	Hunderte von Jahren hielt er seinen\nKummer und seine Traurigkeit zurück.
+566	Aber sein Herz und seine Liebe zu\nmir wurde durch Hass verdrängt.
+599	
+612	Er verließ mich, um den Dunklen zu vernichten.
+631	aber er wurde von der Eiskönigin gefangen,\neiner Schergin des Schattenreichs.
+664	
+678	Der, der mein Herz mit sich trägt, ist\nnichts als eine Statue in ihrem Reich,
+728	
+733	gefangen im Eis, und ich kann nichts tun.
+780	
+789	Wenn ihr auszieht, um Khull-Khuum zu\nvernichten, sucht meinen Lieben und befreit ihn.
+850	
+861	Er ist ein mutiger Krieger und\nweiß viel über den Dunklen.
+900	
+913	Auch wenn er nicht an meine Seite\nzurückkehren will, wäre ich auf ewig dankbar.
+969	
+1015	Dann nimm dies hier.
+1030	
+1036	Es ist mein Anhänger und ich habe so\nviel Magie wie möglich hineingelegt.
+1063	
+1075	Nun geht bitte.
+1094	
+1100	Ich habe zu viel von meiner Kraft aufgewendet.
+1123	
 [FQUEEN1@de]
 1	Ich bin Iaenni, Königin der Feen.
 31	
@@ -195,10 +270,26 @@
 182	Trifft man sie unvorbereitet,\nkönnen sie den Tod bedeuten.
 219	Da sie immer noch feenhaft sind, wenn auch\nbelastet, kann ich selbst nichts gegen sie tun.
 273	
+[FQUEEN1@ru]
+1	Ich bin Iaenni, Königin der Feen.
+34	Bitte nehmt Platz und bedient euch.
+47	
+55	Ruht euch aus in der Sicherheit meines Hofes,
+90	aber außerhalb ist es gefährlich.
+119	
+127	Hütet euch vor den Trollen, sie sind der\nUntergang alles Feenhaften und Guten.
+185	
+198	Trifft man sie unvorbereitet,\nkönnen sie den Tod bedeuten.
+233	
+244	Da sie immer noch feenhaft sind, wenn auch\nbelastet, kann ich selbst nichts gegen sie tun.
+272	
 [FQUEEN3]
 1	Meine Feen sagen, dass du etwas\nfür mich hast. Darf ich es sehen?
 38	
 [FQUEEN3@de]
+1	Meine Feen sagen, dass du etwas\nfür mich hast. Darf ich es sehen?
+39	
+[FQUEEN3@ru]
 1	Meine Feen sagen, dass du etwas\nfür mich hast. Darf ich es sehen?
 39	
 [FQUEEN4]
@@ -211,16 +302,27 @@
 18	
 23	Bitte nimm als Gegenleistung dieses Geschenk.
 54	
+[FQUEEN4@ru]
+1	Das ist sehr schön, danke.
+16	
+30	Bitte nimm als Gegenleistung dieses Geschenk.
+50	
 [FQUEEN5]
 1	Das ist nett, aber vielleicht brauchst du es noch.
 20	
 [FQUEEN5@de]
 1	Das ist nett, aber vielleicht brauchst du es noch.
 22	
+[FQUEEN5@ru]
+1	Das ist nett, aber vielleicht brauchst du es noch.
+19	
 [FQUEEN6]
 1	Ich kann das nicht annehmen.
 16	
 [FQUEEN6@de]
+1	Ich kann das nicht annehmen.
+16	
+[FQUEEN6@ru]
 1	Ich kann das nicht annehmen.
 16	
 [FQUEEN7]
@@ -294,6 +396,41 @@
 797	
 802	Komm zurück, wenn du mehr von\ndeinem Gegner erfahren willst.
 837	
+[FQUEEN7@ru]
+1	Ich habe mit der Hilfe meiner Magie\ndeinen Fortschritt betrachtet.
+28	
+33	Du bist von weit her gereist,
+53	
+62	doch viele Aufgaben erwarten dich, bevor\ndein Kampf mit Khull-Khuum vorüber ist.
+99	
+127	Es begann vor langer Zeit, als die menschliche\nWelt in zwei große Länder geteilt war,
+173	Atlantis und Ys.
+192	
+203	Die Herrscher dieser Reiche\nverachteten und misstrauten sich,
+231	und es gab viele Streitigkeiten.
+254	
+260	Es mag zwar Krieg und Not unter euch gegeben\nhaben, aber es bestand auch ein Gleichgewicht.
+310	Eines Tages dann erschien eine merkwürdige\nGestalt vor den Herrschern von Ys
+359	und bot ihnen genug magische Kraft\nan, um ihre Feinde zu vernichten.
+398	
+405	Er log nicht, aber es war\nauch nicht die volle Wahrheit.
+439	
+446	Ys beschwor das mächtige Ritual und\nAtlantis nutzte seine stärksten Gegenmagien,
+528	
+541	doch alles war verloren.
+562	
+567	Atlantis wurde zerstört, aber\nwie von Khull-Khuum geplant,
+585	rief die Gegenreaktion eine Zerstörung\nhervor, die die Welt fast vernichtete.
+644	
+651	Das war die große Vernichtung.
+673	
+684	Alle Rassen waren betroffen,\nnicht nur ihr jungen Menschen.
+709	Von der Verteidigung meiner Kinder\nbin ich bis heute geschwächt.
+770	
+782	Ich muss mich ein wenig ausruhen.
+802	
+806	Komm zurück, wenn du mehr von\ndeinem Gegner erfahren willst.
+837	
 [FQUEEN8]
 1	Sag mir, was du über Khull-Khuums\nRolle bei der Vernichtung weißt.
 40	Drake: Ich weiß wenig, meine Dame.
@@ -341,6 +478,31 @@
 573	
 590	Nun muss ich ruhen. Ich komme bald wieder.
 632	
+[FQUEEN8@ru]
+1	Sag mir, was du über Khull-Khuums\nRolle bei der Vernichtung weißt.
+37	
+108	So viel ist wahr, doch es\ngibt noch viel mehr zu wissen.
+150	
+162	Khull-Khuum hat die Götter nicht herausgefordert.
+181	
+193	Er verriet sie und benutzte die Macht\ndes Todes ihrer eigenen Anhänger,
+228	
+236	um sie in den magischen Kugeln,\ndie du trägst, gefangen zu halten.
+274	
+287	Während zum Zeitpunkt der Verwüstung\ndie anderen geschwächten Götter
+322	eine hoffnungslose Schlacht\ngegen Khull-Khuum fochten,
+336	
+346	beschädigte Thera einen ihrer eigenen\nTempel, eine Quelle ihrer magischen Kraft.
+405	
+410	Sie versteckte einige ihrer\nKräfte und vollzog einen Zauber,
+434	der es Khull-Khuum unmöglich machte,\ndie gefangenen Götter wieder zu bergen,
+491	
+505	während es ihr einen kleinen Rest Freiheit ließ.
+526	
+543	Seit damals hat sich Thera um die Rückkehr\nder Kugeln in ihren Tempel bemüht.
+588	
+599	Nun muss ich ruhen. Ich komme bald wieder.
+634	
 [SKINTRO]
 195	Danke, meine Damen.
 205	
@@ -411,3 +573,35 @@
 1733	
 1739	Für immer.
 1749	
+[SKINTRO@ru]
+196	Danke, meine Damen.
+206	
+308	Darf ich dir einen anbieten?
+328	
+334	Den hier vielleicht?
+352	
+364	Oder vielleicht diesen hier?
+380	
+404	Danke.
+414	
+436	Ich glaube, sie liebt mich.
+455	
+471	Oh, schrecklicher Drache, ich vernichte\ndich im Namen Elisabeth, dem Feenmädchen.
+522	
+695	Runter, Wolf! Runter!
+711	Nein! Nein!
+742	Wolf!
+764	
+1405	Ich bin Thera, Göttin der Erde.
+1441	
+1453	Bereite dich vor, deine Reise beginnt.
+1485	
+1495	Steige hinab zur vergessenen Stadt\nStonekeep und finde die neuen Behältnisse.
+1564	
+1568	Um dich vor der Magie des\ndunklen Reiches zu beschützen,
+1598	muss ich deine Seele von den\nFesseln deines Körpers befreien.
+1635	
+1648	Erreiche dein Ziel, so werden\nStonekeep und ich frei sein.
+1695	
+1707	Da sagst du, bist du für immer an\ndie Mächte der Dunkelheit verloren.
+1752	

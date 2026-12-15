@@ -51,6 +51,15 @@ std::string Joined(const std::vector<std::string>& items) {
     return out;
 }
 
+// A path as the player selected it: inside the archive, image or installer, not the temporary folder it was unpacked to.
+std::string Shown(const sk::Candidate& candidate, const std::filesystem::path& path) {
+    std::string text = sk::PathToUtf8(path);
+    if (!candidate.media || !candidate.media->temporary) return text;
+    const std::string temporary = sk::PathToUtf8(*candidate.media->temporary);
+    if (text.rfind(temporary, 0) == 0) text = sk::PathToUtf8(candidate.media->original) + " >" + text.substr(temporary.size());
+    return text;
+}
+
 void PrintCandidates(const sk::DiscoveryResult& found) {
     std::printf("searched: %s (%d folders%s%s%s)\n", sk::PathToUtf8(found.selected).c_str(), found.folders,
                 found.depth_limit ? ", depth limit reached" : "", found.truncated ? ", folder limit reached" : "",
@@ -58,13 +67,13 @@ void PrintCandidates(const sk::DiscoveryResult& found) {
     for (const sk::Candidate& candidate : found.candidates) {
         std::printf("candidate: %s | %s | %s | exe %s | text %s | voices %s | depth %d | original %s | prepared %s | "
                     "patch %s | cd %s | patch source %s | %s\n",
-                    sk::StateLabel(candidate.state), sk::PathToUtf8(candidate.root).c_str(),
+                    sk::StateLabel(candidate.state), sk::CandidateLocation(candidate).c_str(),
                     Cell(sk::CandidateTitle(candidate)),
-                    candidate.check.exe_path.empty() ? "-" : sk::PathToUtf8(candidate.check.exe_path).c_str(),
+                    candidate.check.exe_path.empty() ? "-" : Shown(candidate, candidate.check.exe_path).c_str(),
                     Cell(candidate.check.text_language), Cell(candidate.check.voice_language), candidate.depth,
                     Cell(candidate.check.version_number), Cell(candidate.check.prepared_version),
                     candidate.check.patch_needed ? "added by import" : "in the files",
-                    candidate.disc.empty() ? "folder" : sk::PathToUtf8(candidate.disc).c_str(),
+                    candidate.disc.empty() ? "folder" : Shown(candidate, candidate.disc).c_str(),
                     candidate.patch.empty() ? "-" : sk::PathToUtf8(candidate.patch).c_str(),
                     candidate.cd_only ? "CD alone" : "installation");
         if (!candidate.reason.empty()) std::printf("  reason: %s\n", candidate.reason.c_str());
@@ -83,7 +92,7 @@ std::string DescribeNoMatch(const sk::DiscoveryResult& found, const std::string&
     std::string text = "no ready installation matches the requested edition and folder";
     for (const sk::Candidate& candidate : found.candidates) {
         if (root.empty() || !PathEndsWith(candidate.root, root)) continue;
-        text += "; " + sk::PathToUtf8(candidate.root) + ": " + sk::StateLabel(candidate.state) + ". " + candidate.reason;
+        text += "; " + sk::CandidateLocation(candidate) + ": " + sk::StateLabel(candidate.state) + ". " + candidate.reason;
     }
     return text;
 }
@@ -138,10 +147,9 @@ int PrintManifest(const std::filesystem::path& folder) {
         }
         const long long size = static_cast<long long>(std::filesystem::file_size(entry.second, ec));
         bytes += size;
-        char line[1024];
-        const int length = std::snprintf(line, sizeof line, "%s %lld %s\n", hash.c_str(), size, entry.first.c_str());
-        std::fputs(line, stdout);
-        listing.Update(reinterpret_cast<const uint8_t*>(line), static_cast<size_t>(length));
+        const std::string line = hash + " " + std::to_string(size) + " " + entry.first + "\n";
+        std::fputs(line.c_str(), stdout);
+        listing.Update(reinterpret_cast<const uint8_t*>(line.data()), line.size());
     }
     std::printf("manifest: %s files=%zu bytes=%lld\n", listing.Finish().c_str(), files.size(), bytes);
     return 0;
@@ -176,7 +184,7 @@ int main(int argc, char** argv) {
     if (!manifest.empty()) return PrintManifest(manifest);
     if (source.empty() && install.empty() && discover.empty()) {
         std::fprintf(stderr,
-                     "usage: stonekeep_validate --discover <folder> | --source <folder> [--edition <id>] [--root <folder>] [--import-to <dir>] | "
+                     "usage: stonekeep_validate --discover <file or folder> | --source <file or folder> [--edition <id>] [--root <folder>] [--import-to <dir>] | "
                      "--install <imported folder> | --manifest <imported folder>\n"
                      "  --discover only reads the folder and lists every installation found in it (up to %d levels)\n"
                      "  --no-official-patch ignores Interplay's patch archives and extracted patch folders in the selection\n"
@@ -195,6 +203,7 @@ int main(int argc, char** argv) {
     const sk::Candidate* picked = nullptr;
     sk::DiscoveryResult found;
     if (!source.empty()) {
+        discovery.scan_repack = edition.empty() || edition == "repack-ru";
         found = sk::DiscoverInstallations(source, discovery);
         picked = PickCandidate(found, edition, root_filter, discovery.cd_alone);
         if (!picked) return 1;
@@ -207,6 +216,7 @@ int main(int argc, char** argv) {
         }
         sk::ImportOptions options;
         options.source = source;
+        options.media = picked->media;
         options.cd_root = picked->cd_root;
         options.disc = picked->disc;
         options.patch = picked->patch;

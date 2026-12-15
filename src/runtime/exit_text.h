@@ -5,7 +5,8 @@
  *    argument for the error box and the second for the prompt; the format becomes the translated one, which keeps the
  *    same conversions in the same order, drawn with the game's caption font.
  *  - The farewell at 0x434815 copies five 80-byte lines (death messages) onto the stack, or, after the last level, prints
- *    five lines of the data object (ending); both are written to the console, in its code page. */
+ *    five lines of the data object (ending); both are written to the console, in its code page. A translated ending line
+ *    can be longer than 80 bytes, so it is handed to the game as a separate string. */
 #ifndef SK_EXIT_TEXT_H
 #define SK_EXIT_TEXT_H
 

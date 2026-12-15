@@ -1,0 +1,39 @@
+# Stonekeep Recompiled game messages 1
+Thera will try and keep the Shadows at bay until you return.	Théra va essayer d'éloigner les Ombres jusqu'à la prochaine fois.
+The Shadowking awaits your next attempt...	Le Shadowking attend votre retour...
+Even the bravest of heroes must rest sometime.	Le plus brave des héros doit se reposer de temps en temps.
+Your soul is chilled at the thought of facing more creatures of Shadow.	Votre âme se glace à la pensée d'affronter d'autres créatures d'Ombre.
+If you don't return to Stonekeep, Thera will never be freed!	Théra ne sera jamais délivrée si vous ne retournez pas à Stonekeep!
+And thus ends this part of the Stonekeep legend.	Ainsi se termine la légende de Théra.
+The Shadowking has been banished, and the restoration of Stonekeep	Le Shadowking a été banni, la restauration de Stonekeep s'amorce.
+begins.  It will not be an easy road, and there are still other	La route sera difficile mais il y a encore bien des histoires
+stories to be told.  The Stonekeep tale is not yet done...	à raconter et la légende de Stonekeep n'en est qu' à son premier chapitre...
+Thank you for playing!	Merci de jouer Stonekeep!
+ERROR:  Cannot find CONFIG file.  Please run SETUP.	ERREUR: ne peut trouver  le fichier CONFIG. Lancer SETUP.
+Error in writing %s	Erreur d'écriture %s
+Error in reading %s	Erreur de lecture %s
+Cannot locate %s on the CD.  Retry? (Y/N)	Impossible de trouver %s sur le CD. Répéter? (O/N)
+Error writing %s.  Retry? (Y/N)	Erreur d'écriture  %s. Répéter? (O/N)
+Error reading %s.  Retry? (Y/N)	Erreur de lecture  %s. Répéter? (O/N)
+Too many open files.	Trop de fichiers ouverts.
+Can't determine CDROM location.	Ne peut trouver l'emplacement du CD-ROM
+ERROR:  Could not read font file	ERREUR: Impossible de lire le fichier police
+ERROR:  Cannot open file %s.  Retry? (Y/N)	ERREUR: Impossible ouvrir fichier %s. Répéter? (O/N)
+ERROR:  Cannot read from file.  Retry? (Y/N)	ERREUR: Impossible de lire fichier. Répéter? (O/N)
+Unable to save game.	Unable to save game.
+ERROR:  Cannot write to file.  Retry? (Y/N)	ERREUR: Impossible d'écrire sur fichier. Répéter? (O/N)
+Error during digital audio initialization.	Error during digital audio initialization.
+Stonekeep DPMI memory error %d.	Erreur mémoire Stonekeep DPMI %d.
+Stonekeep requires a VGA or Super VGA card.	Stonekeep nécessite une carte VGA ou Super VGA.
+Stonekeep internal error.	Erreur interne Stonekeep;
+Stonekeep requires an additional %ld bytes of hard disk space.	Stonekeep nécessite %ld octets d'espace sur le disque dur.
+OUT OF MEMORY allocating: %s (%d bytes)	MEM1)PLUS DE MEMOIRE en allouant: %s (%d octets)
+Error in movie allocation	Erreur d'allocation du film
+Movie %s unavailable	Film %s non disponible
+Error in soundcard initialization.  Aborting...	Erreur initialisation carte son.  Abandonner_
+Stonekeep requires a mouse.	Stonekeep nécessite une souris.
+Sound heap initialization failure	Incident d'initialization de mémoire du son
+HMI midi system failure	Panne du système midi HMI
+Unable to load instrument data for FM music.	Impossible de charger données instrument pour FM.
+Unable to load drum data for FM music.	Incapable de charger données tambour pour musique FM.
+Internal error allocating low memory	Internal error allocating low memory

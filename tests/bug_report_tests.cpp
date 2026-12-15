@@ -1,6 +1,6 @@
 // The Bug Report page's work without a window or a network: JSON, the service address, log choice, the privacy filter, the
-// report and its preview, the client against a stand-in transport, My reports, the crash dump rules and the four interface
-// translations. Nothing here opens a connection; the Worker itself is tested in server/stonekeep-bug-reports.
+// report and its preview, the client against a stand-in transport, My reports, the crash dump rules and the interface
+// translation. Nothing here opens a connection; the Worker itself is tested in server/stonekeep-bug-reports.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -426,16 +426,15 @@ void TestTranslations() {
         if (!listed) std::fprintf(stderr, "missing en interface text: %s\n", key);
         CHECK(listed);
     }
-    for (const char* language : {"pt-BR", "fr", "de"}) {
-        InterfaceText text;
-        CHECK(LoadEmbeddedInterface(language, &text, &error));
-        for (const char* key : keys) {
-            bool found = false;
-            TrIn(language, key, &found);
-            if (!found) std::fprintf(stderr, "missing %s translation: %s\n", language, key);
-            CHECK(found);
-        }
+    InterfaceText portuguese;
+    CHECK(LoadEmbeddedInterface("pt-BR", &portuguese, &error));
+    for (const char* key : keys) {
+        const bool listed = std::any_of(portuguese.rows.begin(), portuguese.rows.end(),
+                                        [key](const InterfaceRow& row) { return row.english == key && !row.text.empty(); });
+        if (!listed) std::fprintf(stderr, "missing pt-BR translation: %s\n", key);
+        CHECK(listed);
     }
+    CHECK(!sk::HasEmbeddedInterface("fr") && !sk::HasEmbeddedInterface("de"));
 }
 
 void TestNothingIsSentOnItsOwn() {

@@ -26,6 +26,35 @@ CD's executable calls itself 1.05, the German release's README says 1.1 while it
 French and Brazilian Portuguese ones, and no executable identifies itself as 1.0 or 1.1. The demos and the interactive
 preview are recognised as demos and never imported.
 
+## Russian
+
+The Windows 7 disc is a third-party compilation with a Russian installer and Russian dubbing. Its publisher is not
+known; it is not an Interplay release. The launcher shows it as **Russian v1.05** and prepares it separately, with its
+own saves, under the id `repack-ru`. No installer, autorun, DOS wrapper or bundled save installer runs. Only the game
+CD in `SETUP/Data1.cab` is extracted. The edition's own game text is English: it is shown with the
+Russian voices, and **Language** offers the same languages as for every edition.
+
+| File | SHA-256 |
+| --- | --- |
+| Outer ISO (437,956,608 bytes) | `59a9edf22ace1583da25aeae6b8e1c4accbbce89b6a1446a00663f7a3f4b2688` |
+| Data1.cab | `ee317215c2e41915e4545819d78eb381acc02ceaa894b57f7766c2ddc952de84` |
+| DATA.RES (ISO 9660, 562,812,928 bytes) | `76777576d8be8b48f006cb5fe7e90c106b1947184f1b8176306628ecbd251539` |
+| CD DATA/SK.EXE | `a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a` |
+| PATCH/SK_V12.EXE | `5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2` |
+| VOICES | `70342415f2a0f1f76f969fde1aa5bc14560ce841fc223db2f14945eb7543e843` |
+| MOVIES/FQUEEN6.MVE | `6023488ca12e644f63b7a3a87584c53bc7c20b50a84001af0fed91ffec814155` |
+
+The CD executable is Retail English 1.05. The package's configuration selects the official 1.2 binary. The matching
+code and data groups allow the shared 1.2 runtime and the same two script corrections as Retail. The maps, fonts,
+resource groups, VOICES index and all 1,751 dialogue pages match English. Audio differs in 1,364 of 1,369 voice
+records and 15 MVE files. The video data matches. The import keeps these recordings. The replacement soundtrack's
+timing still needs checking against the subtitles.
+
+The nine initial save files match Retail. The separate save MSI contains 15 party files of 116,141 bytes and 153
+level saves with revision 1.05. Their headers and party layout agree with the existing Save Editor. This was a static
+comparison. Import an unpacked slot through **Import Save** to use the normal validation and backup process.
+The editor does not open MSI files. Loading and resaving these slots in the game has not been verified.
+
 ## How the releases differ
 
 - **Data.** The English retail CD and GOG.com English hold the same data except for a few directory stamp bytes in the
@@ -104,7 +133,8 @@ The script fixes, the identification, the import with and without the patch, the
 folder), the installer's `CONFIG`, the import of a folder an earlier version prepared, the refusal of unknown script
 revisions, and the save conversion and import are covered by synthetic tests (`tests/retail_tests.cpp`,
 `tests/discovery_tests.cpp`, `tests/core_tests.cpp`, `tests/save_editor_tests.cpp`, `tests/test_original_validation.py`).
-The real installations and CDs, each CD alone included, are rows of the edition matrix, run by
-`tools/test.ps1 -EditionsRoot` and `tools/test.sh --editions`; the recorded results are in
+These tests generate their own files and say nothing about a real release. The real installations and CDs, each CD alone
+included, are rows of the optional edition matrix, run only on request by
+`tools/test.ps1 -EditionsRoot <folder>` and `tools/test.sh --editions <folder>` ([TESTING.md](TESTING.md)); the recorded results are in
 [LINUX_PARITY.md](LINUX_PARITY.md). Playing the retail data and the localized data on the 1.2 code is the same thing the
 official patch and GOG.com's "1.2" option do, but it has not been played through by the project.

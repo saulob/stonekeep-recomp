@@ -21,6 +21,9 @@
 #include "core/source_files.h"
 #include "core/zip_reader.h"
 #include "disc_builder.h"
+#ifdef _WIN32
+#include "support/windows_junction.h"
+#endif
 
 namespace fs = std::filesystem;
 
@@ -213,6 +216,16 @@ void CheckDisc(const std::shared_ptr<const sk::DiscImage>& disc) {
     CHECK(voices && !disc->Visit(*voices, [&](const uint8_t*, size_t) { return ++calls < 2; }));
 }
 
+bool MakeDirectoryLink(const fs::path& link, const fs::path& target) {
+#ifdef _WIN32
+    return MakeJunction(link, target);
+#else
+    std::error_code ec;
+    fs::create_directory_symlink(target, link, ec);
+    return !ec;
+#endif
+}
+
 void TestDiscImage(const fs::path& root) {
     std::string error;
     const std::vector<test_disc::DiscFile> files = DiscFiles();
@@ -303,16 +316,23 @@ void TestSourceSet(const fs::path& root) {
     CHECK(sources.List("DATA", &listed, &error) && listed.size() == 1 && listed[0].file.OnDisk());
     CHECK(!sources.List("CD/NOPE", &listed, &error) && !error.empty());
 
-    // A file linked from another disk keeps its place in the game folder.
+    // A link can lead anywhere on the disk, so no game file is read or imported through one.
     Write(root / "elsewhere" / "GROUP02", std::string("group02"));
+    const fs::path folder_link = game / "DATA" / "LINKED";
+    CHECK(MakeDirectoryLink(folder_link, root / "elsewhere"));
+    listed.clear();
+    CHECK(!sources.List("DATA", &listed, &error) && error == "Cannot import a linked game file.");
+    CHECK(!sources.Find("DATA/LINKED/GROUP02").found && !sources.Exists("DATA/LINKED"));
     std::error_code link_error;
+    CHECK(fs::remove(folder_link, link_error) && !link_error && fs::exists(root / "elsewhere" / "GROUP02"));
+
+    // A file link needs a privilege on Windows that the folder link above does not.
     fs::create_symlink(root / "elsewhere" / "GROUP02", game / "DATA" / "GROUP02", link_error);
     if (!link_error) {
         listed.clear();
-        CHECK(sources.List("DATA", &listed, &error) && listed.size() == 2);
-        for (const sk::SourceEntry& entry : listed)
-            CHECK(entry.relative == fs::path("DATA/GROUP01") || entry.relative == fs::path("DATA/GROUP02"));
-        fs::remove(game / "DATA" / "GROUP02", link_error);
+        CHECK(!sources.List("DATA", &listed, &error) && error == "Cannot import a linked game file.");
+        CHECK(!sources.Find("DATA/GROUP02").found);
+        CHECK(fs::remove(game / "DATA" / "GROUP02", link_error) && !link_error);
     }
 
     // Without an image or a patch, and with an empty CD root, nothing outside the game folder is looked up.

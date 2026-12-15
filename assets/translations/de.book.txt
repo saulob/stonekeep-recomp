@@ -1091,8 +1091,6 @@ L	item_bucket
 P	Ein Eimer.
 L	item_rc06
 P	Eine zerbrochene Runenschleuder.
-L	item_shad_orb
-P	Khull Khuums Kugel
 L	level01_y24_x14a
 P	[STICKONBOOK]
 P	Dieses Tagebuch wird meine Erlebnisse aufzeichnen. Im 

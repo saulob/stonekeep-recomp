@@ -24,7 +24,10 @@
 #include "core/game_version.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/text_language.h"
+#include "core/ui_text.h"
 #include "core/version.h"
+#include "launcher/folder_browser.h"
 #include "launcher/header_art.h"
 #include "launcher/install_chooser.h"
 #include "launcher/save_game.h"
@@ -36,7 +39,9 @@
 #include "runtime/gamepad.h"
 #include "trg/launcher.h"
 #include "trg/layout.h"
+#include "trg/platform.h"
 #include "save_fixture.h"
+#include "support/test_isolation.h"
 
 namespace {
 
@@ -229,7 +234,8 @@ private:
         return header_art ? kHeaderArtTexture : ImTextureID{};
     }
     sk::PlayPageActions PlayCalls() {
-        return {[this](bool reinstall) { ++calls[reinstall ? "reinstall" : "import"]; }, [this] { ++calls["logs"]; },
+        return {[this](sk::InstallSource source) { ++calls[source == sk::InstallSource::kFile ? "file" : "folder"]; },
+                [this] { ++calls["logs"]; },
                 [this] { ++calls["report"]; }};
     }
     sk::AboutPageActions AboutCalls() {
@@ -244,6 +250,54 @@ private:
     trg::Fonts fonts_;
     std::unique_ptr<trg::Launcher> launcher_;
 };
+
+void TestPlayPageShowsImportOutcomes() {
+    for (float scale : {1.0f, 1.5f, 2.25f}) {
+        TempFolder folder;
+        HeadlessPages pages(scale, folder.path() / "settings.ini");
+        pages.play.notice_title = "Successfully imported Russian v1.05";
+        pages.play.notice_text = "It was added to Game version and selected.";
+        pages.GoTo(0);
+        Check(pages.BodyFits() == 1, "an import notice keeps the Play page in view at 100, 150 and 225 percent");
+        pages.play.failure_title = "The selection cannot be imported";
+        pages.play.failure_text = "Selected: archive.zip\narchive.zip > setup: Executable found, but no supported release uses it.";
+        pages.GoTo(0);
+        Check(pages.BodyFits() == 1, "an import failure keeps the Play page in view at 100, 150 and 225 percent");
+    }
+    const std::string main = ReadSource("src/launcher/main.cpp");
+    for (const char* text : {"Successfully imported %s", "Successfully reinstalled %s", "Your saves and settings were kept.",
+                             "It was added to Game version and selected.", "Import cancelled", "Demos are not supported",
+                             "The game files are incomplete", "Unknown Stonekeep version", "The selection cannot be imported",
+                             "Selected: %s", "entry.path = sk::CandidateLocation(candidate);", "reinstalling_ = std::any_of"})
+        Check(main.find(text) != std::string::npos, (std::string("the import outcome names ") + text).c_str());
+    Check(!sk::HasEmbeddedInterface("fr") && !sk::HasEmbeddedInterface("de"), "the interface has no French or German");
+    Check(ReadSource("src/launcher/launcher_pages.cpp").find("Interface language") == std::string::npos,
+          "there is no separate interface language selector");
+    for (const char* language : {"en", "pt-BR"}) {
+        sk::InterfaceText catalog;
+        std::string error;
+        Check(sk::LoadEmbeddedInterface(language, &catalog, &error), (std::string("the interface text loads: ") + language).c_str());
+        const bool source = std::string(language) == "en";
+        for (const char* text : {"Successfully imported %s", "Successfully reinstalled %s", "Supported file formats",
+                                 "Import Game File or Folder...", "Demos are not supported", "Selected: %s",
+                                 "Your saves and settings were kept.", "It was added to Game version and selected.",
+                                 "Import cancelled", "The game files are incomplete", "Unknown Stonekeep version",
+                                 "The selection cannot be imported"}) {
+            const auto row = std::find_if(catalog.rows.begin(), catalog.rows.end(),
+                                          [&](const sk::InterfaceRow& r) { return r.english == text; });
+            const std::string label = std::string(language) + " translates " + text;
+            if (row == catalog.rows.end()) {
+                Check(false, label.c_str());
+                continue;
+            }
+            sk::SetUiLanguage(language);
+            const std::string shown = sk::Tr(std::string(text));
+            Check(shown == row->text && (shown == text) == source, label.c_str());
+            Check(sk::FormatConversions(shown) == sk::FormatConversions(text), (label + " with its arguments").c_str());
+        }
+    }
+    sk::SetUiLanguage("en");
+}
 
 void TestUpdateRowFollowsTheState() {
     using trg::update::UpdateState;
@@ -713,14 +767,15 @@ void TestGameplayPageFollowsTheAlienationOne() {
 // The window that lists several valid installations, on real Dear ImGui without a window.
 class HeadlessChooser {
 public:
-    HeadlessChooser() {
+    explicit HeadlessChooser(float scale = 1.0f) {
         context_ = ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
-        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
-        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        io.DisplaySize = ImVec2(1280.0f, 720.0f);
+        io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_HasGamepad;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
+        io.DisplaySize = ImVec2(1280.0f * scale, 720.0f * scale);
+        ImGui::GetStyle().FontScaleDpi = scale;
         font_ = io.Fonts->AddFontDefault();
     }
     ~HeadlessChooser() { ImGui::DestroyContext(context_); }
@@ -731,6 +786,7 @@ public:
         ImGui::GetIO().DeltaTime = 1.0f / 60.0f;
         ImGui::NewFrame();
         const std::optional<size_t> picked = chooser.Draw(font_, 13.0f, trg::Theme::Ember());
+        if (const auto path = browser.Draw(font_, 13.0f, trg::Theme::Ember())) selected = path;
         ImGui::Render();
         return picked;
     }
@@ -745,11 +801,55 @@ public:
     }
 
     sk::InstallChooser chooser;
+    sk::FolderBrowser browser;
+    std::optional<std::filesystem::path> selected;
 
 private:
     ImGuiContext* context_ = nullptr;
     ImFont* font_ = nullptr;
 };
+
+void TestGameFilePicker() {
+    isolation::IsolatedTempDir temp("stonekeep-file-picker", STONEKEEP_SOURCE_DIR);
+    Check(temp.ok(), "the picker fixture is outside the source tree");
+    if (!temp.ok()) return;
+    const auto& root = temp.path();
+    std::filesystem::create_directory(root / "Zeta");
+    const auto iso = sk::PathFromUtf8("\xD0\x98\xD0\xB3\xD1\x80\xD0\xB0.IsO");
+    std::ofstream(root / iso) << "fixture";
+    for (const auto* name : {"b.BIN", "b.cue", "c.ZiP", ".hidden.iso", "notes.txt", "SK.EXE"})
+        std::ofstream(root / name) << "fixture";
+    const auto files = sk::ListFolders(root, false, true);
+    Check(files.readable && files.entries.size() == 6 && files.entries[0].directory && files.entries[0].name == "Zeta" &&
+              !files.entries[1].directory && files.entries[1].name == "b.BIN" && files.entries[2].name == "b.cue" &&
+              files.entries[3].name == "c.ZiP" && files.entries[4].name == "SK.EXE" && sk::PathFromUtf8(files.entries[5].name) == iso,
+          "the file picker lists folders first, then only visible game files and installers in any letter case");
+    Check(sk::ListFolders(root, false).entries.size() == 1, "folder and save imports cannot pick images");
+    for (const auto* pattern : {"*.iso", "*.bin", "*.cue", "*.zip", "*.exe"})
+        Check(sk::GameFilePatterns().find(pattern) != std::string::npos, "the native picker offers every supported extension");
+#ifndef _WIN32
+    Check(sk::GameFilePatterns().find("*.IsO") != std::string::npos, "case-sensitive desktop pickers include mixed-case extensions");
+#endif
+    for (float scale : {1.0f, 1.5f, 2.25f}) {
+        for (const bool gamepad : {false, true}) {
+            HeadlessChooser window(scale);
+            window.browser.Open(root, "Import Game File", true);
+            for (int i = 0; i < 5; ++i) window.Frame();
+            Check(window.browser.active() && !window.selected, "opening the picker never imports a file");
+            window.Press(gamepad ? ImGuiKey_GamepadDpadDown : ImGuiKey_DownArrow);
+            if (gamepad) window.Press(ImGuiKey_GamepadDpadDown);
+            window.Press(gamepad ? ImGuiKey_GamepadFaceDown : ImGuiKey_Enter);
+            Check(!window.browser.active() && window.selected == root / (gamepad ? "b.cue" : "b.BIN"),
+                  "the keyboard and controller select the focused game file");
+            window.selected.reset();
+            window.browser.Open(root, "Import Game File", true);
+            for (int i = 0; i < 5; ++i) window.Frame();
+            window.Press(gamepad ? ImGuiKey_GamepadFaceRight : ImGuiKey_Escape);
+            Check(!window.browser.active() && !window.selected, "B and Escape cancel the picker without a choice");
+        }
+    }
+    Check(temp.Cleanup(), "the picker fixture was removed safely");
+}
 
 std::vector<sk::ChooserEntry> ChooserEntries() {
     std::vector<sk::ChooserEntry> entries(3);
@@ -797,11 +897,19 @@ void TestChooserWithNothingReadyCannotImport() {
 
 void TestPlayPageIsShortAndListsTheSupportedVersions() {
     const std::string pages = ReadSource("src/launcher/launcher_pages.cpp");
-    Check(pages.find("Import your original Stonekeep installation and start playing.") != std::string::npos &&
-              pages.find("Reinstalling keeps your saves and settings.") != std::string::npos,
+    Check(pages.find("Import your original Stonekeep installation, CD image, ZIP archive or GOG.com installer.") != std::string::npos &&
+              pages.find("Reinstalling preserves your") != std::string::npos,
           "the Play page says what to do in one short text");
-    Check(pages.find("Import or Reinstall Game...") != std::string::npos, "the import button has its final label");
-    for (const char* name : {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese", "Original CD-ROM - English"})
+    Check(pages.find("Import Game File or Folder...") != std::string::npos, "the import button has its final label");
+    Check(pages.find("ui.Info(\"Supported file formats\"") != std::string::npos &&
+              pages.find("\"ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder\"") != std::string::npos,
+          "the Play page lists every supported file format");
+    Check(pages.find("view.notice_title") != std::string::npos && pages.find("ui.theme().good_dot") != std::string::npos,
+          "an import's outcome shows at the top of the Play page, where its failures show");
+    Check(pages.find("Import Game File") != std::string::npos && pages.find("Import Game Folder") != std::string::npos,
+          "Play offers both a game file and a folder");
+    for (const char* name : {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese", "Original CD-ROM - English",
+                             "\"Russian\""})
         Check(pages.find(name) != std::string::npos, (std::string("the supported versions list names ") + name).c_str());
     for (const char* gone : {"five levels", "fingerprint", "SK_P12.ZIP", "BIN/CUE", "game/prepared/<edition>", "AppData", "migrat"})
         Check(pages.find(gone) == std::string::npos, (std::string("the Play page no longer carries ") + gone).c_str());
@@ -829,6 +937,7 @@ int main() {
     TestIncompleteFolderIsNotASupportedInstallation();
     TestUpdateRowFollowsTheState();
     TestPagesDrawAt100150And225();
+    TestPlayPageShowsImportOutcomes();
     TestHeaderArtIsEmbeddedAndPrepared();
     TestHeaderArtFitsEveryWindow();
     TestHeaderArtFallbackAndScaling();
@@ -842,6 +951,7 @@ int main() {
     TestBugReportPageIsReachedByItsName();
     TestGraphicsOffersTheRendererAndItsResolutions();
     TestGameplayPageFollowsTheAlienationOne();
+    TestGameFilePicker();
     TestChooserNeverPicksByItself();
     TestChooserKeyboardChoosesAReadyInstallation();
     TestChooserEscapeCancelsWithoutAChoice();

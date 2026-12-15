@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <string>
@@ -191,6 +192,7 @@ void TestLanguageTable() {
     CHECK(sk::EditionLanguage("gog-en") == "en" && sk::EditionLanguage("retail-en") == "en");
     CHECK(sk::EditionLanguage("gog-fr") == "fr" && sk::EditionLanguage("gog-de") == "de");
     CHECK(sk::EditionLanguage("gog-ptbr") == "pt-BR" && sk::EditionLanguage("unknown") == "en");
+    CHECK(sk::EditionLanguage("repack-ru") == "en");
 }
 
 void TestCaptionFontEncodings() {
@@ -514,6 +516,13 @@ void TestEmbeddedText() {
 
 void TestLanguageChoice() {
     CHECK((sk::LanguageChoices() == std::vector<std::string>{"original", "en", "pt-BR", "fr", "de"}));
+    for (const char* edition : {"gog-en", "gog-fr", "gog-de", "gog-ptbr", "retail-en", "repack-ru"})
+        for (const std::string& choice : sk::LanguageChoices()) {
+            const bool portuguese = choice == "pt-BR" || (choice == "original" && std::string(edition) == "gog-ptbr");
+            const std::string text = sk::ResolveLanguage(choice, sk::EditionLanguage(edition));
+            CHECK(sk::InterfaceLanguageFor(text) == (portuguese ? "pt-BR" : "en"));
+        }
+    CHECK(sk::InterfaceLanguageFor("ru") == "en" && sk::InterfaceLanguageFor("") == "en");
     CHECK(sk::LanguageLabel("original") == "Original" && sk::LanguageLabel("en") == "English");
     CHECK(sk::LanguageLabel("pt-BR") == "Portugu\xC3\xAAs (Brasil)" && sk::LanguageLabel("fr") == "Fran\xC3\xA7" "ais");
     CHECK(sk::LanguageLabel("de") == "Deutsch");
@@ -541,15 +550,18 @@ void TestLanguageSettingPersists() {
     CHECK(file.Load(path) || !fs::exists(path));
     CHECK(file.Get("gameplay", "language").empty());
     file.Set("gameplay", "language", "pt-BR");
+    file.Set("gameplay", "interface_language", "fr");
     std::string error;
     CHECK(file.Save(path, &error));
     sk::IniFile again;
     CHECK(again.Load(path, &error) && again.Get("gameplay", "language") == "pt-BR");
+    CHECK(again.Get("gameplay", "interface_language") == "fr");
     CHECK(std::string(sk::settings::kLanguage) == "gameplay.language");
-    CHECK(sk::ResolveLanguage(again.Get("gameplay", "language"), "fr") == "pt-BR");
+    CHECK(sk::InterfaceLanguageFor(sk::ResolveLanguage(again.Get("gameplay", "language"), "fr")) == "pt-BR");
     CHECK(sk::ResolveLanguage(again.Get("gameplay", "language"), "de") == "pt-BR");
     again.Set("gameplay", "language", sk::kOriginalLanguage);
     CHECK(again.Save(path, &error) && sk::ResolveLanguage(again.Get("gameplay", "language"), "de") == "de");
+    CHECK(sk::InterfaceLanguageFor(sk::ResolveLanguage(again.Get("gameplay", "language"), "de")) == "en");
 }
 
 struct Parts {
@@ -935,6 +947,9 @@ void TestComposeGameFiles() {
         fewer.erase(missing);
         CHECK(!sk::ComposeGameFiles("pt-BR", embedded, fewer, &composed, &result, &error));
     }
+    embedded.book_fallback = {{"mm_c", {"orb"}}};
+    CHECK(sk::ComposeGameFiles("pt-BR", embedded, files, &composed, &result, &error) && result.replaced == 4 && result.kept == 0);
+    CHECK(sk::ParseBookScript(sk::BookCipher(composed.at("BOOKINT.ENC")), &parsed, &error) && parsed[3].pieces[0] == "orb");
 }
 
 void TestVirtualDirectory() {
@@ -987,10 +1002,19 @@ void TestEmbeddedGameText() {
     for (const char* language : {"en", "fr", "de", "pt-BR"}) {
         sk::EmbeddedGameText text;
         CHECK(sk::HasEmbeddedGameText(language) && sk::LoadEmbeddedGameText(language, &text, &error));
-        CHECK(text.book.size() == english.book.size());
-        for (size_t i = 0; i < text.book.size(); ++i) {
-            CHECK(text.book[i].label == english.book[i].label);
-            CHECK(!text.book[i].pieces.empty() || english.book[i].pieces.empty());
+        // The French and German releases have no description for the orb, which takes the original English.
+        const bool lacks_orb = std::string(language) == "fr" || std::string(language) == "de";
+        std::vector<sk::BookRecord> expected = english.book;
+        if (lacks_orb)
+            expected.erase(std::remove_if(expected.begin(), expected.end(), [](const sk::BookRecord& r) { return r.label == "item_shad_orb"; }),
+                           expected.end());
+        CHECK(text.book.size() == expected.size() && expected.size() == (lacks_orb ? 388u : 389u));
+        CHECK(text.book_fallback.size() == (lacks_orb ? 1u : 0u));
+        for (const sk::BookRecord& record : text.book_fallback)
+            CHECK(record.label == "item_shad_orb" && record.pieces == std::vector<std::string>{"Khull Khuum's orb."});
+        for (size_t i = 0; i < text.book.size() && i < expected.size(); ++i) {
+            CHECK(text.book[i].label == expected[i].label);
+            CHECK(!text.book[i].pieces.empty() || expected[i].pieces.empty());
             for (const std::string& piece : text.book[i].pieces) {
                 CHECK(!piece.empty() && sk_utf8_valid(piece.data(), piece.size()));
             }
@@ -1013,11 +1037,14 @@ void TestEmbeddedGameText() {
         std::string script;
         sk::GameTextResult result;
         CHECK(sk::ComposeBook(installed, language, text.book, &script, &result, &error));
-        CHECK(result.replaced == 389 && result.kept == 0);
+        CHECK(result.replaced == static_cast<int>(text.book.size()) && result.replaced + result.kept == 389);
         std::vector<sk::BookRecord> composed_raw, composed_text;
         CHECK(sk::ParseBookScript(sk::BookCipher(script), &composed_raw, &error));
         CHECK(sk::BookToUtf8(language, composed_raw, &composed_text, &error) && composed_text.size() == 389);
-        for (size_t i = 0; i < composed_text.size(); ++i) CHECK(composed_text[i].pieces == text.book[i].pieces);
+        for (size_t i = 0, at = 0; i < composed_text.size() && i < english.book.size(); ++i) {
+            const bool own = at < text.book.size() && text.book[at].label == composed_text[i].label;
+            CHECK(composed_text[i].pieces == (own ? text.book[at++].pieces : english.book[i].pieces));
+        }
     }
 
     // the languages that draw accents and their own words differ from English; English draws the base
@@ -1028,10 +1055,8 @@ void TestEmbeddedGameText() {
     for (const auto& [key, cell] : portuguese.fonts) different_fonts += english.fonts.at(key) != cell;
     for (const auto& [key, cell] : german.sprites) different_sprites += english.sprites.at(key) != cell;
     CHECK(different_fonts > 0 && different_sprites > 0);
-    for (const sk::BookRecord& record : french.book)
-        if (record.label == "item_shad_orb") CHECK(record.pieces.size() == 1 && record.pieces[0] == "Sph\xC3\xA8re de Khull Khuum.");
-    for (const sk::BookRecord& record : german.book)
-        if (record.label == "item_shad_orb") CHECK(record.pieces.size() == 1 && record.pieces[0] == "Khull Khuums Kugel");
+    for (const sk::EmbeddedGameText* releases_own : {&french, &german})
+        for (const sk::BookRecord& record : releases_own->book) CHECK(record.label != "item_shad_orb");
 }
 
 void CheckInterfacePhraseRoundTrip(const sk::InterfaceText& text) {
@@ -1072,18 +1097,22 @@ void TestInterfaceText() {
     CHECK(sk::ParseInterfaceText(header + "Plain\tSimple\n" + escaped_phrase, &back, &error));
     CHECK(back.rows.size() == 1 && back.phrases.size() == 1);
     CHECK(back.phrases[0].english == "A " && back.phrases[0].text == "B ");
+    const std::string messages = std::string(sk::kMessagesHeader) + "\nA\tB\n";
+    CHECK(sk::ParseInterfaceText(messages, &back, &error, sk::kMessagesHeader) && back.rows.size() == 1);
+    CHECK(!sk::ParseInterfaceText(messages, &back, &error));
 
     CHECK(sk::FormatConversions("%d of %s") == "d,s," && sk::FormatConversions("100%% %.1f") == ".1f,");
     CHECK(sk::FormatConversions("none") == "" && sk::FormatConversions("%lld bytes %-5s") == "lld,-5s,");
 
-    // every embedded language answers every English row, keeps its arguments and carries the same phrases
+    // the translation answers every English row, keeps its arguments and carries the same phrases
     sk::InterfaceText english;
     CHECK(sk::HasEmbeddedInterface("en") && sk::LoadEmbeddedInterface("en", &english, &error));
     CHECK(!sk::HasEmbeddedInterface("ru") && !sk::HasEmbeddedInterface("es") && !sk::HasEmbeddedInterface(sk::kOriginalLanguage));
     CHECK(english.rows.size() > 250 && english.phrases.size() > 40);
     for (const sk::InterfaceRow& row : english.rows) CHECK(row.english == row.text);
     CheckInterfacePhraseRoundTrip(english);
-    for (const char* language : {"fr", "de", "pt-BR"}) {
+    CHECK(!sk::HasEmbeddedInterface("fr") && !sk::HasEmbeddedInterface("de"));
+    for (const char* language : {"pt-BR"}) {
         sk::InterfaceText other;
         CHECK(sk::HasEmbeddedInterface(language) && sk::LoadEmbeddedInterface(language, &other, &error));
         CHECK(other.rows.size() == english.rows.size() && other.phrases.size() == english.phrases.size());
@@ -1103,31 +1132,30 @@ void TestInterfaceText() {
         }
     }
 
-    sk::SetUiLanguage("fr");
-    CHECK(sk::UiLanguage() == "fr");
-    CHECK(std::string(sk::Tr("Display mode")) == "Mode d'affichage" && std::string(sk::Tr("Language")) == "Langue");
+    sk::SetUiLanguage("pt-BR");
+    CHECK(sk::UiLanguage() == "pt-BR");
+    CHECK(std::string(sk::Tr("Display mode")) == "Modo de tela" && std::string(sk::Tr("Language")) == "Idioma");
     CHECK(std::string(sk::Tr("Unlisted text")) == "Unlisted text" && sk::Tr(static_cast<const char*>(nullptr)) == nullptr);
-    CHECK(sk::Tr(std::string("Quit")) == "Quitter");
-    CHECK(sk::TrFormat("The game exited with code %d.", 3) == "Le jeu s'est arr\xC3\xAAt\xC3\xA9 avec le code 3.");
-    CHECK(sk::TrFormat("Display %d (primary)", 2) == "\xC3\x89" "cran 2 (principal)");
-    CHECK(sk::TrMessage("cannot read C:\\game\\x: cannot copy y") == "impossible de lire C:\\game\\x: impossible de copier y");
+    CHECK(sk::Tr(std::string("Quit")) == "Sair");
+    CHECK(sk::TrFormat("The game exited with code %d.", 3) == "O jogo foi encerrado com o c\xC3\xB3" "digo 3.");
+    CHECK(sk::TrFormat("Display %d (primary)", 2) == "Monitor 2 (principal)");
+    CHECK(sk::TrMessage("cannot read C:\\game\\x: cannot copy y") ==
+          "n\xC3\xA3o foi poss\xC3\xADvel ler C:\\game\\x: n\xC3\xA3o foi poss\xC3\xADvel copiar y");
     CHECK(sk::TrMessage("Xcannot read y") == "Xcannot read y" && sk::TrMessage("").empty());
     CHECK(sk::TrMessage("Found 3 outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.") !=
           "Found 3 outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.");
-    sk::SetUiLanguage("de");
-    CHECK(std::string(sk::Tr("Quit")) == "Beenden" && std::string(sk::Tr("Compass::NE")) == "NO");
-    sk::SetUiLanguage("pt-BR");
-    CHECK(std::string(sk::Tr("Quit")) == "Sair" && std::string(sk::Tr("Compass::E")) == "L" && std::string(sk::Tr("Compass::N")) == "N");
+    CHECK(std::string(sk::Tr("Compass::E")) == "L" && std::string(sk::Tr("Compass::N")) == "N");
     const char* english_text = "Quit";
-    sk::SetUiLanguage("en");
-    CHECK(sk::Tr(english_text) == english_text && sk::TrMessage("cannot read x") == "cannot read x");
-    sk::SetUiLanguage("ru");
-    CHECK(sk::UiLanguage() == "ru" && sk::Tr(english_text) == english_text);
+    for (const char* language : {"en", "fr", "de", "ru"}) {
+        sk::SetUiLanguage(language);
+        CHECK(sk::UiLanguage() == language && sk::Tr(english_text) == english_text);
+        CHECK(sk::TrMessage("cannot read x") == "cannot read x");
+    }
     sk::SetUiLanguage("en");
 }
 
-// The English and German packs are transcribed from the English audio and the German dub; `@de` is the timing of the
-// German dub, used when the release's voices are German.
+// The English and German packs are transcribed from the English audio and the German dub; `@de` and `@ru` are the dubs'
+// timing, used when the release's voices are German or Russian.
 void TestSpokenVideo(const std::string& language) {
     static const struct {
         const char* movie;
@@ -1138,9 +1166,9 @@ void TestSpokenVideo(const std::string& language) {
     sk::VideoSubtitles pack;
     std::string error;
     CHECK(sk::HasEmbeddedVideo(language) && sk::LoadEmbeddedVideo(language, &pack, &error));
-    CHECK(pack.size() == 24);
+    CHECK(pack.size() == 36);
     for (const auto& movie : kMovies) {
-        for (const char* audio : {"", "@de"}) {
+        for (const char* audio : {"", "@de", "@ru"}) {
             const auto found = pack.find(std::string(movie.movie) + audio);
             CHECK(found != pack.end());
             if (found == pack.end()) continue;
@@ -1169,13 +1197,20 @@ void TestSpokenVideo(const std::string& language) {
     CHECK(intro.front().text == (english ? "Thanks, my lady." : "Danke, meine Damen."));
     CHECK(intro[intro.size() - 2].text == (english ? "forever." : "F\xC3\xBCr immer."));
     CHECK(pack["FQUEEN6"].front().text == (english ? "I cannot accept that." : "Ich kann das nicht annehmen."));
-    bool timed_apart = false;
-    for (const auto& movie : kMovies) {
-        const auto& english_audio = pack[movie.movie];
-        const auto& german_audio = pack[std::string(movie.movie) + "@de"];
-        for (size_t i = 0; i < std::min(english_audio.size(), german_audio.size()); ++i) timed_apart |= english_audio[i].frame != german_audio[i].frame;
+    for (const char* dub : {"@de", "@ru"}) {
+        bool timed_apart = false;
+        for (const auto& movie : kMovies) {
+            const auto& english_audio = pack[movie.movie];
+            const auto& dubbed = pack[std::string(movie.movie) + dub];
+            for (size_t i = 0; i < std::min(english_audio.size(), dubbed.size()); ++i) timed_apart |= english_audio[i].frame != dubbed[i].frame;
+        }
+        CHECK(timed_apart);
     }
-    CHECK(timed_apart);
+    // No English or German audio speaks the narrator line of the intro's title card, so it has no subtitle.
+    for (const char* audio : {"SKINTRO", "SKINTRO@de", "SKINTRO@ru"})
+        for (const sk::VideoCue& cue : pack[audio])
+            CHECK(cue.text.find(english ? "Ten years later" : "Zehn Jahre sp") == std::string::npos);
+    CHECK(sk::FindVideoCues(pack, "MOVIES\\SKINTROL.MVE", "ru") == &pack["SKINTRO@ru"]);
 
     CHECK(sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE", "de") == &pack["FQUEEN7@de"]);
     CHECK(sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE", "") == &pack["FQUEEN7"] && sk::FindVideoCues(pack, "MOVIES\\FQUEEN7.MVE") == &pack["FQUEEN7"]);
@@ -1186,7 +1221,13 @@ void TestSpokenVideo(const std::string& language) {
     CHECK(sk::EmbeddedTranslation(language + ".video.txt", &raw) && sk::FormatVideoPack(pack) == raw);
 }
 
-// The French and Brazilian Portuguese packs are the releases' own and stay byte for byte as they were extracted.
+sk::VideoSubtitles BaseVideoSections(sk::VideoSubtitles pack) {
+    for (auto it = pack.begin(); it != pack.end();) it = it->first.find('@') == std::string::npos ? std::next(it) : pack.erase(it);
+    return pack;
+}
+
+// The French and Brazilian Portuguese packs are the releases' own and stay byte for byte as they were extracted; the
+// `@de`/`@ru` sections added after them are the same cues moved onto the dubs' timing.
 void TestOriginalVideoPacks() {
     static const struct {
         const char* language;
@@ -1195,8 +1236,10 @@ void TestOriginalVideoPacks() {
                   {"pt-BR", "cff8cc3578376c49487ae72d02c1e7a177995f32a32d5a1b896461abee1099bf"}};
     for (const auto& pack : kPacks) {
         std::string raw;
-        CHECK(sk::EmbeddedTranslation(std::string(pack.language) + ".video.txt", &raw));
-        raw.erase(std::remove(raw.begin(), raw.end(), '\r'), raw.end());
+        sk::VideoSubtitles loaded;
+        std::string error;
+        CHECK(sk::LoadEmbeddedVideo(pack.language, &loaded, &error));
+        raw = sk::FormatVideoPack(BaseVideoSections(loaded));
         CHECK(sk::Sha256Hex(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == pack.sha256);
     }
 }
@@ -1242,8 +1285,9 @@ void TestVideoSubtitles() {
     CHECK(sk::VideoCueAt(end, 146) == "one\ntwo" && sk::VideoCueAt(end, 147).empty() && sk::VideoCueAt(end, 99999) == "three\tx\\");
     CHECK(sk::FindVideoCues(subtitles, "MOVIES\\END1L.MVE") == &end && sk::FindVideoCues(subtitles, "MOVIES\\ETTIN.MVE") == nullptr);
 
-    sk::VideoSubtitles reference;
-    CHECK(sk::LoadEmbeddedVideo("fr", &reference, &error));
+    sk::VideoSubtitles french_pack;
+    CHECK(sk::LoadEmbeddedVideo("fr", &french_pack, &error) && french_pack.size() == 36);
+    sk::VideoSubtitles reference = BaseVideoSections(french_pack);
     size_t cue_total = 0;
     for (const auto& [movie, cues] : reference) cue_total += cues.size();
     CHECK(reference.size() == 12 && cue_total == 154);
@@ -1251,13 +1295,24 @@ void TestVideoSubtitles() {
     TestSpokenVideo("en");
     TestSpokenVideo("de");
     CHECK(sk::VideoAudioVariant("German") == "de" && sk::VideoAudioVariant("English").empty() && sk::VideoAudioVariant("French").empty());
+    CHECK(sk::VideoAudioVariant("Russian") == "ru");
     CHECK(sk::FindVideoCues(reference, "MOVIES\\FQUEEN7.MVE", "de") == &reference["FQUEEN7"]);
+    CHECK(sk::FindVideoCues(french_pack, "MOVIES\\FQUEEN7.MVE", "ru") == &french_pack["FQUEEN7@ru"]);
     for (const char* language : {"fr", "pt-BR"}) {
         sk::VideoSubtitles pack;
         CHECK(sk::HasEmbeddedVideo(language) && sk::LoadEmbeddedVideo(language, &pack, &error));
-        CHECK(pack.size() == 12);
-        size_t texts = 0, clears = 0;
+        CHECK(pack.size() == 36 && BaseVideoSections(pack).size() == 12);
         for (const auto& [movie, cues] : pack) {
+            const size_t at = movie.find('@');
+            if (at == std::string::npos) continue;
+            const sk::VideoCues& base = pack[movie.substr(0, at)];
+            CHECK(cues.size() == base.size() && (movie.substr(at) == "@de" || movie.substr(at) == "@ru"));
+            for (size_t i = 0; i < cues.size() && i < base.size(); ++i) {
+                CHECK(cues[i].text == base[i].text && cues[i].frame >= 1 && (i == 0 || cues[i].frame > cues[i - 1].frame));
+            }
+        }
+        size_t texts = 0, clears = 0;
+        for (const auto& [movie, cues] : BaseVideoSections(pack)) {
             CHECK(reference.count(movie) && cues.size() == reference[movie].size());
             for (size_t i = 0; i < cues.size() && reference.count(movie) && i < reference[movie].size(); ++i) {
                 CHECK(cues[i].frame == reference[movie][i].frame || (std::string(language) == "pt-BR" && cues[i].frame >= reference[movie][i].frame));
@@ -1277,7 +1332,7 @@ void TestVideoSubtitles() {
         std::string raw;
         CHECK(sk::EmbeddedTranslation(std::string(language) + ".video.txt", &raw) && sk::FormatVideoPack(pack) == raw);
     }
-    CHECK(!sk::HasEmbeddedVideo("ru") && !sk::LoadEmbeddedVideo("ru", &back, &error));
+    CHECK(!sk::HasEmbeddedVideo("es") && !sk::LoadEmbeddedVideo("es", &back, &error));
 }
 
 void TestRealReleases() {
@@ -1288,7 +1343,7 @@ void TestRealReleases() {
     }
     const fs::path prepared = sk::PathFromUtf8(env);
     int editions = 0;
-    for (const char* id : {"gog-en", "gog-fr", "gog-de", "gog-ptbr", "retail-en"}) {
+    for (const char* id : {"gog-en", "gog-fr", "gog-de", "gog-ptbr", "retail-en", "repack-ru"}) {
         const fs::path edition = prepared / sk::EditionFolder(id);
         std::error_code ec;
         if (!fs::is_directory(edition, ec)) continue;
@@ -1313,7 +1368,6 @@ void TestRealReleases() {
         sk::EmbeddedGameText own_text;
         CHECK(sk::ExtractGameText(sk::ResolveNoCase(edition, "CD"), own, &game, &error));
         CHECK(sk::LoadEmbeddedGameText(own, &own_text, &error));
-        sk::AddBookSupplements(own, own_text.book, &game.book);
         CHECK(game.book.size() == own_text.book.size());
         for (size_t i = 0; i < game.book.size(); ++i) CHECK(game.book[i].label == own_text.book[i].label && game.book[i].pieces == own_text.book[i].pieces);
         for (const auto& [key, cell] : own_text.fonts) CHECK(!(game.fonts.at(key) != cell));
@@ -1323,7 +1377,7 @@ void TestRealReleases() {
         CHECK(sk::HasEmbeddedVideo(own));
         if (!video.empty()) {
             CHECK(sk::LoadEmbeddedVideo(own, &own_video, &error));
-            CHECK(sk::FormatVideoPack(video) == sk::FormatVideoPack(own_video));
+            CHECK(sk::FormatVideoPack(video) == sk::FormatVideoPack(BaseVideoSections(own_video)));
         }
         std::map<std::string, std::string> files;
         const fs::path group = sk::ResolveNoCase(edition, "CD/DATA/GROUP24");
@@ -1344,6 +1398,12 @@ void TestRealReleases() {
             CHECK(sk::ParseBookScript(sk::BookCipher(composed.at("BOOKINT.ENC")), &raw, &error));
             CHECK(sk::BookToUtf8(choice, raw, &text, &error) && text.size() == raw.size());
             for (size_t i = 0, at = 0; i < text.size(); ++i) {
+                const auto fallback = std::find_if(target.book_fallback.begin(), target.book_fallback.end(),
+                                                   [&](const sk::BookRecord& r) { return r.label == text[i].label; });
+                if (fallback != target.book_fallback.end()) {
+                    CHECK(text[i].pieces == fallback->pieces);
+                    continue;
+                }
                 while (at < target.book.size() && target.book[at].label != text[i].label) ++at;
                 CHECK(at < target.book.size());
                 CHECK(text[i].pieces == target.book[at].pieces);

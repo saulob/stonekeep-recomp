@@ -1,0 +1,465 @@
+# Runs the steps of tools\test.ps1: processes, the lanes that run beside the main list, and their results. The caller owns
+# $captured, $skipped, $failed, $exitCodes, $mode, $script:Clock, $script:Progress and $script:History.
+# Works in Windows PowerShell 5.1 and PowerShell 7.
+
+# Lane: groups of one lane run one after another; under -Full the lanes run side by side. Timing: measures real time (loopback
+# timeouts, pacing), so it waits for every lane. Final: writes what other groups read, so it waits for every lane too. Nominal:
+# seconds to expect before there is any history. Targets: the build targets the step runs, so a failed build blocks it.
+# Environment: variables added for this step only. Scrub: variables removed from this step's environment (the ones that hand
+# game data to a test). Timeout: seconds, else four times the nominal duration and never less than five minutes.
+function Test-Step([string]$Title, [string]$Script = '', [switch]$Capture, [switch]$Quiet,
+                   [scriptblock]$Block = $null, [scriptblock]$Command = $null, [string]$Key = '', [string[]]$Arguments = @(),
+                   [string]$Lane = 'main', [switch]$Timing, [switch]$Final, $Nominal = $null, [string[]]$Targets = @(),
+                   [hashtable]$Environment = @{}, [string[]]$Scrub = @(), [int]$Timeout = 0) {
+    [pscustomobject]@{ Title = $Title; Script = $Script; Capture = [bool]$Capture; Quiet = [bool]$Quiet; Block = $Block
+                       Command = $Command; Key = $Key; Arguments = $Arguments; Lane = $Lane; Timing = [bool]$Timing; Final = [bool]$Final
+                       Nominal = $Nominal; Targets = $Targets; Environment = $Environment; Scrub = $Scrub; Timeout = $Timeout
+                       Platform = $(if ($Key -like 'Linux *') { 'linux' } else { 'windows' }) }
+}
+
+function Format-ExitCode([long]$Code) {
+    'exit code {0}, 0x{1:X8}' -f $Code, [uint32]($Code -band 0xFFFFFFFFL)
+}
+
+function Get-TestName($Test) { if ($Test.Key) { $Test.Key } elseif ($Test.Script) { $Test.Script } else { $Test.Title } }
+
+function Skipped([string]$Reason) { [pscustomobject]@{ Code = 0; Skip = $Reason; Lines = @() } }
+
+$quietLines = '^(LINUX-STEP\||LINUX-GATE\||FAIL|OK |FAILED|.*skipped|python group:|skipped \d+:|\d+% tests passed|Ran \d+ tests?|OK$|.*tests? passed|[0-9]+ passed|.*Total Test time)'
+
+function ConvertTo-ArgumentString([string[]]$Arguments) {
+    ($Arguments | ForEach-Object { if ($_ -match '[\s"]' -or $_ -eq '') { '"' + ($_ -replace '(\\*)"', '$1$1\"' -replace '(\\+)$', '$1$1') + '"' } else { $_ } }) -join ' '
+}
+
+$script:LiveNative = New-Object System.Collections.Generic.List[object]
+
+# Set when tools\test.ps1 runs inside a validation run: every group gets its own log there and reports its result as a
+# "@@stonekeep-" line that the run collects.
+$script:SuiteLogDir = ''
+
+function Enable-ValidationMarkers([string]$Directory) {
+    $script:SuiteLogDir = $Directory
+    if ($Directory) { New-Item -ItemType Directory -Force -Path $Directory | Out-Null }
+}
+
+function Get-SuiteLogPath([string]$Name) {
+    if (-not $script:SuiteLogDir -or -not $Name) { return '' }
+    return Join-Path $script:SuiteLogDir ((($Name -replace '[^A-Za-z0-9._-]+', '_').Trim('_')) + '.log')
+}
+
+function Write-Marker([string]$Line) {
+    if (-not $script:SuiteLogDir) { return }
+    if (Get-Variable Progress -Scope Script -ErrorAction SilentlyContinue) { Clear-ProgressLine $script:Progress }
+    Write-Host $Line
+}
+
+function Write-ResultMarker([string]$Kind, [string]$Platform, [string]$Status, $Seconds, [string]$Name, [string]$Detail = '') {
+    Write-Marker ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '@@stonekeep-{0}|{1}|{2}|{3:0.#}|{4}|{5}|{6}',
+            $Kind, $Platform, $Status, [double]$Seconds, $Name, (Get-SuiteLogPath $Name), ($Detail -replace '[\r\n]+', ' ')))
+}
+
+# The steps a Linux gate prints, listed one by one beside the group that ran it.
+function Write-LinuxStepMarkers([string]$Group, [string[]]$Lines) {
+    foreach ($line in $Lines) {
+        if ("$line" -match '^LINUX-STEP\|(.+?)\|(FAIL\|exit=(\d+)\|)?ms=(\d+)$') {
+            $status = if ($Matches[2]) { 'failed' } else { 'passed' }
+            $detail = if ($Matches[2]) { "exit code $($Matches[3])" } else { '' }
+            $seconds = [long]$Matches[4] / 1000
+            Write-Marker ([string]::Format([Globalization.CultureInfo]::InvariantCulture, '@@stonekeep-extra|linux|{0}|{1:0.#}|{2}|{3}|{4}',
+                    $status, $seconds, "Linux $($Matches[1])", (Get-SuiteLogPath $Group), $detail))
+        }
+    }
+}
+
+# A group may take four times its expected duration, and never less than five minutes, before it is stopped.
+function Get-TestLimit($Test) { if ($Test.Timeout -gt 0) { [int]$Test.Timeout } else { [Math]::Max(300, 4 * [int]$Test.Nominal) } }
+$script:NativeLimit = 0
+
+# Every child carries its launcher's mark, which WSL processes inherit: killing wsl.exe alone can leave them running.
+function Set-ChildEnvironment($Info, [string]$File) {
+    # Windows PowerShell 5.1 started with PowerShell 7's module path loses its own modules (Get-FileHash).
+    if ($PSVersionTable.PSEdition -eq 'Core' -and [IO.Path]::GetFileNameWithoutExtension($File) -ieq 'powershell') {
+        $Info.EnvironmentVariables.Remove('PSModulePath')
+    }
+    $owner = [guid]::NewGuid().ToString('N')
+    $Info.EnvironmentVariables['STONEKEEP_RUN_OWNER'] = (@($env:STONEKEEP_RUN_OWNER, $owner) | Where-Object { $_ }) -join ','
+    if (@("$env:WSLENV".Split(':')) -notcontains 'STONEKEEP_RUN_OWNER/u') {
+        $Info.EnvironmentVariables['WSLENV'] = (@($env:WSLENV, 'STONEKEEP_RUN_OWNER/u') | Where-Object { $_ }) -join ':'
+    }
+    return $owner
+}
+
+function Invoke-Wsl([string[]]$Arguments) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo('wsl.exe')
+    $info.Arguments = ConvertTo-ArgumentString $Arguments
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.EnvironmentVariables['WSL_UTF8'] = '1'
+    $process = [Diagnostics.Process]::Start($info)
+    $process.StandardInput.Close()
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $null = $process.StandardError.ReadToEndAsync()
+    if (-not $process.WaitForExit(20000)) { $process.Kill(); return @{ Code = -1; Lines = @() } }
+    return @{ Code = $process.ExitCode; Lines = @($output.Result -split '\r?\n' | Where-Object { $_.Trim() }) }
+}
+
+# Ends only the Linux processes marked with $Owner, in the distributions that are already running.
+function Stop-WslOwned([string]$Owner) {
+    if (-not $Owner -or -not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return }
+    $script = 'owner=$1; list() { for f in /proc/[0-9]*/environ; do p=${f%/environ}; p=${p#/proc/}; [ $p = $$ ] && continue; ' +
+        'grep -qsz -e ^STONEKEEP_RUN_OWNER=.*$owner $f && echo $p; done; }; pids=$(list); [[ -z $pids ]] && exit 0; ' +
+        'kill -TERM $pids 2>/dev/null; for i in 1 2 3 4 5 6 7 8 9 10; do pids=$(list); [[ -z $pids ]] && exit 0; sleep 0.2; done; ' +
+        'kill -KILL $pids 2>/dev/null; exit 0'
+    try {
+        $running = Invoke-Wsl @('--list', '--running', '--quiet')
+        if ($running.Code -ne 0) { return }
+        foreach ($distro in $running.Lines) { $null = Invoke-Wsl @('-d', $distro.Trim(), '--exec', 'bash', '-c', $script, 'stonekeep-stop', $Owner) }
+    } catch { Write-Warning "Linux processes of this run could not be stopped: $($_.Exception.Message)" }
+}
+
+# Starts a program with stdout and stderr merged. Its visible lines (with Quiet only result lines and a timing table; the rest
+# is kept in Hidden for a failure report) are written as they arrive, or kept in Shown for a Buffered program.
+# "@@stonekeep-progress" lines from instrumented suites feed the check count of Group and are not part of Lines.
+function Start-Native([string]$File, [string[]]$Arguments = @(), [bool]$Quiet = $false, [string]$WorkingDirectory = '', [string]$Group = '', [bool]$Buffered = $false, [int]$Seconds = 0,
+                  [hashtable]$Environment = @{}, [string[]]$Scrub = @()) {
+    $info = New-Object System.Diagnostics.ProcessStartInfo
+    $info.FileName = $File
+    if ($WorkingDirectory) { $info.WorkingDirectory = $WorkingDirectory }
+    $info.Arguments = ConvertTo-ArgumentString $Arguments
+    $info.UseShellExecute = $false
+    $info.RedirectStandardOutput = $true
+    $info.RedirectStandardError = $true
+    $info.CreateNoWindow = $true
+    $info.EnvironmentVariables['STONEKEEP_TEST_PROGRESS'] = '1'
+    foreach ($name in $Scrub) { [void]$info.EnvironmentVariables.Remove($name) }
+    foreach ($key in $Environment.Keys) { $info.EnvironmentVariables[$key] = [string]$Environment[$key] }
+    $owner = Set-ChildEnvironment $info $File
+    $job = [pscustomobject]@{ Process = $null; Readers = @(); Pending = @($null, $null); InTable = $false; Quiet = $Quiet; Buffered = $Buffered; Group = $Group
+                              Lines = (New-Object System.Collections.Generic.List[string]); Hidden = (New-Object System.Collections.Generic.List[string])
+                              Shown = (New-Object System.Collections.Generic.List[string])
+                              Log = $null; Limit = $Seconds; Clock = [Diagnostics.Stopwatch]::StartNew(); TimedOut = $false; StoppedAt = 0.0 }
+    $logPath = Get-SuiteLogPath $Group
+    if ($logPath) {
+        $stream = New-Object IO.FileStream($logPath, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::ReadWrite)
+        $job.Log = New-Object IO.StreamWriter($stream, (New-Object Text.UTF8Encoding($false)))
+        $job.Log.AutoFlush = $true
+    }
+    try {
+        $job.Process = [System.Diagnostics.Process]::Start($info)
+        $job.Process | Add-Member -NotePropertyName StonekeepOwner -NotePropertyValue $owner
+    } catch {
+        $job.Lines.Add("could not start ${File}: $($_.Exception.Message)")
+        $job.Hidden.Add($job.Lines[0])
+        if ($job.Log) { $job.Log.WriteLine($job.Lines[0]); $job.Log.Dispose(); $job.Log = $null }
+        return $job
+    }
+    $job.Readers = @($job.Process.StandardOutput, $job.Process.StandardError)
+    $job.Pending = @($job.Readers[0].ReadLineAsync(), $job.Readers[1].ReadLineAsync())
+    $script:LiveNative.Add($job)
+    return $job
+}
+
+function Add-NativeLine($Job, [string]$Line) {
+    $child = ConvertFrom-ChildProgress $Line
+    if ($child) {
+        $null = Set-ProgressChecks $script:Progress $script:Clock.Elapsed.TotalSeconds $child.Checks $child.Expected $child.Estimate $child.Detail $Job.Group
+        return
+    }
+    # A suite's own output is never taken for a result line of this run.
+    if ($script:SuiteLogDir -and $Line.StartsWith('@@stonekeep-')) { $Line = " $Line" }
+    if ($Job.Log) { $Job.Log.WriteLine($Line) }
+    $Job.Lines.Add($Line)
+    if ($Line -cmatch '^.+ timing$') { $Job.InTable = $true } elseif ($Job.InTable -and -not $Line.StartsWith('  ')) { $Job.InTable = $false }
+    if ($Job.Quiet -and -not $Job.InTable -and $Line -cnotmatch $quietLines) { $Job.Hidden.Add($Line); return }
+    if ($Job.Buffered) { $Job.Shown.Add($Line); return }
+    Clear-ProgressLine $script:Progress
+    Write-Host $Line
+}
+
+# Takes the lines that have arrived; false once both streams have ended.
+function Read-Native($Job) {
+    foreach ($slot in 0, 1) {
+        for ($count = 0; $count -lt 500 -and $Job.Pending[$slot] -and $Job.Pending[$slot].IsCompleted; $count++) {
+            $line = $Job.Pending[$slot].Result
+            if ($null -eq $line) { $Job.Pending[$slot] = $null; break }
+            $Job.Pending[$slot] = $Job.Readers[$slot].ReadLineAsync()
+            Add-NativeLine $Job $line
+        }
+    }
+    if ($Job.TimedOut) { return $Job.Clock.Elapsed.TotalSeconds - $Job.StoppedAt -lt 10 -and [bool]($Job.Pending[0] -or $Job.Pending[1]) }
+    if ($Job.Limit -gt 0 -and $Job.Process -and $Job.Clock.Elapsed.TotalSeconds -ge $Job.Limit -and ($Job.Pending[0] -or $Job.Pending[1])) {
+        $Job.TimedOut = $true
+        $Job.StoppedAt = $Job.Clock.Elapsed.TotalSeconds
+        Add-NativeLine $Job "TIMEOUT: no result within $($Job.Limit) s; the process and what it started were stopped"
+        Stop-NativeTree $Job.Process
+    }
+    return [bool]($Job.Pending[0] -or $Job.Pending[1])
+}
+
+function Stop-NativeTree($Process) {
+    try { if (-not $Process.HasExited) { & taskkill.exe /PID $Process.Id /T /F *> $null } } catch { $null = $_ }
+    try { if (-not $Process.HasExited) { $Process.Kill() } } catch { $null = $_ }
+    if ($Process.PSObject.Properties['StonekeepOwner']) { Stop-WslOwned $Process.StonekeepOwner }
+}
+
+function Complete-Native($Job) {
+    $code = -1
+    if ($Job.Process) {
+        $Job.Process.WaitForExit()
+        $code = $Job.Process.ExitCode
+        $Job.Process.Dispose()
+        $null = $script:LiveNative.Remove($Job)
+    }
+    if ($Job.Log) { $Job.Log.Dispose(); $Job.Log = $null }
+    if ($Job.TimedOut -and $code -eq 0) { $code = 1 }
+    [pscustomobject]@{ Code = $code; Skip = ''; Lines = $Job.Lines.ToArray(); Hidden = $Job.Hidden.ToArray(); Shown = $Job.Shown.ToArray(); Streamed = $true; TimedOut = $Job.TimedOut }
+}
+
+# An interrupted run must not leave its test processes behind.
+function Stop-LiveNative {
+    foreach ($job in $script:LiveNative.ToArray()) {
+        Stop-NativeTree $job.Process
+        if ($job.Log) { $job.Log.Dispose(); $job.Log = $null }
+    }
+    $script:LiveNative.Clear()
+}
+
+function Invoke-Native([string]$File, [string[]]$Arguments = @(), [bool]$Quiet = $false, [string]$WorkingDirectory = '',
+                       [hashtable]$Environment = @{}, [string[]]$Scrub = @()) {
+    $job = Start-Native $File $Arguments $Quiet $WorkingDirectory $script:Progress.Foreground $false $script:NativeLimit $Environment $Scrub
+    while (Read-Native $job) {
+        $active = @($job.Pending | Where-Object { $_ })
+        $null = [System.Threading.Tasks.Task]::WaitAny([System.Threading.Tasks.Task[]]$active, 500)
+        Step-Lanes
+        $null = Update-Progress $script:Progress $script:Clock.Elapsed.TotalSeconds
+    }
+    return Complete-Native $job
+}
+
+# ---- lanes that run beside the main list
+
+$script:Lanes = [ordered]@{}
+$script:FinishedRuns = New-Object System.Collections.Generic.Queue[object]
+$script:LaneStep = 0.0
+
+# Targets a failed build left behind: an old executable must never report for the new sources.
+$script:StaleTargets = @()
+
+function Get-NativeCommand($Test) {
+    $stale = @($Test.Targets | Where-Object { $script:StaleTargets -contains $_ })
+    if ($stale.Count) {
+        return [pscustomobject]@{ Code = 0; Skip = "blocked: $($stale -join ', ') did not build"; Lines = @(); Blocked = $true }
+    }
+    if ($Test.Command) { return (& $Test.Command) }
+    return [pscustomobject]@{ Skip = ''; File = (Join-Path $script:RepoRoot $Test.Script); Arguments = $Test.Arguments }
+}
+
+function Get-CommandDirectory($Command) {
+    if ($Command.PSObject.Properties['WorkingDirectory'] -and $Command.WorkingDirectory) { return [string]$Command.WorkingDirectory }
+    return ''
+}
+
+# A step whose command or block could not be built: a failure of that step alone, never a skip, and the run goes on.
+function New-StepFailure($Test, $ErrorRecord) {
+    $line = "FAIL: $(Get-TestName $Test) could not be prepared: $($ErrorRecord.Exception.Message)"
+    [pscustomobject]@{ Code = 1; Skip = ''; Lines = @($line); Hidden = @($line); Shown = @(); Streamed = $true }
+}
+
+function Get-TestQuiet($Test) { [bool]($Test.Command -or ($Test.Capture -and $Test.Quiet)) }
+
+function Start-LaneNext($Lane) {
+    $Lane.Job = $null
+    while (-not $Lane.Job -and $Lane.Queue.Count) {
+        $Lane.Test = $Lane.Queue.Dequeue()
+        $name = Get-TestName $Lane.Test
+        Write-Marker "@@stonekeep-running|$name"
+        try { $command = Get-NativeCommand $Lane.Test } catch {
+            $failure = New-StepFailure $Lane.Test $_
+            Start-ProgressGroup $script:Progress $name $script:Clock.Elapsed.TotalSeconds -Background
+            Complete-Test $Lane.Test $failure
+            $script:FinishedRuns.Enqueue([pscustomobject]@{ Test = $Lane.Test; Run = $failure })
+            continue
+        }
+        if ($command.Skip) {
+            Write-SkipResult $Lane.Test $command
+            $skipped[$name] = $command.Skip
+            Start-ProgressGroup $script:Progress $name $script:Clock.Elapsed.TotalSeconds -Background
+            Complete-ProgressGroup $script:Progress 'SKIPPED' $script:Clock.Elapsed.TotalSeconds $null $name
+            $script:FinishedRuns.Enqueue([pscustomobject]@{ Test = $Lane.Test; Run = $command })
+            continue
+        }
+        Start-ProgressGroup $script:Progress $name $script:Clock.Elapsed.TotalSeconds -Background
+        $Lane.Job = Start-Native $command.File $command.Arguments (Get-TestQuiet $Lane.Test) (Get-CommandDirectory $command) $name $true (Get-TestLimit $Lane.Test) $Lane.Test.Environment $Lane.Test.Scrub
+    }
+}
+
+function Step-Lanes {
+    $now = $script:Clock.Elapsed.TotalSeconds
+    if ($now - $script:LaneStep -lt 0.2) { return }
+    $script:LaneStep = $now
+    foreach ($lane in $script:Lanes.Values) {
+        if (-not $lane.Job -or (Read-Native $lane.Job)) { continue }
+        $run = Complete-Native $lane.Job
+        Complete-Test $lane.Test $run
+        $script:FinishedRuns.Enqueue([pscustomobject]@{ Test = $lane.Test; Run = $run })
+        Start-LaneNext $lane
+    }
+}
+
+# A background group's output, whole, between two foreground groups: all of it when the group failed.
+function Write-FinishedRuns {
+    while ($script:FinishedRuns.Count) {
+        $finished = $script:FinishedRuns.Dequeue()
+        Clear-ProgressLine $script:Progress
+        Write-Step "Finished in the background: $($finished.Test.Title)"
+        Write-TestResult $finished.Test $finished.Run $true
+    }
+}
+
+function Wait-Lanes([string[]]$Names) {
+    while (@($Names | Where-Object { $script:Lanes.Contains($_) -and $script:Lanes[$_].Job }).Count) {
+        Start-Sleep -Milliseconds 200
+        Step-Lanes
+        Write-FinishedRuns
+        $null = Update-Progress $script:Progress $script:Clock.Elapsed.TotalSeconds
+    }
+    Write-FinishedRuns
+}
+
+# ---- results
+
+# A failed group's whole output, kept beside the timing history for the next investigation (the console may scroll past it).
+function Save-FailureLog([string]$Name, $Run) {
+    if (-not $script:History -or -not $script:History.Path) { return '' }
+    $directory = Join-Path (Split-Path -Parent $script:History.Path) 'failures'
+    $file = Join-Path $directory ((($Name -replace '[^A-Za-z0-9._-]+', '_').Trim('_')) + '.log')
+    try {
+        New-Item -ItemType Directory -Force -Path $directory | Out-Null
+        Set-Content -LiteralPath $file -Value (@("# $Name ($(Format-ExitCode $Run.Code)), $((Get-Date).ToString('s'))") + @($Run.Lines)) -Encoding utf8
+        return $file
+    } catch { return '' }
+}
+
+function Write-SkipResult($Test, $Run) {
+    $status = if ($Run.PSObject.Properties['Blocked'] -and $Run.Blocked) { 'blocked' } else { 'skipped' }
+    Write-ResultMarker 'result' $Test.Platform $status 0 (Get-TestName $Test) $Run.Skip
+}
+
+# Records a group that ran: capture, failure lists, progress and, for a pass, its duration.
+function Complete-Test($Test, $Run) {
+    $name = Get-TestName $Test
+    if ($Test.Block -or $Test.Command -or $Test.Capture) { $captured[$name] = $Run.Lines }
+    $state = 'PASS'
+    if ($Run.Code -ne 0) {
+        $state = 'FAIL'
+        $failed.Add($name)
+        $exitCodes[$name] = $Run.Code
+        $Run | Add-Member -NotePropertyName LogFile -NotePropertyValue (Save-FailureLog $name $Run) -Force
+    }
+    $checks = Get-FinalCheckCount @($Run.Lines)
+    Complete-ProgressGroup $script:Progress $state $script:Clock.Elapsed.TotalSeconds $checks $name
+    $seconds = (Get-ProgressGroup $script:Progress $name).Seconds
+    $null = Add-TimingSample $script:History (Get-TimingKey $Test.Platform $mode $name) $state $seconds $checks
+    if ($script:SuiteLogDir) {
+        $logPath = Get-SuiteLogPath $name
+        if (-not (Test-Path -LiteralPath $logPath)) { [IO.File]::WriteAllLines($logPath, [string[]]@($Run.Lines), (New-Object Text.UTF8Encoding($false))) }
+        $status = 'passed'
+        $detail = ''
+        if ($Run.Code -ne 0) {
+            $unsigned = [uint32]($Run.Code -band 0xFFFFFFFFL)
+            $status = if ($Run.PSObject.Properties['TimedOut'] -and $Run.TimedOut) { 'timeout' }
+                      elseif ($unsigned -ge [uint32]3221225472 -or $unsigned -eq [uint32]2147483651) { 'crashed' } else { 'failed' }
+            $detail = Format-ExitCode $Run.Code
+        }
+        Write-ResultMarker 'result' $Test.Platform $status $seconds $name $detail
+        Write-LinuxStepMarkers $name @($Run.Lines)
+    }
+    if ($seconds -ge 30) { $null = Save-TestHistory $script:History }
+}
+
+function Write-TestResult($Test, $Run, [bool]$Background) {
+    Clear-ProgressLine $script:Progress
+    if ($Run.Skip) { Write-Host "    SKIPPED: $($Run.Skip)" -ForegroundColor Yellow; return }
+    $name = Get-TestName $Test
+    if ($Background) { foreach ($line in $(if ($Run.Code -ne 0) { $Run.Lines } else { $Run.Shown })) { Write-Host $line } }
+    elseif ($Run.Code -ne 0) { foreach ($line in $Run.Hidden) { Write-Host $line } }
+    if ($Run.Code -ne 0) {
+        Write-Host "    FAIL: $name ($(Format-ExitCode $Run.Code))" -ForegroundColor Red
+        if ($Run.PSObject.Properties['LogFile'] -and $Run.LogFile) { Write-Host "    output kept in $($Run.LogFile)" -ForegroundColor Red }
+    }
+    else { Write-Host '    PASS' -ForegroundColor Green }
+}
+
+function Invoke-Test($Test) {
+    $name = Get-TestName $Test
+    Start-ProgressGroup $script:Progress $name $script:Clock.Elapsed.TotalSeconds
+    Write-Step "Running the $($Test.Title)"
+    Write-Marker "@@stonekeep-running|$name"
+    $script:NativeLimit = Get-TestLimit $Test
+    try {
+        if ($Test.Block) { $run = & $Test.Block }
+        else {
+            $command = Get-NativeCommand $Test
+            $run = if ($command.Skip) { $command } else { Invoke-Native $command.File $command.Arguments (Get-TestQuiet $Test) (Get-CommandDirectory $command) $Test.Environment $Test.Scrub }
+        }
+    } catch { $run = New-StepFailure $Test $_ }
+    finally { $script:NativeLimit = 0 }
+    if ($run -is [hashtable]) { $run = [pscustomobject]$run }
+    if ($run.Skip) {
+        Write-SkipResult $Test $run
+        $skipped[$name] = $run.Skip
+        Complete-ProgressGroup $script:Progress 'SKIPPED' $script:Clock.Elapsed.TotalSeconds $null $name
+    } else {
+        Complete-Test $Test $run
+    }
+    Write-TestResult $Test $run $false
+}
+
+# Runs every step. Parallel: the other lanes start first and the main list goes on beside them; steps that measure real time
+# or write what others read wait for every lane.
+function Invoke-TestList($Tests, [bool]$Parallel) {
+    Write-Marker "@@stonekeep-plan|$(@($Tests).Count)"
+    if (-not $Parallel) {
+        foreach ($test in $Tests) { Invoke-Test $test }
+        return
+    }
+    $background = @($Tests | Where-Object { $_.Lane -ne 'main' })
+    foreach ($test in $background) {
+        if (-not $script:Lanes.Contains($test.Lane)) { $script:Lanes[$test.Lane] = [pscustomobject]@{ Job = $null; Test = $null; Queue = (New-Object System.Collections.Generic.Queue[object]) } }
+        $script:Lanes[$test.Lane].Queue.Enqueue($test)
+    }
+    if ($background.Count) { Write-Step "In the background: $(@($background | ForEach-Object { Get-TestName $_ }) -join ', ')" }
+    foreach ($lane in $script:Lanes.Values) { Start-LaneNext $lane }
+    $main = @($Tests | Where-Object { $_.Lane -eq 'main' })
+    foreach ($test in $main | Where-Object { -not $_.Timing -and -not $_.Final }) { Invoke-Test $test; Write-FinishedRuns }
+    Wait-Lanes @($script:Lanes.Keys)
+    foreach ($test in $main | Where-Object { $_.Timing -and -not $_.Final }) { Invoke-Test $test; Write-FinishedRuns }
+    Wait-Lanes @($script:Lanes.Keys)
+    foreach ($test in $main | Where-Object { $_.Final }) { Invoke-Test $test }
+}
+
+# The shared run report: every group's time, the slowest ones, what changed since the last comparable run.
+function Write-RunReport([bool]$Finished) {
+    $now = $script:Clock.Elapsed.TotalSeconds
+    $runKey = $mode + $(if ($skipped.Count) { '|without ' + (@($skipped.Keys | Sort-Object) -join ', ') } else { '' })
+    $blocked = @($skipped.Values | Where-Object { $_ -like 'blocked:*' }).Count
+    $previous = if ($Finished) { Get-PreviousRun $script:History $runKey } else { $null }
+    foreach ($line in (Format-TimingReport $script:Progress $now $blocked $previous)) {
+        if ($line -like 'WARNING:*') { Write-Host $line -ForegroundColor Yellow } else { Write-Host $line }
+    }
+    Write-Host "Before the first group (configure and incremental build): $(Format-Elapsed $script:BuildSeconds)"
+    $linuxSteps = @($captured['Linux tests (WSL)'] | Where-Object { "$_" -match '^LINUX-STEP\|(.+)\|ms=(\d+)$' } | ForEach-Object { [pscustomobject]@{ Name = $Matches[1]; Ms = [long]$Matches[2] } })
+    if ($linuxSteps.Count) {
+        Write-Host 'Slowest Linux steps'
+        foreach ($step in @($linuxSteps | Sort-Object -Property Ms -Descending | Select-Object -First 5)) { Write-Host ('    {0,-36} {1,10}' -f $step.Name, (Format-Elapsed ($step.Ms / 1000))) }
+    }
+    if (-not $Finished) { Write-Host 'Run interrupted before the last group finished.' -ForegroundColor Yellow }
+    $complete = $Finished -and $failed.Count -eq 0
+    $null = Add-RunSample $script:History $runKey $complete $now ($script:Progress.Total - $skipped.Count)
+    $null = Save-TestHistory $script:History
+    if ($script:History.SaveProblem) { Write-Host "Timing history: not saved ($($script:History.SaveProblem))" -ForegroundColor Yellow }
+    if ($script:History.Problem) { Write-Host "Timing history: the file was $($script:History.Problem), so this run started without it ($($script:History.Path))" -ForegroundColor Yellow }
+}

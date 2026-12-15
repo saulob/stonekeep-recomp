@@ -127,6 +127,15 @@ class OriginalValidationTests(unittest.TestCase):
     def test_english_original_does_not_need_the_patch_files(self):
         self.assertEqual(self.warnings(self.folder("gog-en")), [])
 
+    def test_variant_requires_exact_media_marker(self):
+        marker = "CD/MOVIES/FQUEEN6.MVE"
+        base = catalog().split("[gog-en]")[1].split("[gog-fr]")[0]
+        with open(os.path.join(self.base, "root", "config", "game_versions.ini"), "a", encoding="utf-8") as handle:
+            handle.write("\n[test-repack]" + base + "variant_of = gog-en\nvariant_marker = %s|3|%s\n" % (marker, sha(b"new")))
+        for data, expected in ((b"old", "gog-en"), (b"new", "test-repack")):
+            path = self.folder("gog-en", extra={marker: data})
+            self.assertEqual(self.run_ps(path, "(Test-OriginalInstall (Resolve-Original)).Edition").strip(), expected)
+
     def test_prepared_install_is_valid_and_reports_its_kind(self):
         for edition in EDITIONS:
             out = self.run_ps(self.folder(edition, prepared=True),
@@ -314,6 +323,9 @@ class RealCatalogTests(unittest.TestCase):
     def test_every_edition_playing_one_code_is_told_apart_by_its_own_executable_and_key_files(self):
         shared = {}
         for name, fields in self.sections():
+            if "variant_of" in fields:
+                self.assertIn("variant_marker", fields, name)  # the same files as its base, told apart by one more
+                continue
             if fields.get("supported") != "0" and "exe_sha256" in fields:
                 shared.setdefault(fields.get("code_sha256", fields["exe_sha256"]), []).append((name, fields))
         self.assertTrue(any(len(group) == 5 for group in shared.values()))  # the four GOG.com editions and the retail CD

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <map>
+#include <set>
 
 #include "common/sk_l10n.h"
 #include "core/game_version.h"
@@ -542,20 +544,6 @@ bool ExtractGameText(const std::filesystem::path& cd_dir, const std::string& lan
     return true;
 }
 
-void AddBookSupplements(const std::string& language, const std::vector<BookRecord>& english, std::vector<BookRecord>* book) {
-    // The item description of Khull Khuum's orb exists only in the 1.2 script; the other releases name their orbs
-    // "<Thera>'s orb" the same way.
-    const std::string text = language == "fr" ? "Sph\xC3\xA8" "re de Khull Khuum." : language == "de" ? "Khull Khuums Kugel" : "";
-    if (text.empty()) return;
-    for (const BookRecord& record : *book)
-        if (record.label == "item_shad_orb") return;
-    for (size_t at = 0; at < english.size(); ++at) {
-        if (english[at].label != "item_shad_orb") continue;
-        book->insert(book->begin() + static_cast<std::ptrdiff_t>(std::min(at, book->size())), BookRecord{"item_shad_orb", {text}});
-        return;
-    }
-}
-
 bool HasEmbeddedGameText(const std::string& language) {
     std::string unused;
     for (const char* kind : {"book", "fonts", "sprites"})
@@ -569,6 +557,13 @@ bool LoadEmbeddedGameText(const std::string& language, EmbeddedGameText* out, st
     std::string data;
     EmbeddedTranslation(language + ".book.txt", &data);
     if (!ParseBookPack(data, &out->book, error)) return false;
+    std::vector<BookRecord> english;
+    EmbeddedTranslation(std::string(SK_L10N_ENGLISH) + ".book.txt", &data);
+    if (!ParseBookPack(data, &english, error)) return false;
+    std::set<std::string> labels;
+    for (const BookRecord& record : out->book) labels.insert(record.label);
+    for (BookRecord& record : english)
+        if (!labels.count(record.label)) out->book_fallback.push_back(std::move(record));
     const auto load = [&](const char* kind, GameCells* cells, bool font) {
         GameCells delta;
         std::string text;
@@ -622,8 +617,10 @@ bool ComposeGameFiles(const std::string& language, const EmbeddedGameText& text,
         }
         return &found->second;
     };
+    std::vector<BookRecord> wording = text.book;
+    wording.insert(wording.end(), text.book_fallback.begin(), text.book_fallback.end());
     const std::string* book = resource(kBookResource);
-    if (!book || !ComposeBook(*book, language, text.book, &(*out)[kBookResource], result, error)) return false;
+    if (!book || !ComposeBook(*book, language, wording, &(*out)[kBookResource], result, error)) return false;
     for (const char* name : kFontResources) {
         const std::string* font = resource(name);
         if (!font || !ApplyFontCells(ResourceKey(name), *font, text.fonts, &(*out)[name], error)) return false;

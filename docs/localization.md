@@ -1,9 +1,8 @@
 # Text languages
 
-Gameplay > Language is the program's one language setting: it shows the game's text (dialogue and subtitles, menus,
-items, books, word pictures, movie subtitles) and the program's interface in one language while another release is
-played. The first choice, Original, shows the imported release's own text and is the default; the others are part of
-`stonekeep.exe`.
+Gameplay > Language selects dialogue, menus, items, books, word pictures and movie subtitles. Original uses the
+imported release's text. The imported edition supplies the voices and movie audio. The program's own interface is in
+Brazilian Portuguese when the game text is, and in English otherwise.
 
 Code: `src/common/sk_l10n.c` (language table, caption font encodings, subtitles file; adapted from Trespasser Recompiled's
 `jpt_l10n.c`), `src/core/text_language.cpp` (VOICES and GROUP24 reading and composition, embedded text, virtual files),
@@ -11,19 +10,26 @@ Code: `src/common/sk_l10n.c` (language table, caption font encodings, subtitles 
 `dos32_virtual` hook (third_party/pcrecomp/PATCHES.md). Also `src/core/game_text.cpp`, `src/core/ui_text.cpp` and
 `src/core/video_text.cpp`; `tools/translation_pack.cpp` regenerates every file.
 
+## Sources of game text
+
+No game content is translated for this project. A language shows, in this order: the text of that language's own release;
+for the movies of a release without subtitle files, a transcription of its own audio; otherwise the original English. The
+launcher, the F10 menu and the other features of this program are not game content; they are translated here into
+Brazilian Portuguese only.
+
 ## Where the game keeps its text
 
 | Text | Where | Swapped by Language |
 | --- | --- | --- |
 | Dialogue subtitles (every spoken line, its speaker and its pages) | `CD\DATA\VOICES`, per entry | yes |
 | Caption font of those subtitles | `CCFONT.SCX` in `CD\DATA\GROUP24` and, as the same bytes, in `DATA\GROUP24` | yes |
-| Original menus, inventory, item names and descriptions, spells, journal, books, scrolls, status words | `BOOKINT.ENC` in GROUP24: an obfuscated script of `label { "piece" ... }` records (389 in the 1.2 script) | yes |
+| Original menus, inventory, item names and descriptions, spells, journal, books, scrolls, status words | `BOOKINT.ENC` in GROUP24: an obfuscated script of `label { "piece" ... }` records (389 in the English and Portuguese scripts, 388 in the French and German ones) | yes |
 | Glyphs of those texts | `MENUFONT.MMP`, `BOOKFONT.MMP` in GROUP24 | yes, the cells a language draws differently |
 | Words inside pictures: compass letters, journal and book labels | `COMPASS.MSP`, `BOOK.MSP` in GROUP24 | yes, the entries a language draws differently |
-| Launcher, F10 menu, Map & Objectives panel | the program (`assets/translations/<language>.interface.txt`) | yes, at once |
-| Campaign GPS objectives | the port's own texts (`src/runtime/objective_policy.c`) | yes, at once |
+| Launcher, F10 menu, Map & Objectives panel | the program (`assets/translations/<language>.interface.txt`) | Portuguese or English, at once |
+| Campaign GPS objectives | the port's own texts (`src/runtime/objective_policy.c`) | Portuguese or English, at once |
 | Movie subtitles | the French and Brazilian Portuguese releases only: frame-timed `FQUEENn.TXT`, `END1H`/`END2H.TXT`, `SKINTH.TXT` in GROUP24, drawn by those releases' own executables (the 1.2 executable reads none) | yes: embedded for all four languages, drawn by the program over the movie (Gameplay > Video Subtitles); English and German are transcribed from their own audio |
-| The executable's messages (farewell, errors, retry prompts) | inside the 1.2 `SK.EXE` that every supported release runs | yes: 38 interface rows through the overrides of `tools/run_lift.py` (see below), after a re-lift |
+| The executable's messages (farewell, errors, retry prompts) | inside the 1.2 `SK.EXE` that every supported release runs | yes: 38 rows taken from each release's own `SK.EXE`, through the overrides of `tools/run_lift.py` (see below), after a re-lift |
 
 A binary comparison of the English and French CD groups shows different content only in VOICES, `CCFONT.SCX`, the book
 script, the two book fonts, the two sprite packs, `ICESHARG.MMS` (see below) and renumbered monster groups; everything
@@ -79,8 +85,10 @@ directory-search hook); nothing on disk is changed.
 
 - `BOOKINT.ENC`: every byte XOR `0xFF - (offset & 0xFF)`; plain text of `label { "piece" ... }` records, `;` comments and a
   final EOT. A bracket token (`[CURSORAT x y]`, `[FUNCTION n ...]`) is part of the text and may span pieces; labels,
-  tokens, placeholders, control characters and the order of pieces are kept. The four releases have the same 389 labels in
-  the same order; a record is replaced only when the language's text has it, otherwise the installed record is kept.
+  tokens, placeholders, control characters and the order of pieces are kept. The English and Brazilian Portuguese scripts
+  have the same 389 labels in the same order; the French and German ones lack `item_shad_orb`. A label the
+  chosen language's release lacks takes the original English record, so French and German show that description in
+  English over any release; no record is added to a script that has none.
   Each release writes its accents in its own way (French digits as cells 0xE0-0xE9 outside brackets, German ß = 0xE1,
   Brazilian Portuguese letters in punctuation slots), converted to UTF-8 and back by `BookToUtf8` / `BookFromUtf8`.
 - `MENUFONT.MMP`, `BOOKFONT.MMP`: u32 offset table, glyphs `{u16 width, u16 height, pixels}`. Only the glyphs a language
@@ -96,16 +104,17 @@ confirmed in the running game.
 
 ## Interface text
 
-`src/core/ui_text.cpp`, `assets/translations/<language>.interface.txt`. The launcher, the F10 menu and the Map &
-Objectives panel keep their English literals; `Tr` maps an exact English text to the language of the setting, `TrFormat`
+`src/core/ui_text.cpp`, `assets/translations/en.interface.txt` and `pt-BR.interface.txt`. The launcher, the F10 menu and
+the Map & Objectives panel keep their English literals; `Tr` maps an exact English text to Portuguese, `TrFormat`
 a printf format with the same conversions, and `TrMessage` the messages built at run time (`Phrase::` rows are
 fragments around a path or a number). The vendored trg-launcher translates every label, help and status text that
 reaches it (`trg::SetTranslator`); the runtime's panels, which do not link the core library, receive the same function
-through `sm_set_translate` and `op_set_translate`. A text without a row is shown in English, never hidden. The language
-of the interface is the one of the Language setting (Original: the release's own), chosen in the launcher; the F10 menu has no language row. The compass
-letters are `Compass::N` ... rows. The overlay merges the system's Segoe UI behind its font so accented letters have glyphs.
+through `sm_set_translate` and `op_set_translate`. A text without a row is shown in English.
 
-The campaign GPS (40 objectives and their routing texts) already had its four languages and now follows the same setting.
+The interface has two languages, chosen by the language the game text is shown in (`InterfaceLanguageFor`): Brazilian
+Portuguese for Portuguese, English for every other. Original is resolved to the imported release's language first, and
+there is no setting of its own; a `gameplay.interface_language` left in an older configuration file is ignored. The GPS
+and objectives follow the same rule. The original game dialogs use the game text language and its caption font.
 
 ## Movie subtitles
 
@@ -126,12 +135,19 @@ transcribed from the audio of the movies themselves. The French, Brazilian Portu
 English audio (equal PCM in every movie); the German release has a German dub in `END1`, `END2`, `SKINTRO` and `FQUEEN*`
 only, with the same pictures, timer and frame counts. No other movie has speech (the logos, the failure and dragon movies,
 `CRACK`, `ETTIN`, `SKULWALK` and `TRAPKING` hold music, roars and screams). The `H` and `L` variants carry the same
-audio. So each text language has two timings: `MOVIE` follows the English audio and `MOVIE@de` the German dub, and the
-runtime picks `@de` when the release's voices are German (`VideoAudioVariant`, `FindVideoCues`); a pack without it
-(`fr`, `pt-BR`) uses `MOVIE`. Only the final clear of `END1`/`END2` differs between the French (215) and Portuguese (250)
+audio. So each text language has three timings: `MOVIE` follows the English audio, `MOVIE@de` the German dub and `MOVIE@ru`
+the Russian dub, and the runtime picks `@de` or `@ru` when the release's voices are German or Russian
+(`VideoAudioVariant`, `FindVideoCues`), falling back to `MOVIE`. The text of every timing is the pack's own language. The
+Russian edition dubs 15 MVEs (`END1H/L`, `END2H/L`, `FQUEEN1/3/4/5/6/7/8/11/14`, `SKINTROH/L`): the dub drops most of
+Drake's lines, merges sentences and adds a narrator line at 103.6 s of `SKINTRO`, so its timing is aligned to its own
+words; a line the dub does not speak is absent from `@ru`. The French and Portuguese releases subtitle the intro's title
+card (the English and German movies draw it in English: `Ten years later ... Drake returns.`). No English or German audio
+speaks it, so the `en` and `de` packs have no cue for it. The
+French and Portuguese packs gain `@de` and `@ru`: the same cues moved onto the dubs through the English-to-dub time map
+of the aligned lines (`movie_speech.py build`, run after `translation_pack` rewrites those packs). Only the final clear of `END1`/`END2` differs between the French (215) and Portuguese (250)
 files; the pack of each language keeps its own.
 
-`en` and `de` were produced by `tools/movie_speech.py`: FFmpeg extracts the audio of the MVE files, faster-whisper
+`en` and `de`, with their `@ru` timings, were produced by `tools/movie_speech.py`: FFmpeg extracts the audio of the MVE files, faster-whisper
 (large-v3, CUDA, `task=transcribe`, temperature 0, word timestamps, no prompt) transcribes whole files and 20 s windows
 on raw and filtered audio, the passes and single-slice re-runs are compared by hand, and the reviewed wording of
 `tools/movie_speech_script.txt` is aligned to the word timing of its own audio. A cue appears on the frame that contains
@@ -151,7 +167,7 @@ and ends the session (`VideoSubtitleSession`); a movie started again, even the s
 the MVE before it starts the player: `0x46A4A0` builds `D:\MOVIES\<name>` and opens it with int 21h, then `0x4AEFC0` runs
 the handle. The open therefore begins the session for the playback that starts next (`VideoSubtitleTrack`), and the run's
 serial is only a replay guard; the name must not be tied to the serial the open sees. The picture the subtitles draw over is
-the movie's, wherever the renderer puts it; the text is drawn by the program in the interface language. The 1.2 executable
+the movie's, wherever the renderer puts it; the text is drawn by the program in the game text language. The 1.2 executable
 has no reference to any subtitle file (its only `.txt` files are the save text files), so nothing in a picture is drawn
 twice for any release; `tests/test_localization.py` checks that and the player's addresses, and `movie_clock_tests` covers
 the open-before-run order. Each session is logged with the movie, language, cue count, first presented frame, first drawn
@@ -160,40 +176,58 @@ cue, cues drawn and whether it ended normally or was skipped.
 ## The executable's messages
 
 `src/runtime/exit_text.c`, tied in by `tools/run_lift.py` (OVERRIDES `0x41AF20` and `0x41B000`, INSTRUCTION_HOOKS in the
-farewell at `0x434815`). The 38 texts are rows of `<language>.interface.txt` keyed by the English text: the five death
+farewell at `0x434815`). The 38 texts are rows of `<language>.messages.txt` keyed by the English text: the five death
 lines (80-byte stack slots chosen by the random draw), the five ending lines (data object `0x4E13D0`), and the 28 message
 box formats (the printf format of the error box `0x41AF20` and the retry prompt `0x41B000`, with the same conversions in
-the same order). The retry prompts use the letters of the language (`(O/N)`, `(J/N)`, `(S/N)`). The farewell is written
-to the console, so it is seen when the game is started from one; the message boxes use the game's caption font and the
-language's encoding. A text without a row, or one that does not fit the 80-byte slot, stays English. Under Unicorn on the
-installed `SK.EXE` (`tests/test_localization.py`) the original routines were run: the PATCH scan lists loose files and the
-open routine uses them before the group for the six resource names, the font loader's limit is 13000 bytes (the composed
-fonts are 12915 at most), the farewell slots and the ending lines are where the hooks assume, and every translated format
-prints with the same arguments as its English one. `tests/exit_text_tests.cpp` covers the host side. A re-lift
-(`py -3 tools/run_lift.py --exe <SK.EXE>`) is needed for the hooks to exist in the generated code.
+the same order; a line feed makes a two-line box). The farewell is written to the console, so it is seen when the game is
+started from one; the message boxes use the game's caption font and the language's encoding. A translated ending line can
+be longer than 80 bytes, so it is handed to the game as a separate string.
+
+### Where the French, German and Portuguese rows come from
+
+Each is the text of that release's own `SK.EXE` (cp850, without its leading and trailing line breaks and blanks).
+`tools/original_messages.json` records the executables' SHA-256, the code site of each message and the SHA-256 of each
+row; `tools/original_messages.py` regenerates the rows (`write`), compares them with the executables (`verify`) and
+repeats the site matching against the 1.2 code (`locate`). Sites are matched by the surrounding instructions; two German
+ones, marked `manual`, were matched by the lookup that precedes them. `tests/test_original_messages.py` checks the rows,
+and with `STONEKEEP_EDITIONS` the executables. The retry prompts carry the release's own letters (`(O/N)`, `(J/N)`,
+`(S/N)`); the 1.2 prompt only tests for `N`.
+
+| Release | Its own text | Kept in English |
+| --- | --- | --- |
+| French | 35 | `Unable to save game.`, `Error during digital audio initialization.`, `Internal error allocating low memory` |
+| German | 37 | `Stonekeep requires a VGA or Super VGA card.` |
+| Brazilian Portuguese | 37 | `Unable to load drum data for FM music.` (that release has French text there) |
+
+Two rows drop a fragment the 1.2 call cannot fill: the French write error ends with a `%s` the game gives no argument for,
+and the German disk space message continues with a second `%ld` where the 1.2 game passes one number. Where one English
+text is used from several places, the wording of the first is used. A row is shown as the release wrote it, including its
+own spelling. A text without a row, or one that does not fit its buffer, stays English.
+
+Under Unicorn on the installed `SK.EXE` (`tests/test_localization.py`) the original routines were run: the PATCH scan
+lists loose files and the open routine uses them before the group for the six resource names, the font loader's limit is
+13000 bytes (the composed fonts are 12915 at most), the farewell slots and the ending lines are where the hooks assume,
+and every translated format prints with the same arguments as its English one. `tests/exit_text_tests.cpp` covers the host
+side. A re-lift (`py -3 tools/run_lift.py --exe <SK.EXE>`) is needed for the hooks to exist in the generated code.
 
 ## Embedded text and its size
 
 Bytes of each file in `assets/translations`:
 
-| Language | Dialogue | Caption font | Book script | Book fonts | Word pictures | Interface | Movie subtitles | Total |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| English | 120189 | 1578 | 40259 | 25236 | 35629 | 31530 | 12825 | 267246 |
-| Português (Brasil) | 123046 | 1438 | 40891 | 5445 | 30612 | 33340 | 6608 | 241380 |
-| Français | 128414 | 1508 | 41804 | 23217 | 25696 | 34857 | 6989 | 262485 |
-| Deutsch | 131808 | 1298 | 42795 | 14209 | 29021 | 34156 | 14173 | 267460 |
-| Total | 503457 | 5822 | 165749 | 68107 | 120958 | 133883 | 40595 | 1038571 |
+| Language | Dialogue | Caption font | Book script | Book fonts | Word pictures | Interface | Messages | Movie subtitles | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| English | 120189 | 1578 | 40259 | 25236 | 35629 | 68128 | none | 18773 | 309792 |
+| Português (Brasil) | 123046 | 1438 | 40891 | 5445 | 30612 | 72928 | 3364 | 19812 | 297536 |
+| Français | 128414 | 1508 | 41762 | 23217 | 25696 | none | 3302 | 20955 | 244854 |
+| Deutsch | 131808 | 1298 | 42758 | 14209 | 29021 | none | 3284 | 20737 | 243115 |
+| Total | 503457 | 5822 | 165670 | 68107 | 120958 | 141056 | 9950 | 80277 | 1095297 |
 
-The previous total (dialogue and caption fonts) was 509139 bytes. The embedded set was 997679 bytes before the messages
-and the English and German movie subtitles: the 38 message rows and the two Video Subtitles rows added 13894 bytes to the
-interface files (3250 English, 3455 Portuguese, 3586 French, 3603 German) and the two new subtitle packs; the transcribed
-English and German packs (12825 and 14173 bytes, with the two timings of each movie) bring the total to 1038571 bytes,
-529432 more than the dialogue and caption fonts alone. The executable was 102102528 bytes before this work; the files
-are embedded as they are, so it grows by about 1.0 MB (1%), to be measured in the next build. The word-picture and font files hold pixels as hexadecimal text, so they would
-compress well, but with the total under 1 MB no compression is used. Menus, inventory, items, spells, journal, books and
-scrolls are the book script's 389 records; messages built by the program are in the interface file. Compared with the
-releases' VOICES (329 to 336 MB each) this is the 100002 to 109878 bytes of dialogue text of each. Trespasser's 24
-translation files take 599066 bytes.
+The movie packs hold three timings of each movie (the English, German and Russian audio). The files are embedded as
+they are, so the executable grows by about their total, to be measured in the next build; the word-picture and font
+files hold pixels as hexadecimal text and would compress well, but no compression is used. Menus, inventory, items,
+spells, journal, books and scrolls are the book script's records; the executable's messages are in the message
+files. Compared with the releases' VOICES (329 to 336 MB each) this is the 100002 to 109878 bytes of dialogue text of
+each.
 
 ## Languages
 
@@ -203,27 +237,29 @@ translation files take 599066 bytes.
 | Português (Brasil) | GOG.com Brazilian Portuguese | yes |
 | Français | GOG.com French | yes |
 | Deutsch | GOG.com German | yes |
-| Español, Italiano, Русский | no release or community translation known | no |
+| Español, Italiano, Русский | no embedded text | no |
 
-A language is offered only when its dialogue file and its glyph file are both embedded. Future languages need the same
-files (`<language>.subtitles.txt`, `.ccfont.txt`, `.book.txt`, `.fonts.txt`, `.sprites.txt`, `.interface.txt`) and, for
-Russian, glyph cells with Cyrillic letters; the file formats carry text as UTF-8 and cells by index, so no code changes
-are needed to add one except its book encoding (`HasBookEncoding`) and the caption font encoding in `sk_l10n.c`. They are
-not part of this work.
+The Russian edition shows its own English text and keeps its Russian voices and movies; any of the four languages can
+be chosen for it, as for every edition.
+
+A language is offered only when its dialogue file and its glyph file are both embedded. A further language needs the
+same files (`<language>.subtitles.txt`, `.ccfont.txt`, `.book.txt`, `.fonts.txt`, `.sprites.txt`, `.messages.txt`,
+`.video.txt`), its book encoding (`HasBookEncoding`) and its caption font encoding in `sk_l10n.c`.
 
 ## Limits
 
 - The executable's farewell goes to the console, which a GUI program has only when started from one; the error and retry
   boxes are the ones the game's own message box draws. They exist only after `tools/run_lift.py` is run again; the
   generated code was not regenerated here.
-- The English and German movie subtitle wording is new (the releases have none) and the German speech timing is the
-  English one, so a cue can sit a fraction of a second away from a German line; neither has been checked against a native
-  speaker or the running game.
+- The English and German movie subtitles are transcriptions of each release's own audio (those releases ship no subtitle
+  files); neither has been checked against a native speaker or in the running game.
+- The Russian-dub movie timing comes from automatic alignment and has not been watched in the game.
 - Nothing here was run in the game by the author of this change: every statement about the running game above is a
   design, not a verified result, until it is checked by playing.
 
 ## Rights
 
-The dialogue text and caption fonts are Interplay's, from the GOG.com releases; the project owner authorized embedding
+The dialogue text, messages and caption fonts are Interplay's, from the GOG.com and CD releases; the project owner authorized embedding
 them and no licence text accompanies the releases (assets/translations/README.md). The conversion code is the author's,
-adapted from Trespasser Recompiled.
+adapted from Trespasser Recompiled. The Russian edition's ISO, recordings and movies were only read locally (speech-to-text on this
+machine, nothing sent elsewhere) and none of them is distributed.

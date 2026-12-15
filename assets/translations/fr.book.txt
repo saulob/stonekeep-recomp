@@ -1227,8 +1227,6 @@ L	item_bucket
 P	Un sceau.
 L	item_rc06
 P	Un jeteur de rune cassé.
-L	item_shad_orb
-P	Sphère de Khull Khuum.
 L	level01_y24_x14a
 P	Ce journal enregistrera le déroulement de mon voyage. Le miroir 
 P	mystique sert à me voir et à voir ceux qui voyagent avec moi. 

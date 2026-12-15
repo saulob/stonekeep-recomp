@@ -1,0 +1,139 @@
+# Testing
+
+The automatic tests need no Stonekeep file. A fresh clone runs them on Windows and on Linux without an installation, a
+CD image, an installer, a save or any folder of the developer: every fixture is generated in a temporary folder by the
+tests themselves.
+
+## Commands
+
+| | Windows (PowerShell 7) | Linux (Ubuntu 20.04, bash) |
+| --- | --- | --- |
+| Current focus (importer) and the quick shared checks | `.\tools\test.ps1` | `bash tools/test.sh` |
+| The whole self-contained suite, groups in parallel lanes | `.\tools\test.ps1 -Full` | `bash tools/test.sh --full` |
+| The whole suite, one group at a time | `.\tools\test.ps1 -FullSequential` | `bash tools/test.sh --full-sequential` |
+| One area | `-Focus navigation`, `-NavigationOnly`, `-LocalizationOnly`, `-BugReportOnly`, `-SaveEditorOnly`, `-NoClipOnly`, `-UpdaterOnly`, `-PlatformOnly` | `--focus navigation`, `--navigation`, `--localization`, `--bug-report`, `--save-editor`, `--noclip`, `--updater`, `--platform` |
+| Named groups | `-Groups retail,discovery` | `--groups retail,discovery` |
+| What would run, without building or running | `-List` (with `-Full`, `-Focus` or `-Groups`) | `--list` |
+| Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
+| The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
+| Every line of every group on the terminal | `-Verbose` | `--verbose` |
+| A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
+
+`tools/test_groups.json` is the one list of groups for both platforms: each group names its CTest tests, Python modules or
+command, the targets it needs, the lane it runs in and a nominal duration. Focus areas are lists of groups. The runners
+configure and build only the targets the selected groups need (an incremental build), run the groups, and print for each
+one `PASS`/`FAIL`/`SKIPPED`, its time and its test count, then the progress, the estimated end, the slowest groups and
+the change against the previous run. Durations are kept in `build/test-history/timings.json` (median of the last eight
+passes per platform, mode and group) and drive the estimates; a failed group's output is copied to
+`build/test-history/failures/`. Every group has its own timeout (120 s per CTest test, longer only for the groups named
+in the manifest) and the lanes are at most four, so one run never uses more than four workers.
+
+`git diff --check` runs in every selection.
+
+## Terminal output and logs
+
+A run prints one compact area that is redrawn in place (a plain line per change when the output is redirected or `CI` is
+set): the progress bar and percentage, the stage, the group running, the groups completed out of the total and the elapsed
+time. Each group's output goes to its own log; only the result and, for a failure, the first assertions reach the terminal.
+
+```text
+Tests - logs: build\logs\validation\run_005
+== WINDOWS
+    PASS     python-edition-matrix
+    FAILED   python-self-contained
+   Running: Tests (01:00) - test-validation | Elapsed: 01:00
+STONEKEEP VALIDATION FAILED
+  Tests: FAIL (01:05) - exit code 1, 0x00000001
+    python-self-contained: FAIL (00:02) - exit code 1, 0x00000001
+    test-runner: PASS (00:25)
+Test groups: 4 passed of 5
+Passed: 4 | Failed: 1 | Crashed: 0 | Timed out: 0 | Skipped: 0 | Blocked: 0
+```
+
+`-Verbose` (`--verbose` on Linux) prints every line instead, in the order the groups finish:
+
+```text
+==> Running the core library: versions, catalogs, paths, text
+    PASS (14 tests)
+[3/10] 30% | core | Group 0:02 | Total 0:09 | ETA 0:41 | Finish 14:32
+```
+
+Each run has a numbered folder under `build/logs/validation/` (`run_001`, `run_002`, ...) with `validation.log`, one log per
+group in `suites/`, `summary.txt` and `summary.json`; the newest run is also copied to `latest/`. The summary lists every
+group with PASS, FAIL, CRASH, TIMEOUT, SKIPPED or BLOCKED, groups the repeated errors, keeps compiler and linker context and
+masks values of variables named like a password, token or key. A group that was not built because its target failed to
+build is `BLOCKED`, never run with a stale executable. Ctrl+C stops the running group's process tree and, for the Linux
+step, only the processes of this run inside WSL; the summary then says `INTERRUPTED` and lists the groups that never started.
+
+A group that exceeds its limit (four times its nominal duration, at least 300 s, or the limit the manifest names) is stopped
+and counted as `TIMEOUT`. The limit is never raised to hide a timeout.
+
+`-Full` and `-FullSequential` on Windows end with the Linux step: `bash tools/test.sh --full` (or `--full-sequential`) in a WSL
+distribution, with the same worker count. The distribution is `STONEKEEP_WSL_DISTRO` when set, else `DcpFocalBuild`, else the first
+one that has clang, CMake and Ninja; without one the step is skipped with its reason, as with `-SkipLinux`. The Linux groups
+appear in the report one by one. The default and focused runs are Windows only. `STONEKEEP_TEST_JOBS` sets the default worker
+count, `STONEKEEP_TEST_ANIMATE=0` turns the animation off and `STONEKEEP_PROGRESS=0|1` forces the compact area off or on.
+
+The only extra tools are those a developer needs to build the project anyway:
+
+* Windows: MSYS2 CLANG64 toolchain, CMake and Ninja ([README](../README.md#building-it-yourself)), PowerShell 7.
+* Linux: `packaging/linux/ci-deps.sh` and, for the renderer and Worker tests, `packaging/linux/test-deps.sh`
+  ([LINUX.md](LINUX.md)).
+* Python 3 with `pip install -r tools/requirements.txt` (`capstone`, `pefile`) for the Python groups that read the
+  project's own tools. The runner stops with that command when they are missing.
+* Node.js for the Worker (bug report) tests. Without it that group reports `SKIPPED` with its reason; it is never
+  counted as passed.
+* The pinned SoundFont and FluidSynth are fetched by CMake at the first configure (network needed once).
+
+## What the fixtures are
+
+Nothing in the automatic suite reads a file of the game. The importer tests build, in a temporary folder:
+
+* a test catalog (`STONEKEEP_VERSIONS_FILE`) that is appended to the built-in one and describes small synthetic releases
+  with their own hashes; the production fingerprints stay enforced and are not touched. Synthetic stand-ins exist for GOG.com
+  English (`t-gog`), the French and Brazilian Portuguese releases that carry their own `SK.EXE` (`t-fr`, `t-ptbr`),
+  the retail CD (`t-retail`, `t-cd`), the CD without captions (`t-cd-nocaptions`, German GOG.com's shape) and the
+  Russian repack (`t-repack`, the retail CD plus a marker file and Russian dubbing);
+* ISO 9660 images, BIN/CUE pairs and ZIP archives written by `tests/disc_builder.h`, `tests/support/zip_fixture.h` and the
+  official patch archive embedded in `tests/media_tests.cpp`;
+* Inno Setup installers, GOG Galaxy parts with slices, installers that carry a CD image, and a CD image inside an installer
+  on a BIN/CUE, written by `tests/inno_builder.h`;
+* folders with upper- and lower-case names, incomplete installs, corrupt and truncated files, unknown executables and
+  archives, which must be refused with the right message.
+
+The synthetic tests prove the importer's rules, the parsers and the refusals through the production code. They do **not**
+prove that a real GOG.com, retail or repack release is accepted: the hashes of the real releases are in
+`config/game_versions.ini` and are checked against real files only by the optional validation below.
+
+## Optional validation with real files (never part of the suite)
+
+These need a folder the developer names on the command line. Nothing looks for the files by itself, and no
+runner, CI job, review step or package build starts them.
+
+```powershell
+.\tools\test.ps1 -EditionsRoot D:\path\to\editions        # imports every edition and runs the research checks on each
+.\tools\test.ps1 -ResearchGame D:\path\to\prepared-game   # the same checks on one prepared game
+.\tools\test.ps1 -SceneCaptures <folder> -AudioBlocks <folder> -EditionsRoot <folder>
+```
+
+```bash
+bash tools/test.sh --editions /path/to/editions
+bash tools/test.sh --research-game /path/to/prepared-game
+```
+
+The checks are the entries of `research` in `tools/test_groups.json`: speech, SOS host, text, updater, GPS, objectives,
+No Clip, campaign, movies and cheats with the original `SK.EXE` (Unicorn emulation, memory captures, maps, scripts, videos,
+audio). They need the research Python environment (`unicorn`, `pillow`, `capstone`, `pefile`; `packaging/linux/test-deps.sh`
+on Linux). `melee_flow` needs the code generated from the original executable (`src/recomp/gen/`), so it is a research
+test as well. Editions whose files are identical (same manifest) are validated once and the other rows reuse the result;
+the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
+executable.
+
+A run with real files documents what the developer's files proved on that day. A synthetic run says nothing about them,
+and the other way round.
+
+## What the suite does not cover
+
+The game, the launcher, the renderers on real hardware, the sound, controllers and gameplay are tested by hand. The
+Linux build has been exercised by the headless tests only. Real-release compatibility is covered only by the optional
+validation above.

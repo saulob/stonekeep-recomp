@@ -27,8 +27,9 @@ struct PlayPageView {
     bool ready = false;
     bool running = false;               // the game is open already
     std::string title, detail;
-    std::string source;                 // the folder the last import read
+    std::string source;                 // the file or folder the last import read
     std::string failure_title, failure_text;
+    std::string notice_title, notice_text;  // the last import's outcome when it changed nothing wrong: imported, reinstalled, cancelled
     std::vector<std::string> crash_lines;  // the previous session's exit, title first
     trg::Task* install = nullptr;
     std::vector<std::string> releases;     // every imported release; a choice when more than one
@@ -36,8 +37,10 @@ struct PlayPageView {
     std::function<void(int)> choose_release;
 };
 
+enum class InstallSource { kFile, kFolder };
+
 struct PlayPageActions {
-    std::function<void(bool reinstall)> import;
+    std::function<void(InstallSource source)> import;
     std::function<void()> open_logs;
     std::function<void()> report;
 };

@@ -15,6 +15,8 @@ struct KeyFile {
 
 struct GameVersion {
     std::string id;
+    std::string variant_of;
+    KeyFile variant_marker;
     std::string name;
     std::string edition;   // "GOG.com", "Retail CD-ROM"
     std::string version;   // the game's own release number, as the files prove it

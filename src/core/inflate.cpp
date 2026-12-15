@@ -20,11 +20,12 @@ public:
     Decoder(const uint8_t* data, size_t size, size_t limit, std::vector<uint8_t>* out)
         : data_(data), size_(size), limit_(limit), out_(out) {}
 
-    bool Run() {
-        out_->clear();
+    bool Run(const InflateProgress& progress) {
+        progress_ = &progress;
         out_->reserve(limit_);
         bool last = false;
         while (!last) {
+            if (!Continue()) return false;
             int bit = 0;
             int type = 0;
             if (!Bits(1, &bit) || !Bits(2, &type)) return false;
@@ -39,6 +40,13 @@ public:
     }
 
 private:
+    bool Continue() {
+        if (out_->size() < next_ && pos_ < next_input_) return true;
+        next_ = out_->size() + (1u << 20);
+        next_input_ = pos_ + (1u << 20);
+        return !*progress_ || (*progress_)(out_->size());
+    }
+
     bool Bits(int need, int* value) {
         long val = bit_buffer_;
         while (bit_count_ < need) {
@@ -112,6 +120,7 @@ private:
         static constexpr uint16_t kDistExtra[30] = {0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6,
                                                     6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13};
         for (;;) {
+            if (!Continue()) return false;
             int symbol = 0;
             if (!Decode(lit, &symbol)) return false;
             if (symbol < 256) {
@@ -209,14 +218,20 @@ private:
     size_t limit_;
     std::vector<uint8_t>* out_;
     size_t pos_ = 0;
+    const InflateProgress* progress_ = nullptr;
+    size_t next_ = 0;
+    size_t next_input_ = 0;
     int bit_buffer_ = 0;
     int bit_count_ = 0;
 };
 
 }
 
-bool Inflate(const uint8_t* data, size_t size, size_t expected_size, std::vector<uint8_t>* out) {
-    return out && Decoder(data, size, expected_size, out).Run();
+bool Inflate(const uint8_t* data, size_t size, size_t expected_size, std::vector<uint8_t>* out,
+             const InflateProgress& progress, size_t history) {
+    if (!out || history > 32768 || history > out->size() || expected_size > out->max_size() - history) return false;
+    out->resize(history);
+    return Decoder(data, size, expected_size + history, out).Run(progress);
 }
 
 uint32_t Crc32(const uint8_t* data, size_t size) {

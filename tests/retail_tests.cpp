@@ -10,16 +10,20 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <vector>
 
 #include "core/cd_install.h"
 #include "core/discovery.h"
 #include "core/game_version.h"
+#include "core/inflate.h"
 #include "core/ini.h"
+#include "core/inno_setup.h"
 #include "core/install.h"
 #include "core/official_patch.h"
 #include "core/paths.h"
@@ -27,6 +31,9 @@
 #include "core/sha256.h"
 #include "core/source_files.h"
 #include "disc_builder.h"
+#include "inno_builder.h"
+#include "support/test_isolation.h"
+#include "support/zip_fixture.h"
 
 namespace fs = std::filesystem;
 
@@ -89,7 +96,13 @@ const std::string kRetailMaster = "master-retail";
 const std::string kRetailGroup24 = "group24-retail";
 const std::string kFrenchMaster = "master-fr";
 const std::string kFrenchGroup24 = "group24-fr";
+const std::string kBrazilianExe = "brazilian portuguese release executable";
+const std::string kBrazilianMaster = "master-ptbr";
+const std::string kBrazilianGroup24 = "group24-ptbr";
 const std::string kGogMaster = "master-gog";
+const std::string kGermanExe = "german release executable";
+const std::string kGermanMaster = "master-de";
+const std::string kGermanGroup24 = "group24-de";
 
 // The archive's 1.2 scripts, and the older ones the CD holds: WAHOOKA two bytes apart, DOMBUR also 23 bytes shorter.
 struct Scripts {
@@ -179,7 +192,16 @@ std::string Catalog() {
     const std::string cd_alone = official + "required = " + common + "\nkey_files = " + key("DATA/GROUP01", WithoutDirectory(Group01())) +
                                  ";" + key("CD/DATA/MASTER", kRetailMaster) + ";" +
                                  key("DATA/GROUP24", WithoutDirectory(Group24(g.dombur105))) + "\n";
+    out += "[t-ptbr]\nname = Test Brazilian Portuguese\nversion = 1.05\nprepared_version = 1.2\ntext_language = Brazilian Portuguese\n"
+           "voice_language = English" + own(kBrazilianExe) + official + "required = " + common + "\nkey_files = " +
+           key("CD/DATA/MASTER", kBrazilianMaster) + ";" + key("DATA/GROUP24", kBrazilianGroup24) + "\n";
+    out += "[t-de]\nname = Test German\nversion = 1.05\nprepared_version = 1.2\ntext_language = German\n"
+           "voice_language = English" + own(kGermanExe) + official + "required = " + common + "\nkey_files = " +
+           key("CD/DATA/MASTER", kGermanMaster) + ";" + key("DATA/GROUP24", kGermanGroup24) + "\n";
     out += "[t-cd]\nname = Test CD alone\nversion = 1.05\nprepared_version = 1.2\ntext_language = English\nvoice_language = English" +
+           own(kCdExe) + cd_alone;
+    out += "[t-repack]\nname = Test repack\nversion = 1.05\nprepared_version = 1.2\nvariant_of = t-cd\nvariant_marker = " +
+           key("CD/MOVIES/FQUEEN6.MVE", "changed soundtrack") + "\ntext_language = English\nvoice_language = Unverified" +
            own(kCdExe) + cd_alone;
     out += "[t-cd-nocaptions]\nname = Test CD without captions\nversion = 1.05\nprepared_version = 1.2\ntext_language = German\n"
            "voice_language = German\ncaptions = 0" + own(kCdExeNoCaptions) + cd_alone;
@@ -216,12 +238,7 @@ bool SamePath(const fs::path& a, const fs::path& b) {
 
 class Temp {
 public:
-    Temp() {
-        root_ = fs::temp_directory_path() / "stonekeep_retail_tests";
-        Clear();
-        fs::create_directories(root_);
-    }
-    ~Temp() { Clear(); }
+    Temp() : root_(fs::temp_directory_path()) {}
     fs::path Dir(const std::string& name) const {
         fs::path dir = root_ / sk::PathFromUtf8(name);
         fs::create_directories(dir);
@@ -229,11 +246,6 @@ public:
     }
 
 private:
-    void Clear() {
-        std::error_code ec;
-        if (root_.filename() != "stonekeep_retail_tests" || !SamePath(root_.parent_path(), fs::temp_directory_path())) return;
-        fs::remove_all(root_, ec);
-    }
     fs::path root_;
 };
 
@@ -336,6 +348,7 @@ const sk::Candidate* Find(const sk::DiscoveryResult& found, const fs::path& root
 
 fs::path ImportTo(const fs::path& out, const sk::Candidate& candidate, sk::ImportResult* result) {
     sk::ImportOptions options;
+    options.media = candidate.media;
     options.source = candidate.root;
     options.cd_root = candidate.cd_root;
     options.disc = candidate.disc;
@@ -613,6 +626,7 @@ void TestPatchedInstallWithLooseIso(const Temp& temp) {
 void TestEarlierPreparedLayout(const Temp& temp) {
     const fs::path root = temp.Dir("earlier-prepared") / "retail-en";
     BuildRetailRoot(root);
+    if (!sk::IsSafeRemovalTarget(root / "SK.BAT", fs::temp_directory_path())) { CHECK(false); return; }
     fs::remove(root / "SK.BAT");
     AddLoosePatch(root, temp.Dir("earlier-scratch"));
     for (const test_disc::DiscFile& file : RetailDisc())
@@ -720,6 +734,35 @@ void TestOtherSourcesAreUnaffected(const Temp& temp) {
     CHECK(installed.ok && installed.version_id == "t-fr" && installed.code_sha256 == Hash(kExe) && installed.run_as == "PATCH/SK_V12.EXE");
 }
 
+// A localized release that carries its own executable and the 1.2 scripts imports without the patch, whatever the language.
+void TestLocalizedReleaseWithOwnExecutable(const Temp& temp) {
+    const fs::path selection = temp.Dir("ptbr");
+    const fs::path root = selection / "install";
+    Write(root / "CONFIG", "config");
+    Write(root / "DATA" / "GROUP01", "group01");
+    Write(root / "DATA" / "GROUP24", kBrazilianGroup24);
+    Write(root / "CD" / "DATA" / "SK.EXE", kBrazilianExe);
+    Write(root / "CD" / "DATA" / "MASTER", kBrazilianMaster);
+    Write(root / "CD" / "DATA" / "VOICES", "voices");
+    Write(root / "CD" / "DATA" / "GROUP02", Group02(g.wahooka12));
+    Write(root / "CD" / "DATA" / "GROUP24", Group24(g.dombur12));
+    Write(root / "CD" / "MOVIES" / "IPLOGOH.MVE", "movie");
+    const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+    const sk::Candidate* candidate = Find(found, root);
+    CHECK(candidate && candidate->state == sk::CandidateState::kReady && candidate->check.version_id == "t-ptbr");
+    CHECK(candidate && candidate->check.exe_sha256 == Hash(kBrazilianExe) && !candidate->check.patch_needed);
+    if (!candidate) return;
+    sk::ImportResult result;
+    const fs::path prepared = ImportTo(temp.Dir("ptbr-out"), *candidate, &result);
+    CHECK(result.ok && !result.patch_applied && result.scripts_derived.empty());
+    const sk::InstallCheck installed = sk::ValidateInstalled(prepared);
+    CHECK(installed.ok && installed.version_id == "t-ptbr" && installed.code_sha256 == Hash(kExe));
+    Write(root / "CD" / "DATA" / "MASTER", "master of another language");
+    const sk::DiscoveryResult changed = sk::DiscoverInstallations(selection);
+    const sk::Candidate* wrong = Find(changed, root);
+    CHECK(!wrong || wrong->state != sk::CandidateState::kReady);
+}
+
 // The executable of a release that has its own SK.EXE is reported even though the patch archive and the image in the
 // selection would also supply a PATCH/SK_V12.EXE to the other releases.
 void TestOwnExecutableWinsOverPatchArchive(const Temp& temp) {
@@ -825,7 +868,267 @@ void CheckPreparedFromCd(const fs::path& prepared, const std::string& exe, const
     CHECK(installed.exe == "CD/DATA/SK.EXE" && installed.run_as == "PATCH/SK_V12.EXE" && installed.scripts_derived.empty());
 }
 
-// The CD-ROM alone, as an ISO, a BIN/CUE or a copy of its files, with no installation, no patch and no installer run.
+void TestDirectMedia(const Temp& temp) {
+    const uint8_t block[] = {0x4b, 0x44, 0x22, 0x01};
+    std::vector<uint8_t> window;
+    CHECK(!sk::Inflate(block, sizeof block, 12, &window));
+    window = {'a', 'b', 'c', 'd', 'e', 'f'};
+    CHECK(sk::Inflate(block, sizeof block, 12, &window, {}, window.size()));
+    CHECK(std::string(window.begin(), window.end()) == "abcdefabcdefabcdef");
+    const auto folder = temp.Dir("direct");
+    const auto disc = WholeDisc(kCdExe);
+    WriteDiscs(folder, true, true, disc);
+    const auto iso = Read(folder / "retail.iso");
+    const auto bin = Read(folder / "retail.bin");
+    const auto cue = Read(folder / "retail.cue");
+    Write(folder / "iso.zip", MakeZip({{"CD/game.ISO", iso}}));
+    Write(folder / "tracks.zip", MakeZip({{"copy/retail.CUE", cue}, {"copy/retail.BIN", bin}}));
+    std::vector<std::pair<std::string, std::string>> entries;
+    for (const auto& file : disc) entries.emplace_back("Stonekeep/" + file.path, file.content);
+    Write(folder / "cd.zip", MakeZip(entries));
+    const auto install = temp.Dir("complete");
+    BuildGogRoot(install);
+    entries.clear();
+    for (const auto& file : fs::recursive_directory_iterator(install)) {
+        if (file.is_regular_file()) entries.emplace_back("GOG/" + file.path().lexically_relative(install).generic_string(), Read(file.path()));
+    }
+    Write(folder / "install.zip", MakeZip(entries));
+    auto repack = disc;
+    repack.push_back({"MOVIES/FQUEEN6.MVE", "changed soundtrack"});
+    WriteBytes(folder / "repack.iso", test_disc::Build(repack, false));
+    const auto before = Snapshot(folder);
+    for (const std::string name : {"retail.iso", "retail.bin", "retail.cue", "iso.zip", "tracks.zip", "cd.zip", "install.zip", "repack.iso"}) {
+        fs::path temporary;
+        const auto out = temp.Dir("direct-out-" + name);
+        {
+            const auto found = sk::DiscoverInstallations(folder / name);
+            const auto ready = sk::ReadyCandidates(found);
+            CHECK(ready.size() == 1);
+            if (ready.size() != 1) continue;
+            const auto& candidate = *ready.front();
+            CHECK(candidate.media && SamePath(candidate.media->original, folder / name));
+            if (candidate.media && candidate.media->temporary) temporary = *candidate.media->temporary;
+            const std::string id = name == "install.zip" ? "t-gog" : name == "repack.iso" ? "t-repack" : "t-cd";
+            CHECK(candidate.check.version_id == id);
+            sk::ImportResult imported;
+            const auto prepared = ImportTo(out, candidate, &imported);
+            CHECK(imported.ok && sk::ValidateInstalled(prepared).version_id == id);
+            if (id != "t-gog") CheckPreparedFromCd(prepared, kCdExe, id, true, name != "cd.zip");
+            if (name == "iso.zip") {
+                sk::ImportOptions options;
+                options.media = candidate.media;
+                options.source = candidate.root;
+                options.disc = candidate.disc;
+                options.cd_only = true;
+                options.destination = folder;
+                options.staging_root = out / "staging";
+                CHECK(!sk::ImportGame(options, nullptr, nullptr).ok);
+                options.destination = prepared;
+                const auto original = Snapshot(prepared);
+                CHECK(sk::ImportGame(options, nullptr, [] { return true; }).cancelled);
+                CHECK(Snapshot(prepared) == original);
+                std::error_code ec;
+                const auto link = prepared / "savegame";
+                fs::create_directory_symlink(folder, link, ec);
+                if (!ec) {
+                    CHECK(!sk::ImportGame(options, nullptr, nullptr).ok);
+                    const auto root = fs::temp_directory_path();
+                    const bool safe = fs::is_symlink(link, ec) && SamePath(link, folder) &&
+                                      sk::IsSafeRemovalTarget(prepared, root) && sk::IsSafeRemovalTarget(link, root);
+                    CHECK(safe && fs::remove(link, ec) && !ec);
+                }
+            }
+        }
+        if (!temporary.empty()) CHECK(!fs::exists(temporary));
+    }
+    CHECK(Snapshot(folder) == before);
+    sk::DiscoveryOptions cancel;
+    bool reading = false;
+    cancel.progress = [&](const sk::DiscoveryProgress& p) { reading = p.current.filename() == "game.ISO"; };
+    cancel.cancel = [&] { return reading; };
+    const auto stopped = sk::DiscoverInstallations(folder / "iso.zip", cancel);
+    CHECK(stopped.cancelled && stopped.candidates.empty());
+
+    int count = 0;
+    const auto reject = [&](const std::string& bytes) {
+        const auto file = folder / ("invalid-" + std::to_string(++count) + ".zip");
+        Write(file, bytes);
+        const auto found = sk::DiscoverInstallations(file);
+        CHECK(!bytes.empty() && sk::ReadyCandidates(found).empty() && !sk::DescribeNoInstallation(found).empty());
+    };
+    for (const char* path : {"../escape", "a\\..\\escape", "C:/escape", "a:NUL", "NUL.txt", "bad./file"})
+        reject(MakeZip({{path, "test"}, {"game.iso", iso}}));
+    reject(MakeZip({{"game.iso", iso}, {"GAME.ISO", iso}}));
+    reject(MakeZip({{"disc.cue", cue}}));
+    reject(MakeZip({{"GOG/SK.EXE", kExe}}));
+    auto broken = Read(folder / "iso.zip");
+    if (broken.size() > 64) broken[62] ^= 0x55;
+    reject(broken);
+    auto link = Read(folder / "iso.zip");
+    const auto central = link.rfind("PK\x01\x02");
+    CHECK(central != std::string::npos);
+    if (central != std::string::npos) {
+        auto absolute = link;
+        absolute[30] = absolute[central + 46] = '/';
+        reject(absolute);
+        auto huge = link;
+        huge[25] = huge[central + 27] = 0x70;
+        reject(huge);
+        link[central + 41] = static_cast<char>(0xa0);
+        reject(link);
+    }
+    Write(folder / "orphan.cue", "FILE \"absent.bin\" BINARY\n");
+    CHECK(Contains(sk::DescribeNoInstallation(sk::DiscoverInstallations(folder / "orphan.cue")), "absent.bin"));
+    Write(folder / "traversal.cue", "FILE \"../direct/retail.bin\" BINARY\n");
+    CHECK(sk::ReadyCandidates(sk::DiscoverInstallations(folder / "traversal.cue")).empty());
+    WriteBytes(folder / "unknown.iso", test_disc::Build({{"SETUP/DATA1.CAB", "bad"}, {"SETUP/STONEKEEP.MSI", "bad"}}, false));
+    CHECK(sk::ReadyCandidates(sk::DiscoverInstallations(folder / "unknown.iso")).empty());
+}
+
+// GOG.com installers read without running them: the files they would install are found as the installation they make.
+void TestInnoInstallers(const Temp& temp) {
+    const fs::path gog = temp.Dir("inno-gog-files");
+    BuildGogRoot(gog);
+    std::vector<test_inno::Entry> plain, galaxy;
+    for (const auto& file : fs::recursive_directory_iterator(gog)) {
+        if (!file.is_regular_file()) continue;
+        std::string relative = file.path().lexically_relative(gog).generic_string();
+        std::replace(relative.begin(), relative.end(), '/', '\\');
+        plain.push_back({"{app}\\" + relative, Read(file.path())});
+        galaxy.push_back({relative, Read(file.path())});
+    }
+    plain.push_back({"{app}\\DOSBOX\\DOSBox.exe", "not game data"});
+    plain.push_back({"{tmp}\\helper.dll", "installer helper"});
+    plain.push_back({"{app}\\..\\escaped.txt", "outside the installation"});
+    plain.push_back({"{app}\\GOG.DLL", std::string("\xE8\x10\x00\x00\x00\xE9\xF0\xFF\xFF\xFF--\xE8\x01\x02\x03\x04", 17), true});
+    galaxy.push_back({"__redist\\ISI\\scriptinterpreter.exe", "redistributable"});
+    galaxy.push_back({"..\\escaped.txt", "outside the installation"});
+
+    const fs::path folder = temp.Dir("inno");
+    test_inno::Options parted;
+    parted.galaxy = true;
+    parted.slices = true;
+    parted.part_size = 7;
+    const test_inno::Installer split = test_inno::Build(galaxy, parted);
+    Write(folder / "setup_stonekeep.exe", split.exe);
+    Write(folder / "setup_stonekeep-1.bin", split.slice);
+    test_inno::Options solid;
+    solid.solid = true;
+    const test_inno::Installer single = test_inno::Build(plain, solid);
+    Write(folder / "single" / "SETUP.EXE", single.exe);
+    WriteBytes(folder / "gog.iso", test_disc::Build({{"SETUP_ST.EXE", split.exe}, {"SETUP_ST.BIN", split.slice}}, false));
+    // The 2012 GOG.com release: a CD as a .gog image with its .inst cue sheet, inside an installer on a BIN/CUE. The CD
+    // decides the release: the shipped one is GOG.com's 1.2 CD, and a retail CD packed the same way stays retail.
+    const auto packed = [&folder](const std::string& name, const std::vector<test_disc::DiscFile>& disc) {
+        const auto bytes = test_disc::Build(disc, true);
+        const test_inno::Installer setup = test_inno::Build(
+            {{"{app}\\CONFIG", "config"},
+             {"{app}\\STONKEEP.GOG", std::string(bytes.begin(), bytes.end())},
+             {"{app}\\STONKEEP.INST", "FILE \"STONKEEP.gog\" BINARY\r\nTRACK 01 MODE1/2352\r\nINDEX 01 00:00:00\r\n"}},
+            {});
+        WriteBytes(folder / (name + ".bin"), test_disc::Build({{"SETUP.EXE", setup.exe}}, true));
+        Write(folder / (name + ".cue"), "FILE \"" + name + ".bin\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n");
+    };
+    packed("ik", WholeDisc(kCdExe));
+    packed("ik-gog", {{"DATA/MASTER", kGogMaster},
+                      {"DATA/VOICES", "voices of the disc"},
+                      {"DATA/SK.EXE", kExe},
+                      {"DATA/GROUP01", Group01()},
+                      {"DATA/GROUP02", Group02(g.wahooka12)},
+                      {"DATA/GROUP24", Group24(g.dombur12)},
+                      {"MOVIES/IPLOGOH.MVE", "movie"},
+                      {"IDATA/README.TXT", "installer data"}});
+    std::map<std::string, std::map<std::string, std::string>> prepared_files;
+    const auto before = Snapshot(folder);
+
+    struct Case {
+        fs::path selection;
+        std::string edition;
+        bool cd_only;
+    };
+    for (const Case& item : {Case{folder / "setup_stonekeep.exe", "t-gog", false}, Case{folder / "single" / "SETUP.EXE", "t-gog", false},
+                             Case{folder / "single", "t-gog", false}, Case{folder / "gog.iso", "t-gog", false},
+                             Case{folder / "ik.bin", "t-cd", true}, Case{folder / "ik.cue", "t-cd", true},
+                             Case{folder / "ik-gog.bin", "t-gog", true}, Case{folder / "ik-gog.cue", "t-gog", true}}) {
+        fs::path temporary;
+        {
+            const sk::DiscoveryResult found = sk::DiscoverInstallations(item.selection);
+            const auto ready = sk::ReadyCandidates(found);
+            CHECK(ready.size() == 1);
+            if (ready.size() != 1) {
+                std::printf("  %s: %s\n", sk::PathToUtf8(item.selection).c_str(), sk::DescribeNoInstallation(found).c_str());
+                continue;
+            }
+            const sk::Candidate& candidate = *ready.front();
+            CHECK(candidate.check.version_id == item.edition && candidate.cd_only == item.cd_only);
+            CHECK(candidate.media && SamePath(candidate.media->original, item.selection) && candidate.media->temporary);
+            if (!candidate.media || !candidate.media->temporary) continue;
+            temporary = *candidate.media->temporary;
+            const std::string location = sk::CandidateLocation(candidate);
+            CHECK(location.rfind(sk::PathToUtf8(candidate.media->original), 0) == 0 && !Contains(location, sk::PathToUtf8(temporary)));
+            CHECK(!fs::exists(temporary.parent_path() / "escaped.txt") && !fs::exists(temporary / "escaped.txt"));
+            for (const auto& file : fs::recursive_directory_iterator(temporary)) {
+                const std::string name = sk::PathToUtf8(file.path().filename());
+                CHECK(name != "DOSBox.exe" && name != "helper.dll" && name != "scriptinterpreter.exe" && name != "escaped.txt");
+                if (name == "GOG.DLL") CHECK(Read(file.path()) == plain[plain.size() - 1].content);
+            }
+            sk::ImportResult imported;
+            const fs::path prepared = ImportTo(temp.Dir("inno-out-" + sk::PathToUtf8(item.selection.filename())), candidate, &imported);
+            CHECK(imported.ok && sk::ValidateInstalled(prepared).version_id == item.edition);
+            if (!item.cd_only) CHECK(Read(prepared / "SK.EXE") == kExe && Read(prepared / "CD" / "DATA" / "VOICES") == "voices");
+            if (!item.cd_only) continue;
+            for (const auto& file : fs::recursive_directory_iterator(prepared))
+                if (file.is_regular_file() && file.path().filename() != "install.ini")
+                    prepared_files[sk::PathToUtf8(item.selection.filename())]
+                                  [file.path().lexically_relative(prepared).generic_string()] = Read(file.path());
+        }
+        CHECK(!temporary.empty() && !fs::exists(temporary));
+    }
+    CHECK(Snapshot(folder) == before);  // the installers were only read
+    for (const char* name : {"ik", "ik-gog"}) {
+        const std::string image = name;
+        CHECK(!prepared_files[image + ".bin"].empty() && prepared_files[image + ".bin"] == prepared_files[image + ".cue"]);
+    }
+
+    {   // cancelled while unpacking: nothing is offered and nothing stays behind
+        sk::DiscoveryOptions options;
+        fs::path seen;
+        options.progress = [&](const sk::DiscoveryProgress& p) {
+            if (p.total > 0) seen = p.current;
+        };
+        options.cancel = [&] { return !seen.empty(); };
+        const auto stopped = sk::DiscoverInstallations(folder / "setup_stonekeep.exe", options);
+        CHECK(stopped.cancelled && stopped.candidates.empty());
+    }
+
+    const fs::path bad = temp.Dir("inno-bad");
+    const auto refused = [&](const fs::path& selection, const std::string& reason) {
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+        const std::string text = sk::DescribeNoInstallation(found);
+        CHECK(sk::ReadyCandidates(found).empty() && Contains(text, reason) && !Contains(text, "stonekeep-import-"));
+        if (!Contains(text, reason)) std::printf("  %s: %s\n", sk::PathToUtf8(selection).c_str(), text.c_str());
+    };
+    Write(bad / "lonely" / "setup_stonekeep.exe", split.exe);
+    refused(bad / "lonely" / "setup_stonekeep.exe", "setup_stonekeep-1.bin");
+    std::string damaged = split.slice;
+    damaged[split.first_chunk + 3] ^= 0x5a;
+    Write(bad / "damaged" / "setup_stonekeep.exe", split.exe);
+    Write(bad / "damaged" / "setup_stonekeep-1.bin", damaged);
+    refused(bad / "damaged" / "setup_stonekeep.exe", "damaged");
+    test_inno::Options locked;
+    locked.encrypted = true;
+    Write(bad / "locked.exe", test_inno::Build(plain, locked).exe);
+    refused(bad / "locked.exe", "password protected");
+    Write(bad / "notes.exe", "MZ this is some other program");
+    refused(bad / "notes.exe", "This program is not a Stonekeep installer");
+    Write(bad / "empty.exe", test_inno::Build({{"{app}\\README.TXT", "no game"}}, {}).exe);
+    refused(bad / "empty.exe", "The installer does not contain Stonekeep.");
+    Write(bad / "twice.exe", test_inno::Build({{"{app}\\SK.EXE", "one"}, {"{app}\\sk.exe", "two"}}, {}).exe);
+    refused(bad / "twice.exe", "several versions");
+    WriteBytes(bad / "nothing.iso", test_disc::Build({{"README.TXT", "no game"}}, false));
+    refused(bad / "nothing.iso", "This image does not contain a Stonekeep CD or installer.");
+}
+
 void TestCdAlone(const Temp& temp) {
     for (const char* layout : {"iso", "bincue", "folder"}) {
         const std::string name = layout;
@@ -931,9 +1234,303 @@ void TestReimportKeepsSaves(const Temp& temp) {
     CHECK(sk::ValidateInstalled(prepared).ok);
 }
 
+void BuildOwnExeRoot(const fs::path& root, const std::string& exe, const std::string& master, const std::string& group24) {
+    Write(root / "CONFIG", "config");
+    Write(root / "DATA" / "GROUP01", "group01");
+    Write(root / "DATA" / "GROUP24", group24);
+    Write(root / "CD" / "DATA" / "SK.EXE", exe);
+    Write(root / "CD" / "DATA" / "MASTER", master);
+    Write(root / "CD" / "DATA" / "VOICES", "voices");
+    Write(root / "CD" / "DATA" / "GROUP02", Group02(g.wahooka12));
+    Write(root / "CD" / "DATA" / "GROUP24", Group24(g.dombur12));
+    Write(root / "CD" / "MOVIES" / "IPLOGOH.MVE", "movie");
+}
+
+std::string InstallerOf(const fs::path& root) {
+    std::vector<test_inno::Entry> entries;
+    for (const auto& file : fs::recursive_directory_iterator(root)) {
+        if (!file.is_regular_file()) continue;
+        std::string relative = file.path().lexically_relative(root).generic_string();
+        std::replace(relative.begin(), relative.end(), '/', '\\');
+        entries.push_back({"{app}\\" + relative, Read(file.path())});
+    }
+    test_inno::Options solid;
+    solid.solid = true;
+    return test_inno::Build(entries, solid).exe;
+}
+
+// What the launcher keeps after a search: copies of the ready candidates, while the search result itself is gone.
+std::vector<sk::Candidate> Offer(const fs::path& selection) {
+    std::vector<sk::Candidate> offered;
+    const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+    for (const sk::Candidate* candidate : sk::ReadyCandidates(found)) offered.push_back(*candidate);
+    return offered;
+}
+
+const sk::Candidate* WithEdition(const std::vector<sk::Candidate>& offered, const std::string& id) {
+    for (const sk::Candidate& candidate : offered)
+        if (candidate.check.version_id == id) return &candidate;
+    return nullptr;
+}
+
+sk::ImportOptions OptionsFor(const fs::path& out, const std::string& folder, const sk::Candidate& candidate) {
+    sk::ImportOptions options;
+    options.media = candidate.media;
+    options.source = candidate.root;
+    options.cd_root = candidate.cd_root;
+    options.disc = candidate.disc;
+    options.patch = candidate.patch;
+    options.cd_only = candidate.cd_only;
+    options.destination = out / "prepared" / folder;
+    options.staging_root = out / "staging";
+    options.rename_attempts = 3;
+    options.rename_pause_ms = 0;
+    return options;
+}
+
+std::error_code BusyError() {
+#ifdef _WIN32
+    return std::error_code(5, std::system_category());
+#else
+    return std::make_error_code(std::errc::device_or_resource_busy);
+#endif
+}
+
+size_t EntriesIn(const fs::path& folder) {
+    std::error_code ec;
+    size_t count = 0;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) ++count;
+    return count;
+}
+
+// Nothing may hold a handle inside an installed folder: Windows refuses to rename a folder that has one open.
+bool CanBeRenamed(const fs::path& folder) {
+    fs::path moved = folder;
+    moved += ".probe";
+    std::error_code ec;
+    fs::rename(folder, moved, ec);
+    if (ec) return false;
+    fs::rename(moved, folder, ec);
+    return !ec;
+}
+
+bool Settled(const fs::path& out, const fs::path& destination) {
+    fs::path backup = destination;
+    backup += ".old";
+    return EntriesIn(out / "staging") == 0 && !fs::exists(backup) && CanBeRenamed(destination);
+}
+
+// The launcher's own sequence: a first import, then a search of a disc with four installers whose candidates stay offered
+// while the editions are imported one after another, an installed one again included, in one process.
+void TestConsecutiveImports(const Temp& temp) {
+    const fs::path media = temp.Dir("txn-media");
+    const fs::path gog = temp.Dir("txn-gog");
+    BuildGogRoot(gog);
+    const fs::path french = temp.Dir("txn-fr");
+    BuildOwnExeRoot(french, kFrenchExe, kFrenchMaster, kFrenchGroup24);
+    const fs::path brazilian = temp.Dir("txn-ptbr");
+    BuildOwnExeRoot(brazilian, kBrazilianExe, kBrazilianMaster, kBrazilianGroup24);
+    const fs::path german = temp.Dir("txn-de");
+    BuildOwnExeRoot(german, kGermanExe, kGermanMaster, kGermanGroup24);
+    Write(media / "single" / "SETUP.EXE", InstallerOf(gog));
+    WriteBytes(media / "four.iso", test_disc::Build({{"SETUP_EN.EXE", InstallerOf(gog)}, {"SETUP_FR.EXE", InstallerOf(french)},
+                                                      {"SETUP_PT.EXE", InstallerOf(brazilian)}, {"SETUP_DE.EXE", InstallerOf(german)}},
+                                                     false));
+    const auto before = Snapshot(media);
+    const fs::path out = temp.Dir("txn-out");
+    const fs::path english = out / "prepared" / "t-gog";
+
+    {
+        const std::vector<sk::Candidate> offered = Offer(media / "single");
+        const sk::Candidate* candidate = WithEdition(offered, "t-gog");
+        CHECK(offered.size() == 1 && candidate);
+        if (!candidate) return;
+        CHECK(sk::ImportGame(OptionsFor(out, "t-gog", *candidate), nullptr, nullptr).ok);
+    }
+    CHECK(Settled(out, english) && sk::ValidateInstalled(english).version_id == "t-gog");
+    Write(english / "savegame" / "GAME01" / "SAVE", "progress in the installed edition");
+    Write(english / "CONFIG", "settings of the player");
+
+    std::vector<sk::Candidate> offered = Offer(media / "four.iso");
+    CHECK(offered.size() == 4);
+    for (const char* id : {"t-gog", "t-fr", "t-ptbr", "t-de"}) CHECK(WithEdition(offered, id));
+    for (const char* id : {"t-gog", "t-fr", "t-ptbr", "t-de", "t-gog"}) {
+        const sk::Candidate* candidate = WithEdition(offered, id);
+        if (!candidate) continue;
+        const fs::path destination = out / "prepared" / id;
+        const bool installed = fs::exists(destination);
+        const sk::ImportResult result = sk::ImportGame(OptionsFor(out, id, *candidate), nullptr, nullptr);
+        CHECK(result.ok && result.transaction.empty());
+        if (!result.ok) std::printf("  %s (installed: %d): %s | %s\n", id, installed ? 1 : 0, result.error.c_str(), result.transaction.c_str());
+        CHECK(sk::ValidateInstalled(destination).version_id == id && Settled(out, destination));
+        CHECK(std::string(id) == "t-gog" ? Read(english / "savegame" / "GAME01" / "SAVE") == "progress in the installed edition" &&
+                                               Read(english / "CONFIG") == "settings of the player"
+                                         : !fs::exists(destination / "savegame"));
+    }
+    for (const sk::Candidate& candidate : offered) {
+        CHECK(candidate.media && candidate.media->temporary);
+        if (candidate.media && candidate.media->temporary) CHECK(fs::exists(*candidate.media->temporary));
+    }
+    offered.clear();
+    CHECK(Snapshot(media) == before);
+}
+
+// A swap of the installation that fails at either rename, for a busy file or for good, leaves the previous installation
+// exactly as it was, and an interrupted one is finished by the next import.
+void TestSwapFailures(const Temp& temp) {
+    const fs::path selection = temp.Dir("swap");
+    BuildRetailRoot(selection / "install");
+    WriteDiscs(selection, true, false);
+    const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+    const sk::Candidate* candidate = Find(found, selection / "install");
+    CHECK(candidate && candidate->state == sk::CandidateState::kReady);
+    if (!candidate) return;
+    const fs::path out = temp.Dir("swap-out");
+    const sk::ImportOptions options = OptionsFor(out, "t-retail", *candidate);
+    const fs::path destination = options.destination;
+    fs::path backup = destination;
+    backup += ".old";
+    CHECK(sk::ImportGame(options, nullptr, nullptr).ok);
+    Write(destination / "savegame" / "GAME01" / "SAVE", "progress");
+    Write(destination / "CONFIG", "settings");
+    auto before = Snapshot(destination);
+
+    int calls = 0;
+    const auto is_backup = [&](const fs::path&, const fs::path& to) { return to.filename() == backup.filename(); };
+    const auto is_restore = [&](const fs::path& from, const fs::path& to) {
+        return from.filename() == backup.filename() && to.filename() == destination.filename();
+    };
+    const auto is_commit = [&](const fs::path& from, const fs::path& to) {
+        return to.filename() == destination.filename() && from.filename() != backup.filename();
+    };
+    const auto swap = [&](std::function<bool(const fs::path&, const fs::path&)> refuse, std::error_code error) {
+        calls = 0;
+        sk::ImportOptions attempt = options;
+        attempt.rename = [&, refuse, error](const fs::path& from, const fs::path& to) {
+            ++calls;
+            if (refuse(from, to)) return error;
+            std::error_code ec;
+            fs::rename(from, to, ec);
+            return ec;
+        };
+        return sk::ImportGame(attempt, nullptr, nullptr);
+    };
+
+    {   // the existing installation cannot be moved aside: it was never touched
+        const sk::ImportResult result = swap(is_backup, BusyError());
+        CHECK(!result.ok && calls == options.rename_attempts);
+        CHECK(Contains(result.error, "cannot replace the existing installation") && Contains(result.error, "Your current installation was kept"));
+        CHECK(Contains(result.transaction, "step=backup") && Contains(result.transaction, "operation=rename") &&
+              Contains(result.transaction, "native_error=") && Contains(result.transaction, "from=") && Contains(result.transaction, "to="));
+        CHECK(!Contains(result.error, "install-") && Snapshot(destination) == before && Settled(out, destination));
+    }
+    {   // the new one cannot be put in place: the old one comes back
+        const sk::ImportResult result = swap(is_commit, BusyError());
+        CHECK(!result.ok && calls == 1 + options.rename_attempts + 1);
+        CHECK(Contains(result.error, "cannot commit the installation") && Contains(result.error, "Your current installation was kept"));
+        CHECK(Contains(result.transaction, "step=commit") && Contains(result.transaction, "rollback=restored") &&
+              Contains(result.transaction, "previous=kept"));
+        CHECK(Snapshot(destination) == before && Settled(out, destination));
+    }
+    {   // an error that is not a busy file is not retried
+        const sk::ImportResult result = swap(is_commit, std::make_error_code(std::errc::invalid_argument));
+        CHECK(!result.ok && calls == 3 && Contains(result.transaction, "attempts=1") && Contains(result.transaction, "rollback=restored"));
+        CHECK(Snapshot(destination) == before && Settled(out, destination));
+    }
+    {   // a file a scanner holds for a moment: retried, then the import completes with the player's data
+        int refused = 0;
+        const sk::ImportResult result = swap([&](const fs::path& from, const fs::path& to) { return is_commit(from, to) && refused++ < 2; }, BusyError());
+        CHECK(result.ok && result.transaction.empty() && calls == 1 + 3 && refused == 3);
+        CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress" && Read(destination / "CONFIG") == "settings");
+        CHECK(sk::ValidateInstalled(destination).ok && Settled(out, destination));
+        before = Snapshot(destination);
+    }
+    {   // the old one cannot be put back either: it stays in .old, and the next import finishes the job
+        const sk::ImportResult result = swap([&](const fs::path& from, const fs::path& to) { return is_commit(from, to) || is_restore(from, to); }, BusyError());
+        CHECK(!result.ok && Contains(result.error, "ending in .old") && Contains(result.transaction, "rollback=failed") &&
+              Contains(result.transaction, "previous=kept-in-backup"));
+        CHECK(!fs::exists(destination) && Snapshot(backup) == before && EntriesIn(out / "staging") == 0);
+        const sk::ImportResult next = sk::ImportGame(options, nullptr, nullptr);
+        CHECK(next.ok && !fs::exists(backup) && Settled(out, destination));
+        CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress" && Read(destination / "CONFIG") == "settings");
+    }
+    {   // a backup an earlier import could not delete is removed by the next one
+        Write(backup / "left-over", "the previous generation");
+        const sk::ImportResult result = sk::ImportGame(options, nullptr, nullptr);
+        CHECK(result.ok && !fs::exists(backup) && Settled(out, destination));
+        CHECK(Read(destination / "savegame" / "GAME01" / "SAVE") == "progress");
+    }
+#ifdef _WIN32
+    {   // a file another program holds open inside the installation blocks the rename on Windows
+        before = Snapshot(destination);
+        std::ifstream held(destination / "CONFIG", std::ios::binary);
+        CHECK(held.is_open());
+        sk::ImportOptions blocked = options;
+        blocked.rename_attempts = 2;
+        const sk::ImportResult result = sk::ImportGame(blocked, nullptr, nullptr);
+        held.close();
+        CHECK(!result.ok && Contains(result.transaction, "step=backup") && Contains(result.transaction, "native_error="));
+        CHECK(Snapshot(destination) == before && Settled(out, destination));
+        CHECK(sk::ImportGame(options, nullptr, nullptr).ok && Settled(out, destination));
+    }
+#endif
+}
+
+// The "Preinstalled" ZIP: the installation and a CD folder as siblings, the CD itself an image the DOSBox configuration
+// names. With the image the installation imports; without it, only the CD folder's placeholder, it is refused and says why.
+void TestPreinstalledArchive(const Temp& temp) {
+    const fs::path scratch = temp.Dir("zip-pre-scratch");
+    const fs::path root = scratch / "C" / "STONEK";
+    BuildRetailRoot(root);
+    AddLoosePatch(root, temp.Dir("zip-pre-patch"));
+    std::vector<std::pair<std::string, std::string>> install;
+    for (const auto& file : fs::recursive_directory_iterator(root))
+        if (file.is_regular_file()) install.emplace_back("C/STONEK/" + file.path().lexically_relative(root).generic_string(), Read(file.path()));
+    const std::vector<uint8_t> disc = test_disc::Build(RetailDisc(), false);
+    const std::string image(disc.begin(), disc.end());
+    const auto archive = [&](const std::string& mount, const std::string& image_entry) {
+        auto entries = install;
+        entries.emplace_back("CD/cd.txt", "CD-ISO directory");
+        entries.emplace_back("dosbox.play.conf", "[autoexec]\r\n@echo off\r\nmount C C\r\n" + mount + "\r\nC:\r\n");
+        if (!image_entry.empty()) entries.emplace_back(image_entry, image);
+        return MakeZip(entries);
+    };
+    const fs::path folder = temp.Dir("zip-pre");
+    Write(folder / "complete.zip", archive("imgmount D \"CD\\Stonekeep.iso\" -t iso", "CD/Stonekeep.iso"));
+    Write(folder / "cases.zip", archive("IMGMOUNT d CD/STONEKEEP.ISO -t iso", "cd/stonekeep.iso"));
+    Write(folder / "missing.zip", archive("imgmount D \"CD\\Stonekeep.iso\" -t iso", ""));
+    const auto before = Snapshot(folder);
+
+    for (const char* name : {"complete.zip", "cases.zip"}) {
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(folder / name);
+        const auto ready = sk::ReadyCandidates(found);
+        CHECK(ready.size() == 1);
+        if (ready.size() != 1) continue;
+        CHECK(ready.front()->check.version_id == "t-retail" && ready.front()->check.cd_from_image && !ready.front()->disc.empty());
+        sk::ImportResult result;
+        const fs::path prepared = ImportTo(temp.Dir(std::string("zip-pre-out-") + name), *ready.front(), &result);
+        CHECK(result.ok && result.cd_extracted);
+        CheckPreparedRetail(prepared, "0", "", true);
+    }
+    const sk::DiscoveryResult found = sk::DiscoverInstallations(folder / "missing.zip");
+    CHECK(sk::ReadyCandidates(found).empty());
+    const sk::Candidate* installation = nullptr;
+    for (const sk::Candidate& candidate : found.candidates)
+        if (candidate.check.version_id == "t-retail") installation = &candidate;
+    CHECK(installation && installation->state == sk::CandidateState::kIncomplete);
+    if (installation) {
+        CHECK(Contains(installation->reason, "CD data was not found") && Contains(installation->reason, "CD\\Stonekeep.iso") &&
+              Contains(installation->reason, "which is not in the folder"));
+    }
+    const std::string text = sk::DescribeNoInstallation(found);
+    CHECK(Contains(text, "Stonekeep.iso") && !Contains(text, "stonekeep-import-"));
+    CHECK(Snapshot(folder) == before);
+}
+
 }
 
 int main() {
+    isolation::TestTemporaryRoot isolated("stonekeep-retail", STONEKEEP_SOURCE_DIR);
     const fs::path catalog = fs::temp_directory_path() / "stonekeep_retail_catalog.ini";
     {
         Temp temp;
@@ -959,15 +1556,20 @@ int main() {
         TestSharedMedia(temp);
         TestWhatIsMissing(temp);
         TestOtherSourcesAreUnaffected(temp);
+        TestLocalizedReleaseWithOwnExecutable(temp);
         TestOwnExecutableWinsOverPatchArchive(temp);
         TestRetailAndGogSideBySide(temp);
         TestUnrelatedFoldersStayUnrelated(temp);
         TestReimportKeepsSaves(temp);
+        TestConsecutiveImports(temp);
+        TestSwapFailures(temp);
+        TestPreinstalledArchive(temp);
         TestInstallerFiles();
         TestCdAlone(temp);
+        TestDirectMedia(temp);
+        TestInnoInstallers(temp);
     }
-    std::error_code ec;
-    fs::remove(catalog, ec);
+    CHECK(isolated.Cleanup());
     if (g_failures == 0) std::puts("stonekeep_retail_tests: ok");
     return g_failures == 0 ? 0 : 1;
 }

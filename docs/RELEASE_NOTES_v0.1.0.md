@@ -44,12 +44,18 @@ Releases page. The Windows program is `stonekeep.exe` inside the ZIP; the Linux 
 | Enhanced renderer, filters, video enhancements | Yes | Same shaders, ported to Vulkan |
 | Sound and music | SDL3 + FluidSynth + GeneralUser GS | Same |
 | Controller | XInput | SDL3 gamepads (Steam Deck controls included) |
-| Folder picker | Windows dialog | zenity/kdialog, or the launcher's own in Gaming Mode |
+| File and folder pickers | Windows dialogs | zenity/kdialog, or the launcher's own in Gaming Mode |
 | Automatic updates | `trg-updater.exe` replaces the program files | The AppImage is replaced in its folder (needs `curl`) |
 | Crash report | Text report and minidump | Text report only |
 | State | In testing | **Experimental: not yet run on Linux hardware or a Steam Deck** |
 
 ## Highlights
+
+- **Play** offers **Import Game File or Folder...**: a file (ISO, BIN, CUE, ZIP or GOG.com installer) or a folder
+  (installed copies, CD directories, folders of installers). ZIP files and images may hold a full installation, CD
+  files, images or GOG.com installers, which are read without being started. The outcome is shown at the top of the
+  page.
+- The [Russian v1.05](supported-versions.md#russian) edition, with its English text and Russian dubbing.
 
 - **Native Windows x64** and **native Linux x86_64** programs, with **experimental Steam Deck support**, from the static
   recompilation of the 1.2 executable shared by every supported release.
@@ -62,6 +68,8 @@ Releases page. The Windows program is `stonekeep.exe` inside the ZIP; the Linux 
 - **Enhanced video playback**: softened codec blocks, smoothed dither and subtitles in four languages.
 - **Modern audio**: SDL3 mixing with a peak limiter, and the game's music through FluidSynth.
 - **Controller support** with rebindable buttons, on Windows and Linux.
+- **Languages**: game text in English, Brazilian Portuguese, French or German; the program's own interface in Brazilian
+  Portuguese with Portuguese game text and in English otherwise.
 - **Quality of life**: the F10 menu in game, Skip Dialogue, enemy health bars, frame counter, and portable `game/`,
   `user/` and `logs/` beside the program.
 - **Cheats**: Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, Off by default.
@@ -90,6 +98,9 @@ Built in from this first release, for the Windows package and the Linux AppImage
 This release has no newer release to update to: the first real update will be to the version that follows it.
 
 ## Validation
+
+The recorded results below cover the earlier five editions. Direct selection and the
+Russian edition still need native builds, headless tests and manual checks on Windows and Linux.
 
 | System | Test group | Result |
 | --- | --- | --- |

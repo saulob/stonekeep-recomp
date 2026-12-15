@@ -51,6 +51,27 @@ class LauncherDpiTests(unittest.TestCase):
         self.assertIn("SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN", LAUNCHER)
 
 
+class ImportSourceTests(unittest.TestCase):
+    def test_play_offers_both_sources_with_file_focused_first(self):
+        play = PAGES[PAGES.index("void PlayRows("):PAGES.index("void DisplayRows(")]
+        self.assertIn('ImGui::OpenPopup("install_source")', play)
+        self.assertIn('"Import Game File"', play)
+        self.assertIn('"Import Game Folder"', play)
+        self.assertIn("if (source == InstallSource::kFile) ImGui::SetItemDefaultFocus()", play)
+
+    def test_native_and_builtin_choices_reach_the_same_discovery_and_import(self):
+        self.assertIn("trg::BrowseForFile", LAUNCHER)
+        self.assertIn("sk::GameFilePatterns()", LAUNCHER)
+        self.assertIn("trg::BrowseForFolder", LAUNCHER)
+        self.assertIn("folder_browser_.Open(sk::CurrentLayout().root, title, file)", LAUNCHER)
+        self.assertIn("SourceChosen(*picked)", LAUNCHER)
+        self.assertIn("SourceChosen(sk::PathFromUtf8(picked))", LAUNCHER)
+        self.assertIn("StartSearch(PathToUtf8(picked))", LAUNCHER)
+        self.assertEqual(1, LAUNCHER.count("sk::DiscoverInstallations("))
+        self.assertEqual(1, LAUNCHER.count("sk::ImportGame("))
+        self.assertIn("options.media = media", LAUNCHER)
+
+
 class SettingsContractTests(unittest.TestCase):
     def keys_used(self, text):
         return set(re.findall(r"keys::(k[A-Z]\w+)", text))
@@ -170,6 +191,15 @@ class StorageContractTests(unittest.TestCase):
             text = read(*parts)
             for needle in ("stonekeep_migrate", "HasLegacyData", "Data from a previous version", "RunMigration"):
                 self.assertNotIn(needle, text, (parts, needle))
+
+    def test_no_member_is_read_from_a_translated_c_string(self):
+        # Tr returns const char* for a literal or a char array, so `.c_str()` there does not compile.
+        misuse = re.compile(r'\bTr\(\s*(?:"(?:[^"\\]|\\.)*"|k[A-Z]\w*)\s*\)\s*\.')
+        self.assertRegex("Tr(kSupportedFormats).c_str()", misuse)
+        for folder, _, names in os.walk(os.path.join(ROOT, "src")):
+            for name in names:
+                if name.endswith(".cpp"):
+                    self.assertNotRegex(read(folder, name), misuse, name)
 
     def test_the_game_and_the_launcher_resolve_paths_in_one_place(self):
         for text in (RUNTIME, LAUNCHER, PAGES):

@@ -1,5 +1,6 @@
 #include "core/paths.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdlib>
 #include <mutex>
@@ -216,6 +217,33 @@ bool EnsureDirectory(const std::filesystem::path& path, std::string* error) {
     if (std::filesystem::create_directories(path, ec)) return true;
     if (error) *error = ec ? ec.message() : "cannot create directory: " + PathToUtf8(path);
     return false;
+}
+
+bool HasLinkComponent(const std::filesystem::path& path) {
+    std::error_code ec;
+    std::filesystem::path current;
+    for (const auto& part : path) {
+        current /= part;
+        if (current == current.root_path()) continue;
+        const auto status = std::filesystem::symlink_status(current, ec);
+        if (ec == std::errc::no_such_file_or_directory || status.type() == std::filesystem::file_type::not_found) continue;
+        if (ec || std::filesystem::is_symlink(status)) return true;
+#ifdef _WIN32
+        const DWORD attr = GetFileAttributesW(current.c_str());
+        if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_REPARSE_POINT)) return true;
+#endif
+    }
+    return false;
+}
+
+bool SafeMediaName(const std::string& name) {
+    if (name.empty() || name.size() > 255 || name.back() == '.' || name.back() == ' ' ||
+        name.find_first_of("/\\:*?\"<>|") != std::string::npos ||
+        std::any_of(name.begin(), name.end(), [](unsigned char c) { return c < 32 || c == 127; })) return false;
+    std::string stem = name.substr(0, name.find_first_of(" ."));
+    for (char& c : stem) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (stem == "con" || stem == "aux" || stem == "prn" || stem == "nul" || stem == "conin$" || stem == "conout$") return false;
+    return !(stem.size() == 4 && (stem.rfind("com", 0) == 0 || stem.rfind("lpt", 0) == 0) && std::isdigit(static_cast<unsigned char>(stem[3])));
 }
 
 bool IsPathInside(const std::filesystem::path& child, const std::filesystem::path& parent) {
