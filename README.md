@@ -81,7 +81,7 @@ the game's; the original FM (OPL3) sound of a Sound Blaster is not reproduced.
 
 <img width="1155" height="921" alt="2026-12-15_22-23" src="https://github.com/user-attachments/assets/c26b90bd-46ae-45e2-9f29-9128d844d46f" />
 
-<img width="1153" height="922" alt="2026-12-15_22-26" src="https://github.com/user-attachments/assets/8a9ebca9-471b-4692-95c8-585f7702c61d" />
+<img width="1150" height="917" alt="2026-12-15_22-36" src="https://github.com/user-attachments/assets/86aa8fc7-20e1-48b3-99fe-bad2abd2501b" />
 
 ## Controller and controls
 
