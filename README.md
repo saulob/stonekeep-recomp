@@ -12,6 +12,8 @@
 
 </div>
 
+<img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
+
 > **Version 0.1.0, the first release**, for Windows (ZIP) and Linux (AppImage). Windows is the primary platform and the
 > port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes its headless tests,
 > but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
@@ -74,6 +76,12 @@ Subtitles** adds subtitles in the chosen language where people speak.
 Sound is mixed through **SDL3** with a peak limiter, spoken lines are played as whole, continuous tracks, and the
 game's own music is played by **FluidSynth** with the bundled GeneralUser GS SoundFont. The music and the effects are
 the game's; the original FM (OPL3) sound of a Sound Blaster is not reproduced.
+
+## Screenshots
+
+<img width="1155" height="921" alt="2026-12-15_22-23" src="https://github.com/user-attachments/assets/c26b90bd-46ae-45e2-9f29-9128d844d46f" />
+
+<img width="1153" height="922" alt="2026-12-15_22-26" src="https://github.com/user-attachments/assets/8a9ebca9-471b-4692-95c8-585f7702c61d" />
 
 ## Controller and controls
 
