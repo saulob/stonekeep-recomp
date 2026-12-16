@@ -20,6 +20,10 @@
 #include "gamepad.h"
 #include "hotkeys.h"
 #include "menu_layout.h"
+#include "menu_hd.h"
+#include "menu_state.h"
+#include "core/text_language.h"
+#include "imgui.h"
 #include "present/present.h"
 #ifdef _WIN32
 extern "C" int present_d3d_shader_check(void);
@@ -154,6 +158,198 @@ void TestMouseReachesTheGuestThroughTheView() {
     present_fit(1920, 1080, &gameplay, 0, 0, &r);
     present_to_frame(&r, 320, 200, r.right - 1, r.bottom - 1, &fx, &fy);
     CHECK(fx == 319 && fy == 199);
+}
+
+void TestSaveMenuScroll() {
+    static uint32_t thumbnails[3];
+    const auto read = [](uint32_t* pixels, int, int, int* w, int* h) {
+        *w = 3;
+        *h = 1;
+        std::memcpy(pixels, thumbnails, sizeof thumbnails);
+        return 1;
+    };
+    uint32_t pixels[3]{};
+    sk_menu_rows rows{};
+    int w = 0, h = 0;
+    auto capture = [&] { return menu_hd::read_frame(read, pixels, 3, 1, &w, &h, rows); };
+    sk_menu_reset_rows();
+    CHECK(capture() && rows.first == -1);
+    CHECK(!sk_menu_begin_present());
+    const sk_menu_rows pages[] = {
+        {0, -1, 0, 0, {"one", "two", "three"}},
+        {1, -1, 0, 0, {"two", "three", ""}},
+        {2, -1, 0, 0, {"three", "", ""}},
+    };
+    int previous = -1;
+    for (int first : {0, 1, 2, 1, 0}) {
+        sk_menu_stage_rows(&pages[first]);
+        CHECK(capture() && rows.first == previous);
+        CHECK(sk_menu_begin_present());
+        for (int i = 0; i < 3; ++i) {
+            thumbnails[i] = first + i < 3 ? static_cast<uint32_t>(first + i + 1) : 0;
+            CHECK(!capture());
+            CHECK(rows.first == previous);
+        }
+        sk_menu_end_present();
+        CHECK(capture() && rows.first == first);
+        for (int i = 0; i < 3; ++i) {
+            CHECK(std::strcmp(rows.names[i], pages[first].names[i]) == 0);
+            CHECK(pixels[i] == thumbnails[i]);
+        }
+        previous = first;
+    }
+    sk_menu_stage_rows(&pages[1]);
+    sk_menu_reset_rows();
+    CHECK(!sk_menu_begin_present());
+    CHECK(capture() && rows.first == -1);
+}
+
+void TestGameMenuArt() {
+    char name[257]{};
+    for (const char* typed : {"", "t", "te", "tes", "test", "teste", "test", "tes", "te", "t", ""}) {
+        const int capacity = static_cast<int>(std::strlen(typed)) + 1;
+        CHECK(sk_menu_copy_name(name, typed, capacity));
+        CHECK(!std::strcmp(name, typed));
+        CHECK(!*name || menu_hd::drawable(name));
+    }
+    CHECK(!sk_menu_copy_name(name, "x", 0));
+    CHECK(!sk_menu_copy_name(name, "x", 257));
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = io.LogFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures | ImGuiBackendFlags_RendererHasVtxOffset;
+    io.Fonts->AddFontDefault();
+    std::vector<uint32_t> pixels(GS_PIXELS);
+    for (const char* language : {"en", "pt-BR", "fr", "de"}) {
+        std::string data, error;
+        std::vector<sk::BookRecord> records;
+        CHECK(sk::EmbeddedTranslation(std::string(language) + ".book.txt", &data));
+        CHECK(sk::ParseBookPack(data, &records, &error));
+        const auto pages = menu_hd::layouts(records);
+        CHECK(!menu_hd::page_for(pages, 0));
+        CHECK(!menu_hd::page_for(pages, 26));
+        CHECK(menu_hd::page_for(pages, 23) == menu_hd::page_for(pages, 12));
+        const int ids[] = {27, 1, 10, 11, 12, 13, 14, 16};
+        const size_t counts[] = {3, 6, 10, 10, 18, 3, 3, 11};
+        for (size_t i = 0; i < 8; ++i) {
+            menu_picture pic;
+            pic.page = menu_hd::page_for(pages, ids[i]);
+            CHECK(pic.page && pic.page->size() == counts[i]);
+            if (!pic.page || pic.page->empty()) continue;
+            if (ids[i] == 27) {
+                const auto& first = pic.page->front();
+                CHECK(first.x == 104 && first.y == 33 && first.w == 112 && first.h == 32);
+                if (!std::strcmp(language, "pt-BR")) CHECK(first.text == "Novo Jogo");
+            }
+            std::fill(pixels.begin(), pixels.end(), 0);
+            CHECK(menu_hd::visible_page(pages, ids[i], 1, pixels.data()) == 0);
+            for (const auto& b : *pic.page) {
+                CHECK(b.x >= 0 && b.x + b.w <= GS_W && b.y >= 0 && b.y + b.h <= GS_H);
+                if (!b.text.empty() && b.w > 24) CHECK(menu_hd::drawable(b.text));
+                for (int y : {b.y, b.y + b.h - 1})
+                    for (int x = b.x + 3; x < b.x + b.w - 3; ++x)
+                        pixels[y * GS_W + x] = &b == &pic.page->front() ? 0xffc540 : 0xa59d77;
+            }
+            pic.pixels = pixels.data();
+            CHECK(menu_hd::visible_page(pages, ids[i], 0, pic.pixels) == ids[i]);
+            if (ids[i] == 1) {
+                for (int next : {10, 11, 12, 13, 14, 26})
+                    CHECK(menu_hd::visible_page(pages, next, 1, pic.pixels) == 1);
+            } else {
+                CHECK(menu_hd::visible_page(pages, 1, ids[i], pic.pixels) == ids[i]);
+            }
+            if (ids[i] == 16) {
+                CHECK(pic.page->back().x == 104 && pic.page->back().y == 84);
+                CHECK(menu_hd::visible_page(pages, 10, 16, pic.pixels) == 16);
+            }
+            if (ids[i] == 10) CHECK(menu_hd::visible_page(pages, 16, 10, pic.pixels) == 10);
+            pic.values[0] = 5;
+            pic.values[1] = 4;
+            pic.values[2] = 9;
+            pic.cursor.x = 240;
+            pic.cursor.y = 130;
+            pic.cursor.w = pic.cursor.h = 15;
+            pic.cursor.align(0, 0, 240.5, 130.75);
+            pic.cursor.mask[0] = 7;
+            const float scale = i % 3 == 0 ? 1.f : i % 3 == 1 ? 1.5f : 2.25f;
+            io.DisplaySize = {1280 * scale, 960 * scale};
+            pic.area.area_w = static_cast<int>(io.DisplaySize.x);
+            pic.area.area_h = static_cast<int>(io.DisplaySize.y);
+            ImGui::NewFrame();
+            ImDrawList* list = ImGui::GetBackgroundDrawList();
+            const bool slots = menu_hd::has_slots(ids[i]);
+            const uint64_t textures[] = {41, 0, 43};
+            if (slots) {
+                pic.rows[0].name = "teste";
+                pic.rows[1].name = "sem rota";
+                pic.rows[2].name = "key nao vai";
+                if (ids[i] == 10) pic.rows[2].caret = 3;
+            }
+            pic.draw(list, textures);
+            if (slots) {
+                int images = 0, letters[3]{};
+                for (const auto& cmd : list->CmdBuffer)
+                    if (cmd.TexRef._TexID == 41 || cmd.TexRef._TexID == 43) ++images;
+                CHECK(images == 2);
+                for (const auto& vertex : list->VtxBuffer) {
+                    const float x = vertex.pos.x / (4 * scale), y = vertex.pos.y / (4.8f * scale);
+                    for (int row = 0; row < 3; ++row)
+                        if (x > 17 && x < 66 && y > 65 + row * 41 && y < 90 + row * 41) ++letters[row];
+                }
+                for (int n : letters) CHECK(n > 20);
+            }
+            bool arrow = false;
+            for (const auto& vertex : list->VtxBuffer)
+                if (vertex.col == IM_COL32(253, 221, 128, 255)) arrow = true;
+            CHECK(arrow);
+            ImGui::Render();
+            CHECK(ImGui::GetDrawData()->TotalVtxCount > 100);
+        }
+    }
+    for (int value = 0; value <= 9; ++value) CHECK(menu_hd::drawable(std::to_string(value)));
+    for (int c = 32; c <= 126; ++c) CHECK(menu_hd::drawable(std::string(1, static_cast<char>(c))));
+    CHECK(!menu_hd::drawable("\x01"));
+    ImGui::DestroyContext(context);
+}
+
+void TestGameMenuCursor() {
+    gs_reset();
+    gs_cursor_state state{};
+    state.visible = 1;
+    state.x = 80;
+    state.y = 35;
+    for (int i = 0; i < 15; ++i) state.canvas[(10 + i) * GS_CURSOR_SIZE + 10 + i] = 7;
+    gs_cursor_update(&state);
+    gs_overlay overlay{};
+    CHECK(gs_overlay_acquire(&overlay) == 1);
+    uint32_t palette[GS_LUT]{};
+    palette[7] = 0xffca70;
+    std::vector<uint32_t> pixels(GS_PIXELS);
+    menu_hd::Cursor cursor;
+    for (int x : {80, 122}) {
+        std::fill(pixels.begin(), pixels.end(), 0);
+        for (int i = 0; i < 15; ++i) pixels[(35 + i) * GS_W + x + i] = palette[7];
+        CHECK(menu_hd::locate(cursor, overlay.cmds[0], palette, pixels.data()));
+        CHECK(cursor.x == x && cursor.y == 35 && cursor.w == 15 && cursor.h == 15);
+        CHECK(cursor.matches(palette, pixels.data()));
+        cursor.align(1, 1, x + 1.75, 36.25);
+        CHECK(cursor.tip_x == x + 1.75f && cursor.tip_y == 36.25f);
+        cursor.align(1, 1, 10, 199);
+        CHECK(cursor.tip_x == x + 1 && cursor.tip_y == 36);
+        pixels[35 * GS_W + x] = 0;
+        CHECK(!cursor.matches(palette, pixels.data()));
+        CHECK(!menu_hd::locate(cursor, overlay.cmds[0], palette, pixels.data()) && !cursor.w);
+    }
+    gs_overlay_release(&overlay);
+    state.x = GS_W - 1;
+    state.y = GS_H - 1;
+    gs_cursor_update(&state);
+    CHECK(gs_overlay_acquire(&overlay) == 1);
+    pixels.back() = palette[7];
+    CHECK(menu_hd::locate(cursor, overlay.cmds[0], palette, pixels.data()));
+    CHECK(cursor.x == GS_W - 1 && cursor.y == GS_H - 1);
+    gs_overlay_release(&overlay);
+    gs_reset();
 }
 
 void TestDisplayArithmetic() {
@@ -729,6 +925,9 @@ int main() {
     TestIntegerScalingIsWholeMultiples();
     TestTransitionsAndResizeFollowTheFrame();
     TestMouseReachesTheGuestThroughTheView();
+    TestSaveMenuScroll();
+    TestGameMenuArt();
+    TestGameMenuCursor();
     TestDisplayArithmetic();
 #ifdef _WIN32
     CHECK(present_d3d_shader_check()); // nearest, bilinear, Catmull-Rom, sharp and CRT build

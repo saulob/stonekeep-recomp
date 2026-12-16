@@ -50,7 +50,15 @@ sprites, using its shading tables and palette, so scaled walls and creatures kee
 drops. The style stays the original one: there are no replacement textures.
 
 - **Render resolution** from 640 x 480 up to the 4:3 picture of a 4K screen (2880 x 2160)
-- The interface and fonts are shown as the game draws them
+- **HD game menus** (experimental) draw the lettering, double borders, arrows, option values and gold mouse pointer
+  at the window's resolution. Switch between **Original** and **Enhanced** in **F10 > Graphics > Renderer** while a
+  menu is open. Save and Load draw slot names in the same lettering, including while typing and behind Game Saved.
+  Names and thumbnails scroll together, including when an empty slot comes into view.
+  Both renderers can store a [full-resolution preview](docs/storage-and-diagnostics.md#enhanced-save-previews)
+  for Enhanced to display, even when you save in Original.
+  Older slots keep their original thumbnails until saved again. The game keeps its own click areas and save format.
+  Unrecognized screens keep the game's artwork. Visual comparison on
+  Windows and Linux is pending.
 - **Original** is always available. A frame the enhanced picture cannot reproduce exactly is shown as the original one,
   and the original renderer is used when the graphics card cannot run the enhanced one
 

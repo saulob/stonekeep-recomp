@@ -66,8 +66,10 @@ present_scene_t* present_scene_create(struct SDL_GPUDevice* device);
 #endif
 /* Draws the frame at width x height into the scene's render target and returns its view (owned by the scene), or NULL. */
 present_scene_view* present_scene_render(present_scene_t* s, const present_scene_input* in);
+int present_scene_render_preview(present_scene_t* s, const present_scene_input* source, int render_size);
 /* The last render as 0x00RRGGBB rows into `out` (width x height); 0 on a failure. */
 int present_scene_readback(present_scene_t* s, uint32_t* out);
+present_scene_t* present_window_scene(void);
 void present_scene_destroy(present_scene_t* s);
 
 /* The 4:3 render sizes the Render resolution setting offers (the 16:9 names are their height, 4:3 wide). */

@@ -391,6 +391,18 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     CHECK(present_scene_render(scene, &input) != nullptr); // and nothing is left of it once the screen matches again
     CHECK(ReadBack(scene, rt.data()));
     CHECK(Rgb(at(150.5, 100.5)) == PaletteColor(5));
+    CHECK(!present_scene_render_preview(scene, nullptr, 1));
+    CHECK(!present_scene_render_preview(scene, &input, PRESENT_SCENE_SIZES));
+    CHECK(present_scene_render_preview(scene, &with_cursor, present_scene_size_index("1024x768")));
+    int preview_w, preview_h;
+    present_scene_target_size(scene, &preview_w, &preview_h);
+    CHECK(preview_w == 1024 && preview_h == 768);
+    if (preview_w == 1024 && preview_h == 768) {
+        std::vector<uint32_t> preview(1024 * 768);
+        CHECK(present_scene_readback(scene, preview.data()));
+        CHECK(Rgb(preview[385 * 1024 + 481]) == PaletteColor(5));
+        CHECK(Rgb(preview[86 * 1024 + 72]) == PaletteColor(77));
+    }
     // Every render resolution is the same renderer: the picture keeps its shape and its content at each size.
     for (int i = 0; i < PRESENT_SCENE_SIZES; ++i) {
         const present_scene_size& size = present_scene_sizes[i];

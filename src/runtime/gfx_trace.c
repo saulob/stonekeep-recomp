@@ -3,6 +3,7 @@
 
 #include "gfx_scene.h"
 #include "gfx_trace.h"
+#include "menu_state.h"
 #include "sprite_code.h"
 
 #include <stdio.h>
@@ -188,7 +189,9 @@ void gfx_present_screen(void (*lifted)(void)) {
         if (*(const uint32_t*)dos32_mem(0x5040CC) != BACKBUFFER) gs_untracked();
         gs_present_with_cursor((const uint8_t*)dos32_mem(BACKBUFFER), &cursor);
     }
+    const int slots = sk_menu_begin_present();
     lifted();
+    if (slots) sk_menu_end_present();
 }
 
 void gfx_capture_start(const char* trace_path, const char* memory_path, uint32_t first, uint32_t ticks) {

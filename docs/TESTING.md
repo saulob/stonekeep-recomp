@@ -137,6 +137,29 @@ and the other way round.
 
 ## What the suite does not cover
 
+The `present` group checks the game menu layouts in all four text languages, vector drawing with synthetic frames
+and cursor matching. For a visual check, open the start menu and change **F10 > Graphics > Renderer** between
+**Original** and **Enhanced**. Repeat in the in-game menu, Options, Save, Load and both confirmation dialogs.
+Check the pointer tip on button edges, the gold selection, changing numbers, occupied slots and the return to the
+dungeon. Check Letterbox, Stretch and integer scaling. The HD artwork still needs this check on both platforms.
+
+The `storage` group checks preview replacement, slot identity, file bounds and fallback with synthetic saves.
+Regenerate the lifted sources with `-ForceLift` on Windows or `--force-lift` on Linux when updating from a build
+without the save menu hooks.
+For the in-game check, enter Save from an Enhanced dungeon scene and use an empty test slot. Type a name with
+spaces, move the caret, save and reopen Load after restarting. Check the preview against the scene before opening
+the menu. Scroll quickly in both directions past the last occupied slot in Save and Load. Check that each
+name moves with its preview and neither briefly reappears in an empty row. Switch renderers and repeat.
+Cancel an edit, then overwrite the test slot from a different
+view. Only a completed save should change the preview. An older save should still show its original thumbnail
+and a high-resolution name.
+
+Repeat with Original selected before opening Save. Switch to Enhanced while editing and back to Original
+before confirming. Check each character and backspace, then switch to Enhanced on Game Saved and check
+the rows behind the message. Reopen Load and check that the new preview survives a restart. Move between
+Options, Save, Load and the main menu and watch for any frame of original artwork during the transition.
+The `gfx_scene` group checks the off-screen preview against a synthetic scene and a separate screen cursor.
+
 The game, the launcher, the renderers on real hardware, the sound, controllers and gameplay are tested by hand. The
 Linux build has been exercised by the headless tests only. Real-release compatibility is covered only by the optional
 validation above.

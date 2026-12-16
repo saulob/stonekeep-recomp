@@ -86,6 +86,8 @@ OVERRIDES = {
 # and the backward step leave, the answer of the object check of each side, and the forward key just before it opens the
 # door ahead (src/runtime/noclip.h).
 CALL_HOOKS = {
+    0x408C1F: "sk_menu_rows_drawn",
+    0x409FFF: "sk_menu_save_result",
     0x41CEC2: "sk_door_authorize",
     0x4AEFEA: "sk_movie_frame",
     0x472714: "sk_noclip_wall_ahead",

@@ -407,6 +407,11 @@ static int scene_w, scene_h;
 static present_effective s_effective;
 
 present_effective present_get_effective(void) { return s_effective; }
+present_scene_t* present_window_scene(void) {
+    if (d.scene_failed || !d.dev) return NULL;
+    if (!d.scene) d.scene = present_scene_create(d.dev);
+    return d.scene;
+}
 
 static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
     const present_scene_input* in = (const present_scene_input*)f->scene;
@@ -417,7 +422,7 @@ static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
     input.width = size->width;
     input.height = size->height;
     input.quality = filter == PRESENT_SHARP ? SCENE_QUALITY_SHARP : filter == PRESENT_BILINEAR ? SCENE_QUALITY_BILINEAR : SCENE_QUALITY_NEAREST;
-    if (!d.scene) d.scene = present_scene_create(d.dev);
+    present_scene_t* scene = present_window_scene();
     double vx, vy;
     float pointer[2];
     if (present_visual_pointer(&vx, &vy)) {
@@ -425,7 +430,7 @@ static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
         pointer[1] = (float)vy;
         input.pointer = pointer;
     }
-    SDL_GPUTexture* view = d.scene ? present_scene_render(d.scene, &input) : NULL;
+    SDL_GPUTexture* view = scene ? present_scene_render(scene, &input) : NULL;
     if (!view) {
         fprintf(stderr, "[present] enhanced renderer unavailable (%s): the original picture\n", present_scene_error());
         d.scene_failed = 1;

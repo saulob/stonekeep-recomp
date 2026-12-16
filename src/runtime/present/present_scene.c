@@ -527,6 +527,19 @@ present_scene_view* present_scene_render(present_scene_t* s, const present_scene
     return (present_scene_view*)scene_gpu_view(s->target);
 }
 
+int present_scene_render_preview(present_scene_t* s, const present_scene_input* source, int render_size) {
+    if (!s || !source || !source->frame || render_size < 0 || render_size >= PRESENT_SCENE_SIZES) return 0;
+    const present_scene_size size = present_scene_sizes[render_size];
+    uint8_t clean[GS_PIXELS];
+    gs_clean_picture(source->frame, clean);
+    const present_scene_input input = {source->frame, source->palette, size.width, size.height, SCENE_QUALITY_SHARP,
+                                       clean, NULL, NULL};
+    /* A one-off still has no previous palette or subsequent frames to settle the sprite cache. */
+    s->have_palette = 0;
+    s->settle_frames = 1;
+    return present_scene_render(s, &input) != NULL;
+}
+
 int present_scene_readback(present_scene_t* s, uint32_t* out) {
     if (!s || !s->target) return 0;
     return scene_gpu_readback(s->gpu, s->target, s->width, s->height, out);

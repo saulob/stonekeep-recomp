@@ -54,6 +54,7 @@ extern "C" {
 #include "crash_guard.h"
 #include "dos32.h"
 #include "fps_counter.h"
+#include "menu_hd.h"
 #include "menu_state.h"
 #include "gfx_scene.h"
 #include "sk_audio_diag.h"
@@ -111,6 +112,8 @@ std::string g_edition, g_original_build, g_layout_summary;
 dos32_config g_config{};
 uint32_t g_screen[kMaxWidth * kMaxHeight];
 uint32_t g_pixels[kMaxWidth * kMaxHeight];
+menu_hd::Pages g_menu_pages;
+menu_picture g_game_menu;
 uint32_t g_video[SK_MOVIE_SRC_W * SK_MOVIE_SRC_H];
 sk_frame_view_t g_view{0, 0, 320, 200, 4, 3};
 int g_last_width = 0;
@@ -345,6 +348,11 @@ void SetUpTextLanguage(const sk::InstallCheck& check, const std::filesystem::pat
         sk::Log().Warn("text: " + chosen + " is not available; the release's own text is shown");
     if (g_text_language != g_edition_language && !ComposeTextFiles(game_dir, g_text_language)) g_text_language = g_edition_language;
     if (g_text_language == g_edition_language) sk::Log().Info(std::string("text: ") + LanguageName(g_text_language) + ", the release's own");
+    std::string book, error;
+    std::vector<sk::BookRecord> records;
+    if (sk::EmbeddedTranslation(g_text_language + ".book.txt", &book) && sk::ParseBookPack(book, &records, &error))
+        g_menu_pages = menu_hd::layouts(records);
+    if (g_menu_pages.empty()) sk::Log().Warn("video: no vector menu labels for " + g_text_language + " " + error);
 }
 
 bool WriteBmp(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
@@ -787,7 +795,6 @@ void LoadPresentSettings() {
     g_present.renderer = Setting(keys::kRenderer, keys::kDefaultRenderer) == "enhanced" ? 1 : 0;
     g_present.render_size = keys::ChoiceIndex(keys::kRenderResolutions, Setting(keys::kRenderResolution, keys::kDefaultRenderResolution),
                                               keys::kDefaultRenderResolution);
-    gfx_scene_enable(g_present.renderer && !g_present.gdi);
     g_present.monitor = SettingInt(keys::kMonitor, keys::kDefaultMonitor);
     int w = 0, h = 0;
     if (sk_parse_size(Setting(keys::kWindowSize, "auto").c_str(), &w, &h)) {
@@ -920,7 +927,6 @@ void ApplyMenuValues(const sm_values_t& v) {
     g_present.video_enhance = v.video;
     g_present.renderer = v.renderer;
     g_present.render_size = v.render_resolution;
-    gfx_scene_enable(g_present.renderer && !g_present.gdi);
     g_frame_counter = v.frame_counter;
     g_fps_title = v.fps_title != 0;
     g_resolution_title = v.resolution_title != 0;
@@ -1039,7 +1045,7 @@ const present_scene_input* SceneFor(int w, int h) {
     static gs_overlay overlays[2];
     static bool overlay_held[2];
     static int overlay_slot = 0;
-    if (!g_present.renderer || g_present.gdi) return nullptr;
+    if (g_present.gdi) return nullptr;
     if (w != GS_W || h != GS_H || !dos32_frame_indexed(shown, w, h, palette)) {
         ++g_scene_stats.other_mode;
         return nullptr;
@@ -1062,6 +1068,11 @@ const present_scene_input* SceneFor(int w, int h) {
         }
     }
     const bool lost = best < 0 || best_diff > kMaxOverlayPixels;
+    if (!g_present.renderer) {
+        if (lost) return nullptr;
+        input = {&frames[best], palette, 0, 0, SCENE_QUALITY_SHARP, shown, nullptr, nullptr};
+        return &input;
+    }
     if (lost) {
         ++(best < 0 ? g_scene_stats.no_parts : g_scene_stats.stale);
         if (best >= 0) {
@@ -1131,9 +1142,132 @@ void LogSceneSummary() {
                    std::to_string(gpu.cursor_unrestorable) + " over an unrestorable picture");
 }
 
+uint16_t GuestWord(uint32_t va) { return *reinterpret_cast<volatile uint16_t*>(dos32_mem(va)); }
+
+struct SaveMenu {
+    sk::PreviewPtr frozen;
+    const present_scene_input* before_menu = nullptr;
+    std::map<int, sk::PreviewPtr> visible;
+    int first = -1;
+    bool open = false, rendered = false, tried_preview = false;
+
+    void clear_rows() {
+        for (auto& row : g_game_menu.rows) row = {};
+        first = -1;
+        visible.clear();
+    }
+
+    void capture() {
+        if (frozen || g_present.gdi || (!rendered && !before_menu)) return;
+        auto* scene = present_window_scene();
+        if (!scene) {
+            sk::Log().Warn("saves: no GPU scene for the HD preview");
+            return;
+        }
+        int w, h;
+        present_scene_target_size(scene, &w, &h);
+        if ((!rendered || w <= 0 || h <= 0) && !present_scene_render_preview(scene, before_menu, g_present.render_size)) {
+            sk::Log().Warn("saves: could not render the HD preview");
+            return;
+        }
+        present_scene_target_size(scene, &w, &h);
+        if (w <= 0 || h <= 0) return;
+        auto image = std::make_shared<sk::SavePreview>();
+        image->width = static_cast<uint32_t>(w);
+        image->height = static_cast<uint32_t>(h);
+        image->pixels.resize(static_cast<size_t>(w) * h);
+        if (present_scene_readback(scene, image->pixels.data())) frozen = image;
+        else sk::Log().Warn("saves: could not capture the Enhanced scene");
+    }
+
+    void update(bool menu, int page, const sk_menu_rows& rows) {
+        const bool enhanced = g_present.renderer && !g_present.gdi;
+        if (menu && !open) rendered = present_get_effective().scene_w > 0;
+        open = menu;
+        const int saved = sk_menu_take_saved_slot();
+        if (saved >= 0) {
+            clear_rows();
+            capture();
+            if (frozen && !sk::WriteSavePreview(g_save_roots.saves_dir, saved, *frozen))
+                sk::Log().Warn("saves: could not store the Enhanced preview for slot " + std::to_string(saved));
+        }
+        if (!menu) {
+            rendered = false;
+            tried_preview = false;
+            frozen.reset();
+        }
+        if (!menu || !enhanced || !menu_hd::has_slots(page)) {
+            if (first != -1) clear_rows();
+            return;
+        }
+        if (rows.first < 0) return;
+        if (rows.first != first) {
+            first = rows.first;
+            g_game_menu.first_slot = first;
+            for (auto it = visible.begin(); it != visible.end();) {
+                if (it->first < first || it->first >= first + 3) it = visible.erase(it);
+                else ++it;
+            }
+            for (int i = first; i < first + 3; ++i)
+                if (!visible.count(i)) visible[i] = sk::ReadSavePreview(g_save_roots.saves_dir, i);
+        }
+        if (page == 10 && rows.editing && !tried_preview) {
+            tried_preview = true;
+            capture();
+        }
+        for (int i = 0; i < 3; ++i) {
+            auto& row = g_game_menu.rows[i];
+            row.name = rows.names[i];
+            const bool editing = page == 10 && rows.editing && rows.selected == i;
+            row.caret = editing ? rows.caret : -1;
+            row.preview = editing ? frozen : visible.at(first + i);
+        }
+    }
+};
+
+void PrepareGameMenu(int page) {
+    static gs_overlay overlay;
+    static uint8_t indices[GS_PIXELS];
+    uint32_t palette[GS_LUT];
+    g_game_menu.page = menu_hd::page_for(g_menu_pages, page);
+    if (!g_game_menu.page) return;
+    g_game_menu.pixels = g_pixels;
+    g_game_menu.values[0] = GuestWord(SK_MUSIC_VOLUME_VA);
+    g_game_menu.values[1] = GuestWord(SK_SFX_VOLUME_VA);
+    g_game_menu.values[2] = GuestWord(SK_MOUSE_SENSITIVITY_VA);
+    g_game_menu.values[3] = GuestWord(menu_hd::brightness_address);
+    const auto previous = g_game_menu.cursor;
+    g_game_menu.cursor.w = 0;
+    if (!dos32_frame_indexed(indices, GS_W, GS_H, palette)) return;
+    auto locate = [&](const gs_cmd& cmd, int hot_x, int hot_y) {
+        if (!menu_hd::locate(g_game_menu.cursor, cmd, palette, g_pixels)) return false;
+        double x, y;
+        if (!present_visual_pointer(&x, &y)) x = y = -1;
+        g_game_menu.cursor.align(hot_x - cmd.x, hot_y - cmd.y, x, y);
+        return true;
+    };
+    const bool live = gs_overlay_acquire(&overlay) != 0;
+    if (live) {
+        const bool found = locate(overlay.cmds[0], overlay.hot_x, overlay.hot_y);
+        gs_overlay_release(&overlay);
+        if (found) return;
+    }
+    static gs_frame flip;
+    if (gs_acquire(&flip, 0)) {
+        if (flip.flip == GS_FLIP_REMOVED && flip.composited_cmd.texture)
+            locate(flip.composited_cmd, flip.composited.x, flip.composited.y);
+        gs_release(&flip);
+    }
+    if (!g_game_menu.cursor.w && previous.matches(palette, g_pixels)) g_game_menu.cursor = previous;
+}
+
 int GameFrame(present_frame* frame) {
     int w = 0, h = 0;
-    if (!dos32_frame(g_screen, kMaxWidth, kMaxHeight, &w, &h)) return 0;
+    sk_menu_rows rows{};
+    const bool menu_open = sk_game_menu_open();
+    if (menu_open) {
+        if (!menu_hd::read_frame(dos32_frame, g_screen, kMaxWidth, kMaxHeight, &w, &h, rows)) return 0;
+    } else if (!dos32_frame(g_screen, kMaxWidth, kMaxHeight, &w, &h)) return 0;
     const sk_frame_view_t view = sk_frame_view(w, h, dos32_video_mode());
     for (int y = 0; y < view.h; ++y)
         std::memcpy(g_pixels + static_cast<size_t>(y) * view.w, g_screen + static_cast<size_t>(view.y + y) * w + view.x,
@@ -1165,7 +1299,16 @@ int GameFrame(present_frame* frame) {
     frame->aspect_w = view.aspect_w;
     frame->aspect_h = view.aspect_h;
     frame->video_px = nullptr;
-    frame->scene = SceneFor(w, h);
+    g_game_menu.page = nullptr;
+    static SaveMenu saves;
+    static int visible_page = 0;
+    const bool menu = w == GS_W && h == GS_H && menu_open;
+    visible_page = menu ? menu_hd::visible_page(g_menu_pages, GuestWord(menu_hd::page_address), visible_page, g_pixels) : 0;
+    saves.update(menu, visible_page, rows);
+    if (g_present.renderer && !g_present.gdi && visible_page) PrepareGameMenu(visible_page);
+    // SceneFor owns these frame references until its next call. Keep them intact throughout the menu.
+    if (!menu) saves.before_menu = SceneFor(w, h);
+    frame->scene = !menu && g_present.renderer ? saves.before_menu : nullptr;
     if (view.w == 576 && view.h == SK_MOVIE_SRC_H && dos32_video_mode() == SK_MOVIE_MODE) {
         sk_movie_unwiden(g_pixels, view.w, g_video);
         frame->video_px = g_video;
@@ -1391,8 +1534,6 @@ void PadTick(double seconds) {
 // The Options menu's Music, Sound FX and Mouse Sensitivity, which the game reads from CONFIG at start and never writes: a
 // change the player made is written there once it has settled, and at exit.
 double g_options_due = 0.0;
-
-uint16_t GuestWord(uint32_t va) { return *reinterpret_cast<volatile uint16_t*>(dos32_mem(va)); }
 
 void WriteGameOptions() {
     g_options_due = 0.0;
@@ -2029,6 +2170,10 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     op_hud_t hud{};
     op_map_t map{};
     op_subtitle_t subtitle{};
+    if (g_game_menu.page && g_present.renderer && !g_present.gdi) {
+        g_game_menu.area = present_get_effective();
+        f.game_menu = &g_game_menu;
+    }
     if (BuildHud(hud)) f.hud = &hud;
     if (BuildSubtitle(subtitle)) f.subtitle = &subtitle;
     if (BuildMap(map)) f.map = &map;
@@ -2503,11 +2648,9 @@ int main(int argc, char** argv) {
     ob_source_reset(&g_ob_source);
     LoadPresentSettings();
     g_detailed_log = SettingBool(keys::kDetailedLogging, true);
-    if (!g_scene_dir.empty()) {
-        g_present.renderer = 1;
-        gfx_scene_enable(1);
-    }
+    if (!g_scene_dir.empty()) g_present.renderer = 1;
     g_present.gdi = force_gdi ? 1 : 0;
+    gfx_scene_enable(!g_present.gdi && (!headless || g_present.renderer));
     g_qpc_hz = QpcFrequency();
     fps_counter_init(&g_fps, g_qpc_hz, QpcNow());
     present_title.name = "Stonekeep Recompiled";

@@ -26,6 +26,7 @@ both systems. The Linux layout is covered by the storage tests; it has not yet b
     stonekeep.ini            the port's settings (launcher, game and F10 menu share it); controller.ini
     config\<edition>\CONFIG  the game's own configuration, kept apart so the prepared folder stays original
     saves\<edition>\savegame\gameNN\...   the save slots
+    saves\<edition>\previews\gameNN.skp   optional Enhanced previews
     backups\saves\<edition>\gameNN\<date-time>\   the Save Editor's whole-slot backups, never deleted automatically
     cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
     cache\staging\           an import in progress
@@ -60,6 +61,16 @@ tools (a folder with `SK.EXE`).
 A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
 Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so
 incompatible saves are never mixed.
+
+## Enhanced save previews
+
+On a successful save, Enhanced keeps the last dungeon picture from before the menu opened at its render
+resolution. Original tracks the same sprite data and renders a high-resolution picture off screen on save.
+Only Enhanced displays these previews. Each slot has one optional file outside the original save folder. It contains uncompressed pixels
+(up to 24 MiB at 2880 × 2160) and the SHA-256 hashes of the slot's `gameinfo.dat` and `gameinfo.sav`.
+The menu uses the original thumbnail if the preview is missing, truncated or belongs to different save data.
+Loading the game never requires this file. If the GPU or the scene data is unavailable, the game's own
+thumbnail remains usable.
 
 ## Logs, retention and captures
 
