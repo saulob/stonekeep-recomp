@@ -70,6 +70,34 @@ function Test-Package([string]$Folder) {
     return $problems
 }
 
+# What -SkipBuild must not hide: sources newer than the program, and a staged program that is not the Release build's.
+function Get-StaleBuildProblems {
+    $buildDir = Join-Path $root 'build\cmake\clang64-release'
+    $ninja = Join-Path (Get-Msys2Root) 'clang64\bin\ninja.exe'
+    if (-not (Test-Path -LiteralPath $ninja -PathType Leaf)) { return @("missing $ninja") }
+    if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'build.ninja') -PathType Leaf)) { return @("no Release build in $buildDir") }
+    $problems = New-Object System.Collections.Generic.List[string]
+    # ninja -n stops at the CONFIGURE_DEPENDS glob check, so the manifest is updated first and a copy of it is dry-run.
+    & $ninja -C $buildDir build.ninja 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return @('the build manifest could not be brought up to date') }
+    $manifest = [IO.Path]::GetTempFileName()
+    try {
+        Copy-Item -LiteralPath (Join-Path $buildDir 'build.ninja') -Destination $manifest -Force
+        $plan = & $ninja -C $buildDir -f $manifest -n stonekeep trg-updater 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { $problems.Add('the pending work of the Release build could not be read') }
+        elseif ($plan -match '(?m)^\s*\[[0-9]+/[0-9]+\]') { $problems.Add('the Release build has pending work: its inputs changed after it was built') }
+    } finally { Remove-Item -LiteralPath $manifest -Force -ErrorAction SilentlyContinue }
+    foreach ($leaf in $release.program, 'trg-updater.exe') {
+        $built = Join-Path $buildDir $leaf
+        $staged = Join-Path $stageBuild $leaf
+        if (-not ((Test-Path -LiteralPath $built -PathType Leaf) -and (Test-Path -LiteralPath $staged -PathType Leaf))) { $problems.Add("missing $leaf in the Release build or in build\stage-release") }
+        elseif ((Get-FileHash -LiteralPath $built -Algorithm SHA256).Hash -ne (Get-FileHash -LiteralPath $staged -Algorithm SHA256).Hash) {
+            $problems.Add("build\stage-release\$leaf is not the Release build's $leaf")
+        }
+    }
+    return $problems.ToArray()
+}
+
 if (-not $SkipBuild) {
     Write-Step 'Building the Release program (tools\build.ps1 -Configuration Release)'
     $arguments = @{ Configuration = 'Release' }
@@ -82,6 +110,8 @@ if (-not (Test-Path -LiteralPath $program -PathType Leaf)) { Stop-Tool "missing 
 if ((Get-Item -LiteralPath $program).LastWriteTime -lt (Get-Item -LiteralPath (Join-Path $root 'VERSION')).LastWriteTime) {
     Stop-Tool "$program is older than VERSION: build again so the version in the program is the packaged one"
 }
+$stale = @(Get-StaleBuildProblems)
+if ($stale.Count) { Stop-Tool ("the Release build is not current (run without -SkipBuild): " + ($stale -join '; ')) }
 
 Write-Step "Staging $name"
 foreach ($old in $stage, $zip, $sha, $symbols) {

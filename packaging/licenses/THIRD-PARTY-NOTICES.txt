@@ -1,7 +1,7 @@
 Stonekeep Recompiled - third-party components shipped with the game
 ===================================================================
 
-The Stonekeep Recompiled source is MIT licensed (LICENSE). Game data is not included: the player imports their own files.
+The Stonekeep Recompiled source is MIT licensed (LICENSE). No game files are included: the player imports their own.
 
 FluidSynth 2.6.3 - GNU LGPL 2.1 or later (FluidSynth-LGPL-2.1.txt)
   Plays the Enhanced music. Linked dynamically as libfluidsynth-3.dll, built from the unmodified source at
@@ -22,6 +22,10 @@ SDL3_mixer 3.2.4 - zlib license (SDL3_mixer-zlib.txt)
   Plays the character speeches whole, from the game's own VOICES resource. Linked statically, built from the unmodified source at
   https://github.com/libsdl-org/SDL_mixer commit 72a81869b45e249e8e67102db4e98dd2441f05a1 (release-3.2.4) with every decoder and
   optional dependency off: only raw PCM is used. Copyright (C) 1997-2026 Sam Lantinga.
+
+LZMA SDK 26.06 - public domain (Igor Pavlov)
+  The LZMA and LZMA2 decoders (third_party/lzma), linked statically, read the compressed data of GOG.com's Inno Setup
+  installers during an import. https://github.com/ip7z/7zip commit d3296e39e1f1f92c7b41c0c3848e65640428d42d.
 
 LLVM libc++ and libunwind - Apache License 2.0 with LLVM Exceptions (libc++-LLVM-Apache-2.0.txt)
   C++ runtime of the MSYS2 CLANG64 toolchain the executables are built with.
@@ -71,5 +75,6 @@ the same terms as pcrecomp), Trespasser Recompiled's audio mixer, pacer and SDL3
 which includes its downloader) are MIT or zlib licensed; the automatic updater is this project's author's own, MIT licensed.
 NOTICE.txt beside this file lists their origins and pinned commits.
 
-The game's text and fonts that the Text language setting uses are Interplay's, taken from the GOG.com releases of Stonekeep;
-they are not covered by this project's licence.
+The program contains code translated from Interplay's executable, that executable's code and initial data image, and the
+game's text and fonts that the Text language setting uses, taken from the GOG.com releases of Stonekeep. They are not
+covered by this project's licence.

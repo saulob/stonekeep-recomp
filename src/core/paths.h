@@ -74,5 +74,7 @@ std::filesystem::path Absolute(const std::filesystem::path& path);
 bool EnsureDirectory(const std::filesystem::path& path, std::string* error = nullptr);
 bool IsPathInside(const std::filesystem::path& child, const std::filesystem::path& parent);
 bool IsSafeRemovalTarget(const std::filesystem::path& path, const std::filesystem::path& allowed_root);
+bool HasLinkComponent(const std::filesystem::path& path);
+bool SafeMediaName(const std::string& name);
 
 }

@@ -193,7 +193,6 @@ int main(int argc, char** argv) {
     }
     const std::map<std::string, sk::GameCells> font_files = CellFiles(releases, &sk::ExtractedGameText::fonts);
     const std::map<std::string, sk::GameCells> sprite_files = CellFiles(releases, &sk::ExtractedGameText::sprites);
-    const std::vector<sk::BookRecord>& english_book = releases.at(SK_L10N_ENGLISH).game.book;
     for (const auto& [language, glyphs] : GlyphFiles(releases)) {
         const std::filesystem::path subtitles = out / sk::PathFromUtf8(language + ".subtitles.txt");
         const std::filesystem::path font = out / sk::PathFromUtf8(language + ".ccfont.txt");
@@ -201,8 +200,7 @@ int main(int argc, char** argv) {
         const std::filesystem::path fonts_file = out / sk::PathFromUtf8(language + ".fonts.txt");
         const std::filesystem::path sprites_file = out / sk::PathFromUtf8(language + ".sprites.txt");
         const std::filesystem::path video_file = out / sk::PathFromUtf8(language + ".video.txt");
-        std::vector<sk::BookRecord> book = releases.at(language).game.book;
-        sk::AddBookSupplements(language, english_book, &book);
+        const std::vector<sk::BookRecord>& book = releases.at(language).game.book;
         if (!WriteFile(subtitles, releases.at(language).subtitles) || !WriteFile(font, sk::FormatGlyphCells(glyphs)) ||
             !WriteFile(book_file, sk::FormatBookPack(book)) || !WriteFile(fonts_file, sk::FormatFontCells(font_files.at(language))) ||
             !WriteFile(sprites_file, sk::FormatSpriteCells(sprite_files.at(language)))) {

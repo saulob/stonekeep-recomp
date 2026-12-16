@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,8 @@ public:
     const std::vector<ZipEntry>& entries() const { return entries_; }
     // `name` without regard to case, with either kind of slash.
     const ZipEntry* Find(const std::string& name) const;
-    bool Read(const ZipEntry& entry, std::vector<uint8_t>* out, std::string* error) const;
+    bool Read(const ZipEntry& entry, std::vector<uint8_t>* out, std::string* error,
+              const std::function<bool(size_t)>& progress = {}) const;
 
 private:
     std::vector<uint8_t> bytes_;

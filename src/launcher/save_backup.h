@@ -31,6 +31,11 @@ struct SlotBackup {
 
 inline constexpr char kBackupMetaFile[] = "backup.meta";
 
+struct SlotFile {
+    std::string name;
+    std::vector<uint8_t> bytes;
+};
+
 // <backups root>\<edition>\<slot>: one folder per backup inside it.
 std::filesystem::path BackupFolderFor(const std::filesystem::path& backups_root, const std::string& edition,
                                       const std::string& slot);
@@ -55,6 +60,14 @@ std::optional<std::string> WriteFileAtomically(const std::filesystem::path& targ
 std::optional<std::string> RestoreSlotBackup(const SlotBackup& backup, const std::filesystem::path& slot_folder,
                                              const std::filesystem::path& backup_folder, std::string_view edition,
                                              std::string_view slot, BytesValidator validate_game_info);
+
+// Every file of a slot folder, by name; nothing when it holds anything else (a folder, a link, a strange name).
+std::optional<std::vector<SlotFile>> ReadSlotFiles(const std::filesystem::path& slot_folder, std::string* error = nullptr);
+// Puts `files` in place of the slot folder, which need not exist: a slot that holds files is backed up first (for
+// `reason`), the copy is assembled and checked beside the backups, swapped in, and read back.
+std::optional<std::string> ReplaceSlotFiles(const std::vector<SlotFile>& files, const std::filesystem::path& slot_folder,
+                                            const std::filesystem::path& backup_folder, std::string_view edition,
+                                            std::string_view slot, std::string_view reason);
 
 // Whether the volume of `folder` (or its nearest existing parent) has `bytes` free, with room to spare.
 bool HasRoomFor(const std::filesystem::path& folder, uintmax_t bytes);

@@ -9,7 +9,7 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 POWERSHELL = shutil.which("pwsh") or shutil.which("powershell")
-FUNCTIONS = ("Write-Note", "Write-Warn", "Read-Ini", "Get-IniValue", "Get-Sha256", "Get-KnownExeHashes", "Get-ExeCandidates",
+FUNCTIONS = ("Write-Note", "Write-Warn", "Read-Ini", "Get-IniValue", "Get-Sha256", "Get-CatalogExecutables", "Get-KnownExeHashes", "Get-ExeCandidates",
              "Get-InstallRoot", "Get-PathKey", "Test-InsideFolder", "Get-SearchFolders", "Get-CdRoot", "Resolve-EntryPath",
              "Resolve-Original", "Test-KeyFile", "Test-OriginalInstall", "Show-Original")
 EXE = b"stonekeep 1.2 executable"
@@ -44,16 +44,24 @@ def master(key):
     return b"master " + (key or b"en")
 
 
+def native(key):
+    return b"localized executable " + key
+
+
+# As config/game_versions.ini: a localized release is identified by its own CD/DATA/SK.EXE, or by the official 1.2
+# executable its PATCH folder keeps, which is the one the recompilation is lifted from.
 def catalog():
     lines = []
     for section, key in EDITIONS.items():
-        patched = key is not None
-        exe = "PATCH/SK_V12.EXE" if patched else "SK.EXE"
-        required = list(PATCH) if patched else ["SK.EXE"]
+        if key is None:
+            exe, exe_data, required, extra = "SK.EXE", EXE, [], []
+        else:
+            exe, exe_data, required = "CD/DATA/SK.EXE", native(key), []
+            extra = ["also_exe = PATCH/SK_V12.EXE|%d|%s" % (len(EXE), sha(EXE)), "code_sha256 = %s" % sha(EXE)]
         required += COMMON
-        keys = ["%s|%d|%s" % (exe, len(EXE), sha(EXE)), "CD/DATA/VOICES|%d|" % len(b"CD/DATA/VOICES"), "CD/DATA/MASTER|%d|%s" % (len(master(key)), sha(master(key)))]
-        lines += ["[%s]" % section, "name = Edition %s" % section, "version = 1.2", "exe = %s" % exe, "exe_sha256 = %s" % sha(EXE),
-                  "required = %s" % "|".join(required), "key_files = %s" % ";".join(keys), ""]
+        keys = ["%s|%d|%s" % (exe, len(exe_data), sha(exe_data)), "CD/DATA/VOICES|%d|" % len(b"CD/DATA/VOICES"), "CD/DATA/MASTER|%d|%s" % (len(master(key)), sha(master(key)))]
+        lines += ["[%s]" % section, "name = Edition %s" % section, "version = 1.2", "exe = %s" % exe, "exe_size = %d" % len(exe_data),
+                  "exe_sha256 = %s" % sha(exe_data)] + extra + ["required = %s" % "|".join(required), "key_files = %s" % ";".join(keys), ""]
     lines += ["[unsupported]", "name = Old", "exe = SK.EXE", "exe_sha256 = %s" % sha(EXE), "supported = 0",
               "required = SK.EXE|NEVER", "key_files = ", ""]
     return "\n".join(lines)
@@ -61,12 +69,13 @@ def catalog():
 
 def populate(folder, edition, skip=()):
     key = EDITIONS[edition]
-    names = set(COMMON) | ({"SK.EXE"} if key is None else set(PATCH))
+    names = set(COMMON) | ({"SK.EXE"} if key is None else set(PATCH) | {"CD/DATA/SK.EXE"})
     for rel in names - set(skip):
         path = os.path.join(folder, *rel.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as handle:
-            handle.write(EXE if rel in ("SK.EXE", "PATCH/SK_V12.EXE") else master(key) if rel == "CD/DATA/MASTER" else rel.encode())
+            handle.write(EXE if rel in ("SK.EXE", "PATCH/SK_V12.EXE") else native(key) if rel == "CD/DATA/SK.EXE" else
+                         master(key) if rel == "CD/DATA/MASTER" else rel.encode())
 
 
 @unittest.skipUnless(POWERSHELL, "PowerShell is not available")
@@ -118,6 +127,15 @@ class OriginalValidationTests(unittest.TestCase):
     def test_english_original_does_not_need_the_patch_files(self):
         self.assertEqual(self.warnings(self.folder("gog-en")), [])
 
+    def test_variant_requires_exact_media_marker(self):
+        marker = "CD/MOVIES/FQUEEN6.MVE"
+        base = catalog().split("[gog-en]")[1].split("[gog-fr]")[0]
+        with open(os.path.join(self.base, "root", "config", "game_versions.ini"), "a", encoding="utf-8") as handle:
+            handle.write("\n[test-repack]" + base + "variant_of = gog-en\nvariant_marker = %s|3|%s\n" % (marker, sha(b"new")))
+        for data, expected in ((b"old", "gog-en"), (b"new", "test-repack")):
+            path = self.folder("gog-en", extra={marker: data})
+            self.assertEqual(self.run_ps(path, "(Test-OriginalInstall (Resolve-Original)).Edition").strip(), expected)
+
     def test_prepared_install_is_valid_and_reports_its_kind(self):
         for edition in EDITIONS:
             out = self.run_ps(self.folder(edition, prepared=True),
@@ -132,20 +150,20 @@ class OriginalValidationTests(unittest.TestCase):
         out = self.show(self.folder("gog-ptbr"))
         self.assertIn("SK_V12.EXE", out)
 
-    def test_updated_exe_at_the_root_of_a_localized_install_still_needs_its_patch_files(self):
+    def test_the_1_2_executable_at_the_root_of_a_localized_install_is_enough(self):
         path = self.folder("gog-fr", skip=PATCH, extra={"SK.EXE": EXE})
-        lines = self.warnings(path)
-        self.assertEqual(len(lines), 1)
-        for name in PATCH:
-            self.assertIn(name, lines[0])
-        self.assertIn("Edition gog-fr", lines[0])
-        self.assertNotIn("gog-de", lines[0])
+        out = self.run_ps(path, "Show-Original (Resolve-Original); (Test-OriginalInstall (Resolve-Original)).Edition")
+        self.assertNotIn("[warn]", out)
+        self.assertEqual(out.split()[-1], "gog-fr")
 
-    def test_corrected_scripts_absent_are_reported_once_with_an_action(self):
-        lines = self.warnings(self.folder("gog-de", skip=("PATCH/WAHOOKA.S02", "PATCH/DOMBUR.S10")))
-        self.assertEqual(len(lines), 1)
-        self.assertIn("WAHOOKA.S02, PATCH/DOMBUR.S10", lines[0])
-        self.assertIn("import it again", lines[0])
+    def test_the_corrected_scripts_are_not_required(self):
+        self.assertEqual(self.warnings(self.folder("gog-de", skip=("PATCH/WAHOOKA.S02", "PATCH/DOMBUR.S10"))), [])
+
+    def test_a_localized_install_without_the_1_2_executable_names_its_edition(self):
+        out = self.fails(self.folder("gog-fr", skip=PATCH))
+        self.assertIn("No supported SK.EXE found", out)
+        self.assertIn("Edition gog-fr identified", out)
+        self.assertIn("official 1.2 executable", out)
 
     def test_incomplete_original_is_reported_once_for_the_identified_edition_only(self):
         lines = self.warnings(self.folder("gog-en", skip=("DATA/GROUP24", "CD/DATA/VOICES")))
@@ -281,31 +299,66 @@ class OriginalValidationTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(os.path.normcase(self.resolved_dir(selection)), os.path.normcase(root))
 
-    def test_a_localized_cd_executable_is_not_a_supported_executable(self):
-        selection = self.selection("native")
-        target = os.path.join(selection, "CD", "DATA", "SK.EXE")
-        os.makedirs(os.path.dirname(target))
-        with open(target, "wb") as handle:
-            handle.write(b"localized executable")
-        out = self.fails(selection)
-        self.assertIn("No supported SK.EXE found", out)
-        self.assertIn("SHA-256", out)
+    def test_a_cd_executable_is_never_lifted(self):
+        for name, data, named in (("unknown", b"some executable", None), ("known", native(b"pt"), "Edition gog-ptbr identified")):
+            selection = self.selection("native-" + name)
+            target = os.path.join(selection, "CD", "DATA", "SK.EXE")
+            os.makedirs(os.path.dirname(target))
+            with open(target, "wb") as handle:
+                handle.write(data)
+            out = self.fails(selection)
+            self.assertIn("No supported SK.EXE found", out)
+            self.assertIn("SHA-256", out)
+            if named:
+                self.assertIn(named, out)
 
 
 class RealCatalogTests(unittest.TestCase):
-    def test_every_edition_sharing_an_executable_is_told_apart_by_key_files(self):
+    def sections(self):
         with open(os.path.join(ROOT, "config", "game_versions.ini"), encoding="utf-8") as handle:
             text = handle.read()
-        sections = re.findall(r"^\[([^\]]+)\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)
+        return [(name, dict(re.findall(r"^(\w+)\s*=\s*(.*)$", body, re.M)))
+                for name, body in re.findall(r"^\[([^\]]+)\]\n(.*?)(?=^\[|\Z)", text, re.M | re.S)]
+
+    def test_every_edition_playing_one_code_is_told_apart_by_its_own_executable_and_key_files(self):
         shared = {}
-        for name, body in sections:
-            fields = dict(re.findall(r"^(\w+)\s*=\s*(.*)$", body, re.M))
+        for name, fields in self.sections():
+            if "variant_of" in fields:
+                self.assertIn("variant_marker", fields, name)  # the same files as its base, told apart by one more
+                continue
             if fields.get("supported") != "0" and "exe_sha256" in fields:
-                shared.setdefault(fields["exe_sha256"], []).append((name, fields))
-        self.assertTrue(any(len(group) == 5 for group in shared.values()))  # the four GOG.com editions and the patched retail
+                shared.setdefault(fields.get("code_sha256", fields["exe_sha256"]), []).append((name, fields))
+        self.assertTrue(any(len(group) == 5 for group in shared.values()))  # the four GOG.com editions and the retail CD
         for group in shared.values():
             masters = [f["key_files"].split(";")[-1] for _, f in group]
             self.assertEqual(len(set(masters)), len(group))
+            self.assertEqual(len({f["exe_sha256"] for _, f in group}), len(group))
+            for name, fields in group:
+                self.assertFalse(any(rel.upper().startswith("PATCH/") for rel in fields["required"].split("|")), name)
+                if "also_exe" in fields:
+                    self.assertEqual(fields["also_exe"].split("|")[2], fields.get("code_sha256", fields["exe_sha256"]), name)
+
+    def test_every_supported_edition_is_complete_from_its_cd_alone(self):
+        from_cd = re.compile(r"CD(/.*)?|CONFIG|DATA(/GROUP\d\d)?")  # what a CD holds, or its installer makes
+        editions = [(n, f) for n, f in self.sections() if f.get("supported") != "0" and "exe_sha256" in f]
+        self.assertGreaterEqual(len(editions), 5)
+        for name, fields in editions:
+            paths = fields["required"].split("|") + [key.split("|")[0] for key in fields["key_files"].split(";")]
+            self.assertEqual([path for path in paths if not from_cd.fullmatch(path)], [], name)
+
+    def test_script_fixes_are_a_few_byte_edits_inside_the_script(self):
+        fixes = {fields["script"]: fields for _, fields in self.sections() if "script" in fields}
+        self.assertEqual(sorted(fixes), ["DOMBUR.S10", "WAHOOKA.S02"])
+        for name, fields in fixes.items():
+            to_size = int(fields["to"].split("|")[0])
+            end = changed = 0
+            for edit in fields["edits"].split(";"):
+                offset, data = edit.split(":")
+                self.assertGreaterEqual(int(offset), end, name)
+                end = int(offset) + len(data) // 2
+                changed += len(data) // 2
+            self.assertLessEqual(end, to_size, name)
+            self.assertLess(changed, 32, name)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """The Linux port's build, packaging and parity contract, checked from the sources (no build, no window)."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -74,6 +75,9 @@ class BuildTests(unittest.TestCase):
         self.assertGreater(len(names), 40)
         # The update helper is a Windows program; Linux replaces the AppImage itself.
         windows_only = {"update_helper", "stonekeep_update_helper_tests"}
+        # melee_flow runs the code lifted from the original executable: a research test, outside the self-contained presets.
+        research = set(json.loads(read("tools", "test_groups.json"))["research"]["melee_flow"]["tests"])
+        names = [name for name in names if name not in research]
         for preset in json.loads(read("CMakePresets.json"))["testPresets"]:
             pattern = re.compile(preset["filter"]["include"]["name"])
             skipped = windows_only if preset["name"].startswith("linux") else set()
@@ -84,6 +88,74 @@ class BuildTests(unittest.TestCase):
             if preset["name"].endswith("-tests"):
                 skipped = windows_only if preset["name"].startswith("linux") else set()
                 self.assertEqual([], sorted(set(programs) - set(preset["targets"]) - skipped), preset["name"])
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "build.sh runs on Linux")
+    def test_the_lift_takes_the_executable_the_catalog_accepts(self):
+        script = read("tools", "build.sh")
+        functions = script[script.index("lift_hashes() {"):script.index("if ((skip_lift)); then")]
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            files = {"install/CD/DATA/SK.EXE": b"own executable", "install/PATCH/SK_V12.EXE": b"the 1.2 executable"}
+            for name, content in files.items():
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes(content)
+            (root / "config").mkdir()
+            digest = hashlib.sha256(b"the 1.2 executable").hexdigest()
+            (root / "config" / "game_versions.ini").write_text(f"[t]\nexe_sha256 = 00\ncode_sha256 = {digest}\n")
+            run = subprocess.run(["bash", "-c", 'set -euo pipefail; root=$1\n' + functions + 'find_sk_exe "$1/install"',
+                                  "bash", temp], capture_output=True, text=True, timeout=30)
+            self.assertEqual(0, run.returncode, run.stderr)
+            self.assertEqual(str(root / "install" / "PATCH" / "SK_V12.EXE"), run.stdout.strip())
+
+    def test_the_linux_scripts_share_one_python_environment(self):
+        for name in ("build.sh", "test.sh"):
+            script = read("tools", name)
+            self.assertIn('. "$root/tools/_linux_env.sh"', script, name)
+            self.assertNotRegex(script, r'python3 (-\S+ )*"?\$root', name)
+            self.assertNotIn("/opt/stonekeep-test/", script, name)
+        self.assertIn('"$root/tools/build.sh" --release --skip-lift', read("tools", "package-linux.sh"))
+        self.assertIn("bash tools/package-linux.sh", read("tools", "package-release-linux.sh"))
+        self.assertIn("tools/package-release-linux.sh", read("tools", "package-release.ps1"))
+        self.assertIn("\nprefix=/opt/stonekeep-test\n", read("packaging", "linux", "test-deps.sh"))
+        self.assertIn("${STONEKEEP_TEST_DEPS:-/opt/stonekeep-test}", read("tools", "_linux_env.sh"))
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "build.sh runs on Linux")
+    def test_the_lift_runs_on_the_prepared_python_without_any_setup(self):
+        def stub(path, body):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#!/bin/sh\n" + body + "\n")
+            path.chmod(0o755)
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            for name in ("build.sh", "_linux_env.sh"):
+                (root / "tools").mkdir(exist_ok=True)
+                (root / "tools" / name).write_bytes(read("tools", name).encode("utf-8"))
+            (root / "game").mkdir()
+            (root / "game" / "SK.EXE").write_bytes(b"the 1.2 executable")
+            (root / "config").mkdir()
+            digest = hashlib.sha256(b"the 1.2 executable").hexdigest()
+            (root / "config" / "game_versions.ini").write_text(f"[t]\nexe_sha256 = 00\ncode_sha256 = {digest}\n")
+            for tool in ("clang", "clang++", "cmake", "ninja", "pkg-config", "glslangValidator"):
+                stub(root / "bin" / tool, "exit 0")
+            stub(root / "bin" / "python3", "exit 1")
+            stub(root / "deps" / "venv" / "bin" / "python", 'echo "prepared $*" >> "$SK_CALLS"')
+            stub(root / "own", 'echo "own $*" >> "$SK_CALLS"')
+            calls = root / "calls"
+            env = {"PATH": f"{root}/bin:/usr/bin:/bin", "STONEKEEP_TEST_DEPS": str(root / "deps"), "SK_CALLS": str(calls)}
+            for override, expected in (({}, "prepared"), ({"STONEKEEP_RESEARCH_PYTHON": str(root / "own")}, "own")):
+                calls.write_text("")
+                run = subprocess.run(["bash", str(root / "tools" / "build.sh"), "--game", str(root / "game")],
+                                     env={**env, **override}, capture_output=True, text=True, timeout=30)
+                self.assertIn("did not produce recomp_dispatch.c", run.stderr)
+                lines = calls.read_text().splitlines()
+                self.assertEqual(f"{expected} -c import capstone, pefile", lines[0])
+                self.assertTrue(lines[1].startswith(f"{expected} {root}/tools/run_lift.py --exe "), lines)
+            run = subprocess.run(["bash", str(root / "tools" / "build.sh"), "--game", str(root / "game")],
+                                 env={**env, "STONEKEEP_TEST_DEPS": str(root / "none")}, capture_output=True, text=True,
+                                 timeout=30)
+            self.assertNotEqual(0, run.returncode)
+            self.assertIn("python3 lacks capstone or pefile", run.stderr)
 
     def test_the_build_and_test_scripts_never_start_the_game_by_themselves(self):
         build = read("tools", "build.sh")
@@ -121,9 +193,11 @@ class PortTests(unittest.TestCase):
 
     def test_the_folder_picker_is_translated(self):
         keys = ("Choose this folder", "No folders here.", "This folder cannot be read.", "Program folder",
+                "Import Game File", "Import Game Folder", "Select your Stonekeep game file", "Stonekeep game files",
+                "No matching files or folders here.", "Choose the file. Controller: D-pad to move, A to choose, B to cancel.",
                 "Open the folder, then choose it. Controller: D-pad to move, A to open, B to cancel.",
                 "No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin.")
-        for language in ("en", "pt-BR", "fr", "de"):
+        for language in ("en", "pt-BR"):
             rows = dict(line.split("\t", 1) for line in read("assets", "translations", f"{language}.interface.txt").splitlines()
                         if "\t" in line)
             for key in keys:
@@ -144,7 +218,7 @@ class PortTests(unittest.TestCase):
                 "interface and anything else the game draws are shown as it draws them. Needs Vulkan; Original is used "
                 "when it cannot run.",
                 "the 1995 DOS game runs as native x86_64 code on Linux, presented with Vulkan through SDL3.")
-        for language in ("en", "pt-BR", "fr", "de"):
+        for language in ("en", "pt-BR"):
             rows = dict(line.split("\t", 1) for line in read("assets", "translations", f"{language}.interface.txt").splitlines()
                         if "\t" in line)
             for key in keys:
@@ -242,6 +316,14 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("$builtBinaries = $release.program, 'libfluidsynth-3.dll'", windows)
         self.assertIn('$symbols = Join-Path $dist "$name-symbols"', windows)
         self.assertIn("$text.Contains('.debug_info')", windows)
+
+    def test_pending_work_is_read_past_the_glob_check(self):
+        linux = read("tools", "package-linux.sh")
+        windows = read("tools", "package.ps1")
+        self.assertIn('ninja -C "$build_dir" build.ninja', linux)
+        self.assertIn('ninja -C "$build_dir" -f "$manifest" -n stonekeep', linux)
+        self.assertIn("& $ninja -C $buildDir build.ninja", windows)
+        self.assertIn("& $ninja -C $buildDir -f $manifest -n stonekeep trg-updater", windows)
 
     def test_the_appimage_tools_are_pinned(self):
         baseline = read("patches", "appimage-runtime", "baseline.env")

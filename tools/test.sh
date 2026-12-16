@@ -1,48 +1,73 @@
 #!/usr/bin/env bash
-# Runs the headless checks on Linux: the counterpart of tools/test.ps1. It never opens a window, plays audio or builds
-# the game; the test targets are built in build/cmake/linux-tests (CMake preset linux-clang-tests).
+# The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
+# builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
+# tests themselves: no original game file, installer, save or personal folder is needed or looked for. The groups are in
+# tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
 #
-#   tools/test.sh                  Python checks, every CTest test of the preset, Worker tests (with node), git diff --check
-#   tools/test.sh --platform       the Linux port's own checks (SDL keys, pad chord, session lock, folder picker, paths)
-#   tools/test.sh --localization   localization checks
-#   tools/test.sh --navigation     campaign GPS checks
-#   tools/test.sh --bug-report     Bug Report checks and the Worker tests
-#   tools/test.sh --save-editor    Save Editor checks
-#   tools/test.sh --noclip         No Clip checks
-#   tools/test.sh --updater        automatic updater checks (no network beyond loopback), launcher and text checks
-#   tools/test.sh --updater-ui     OPENS the launcher on a throwaway copy of the release AppImage with a fictitious update
-#                                  served on 127.0.0.1 (manual; --scenario NAME, --appimage FILE; see updater-ui-linux.sh)
-#   tools/test.sh --scene-parity   the graphics tests, keeping their pixels and comparing them with those of
-#                                  tools/test.ps1 -SceneParity (build/logs/test/scene)
-#   tools/test.sh --editions DIR   imports every installation found under DIR (read only) into a temporary folder, validates
-#                                  and hashes it, and runs the real-VOICES and objective checks on each (tools/edition_matrix.py)
-#   tools/test.sh --jobs N         parallel compile jobs (default: at most 4)
+#   bash tools/test.sh                      the current focus (the importer and its test infrastructure) and the quick shared checks
+#   bash tools/test.sh --full               every self-contained group, the lanes side by side
+#   bash tools/test.sh --full-sequential    the same groups one after another, for diagnosing a failure
+#   bash tools/test.sh --list               the groups of the selection, without building or running anything
+#   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer
+#   bash tools/test.sh --groups a,b         exactly these groups
+#   bash tools/test.sh --platform | --localization | --navigation | --bug-report | --save-editor | --noclip | --updater
+#                                           the focus of that name (the earlier spelling of --focus)
+#   bash tools/test.sh --updater-ui         OPENS the launcher on a throwaway copy of the release AppImage with a fictitious update
+#                                           served on 127.0.0.1 (manual; --scenario NAME, --appimage FILE; see updater-ui-linux.sh)
+#   bash tools/test.sh --scene-parity       the graphics tests, keeping their pixels to compare with those of
+#                                           tools/test.ps1 -SceneParity (build/logs/test/scene)
+#   bash tools/test.sh --editions DIR       real-media validation, only when asked: imports every installation found under DIR
+#                                           (read only) into a temporary folder, validates and hashes it, and runs the real-data
+#                                           checks on each import (tools/edition_matrix.py)
+#   bash tools/test.sh --research-game DIR  real-data checks, only when asked, once on this prepared edition folder; with
+#                                           --scene-captures DIR and --audio-blocks FILE when given
+#   bash tools/test.sh --jobs N             parallel compile jobs (default: at most 4; STONEKEEP_JOBS sets the default)
+#   bash tools/test.sh --verbose            every build and test line in the terminal; without it the terminal shows one progress
+#                                           area and a report, and the complete output is under build/logs/validation
+#                                           (latest/summary.txt, latest/validation.log)
 #
-# With packaging/linux/test-deps.sh run once, its Lavapipe, Node.js and research Python are used and the graphics
-# tests fail instead of running compile-only.
+# With packaging/linux/test-deps.sh run once, its Lavapipe, Node.js and Python are used and the graphics tests fail instead of
+# running compile-only.
 set -euo pipefail
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
-mode=all
+original_args=("$@")
+verbose=0
+mode=focus
+focus=
+groups_arg=
 editions_root=
+research_game=
+scene_captures=
+audio_blocks=
 scenario=success
 appimage=
+list_only=0
 jobs=${STONEKEEP_JOBS:-}
 while (($#)); do
     case $1 in
-        --platform) mode=platform ;;
-        --localization) mode=localization ;;
-        --navigation) mode=navigation ;;
-        --bug-report) mode=bug_report ;;
-        --save-editor) mode=save_editor ;;
-        --noclip) mode=noclip ;;
-        --updater) mode=updater ;;
+        --full) mode=full ;;
+        --full-sequential) mode=full-sequential ;;
+        --list) list_only=1 ;;
+        --focus) focus=${2:?--focus needs a name}; shift ;;
+        --groups) mode=groups; groups_arg=${2:?--groups needs a comma-separated list}; shift ;;
+        --platform) focus=platform ;;
+        --localization) focus=localization ;;
+        --navigation) focus=navigation ;;
+        --bug-report) focus=bug-report ;;
+        --save-editor) focus=save-editor ;;
+        --noclip) focus=noclip ;;
+        --updater) focus=updater ;;
         --updater-ui) mode=updater_ui ;;
         --scenario) scenario=${2:?--scenario needs a name}; shift ;;
         --appimage) appimage=${2:?--appimage needs a file}; shift ;;
         --scene-parity) mode=scene_parity ;;
-        --editions) mode=editions; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
+        --editions) mode=research; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
+        --research-game) mode=research; research_game=${2:?--research-game needs a prepared edition folder}; shift ;;
+        --scene-captures) scene_captures=${2:?--scene-captures needs a folder}; shift ;;
+        --audio-blocks) audio_blocks=${2:?--audio-blocks needs a file}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
-        -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --verbose) verbose=1 ;;
+        -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -54,175 +79,346 @@ fi
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--jobs needs a positive number" >&2; exit 2; }
 
 cd "$root"
+. "$root/tools/_linux_env.sh"
+python=$sk_python
+groups_py=("$python" -I "$root/tools/test_groups.py")
+if ((list_only)); then
+    selection=(--platform linux)
+    if [[ $mode == groups ]]; then selection+=(--names "$groups_arg")
+    elif [[ $mode == focus ]]; then
+        : "${focus:=$("${groups_py[@]}" default-focus)}"
+        selection+=(--focus "$focus")
+    fi
+    printf 'Mode: %s\n' "${focus:-$mode}"
+    "${groups_py[@]}" groups "${selection[@]}" | while IFS='|' read -r name kind lane _ _ _ _ _ _ _ title; do
+        printf '%-28s %-8s lane %-4s %s\n' "$name" "$kind" "$lane" "$title"
+    done
+    exit 0
+fi
+
+# Run by hand, the script runs itself as one captured step and shows progress and a report; --verbose, CI and a run started by
+# another validation keep the plain output. The updater page is the one mode that is meant to be looked at.
+if [[ -z ${STONEKEEP_VALIDATION_CHILD:-} && -z ${CI:-} && $mode != updater_ui ]]; then
+    # shellcheck source=_validation.sh
+    . "$root/tools/_validation.sh"
+    validation_verbose=$verbose
+    child_args=()
+    for argument in ${original_args[@]+"${original_args[@]}"}; do
+        [[ $argument == --verbose ]] || child_args+=("$argument")
+    done
+    trap validation_abort EXIT
+    trap 'exit 130' INT TERM HUP
+    validation_start 'Tests' "test.sh${original_args[*]:+ ${original_args[*]}}" 1
+    validation_step LINUX 'Tests' 3600 tests.log bash "$root/tools/test.sh" ${child_args[@]+"${child_args[@]}"}
+    code=0
+    validation_finish || code=$?
+    exit "$code"
+fi
+
 log_dir=$root/build/logs/test
 mkdir -p "$log_dir"
-index=1
-while [[ -e $log_dir/$(printf 'test_linux_%03d.log' "$index") ]]; do index=$((index + 1)); done
-log=$log_dir/$(printf 'test_linux_%03d.log' "$index")
-exec > >(tee -a "$log") 2>&1
+index=$(date +%Y%m%d_%H%M%S)
 
 build_dir=$root/build/cmake/linux-tests
-
-deps=${STONEKEEP_TEST_DEPS:-/opt/stonekeep-test}
-if [[ -x $deps/node/bin/node ]]; then export PATH=$deps/node/bin:$PATH; fi
-if [[ -z ${STONEKEEP_RESEARCH_PYTHON:-} && -x $deps/venv/bin/python ]]; then
-    export STONEKEEP_RESEARCH_PYTHON=$deps/venv/bin/python
-fi
-python=${STONEKEEP_RESEARCH_PYTHON:-python3}
-icd=$deps/mesa/share/vulkan/icd.d/lvp_icd.x86_64.json
+history=$root/build/test-history/timings.json
+icd=$sk_deps/mesa/share/vulkan/icd.d/lvp_icd.x86_64.json
 if [[ -f $icd ]]; then
     # llvmpipe's float sampling path; the 8-bit one rounds differently from any hardware.
     export VK_ICD_FILENAMES=$icd STONEKEEP_REQUIRE_GPU=1 GALLIVM_PERF=no_aos_sampling,nobrilinear,no_rho_approx
 fi
-step() { printf '\n== %s ==\n' "$*"; }
+step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
+fmt_time() { # seconds
+    local s=$1
+    if ((s >= 3600)); then printf '%dh %02dm %02ds' $((s / 3600)) $((s % 3600 / 60)) $((s % 60))
+    elif ((s >= 60)); then printf '%dm %02ds' $((s / 60)) $((s % 60))
+    else printf '%ds' "$s"; fi
+}
 
 configure() {
-    local research=()
-    if [[ -n ${STONEKEEP_RESEARCH_PYTHON:-} ]]; then research=("-DSTONEKEEP_RESEARCH_PYTHON=$STONEKEEP_RESEARCH_PYTHON"); fi
-    if [[ -f $build_dir/build.ninja ]] && grep -qs 'STONEKEEP_BUILD_TESTS:BOOL=ON' "$build_dir/CMakeCache.txt" &&
-        { ((${#research[@]} == 0)) || grep -qsF "=$STONEKEEP_RESEARCH_PYTHON" "$build_dir/CMakeCache.txt"; }; then
+    if [[ -f $build_dir/build.ninja ]] && grep -qs 'STONEKEEP_BUILD_TESTS:BOOL=ON' "$build_dir/CMakeCache.txt"; then
         echo 'CMake configuration reused'
     else
-        cmake --preset linux-clang-tests "${research[@]}"
+        cmake --preset linux-clang-tests
     fi
 }
 build() { # targets...
+    configure
     if (($#)); then
         cmake --build "$build_dir" --parallel "$jobs" --target "$@"
     else
         cmake --build --preset linux-clang-tests --parallel "$jobs"
     fi
 }
-ctest_run() { # regex
-    ctest --test-dir "$build_dir" --output-on-failure --parallel 1 --timeout 120 -R "$1"
-}
-python_tests() { # pattern
-    timeout 300 "$python" -B -m unittest discover -s "$root/tests" -p "$1" -v
-}
-worker_tests() {
-    (cd "$root/server/stonekeep-bug-reports" && timeout 120 node --test 'test/*.test.js')
-}
 finish() {
-    step 'git diff --check'
-    git -C "$root" -c core.autocrlf=input diff --check
-    printf '\n%s passed. Log: %s\n' "$1" "$log"
+    printf '\n%s passed.\n' "$1"
 }
 
+# The Python of the checks needs the packages tools/requirements.txt names.
+require_python_packages() {
+    "$python" -I -c 'import capstone, pefile' 2>/dev/null ||
+        die "$python lacks capstone or pefile. Install the development dependencies once: python3 -m pip install -r tools/requirements.txt (or run packaging/linux/test-deps.sh)"
+}
+
+research_python=${STONEKEEP_RESEARCH_PYTHON:-}
+if [[ -z $research_python && -x $root/build/research-venv/bin/python ]]; then research_python=$root/build/research-venv/bin/python; fi
+
 case $mode in
-    platform)
-        step 'Linux port'
-        configure
-        build stonekeep_platform_tests stonekeep_storage_tests stonekeep_launcher_tests stonekeep_gfx_tests \
-              stonekeep_video_pass_tests stonekeep_crash_guard_tests stonekeep_codegen_tests
-        ctest_run '^(platform|storage|launcher|gfx_scene|video_pass|crash_guard|codegen)$'
-        python_tests 'test_linux_port.py'
-        python_tests 'test_edition_matrix.py'
-        finish 'Linux port tests' ;;
-    editions)
-        step 'Editions'
-        configure
-        shared='infinite_health|damage_multiplier|melee_flow|door_unlock|noclip|save_editor|launcher|bug_report|present|platform|navigation|navigation_overlay|waypoints'
-        build stonekeep_validate stonekeep_speech_tests stonekeep_sos_tests stonekeep_l10n_tests \
-              stonekeep_objective_tests stonekeep_nav_evidence stonekeep_infinite_health_tests \
-              stonekeep_damage_multiplier_tests stonekeep_melee_flow_tests stonekeep_door_unlock_tests stonekeep_noclip_tests \
-              stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_bug_report_tests stonekeep_present_tests \
-              stonekeep_platform_tests stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_update_tests
-        work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
-        research=()
-        if [[ -n ${STONEKEEP_RESEARCH_PYTHON:-} ]]; then
-            for suite in noclip:test_noclip localization:test_localization campaign:test_gates movies:test_movie_decoders \
-                         cheats:test_unicorn; do
-                research+=(--check "${suite%%:*}=$STONEKEEP_RESEARCH_PYTHON -B -m unittest tests.${suite#*:}")
-            done
-            research+=(--check "gps_party=$STONEKEEP_RESEARCH_PYTHON -B $root/tests/party_has_retail.py $build_dir/stonekeep_objective_tests")
-        fi
-        timeout 3600 python3 -B "$root/tools/edition_matrix.py" --validate "$build_dir/stonekeep_validate" \
-            --editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json" --platform linux \
-            --check "speech=$build_dir/stonekeep_speech_tests" --check "sos_host=$build_dir/stonekeep_sos_tests" \
-            --check "l10n=$build_dir/stonekeep_l10n_tests" \
-            --check "updater=$build_dir/stonekeep_update_tests --imported-edition" \
-            --check "objectives_retail=$python -B $root/tests/objectives_retail.py" \
-            --check "gps_floors=python3 -B $root/tests/waypoint_floors.py $build_dir/stonekeep_nav_evidence" \
-            --check "gps_progression=$python -B $root/tests/objectives_progression.py $build_dir/stonekeep_objective_tests $build_dir/stonekeep_nav_evidence" \
-            --check "shared=ctest --test-dir $build_dir --output-on-failure --timeout 120 -R ^($shared)\$" "${research[@]}"
-        rmdir "$work"
-        finish 'Edition tests' ;;
-    updater)
-        step 'Updater'
-        configure
-        build stonekeep_update_tests stonekeep_update_network_tests stonekeep_download_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_updater_ui
-        ctest_run '^(update|update_network|download|launcher|l10n)$'
-        python_tests 'test_updater_ui.py'
-        finish 'Updater tests' ;;
     updater_ui)
         step 'Updater UI (manual)'
         : "${appimage:=$root/dist/Stonekeep-Recompiled-v$(tr -d '[:space:]' < "$root/VERSION")-x86_64.AppImage}"
         [[ -f $appimage ]] || die "No AppImage at $appimage: package one first or pass --appimage"
-        configure
         build stonekeep_updater_ui
-        bash "$root/tools/updater-ui-linux.sh" "$build_dir/stonekeep_updater_ui" "$appimage" "$scenario" ;;
+        bash "$root/tools/updater-ui-linux.sh" "$build_dir/stonekeep_updater_ui" "$appimage" "$scenario"
+        exit 0 ;;
     scene_parity)
         step 'Renderer pixels'
-        configure
         build stonekeep_gfx_tests stonekeep_video_pass_tests
         mkdir -p "$log_dir/scene/linux"
-        STONEKEEP_SCENE_DUMP=$log_dir/scene/linux ctest_run '^(gfx_scene|video_pass)$'
+        STONEKEEP_SCENE_DUMP=$log_dir/scene/linux ctest --test-dir "$build_dir" --output-on-failure --no-tests=error --parallel 1 --timeout 120 -R '^(gfx_scene|video_pass)$'
         if [[ -f $log_dir/scene/windows/scene.list ]]; then
-            timeout 600 python3 -B "$root/tools/scene_parity.py" "$log_dir/scene/windows" "$log_dir/scene/linux" \
+            timeout 600 "$python" -B "$root/tools/scene_parity.py" "$log_dir/scene/windows" "$log_dir/scene/linux" \
                 --out "$log_dir/scene_parity.json"
         else
             echo 'No Windows pixels to compare: run tools/test.ps1 -SceneParity first'
         fi
-        finish 'Renderer pixel tests' ;;
-    localization)
-        step 'Localization'
-        configure
-        build stonekeep_l10n_tests stonekeep_exit_text_tests stonekeep_movie_clock_tests stonekeep_objective_tests \
-              stonekeep_launcher_tests stonekeep_save_editor_tests stonekeep_platform_tests stonekeep_present_tests
-        ctest_run '^(l10n|exit_text|movie_clock|present|launcher|save_editor|objectives|platform|localization_unicorn)$'
-        finish 'Localization tests' ;;
-    navigation)
-        step 'Campaign GPS'
-        configure
-        build stonekeep_navigation_tests stonekeep_waypoint_tests stonekeep_objective_tests stonekeep_gates_tests stonekeep_nav_evidence
-        ctest_run '^(navigation|navigation_overlay|waypoints|waypoint_floors|objectives|objectives_retail|objectives_progression|objectives_party_unicorn|gates|campaign_.*_unicorn)$'
-        finish 'Campaign GPS tests' ;;
-    bug_report)
-        step 'Bug Report'
-        configure
-        build stonekeep_bug_report_tests stonekeep_launcher_tests
-        ctest_run '^(bug_report|launcher)$'
-        command -v node >/dev/null || die 'Node.js is required for the Bug Report Worker tests'
-        worker_tests
-        finish 'Bug Report tests' ;;
-    save_editor)
-        step 'Save Editor'
-        configure
-        build stonekeep_save_editor_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_objective_tests
-        ctest_run '^(save_editor|launcher|l10n|objectives|objectives_retail)$'
-        finish 'Save Editor tests' ;;
-    noclip)
-        step 'No Clip'
-        configure
-        build stonekeep_noclip_tests stonekeep_core_tests stonekeep_present_tests stonekeep_launcher_tests stonekeep_l10n_tests stonekeep_waypoint_tests
-        ctest_run '^(noclip|core|present|launcher|l10n|waypoints)$'
-        python_tests 'test_noclip.py'
-        finish 'No Clip tests' ;;
-    all)
-        step 'Python checks'
-        python_tests 'test_*.py'
-        step 'Application icon'
-        timeout 120 python3 "$root/tools/make-app-icon.py" --check
-        step 'SoundFont'
-        "$root/tools/fetch-soundfont.sh"
-        step 'CMake test targets'
-        configure
-        build
-        ctest --preset linux-clang-tests --parallel 1
-        if command -v node >/dev/null; then
-            step 'Bug Report Worker'
-            worker_tests
+        finish 'Renderer pixel tests'
+        exit 0 ;;
+    research)
+        step 'Real-data validation (only because it was asked for)'
+        mapfile -t research_targets < <("$python" -I - "$root/tools/test_groups.json" <<'PY'
+import json, sys
+research = json.load(open(sys.argv[1], encoding="utf-8"))["research"]
+seen = ["stonekeep_validate"]
+for check in research["checks"] + research["capture_checks"]:
+    for target in check.get("targets", ()):
+        if target not in seen:
+            seen.append(target)
+print("\n".join(seen))
+PY
+)
+        build "${research_targets[@]}"
+        args=(--validate "$build_dir/stonekeep_validate" --checks-from "$root/tools/test_groups.json" --build-dir "$build_dir"
+              --python "$python" --platform linux)
+        [[ -z $research_python ]] || args+=(--research-python "$research_python")
+        [[ -z $scene_captures ]] || args+=(--scene-captures "$scene_captures")
+        [[ -z $audio_blocks ]] || args+=(--audio-blocks "$audio_blocks")
+        if [[ -n $editions_root ]]; then
+            [[ -d $editions_root ]] || die "--editions is not a folder: $editions_root"
+            work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
+            args+=(--editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json")
+        else
+            [[ -d $research_game ]] || die "--research-game is not a folder: $research_game"
+            args+=(--game "$research_game" --out "$log_dir/research_linux_$index.json")
         fi
-        finish 'Tests' ;;
+        rc=0
+        timeout 14400 "$python" -B "$root/tools/edition_matrix.py" "${args[@]}" || rc=$?
+        [[ -z ${work:-} ]] || rmdir "$work" 2>/dev/null || true
+        ((rc == 0)) || die 'Real-data validation failed'
+        finish 'Real-data validation'
+        exit 0 ;;
 esac
+
+# ---- the self-contained groups
+
+if [[ $mode == focus && -z $focus ]]; then
+    focus=$("$python" -I -c 'import json,sys;print(json.load(open(sys.argv[1],encoding="utf-8"))["default_focus"])' "$root/tools/test_groups.json")
+fi
+selection=(--platform linux)
+case $mode in
+    groups) selection+=(--names "$groups_arg"); mode_name=groups ;;
+    focus) selection+=(--focus "$focus"); mode_name=$focus ;;
+    *) mode_name=$mode ;;
+esac
+parallel=0
+[[ $mode == full ]] && parallel=1
+
+g_name=() g_kind=() g_lane=() g_timing=() g_nominal=() g_tests=() g_targets=() g_modules=() g_dir=() g_command=() g_title=()
+while IFS='|' read -r name kind lane timing nominal tests targets modules dir command title; do
+    g_name+=("$name") g_kind+=("$kind") g_lane+=("$lane") g_timing+=("$timing") g_nominal+=("$nominal") g_tests+=("$tests")
+    g_targets+=("$targets") g_modules+=("$modules") g_dir+=("$dir") g_command+=("$command") g_title+=("$title")
+done < <("${groups_py[@]}" groups "${selection[@]}")
+total=${#g_name[@]}
+((total > 0)) || die 'no group selected'
+
+needs_python=0
+for kind in "${g_kind[@]}"; do [[ $kind == python || $kind == command ]] && needs_python=1; done
+((needs_python)) && require_python_packages
+
+mapfile -t scrub_names < <("${groups_py[@]}" data-environment)
+scrub=(env)
+present=()
+for name in "${scrub_names[@]}"; do
+    scrub+=(-u "$name")
+    [[ -z ${!name:-} ]] || present+=("$name")
+done
+((${#present[@]} == 0)) || printf 'Ignored by the self-contained groups: %s\n' "${present[*]}"
+
+if [[ $mode == full || $mode == full-sequential ]]; then
+    step "Building all test targets, $jobs jobs"
+    build
+else
+    mapfile -t targets < <("${groups_py[@]}" targets "${selection[@]}")
+    if ((${#targets[@]})); then
+        step "Building ${#targets[@]} test targets, $jobs jobs"
+        build "${targets[@]}"
+    fi
+fi
+build_seconds=$SECONDS
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-test.XXXXXX")
+trap 'cleanup_work' EXIT
+cleanup_work() {
+    case $work in
+        "${TMPDIR:-/tmp}"/stonekeep-test.??????) [[ -d $work && -f $work/.stonekeep-test ]] && rm -rf -- "$work" ;;
+    esac
+}
+: > "$work/.stonekeep-test"
+
+names_csv=$(IFS=,; echo "${g_name[*]}")
+declare -A est
+while IFS='|' read -r name seconds known previous; do est[$name]=${seconds%.*}; done \
+    < <("${groups_py[@]}" estimates --history "$history" --platform linux --mode "$mode_name" --names "$names_csv")
+
+run_group() { # index: runs one group, leaving its log and name.res in $work
+    local i=$1 name=${g_name[$1]} kind=${g_kind[$1]} limit rc=0 begin=$SECONDS dir=$root checks skip=
+    local -a cmd=() words=()
+    limit=$((g_nominal[i] * 6))
+    ((limit >= 300)) || limit=300
+    case $kind in
+        ctest) cmd=(ctest --test-dir "$build_dir" --output-on-failure --no-tests=error --timeout 120 --parallel 1 -R "^(${g_tests[i]//,/|})\$") ;;
+        python) IFS=, read -ra words <<<"${g_modules[i]}"; cmd=("$python" -B "$root/tools/test_groups.py" run-python "${words[@]}") ;;
+        command)
+            read -ra words <<<"${g_command[i]}"
+            for word in "${words[@]}"; do [[ $word == '{python}' ]] && cmd+=("$python") || cmd+=("$word"); done ;;
+        script) cmd=(bash "$root/${g_command[i]}") ;;
+        node)
+            if command -v node >/dev/null; then cmd=(node --test 'test/*.test.js'); dir=$root/${g_dir[i]}
+            else skip='Node.js is not installed (a documented development dependency)'; fi ;;
+        git) cmd=(git -C "$root" -c core.autocrlf=input diff --check) ;;
+    esac
+    if [[ -n $skip ]]; then
+        printf 'SKIPPED|0||%s\n' "$skip" > "$work/$name.res"
+        return
+    fi
+    (cd "$dir" && exec timeout -k 10 "$limit" "${scrub[@]}" "${cmd[@]}") > "$work/$name.log" 2>&1 || rc=$?
+    ((rc != 124)) || printf 'TIMEOUT: %s gave no result within %d s (last line: %s); the process was stopped\n' \
+        "$name" "$limit" "$(tail -n 1 "$work/$name.log")" >> "$work/$name.log"
+    checks=$(grep -aoE 'out of [0-9]+|^Ran [0-9]+ test|[0-9]+ checks' "$work/$name.log" | tail -n 1 | grep -oE '[0-9]+' || true)
+    printf '%s|%d|%s|\n' "$([[ $rc == 0 ]] && echo PASS || echo FAIL)" $((SECONDS - begin)) "$checks" > "$work/$name.res"
+    echo "$rc" > "$work/$name.rc"
+}
+
+reported=() done_count=0 failed=() skipped=()
+# A finished group, the way tools/test.ps1 prints it, then the LINUX-STEP line that a validation run or the Windows runner reads.
+report_new() {
+    local i name status secs checks reason now eta lane line pct finish_at ms
+    for ((i = 0; i < total; i++)); do
+        name=${g_name[i]}
+        [[ -z ${reported[i]:-} && -f $work/$name.res ]] || continue
+        reported[i]=1
+        done_count=$((done_count + 1))
+        IFS='|' read -r status secs checks reason < "$work/$name.res"
+        local -A lane_left=()
+        for ((j = 0; j < total; j++)); do
+            [[ -z ${reported[j]:-} ]] || continue
+            lane=${g_lane[j]}
+            ((parallel)) || lane=main
+            ((parallel && g_timing[j] == 1)) && lane=timing
+            lane_left[$lane]=$(( ${lane_left[$lane]:-0} + ${est[${g_name[j]}]:-${g_nominal[j]}} ))
+        done
+        eta=0
+        for lane in "${!lane_left[@]}"; do
+            [[ $lane == timing ]] && continue
+            if ((lane_left[$lane] > eta)); then eta=${lane_left[$lane]}; fi
+        done
+        eta=$((eta + ${lane_left[timing]:-0}))
+        now=$((SECONDS - build_seconds))
+        pct=$((done_count * 100 / total))
+        finish_at=$(date -d "+$eta seconds" +%H:%M 2>/dev/null || true)
+        line=$(printf '[%d/%d] %d%% | %s | Group %s | Total %s | ETA %s%s' "$done_count" "$total" "$pct" "$name" "$(fmt_time "${secs:-0}")" \
+            "$(fmt_time "$now")" "$(fmt_time "$eta")" "${finish_at:+ | Finish $finish_at}")
+        ms=$(( ${secs:-0} * 1000 ))
+        printf '%s\n==> Running the %s\n' "$line" "${g_title[i]}"
+        case $status in
+            PASS)
+                printf '    PASS%s\n' "${checks:+  ($checks tests)}"
+                printf 'LINUX-STEP|%s|ms=%s\n' "$name" "$ms" ;;
+            SKIPPED)
+                skipped+=("$name ($reason)")
+                printf '%s: SKIPPED (%s)\n' "$name" "$reason" ;;
+            *)
+                failed+=("$name")
+                cat "$work/$name.log"
+                printf '    FAIL: %s (exit code %s)\n' "$name" "$(cat "$work/$name.rc")"
+                printf 'LINUX-STEP|%s|FAIL|exit=%s|ms=%s\n' "$name" "$(cat "$work/$name.rc")" "$ms" ;;
+        esac
+    done
+}
+
+step "Running $total groups: $mode_name$( ((parallel)) && echo ' (lanes side by side)' || { [[ $mode == full-sequential ]] && echo ' (one after another)'; } )"
+lane_pids=()
+if ((parallel)); then
+    lanes=()
+    for ((i = 0; i < total; i++)); do
+        [[ ${g_lane[i]} != main && ${g_timing[i]} == 0 ]] && [[ " ${lanes[*]} " != *" ${g_lane[i]} "* ]] && lanes+=("${g_lane[i]}")
+    done
+    for lane in "${lanes[@]}"; do
+        ( for ((i = 0; i < total; i++)); do
+              [[ ${g_lane[i]} == "$lane" && ${g_timing[i]} == 0 ]] && run_group "$i"
+          done ) &
+        lane_pids+=($!)
+    done
+    ((${#lanes[@]})) && echo "In the background, ${#lanes[@]} lanes: ${lanes[*]}"
+    for ((i = 0; i < total; i++)); do
+        [[ ${g_lane[i]} == main && ${g_timing[i]} == 0 ]] || continue
+        run_group "$i"; report_new
+    done
+    for pid in "${lane_pids[@]}"; do
+        while kill -0 "$pid" 2>/dev/null; do sleep 0.5; report_new; done
+        wait "$pid" || true
+    done
+    report_new
+    for ((i = 0; i < total; i++)); do
+        [[ ${g_timing[i]} == 1 ]] || continue
+        run_group "$i"; report_new
+    done
+else
+    for ((i = 0; i < total; i++)); do run_group "$i"; report_new; done
+fi
+report_new
+
+# ---- the report
+
+elapsed=$((SECONDS - build_seconds))
+printf '\nTest timing\n'
+: > "$work/results.tsv"
+for ((i = 0; i < total; i++)); do
+    name=${g_name[i]}
+    IFS='|' read -r status secs checks _ < "$work/$name.res" || status=INCOMPLETE
+    printf '%-28s %-8s %8s%s\n' "$name" "$status" "$(fmt_time "${secs:-0}")" "${checks:+  $checks tests}"
+    printf '%s|%s|%s|%s\n' "$name" "$status" "${secs:-}" "${checks:-}" >> "$work/results.tsv"
+done
+printf '\nTotal execution time: %s (before the first group: configure and incremental build %s)\n' "$(fmt_time "$elapsed")" "$(fmt_time "$build_seconds")"
+printf 'Groups: %d PASS, %d FAIL, %d SKIPPED\n' $((total - ${#failed[@]} - ${#skipped[@]})) "${#failed[@]}" "${#skipped[@]}"
+printf '\nSlowest groups\n'
+sort -t'|' -k3,3nr "$work/results.tsv" | head -n 10 | while IFS='|' read -r name status secs _; do
+    [[ $status == PASS ]] && printf '  %-28s %8s\n' "$name" "$(fmt_time "${secs:-0}")"
+done
+complete=0
+((${#failed[@]} == 0)) && complete=1
+"${groups_py[@]}" record-run --history "$history" --platform linux --mode "$mode_name" --results "$work/results.tsv" \
+    --total "$elapsed" --complete "$complete" || echo 'Timing history: not saved'
+if ((${#failed[@]})); then
+    mkdir -p "$root/build/test-history/failures"
+    for name in "${failed[@]}"; do cp -f -- "$work/$name.log" "$root/build/test-history/failures/$name.log"; done
+fi
+for entry in "${skipped[@]}"; do
+    printf 'SKIPPED: %s; a skipped group did not run and is not counted as PASS\n' "$entry"
+done
+if ((${#failed[@]})); then
+    printf '\nLINUX-GATE|FAIL|%d test group(s) failed; the others ran to their end:\n' "${#failed[@]}" >&2
+    printf '  %s\n' "${failed[@]}" >&2
+    die "FAILED: ${failed[*]}"
+fi
+finish "Self-contained tests ($mode_name; only synthetic data was read; real-data checks: bash tools/test.sh --editions DIR or --research-game DIR)"

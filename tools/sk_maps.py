@@ -57,10 +57,14 @@ def default_game_dir():
 
 
 def game_exe(game):
-    """SK.EXE of a prepared edition: at the root for the GOG English folder, in PATCH as SK_V12.EXE for the others."""
+    """The official 1.2 executable whose code a prepared edition plays: SK.EXE of the GOG English folder, PATCH/SK_V12.EXE
+    where an earlier import kept it, else STONEKEEP_CODE_EXE (every edition plays that same code over its own data)."""
     for parts in (("SK.EXE",), ("PATCH", "SK_V12.EXE")):
         if os.path.isfile(os.path.join(game, *parts)):
             return os.path.join(game, *parts)
+    code = os.environ.get("STONEKEEP_CODE_EXE")
+    if code and os.path.isfile(code):
+        return code
     return os.path.join(game, "SK.EXE")
 
 

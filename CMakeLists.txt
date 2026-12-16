@@ -60,20 +60,32 @@ file(CONFIGURE OUTPUT "${STONEKEEP_TRANSLATION_LIST}" CONTENT "${STONEKEEP_TRANS
 set(STONEKEEP_TRANSLATION_SOURCE "${CMAKE_BINARY_DIR}/generated/translation_data.cpp")
 add_custom_command(OUTPUT "${STONEKEEP_TRANSLATION_SOURCE}"
     COMMAND ${CMAKE_COMMAND} -DINPUT_LIST=${STONEKEEP_TRANSLATION_LIST} -DOUTPUT=${STONEKEEP_TRANSLATION_SOURCE}
-            -DSYMBOL=kTranslationFiles -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
+            -DSYMBOL=kTranslationFiles -DNORMALIZE_EOL=ON -P "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
     DEPENDS "${STONEKEEP_TRANSLATION_LIST}" ${STONEKEEP_TRANSLATIONS} "${CMAKE_SOURCE_DIR}/src/launcher/embed_files.cmake"
     COMMENT "Embedding the translated text")
+
+add_library(stonekeep_lzma STATIC third_party/lzma/LzmaDec.c third_party/lzma/Lzma2Dec.c)
+target_include_directories(stonekeep_lzma SYSTEM PUBLIC "${CMAKE_SOURCE_DIR}/third_party/lzma")
+if(MSVC)
+    target_compile_options(stonekeep_lzma PRIVATE /w)
+else()
+    target_compile_options(stonekeep_lzma PRIVATE -w)
+endif()
 
 add_library(stonekeep_core STATIC
     "${STONEKEEP_TRANSLATION_SOURCE}"
     src/common/sk_l10n.c
+    src/core/cd_install.cpp
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
+    src/core/file_lock.cpp
+    src/core/import_media.cpp
     src/core/game_config.cpp
     src/core/game_version.cpp
     src/core/inflate.cpp
     src/core/ini.cpp
+    src/core/inno_setup.cpp
     src/core/install.cpp
     src/core/instance.cpp
     src/core/log.cpp
@@ -81,6 +93,7 @@ add_library(stonekeep_core STATIC
     src/core/paths.cpp
     src/core/process.cpp
     src/core/save_vfs.cpp
+    src/core/script_fixes.cpp
     src/core/settings.cpp
     src/core/sha256.cpp
     src/core/source_files.cpp
@@ -94,6 +107,7 @@ target_include_directories(stonekeep_core PUBLIC
     "${CMAKE_BINARY_DIR}/generated")
 target_include_directories(stonekeep_core PRIVATE "${CMAKE_SOURCE_DIR}/src/launcher")
 target_compile_definitions(stonekeep_core PRIVATE _CRT_SECURE_NO_WARNINGS)
+target_link_libraries(stonekeep_core PRIVATE stonekeep_lzma)
 if(WIN32)
     target_link_libraries(stonekeep_core PUBLIC shell32 ole32)
 else()
@@ -457,6 +471,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
         src/launcher/save_edit.cpp
         src/launcher/save_editor_page.cpp
         src/launcher/save_game.cpp
+        src/launcher/save_import.cpp
         src/launcher/settings_store.cpp
         "${STONEKEEP_PAGE_ICON_SOURCE}"
         "${STONEKEEP_HEADER_ART_SOURCE}")
@@ -477,7 +492,7 @@ if(STONEKEEP_BUILD_GAME OR STONEKEEP_BUILD_TESTS)
                                 src/launcher/bug_report_page.cpp src/launcher/http_post.cpp src/launcher/json_lite.cpp
                                 src/launcher/log_scrubber.cpp src/launcher/my_reports_page.cpp src/launcher/report_history.cpp
                                 src/launcher/save_backup.cpp src/launcher/save_edit.cpp src/launcher/save_editor_page.cpp
-                                src/launcher/save_game.cpp
+                                src/launcher/save_game.cpp src/launcher/save_import.cpp
                                 PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 endif()
 
@@ -523,7 +538,8 @@ if(STONEKEEP_BUILD_TESTS)
     add_test(NAME media COMMAND stonekeep_media_tests)
 
     add_executable(stonekeep_retail_tests tests/retail_tests.cpp)
-    target_link_libraries(stonekeep_retail_tests PRIVATE stonekeep_core)
+    target_link_libraries(stonekeep_retail_tests PRIVATE stonekeep_core stonekeep_miniz)
+    target_compile_definitions(stonekeep_retail_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_retail_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME retail COMMAND stonekeep_retail_tests)
 
@@ -605,13 +621,13 @@ if(STONEKEEP_BUILD_TESTS)
     endif()
     set_tests_properties(update update_network download PROPERTIES TIMEOUT 120)
 
-    # The compass, the minimap and the navigation source, headless (real captures with STONEKEEP_SCENE_CAPTURES).
+    # The compass, the minimap and the navigation source, headless.
     add_executable(stonekeep_navigation_tests tests/navigation_tests.c)
     target_link_libraries(stonekeep_navigation_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_navigation_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME navigation COMMAND stonekeep_navigation_tests)
 
-    # Waypoints, routes and the map panel, headless (level01a from STONEKEEP_SCENE_CAPTURES when it is set).
+    # Waypoints, routes and the map panel, headless.
     add_executable(stonekeep_waypoint_tests tests/waypoint_tests.c)
     target_link_libraries(stonekeep_waypoint_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_waypoint_tests PRIVATE ${STONEKEEP_WARNINGS})
@@ -629,45 +645,6 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_gates_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME gates COMMAND stonekeep_gates_tests)
     find_package(Python3 COMPONENTS Interpreter QUIET)
-    if(STONEKEEP_RESEARCH_PYTHON)
-        set(stonekeep_research_python "${STONEKEEP_RESEARCH_PYTHON}")
-    elseif(WIN32)
-        set(stonekeep_research_python "${CMAKE_SOURCE_DIR}/build/research-venv/Scripts/python.exe")
-    else()
-        set(stonekeep_research_python "${CMAKE_SOURCE_DIR}/build/research-venv/bin/python")
-    endif()
-    # The scripts that read SK.EXE need the research environment's packages for some of their checks.
-    set(stonekeep_game_python "${Python3_EXECUTABLE}")
-    if(EXISTS "${stonekeep_research_python}")
-        set(stonekeep_game_python "${stonekeep_research_python}")
-    endif()
-    if(Python3_Interpreter_FOUND)
-        # The objective table against the installed game's files (skipped without it).
-        add_test(NAME objectives_retail COMMAND "${stonekeep_game_python}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_retail.py")
-    endif()
-    if(EXISTS "${stonekeep_research_python}")
-        add_test(NAME campaign_transitions_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.CampaignTransitionTests)
-        add_test(NAME campaign_early_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.EarlyCampaignTests)
-        add_test(NAME campaign_prerequisites_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.CampaignPrerequisiteTests)
-        add_test(NAME campaign_portcullis_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
-                 tests.test_gates.PalaceTransitionTests.test_wolf_button_and_portcullis_safe_window)
-        add_test(NAME campaign_palace_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
-                 tests.test_gates.PalaceTransitionTests.test_earlier_palace_locks_and_eagle_key_fire
-                 tests.test_gates.PalaceTransitionTests.test_orb_levitation_and_palace_portal
-                 tests.test_gates.PalaceTransitionTests.test_palace_portal_commits_the_destination_floor_and_position
-                 tests.test_gates.PalaceTransitionTests.test_palace_symbols_marif_and_tower_stairs)
-        add_test(NAME campaign_palace_returns_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest
-                 tests.test_gates.PalaceTransitionTests.test_tower_gatekeeper_requires_seven_orbs_and_two_correct_answers
-                 tests.test_gates.PalaceTransitionTests.test_palace_return_portals
-                 tests.test_gates.PalaceTransitionTests.test_azrael_comes_from_the_red_eye
-                 tests.test_gates.PalaceTransitionTests.test_palace_key_turns_only_the_matching_lock)
-        add_test(NAME campaign_finale_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_gates.FinaleTransitionTests)
-        add_test(NAME localization_unicorn COMMAND "${stonekeep_research_python}" -B -m unittest tests.test_localization)
-        set_tests_properties(localization_unicorn PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 120)
-        set_tests_properties(campaign_transitions_unicorn campaign_early_unicorn campaign_palace_unicorn campaign_finale_unicorn
-                             campaign_prerequisites_unicorn campaign_portcullis_unicorn campaign_palace_returns_unicorn
-                             PROPERTIES WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}" TIMEOUT 30)
-    endif()
 
     # The compass and the minimap drawn by the real overlay on a device with no window: over a capture, or checked
     # pixel by pixel over a level of its own (--self-test).
@@ -676,21 +653,6 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_nav_evidence PRIVATE stonekeep_present)
     target_compile_options(stonekeep_nav_evidence PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME navigation_overlay COMMAND stonekeep_nav_evidence --self-test)
-    # Routes on two more real floors decoded from the installed game (skipped without it).
-    find_package(Python3 COMPONENTS Interpreter QUIET)
-    if(Python3_Interpreter_FOUND)
-        add_test(NAME waypoint_floors COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/waypoint_floors.py"
-                                              $<TARGET_FILE:stonekeep_nav_evidence>)
-        # The campaign replayed on the real level01a and level01, and every objective's goal and route (skipped without it).
-        add_test(NAME objectives_progression COMMAND "${stonekeep_game_python}" -B "${CMAKE_SOURCE_DIR}/tests/objectives_progression.py"
-                                                     $<TARGET_FILE:stonekeep_objective_tests> $<TARGET_FILE:stonekeep_nav_evidence>)
-    endif()
-    if(EXISTS "${stonekeep_research_python}")
-        # The port's party_has against SK.EXE's answers (skipped without the installed game).
-        add_test(NAME objectives_party_unicorn COMMAND "${stonekeep_research_python}" -B "${CMAKE_SOURCE_DIR}/tests/party_has_retail.py"
-                                                       $<TARGET_FILE:stonekeep_objective_tests>)
-        set_tests_properties(objectives_party_unicorn PROPERTIES TIMEOUT 120)
-    endif()
 
     # Direct3D 11 only: the movie and scene evidence tools.
     if(WIN32)

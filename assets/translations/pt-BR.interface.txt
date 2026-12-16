@@ -256,6 +256,8 @@ Enter or double click imports the highlighted one. Controller: D-pad to move, A 
 Original v%s, runs as v%s	Original v%s, executa como v%s
 Ready to import	Pronto para importar
 ; the official 1.2 patch from %s is added	; o patch oficial 1.2 de %s é adicionado
+; the 1.2 script fixes are made from its own files	; as correções de script 1.2 são feitas a partir dos próprios arquivos
+; the hard-disk files are made from the CD, as its installer makes them	; os arquivos do disco rígido são criados a partir do CD, como o instalador dele faz
 ; the CD is read from %s	; o CD é lido de %s
 Close	Fechar
 Settings	Configurações
@@ -287,44 +289,6 @@ Compass::S	S
 Compass::SW	SO
 Compass::W	O
 Compass::NW	NO
-Thera will try and keep the Shadows at bay until you return.	Thera tentará manter as Sombras distantes até a próxima vez.
-The Shadowking awaits your next attempt...	O Rei das Sombras aguarda seu retorno...
-Even the bravest of heroes must rest sometime.	Mesmo os mais bravos heróis precisam repousar.
-Your soul is chilled at the thought of facing more creatures of Shadow.	Sua alma treme ao pensar em enfrentar mais criaturas das Sombras.
-If you don't return to Stonekeep, Thera will never be freed!	Se você não retornar a Stonekeep, Thera nunca será libertada!
-And thus ends this part of the Stonekeep legend.	E aqui termina esta parte da lenda de Stonekeep.
-The Shadowking has been banished, and the restoration of Stonekeep	O Reino das Sombras foi destruído, e começa a restauração de
-begins.  It will not be an easy road, and there are still other	Stonekeep.  Não será fácil, mas restam outras estórias
-stories to be told.  The Stonekeep tale is not yet done...	a serem contadas e a lenda de Stonekeep não terminou...
-Thank you for playing!	Obrigado por jogar!
-ERROR:  Cannot find CONFIG file.  Please run SETUP.	ERRO: arquivo CONFIG não encontrado. Execute o SETUP.
-Error in writing %s	Erro ao gravar %s
-Error in reading %s	Erro ao ler %s
-Cannot locate %s on the CD.  Retry? (Y/N)	Não foi possível localizar %s no CD. Tentar novamente? (S/N)
-Error writing %s.  Retry? (Y/N)	Erro ao gravar %s. Tentar novamente? (S/N)
-Error reading %s.  Retry? (Y/N)	Erro ao ler %s. Tentar novamente? (S/N)
-Too many open files.	Arquivos abertos demais.
-Can't determine CDROM location.	Não foi possível localizar o CD-ROM.
-ERROR:  Could not read font file	ERRO: não foi possível ler o arquivo de fontes
-ERROR:  Cannot open file %s.  Retry? (Y/N)	ERRO: não foi possível abrir %s. Tentar novamente? (S/N)
-ERROR:  Cannot read from file.  Retry? (Y/N)	ERRO: não foi possível ler o arquivo. Tentar novamente? (S/N)
-Unable to save game.	Não foi possível salvar o jogo.
-ERROR:  Cannot write to file.  Retry? (Y/N)	ERRO: não foi possível gravar no arquivo. Tentar novamente? (S/N)
-Error during digital audio initialization.	Erro durante a inicialização do áudio digital.
-Stonekeep DPMI memory error %d.	Erro de memória DPMI do Stonekeep: %d.
-Stonekeep requires a VGA or Super VGA card.	Stonekeep requer uma placa VGA ou Super VGA.
-Stonekeep internal error.	Erro interno do Stonekeep.
-Stonekeep requires an additional %ld bytes of hard disk space.	Stonekeep requer mais %ld bytes de espaço no disco rígido.
-OUT OF MEMORY allocating: %s (%d bytes)	SEM MEMORIA ao alocar: %s (%d bytes)
-Error in movie allocation	Erro na alocação do filme
-Movie %s unavailable	Filme %s indisponível
-Error in soundcard initialization.  Aborting...	Erro na inicialização da placa de som. Abortando...
-Stonekeep requires a mouse.	Stonekeep requer um mouse.
-Sound heap initialization failure	Falha na inicialização da memória de som
-HMI midi system failure	Falha no sistema MIDI HMI
-Unable to load instrument data for FM music.	Não foi possível carregar os dados de instrumentos da música FM.
-Unable to load drum data for FM music.	Não foi possível carregar os dados de bateria da música FM.
-Internal error allocating low memory	Erro interno ao alocar a memória baixa
 Checking for updates	Procurando atualizações
 Update available	Atualização disponível
 Downloading update	Baixando atualização
@@ -355,8 +319,11 @@ Downloading update %d%%	Baixando atualização %d%%
 Version %s is ready. The launcher will restart.	Versão %s pronta. O launcher será reiniciado.
 Phrase::A Stonekeep demo or sample, not the full game.	Uma demo ou amostra do Stonekeep, não o jogo completo.
 Phrase::Executable found, but no supported release uses it: 	Executável encontrado, mas nenhuma versão suportada o usa: 
-Phrase::The official 1.2 patch files are missing: 	Os arquivos do patch oficial 1.2 estão faltando: 
-Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Coloque o SK_P12.ZIP da Interplay na pasta selecionada e selecione-a novamente, ou importe a versão da GOG.com.
+Phrase::The 1.2 script fixes cannot be made from this installation: 	As correções de script 1.2 não podem ser feitas a partir desta instalação:\s
+Phrase::the 1.2 script fixes cannot be made from this installation: 	as correções de script 1.2 não podem ser feitas a partir desta instalação:\s
+Phrase::. Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.	. Coloque o patch 1.2 da Interplay (SK_P12.ZIP) na pasta selecionada e remova qualquer outra cópia em PATCH.
+Phrase:: is a revision this program does not know (SHA-256 	 é uma revisão que este programa não conhece (SHA-256\s
+Phrase:: is not the official 1.2 script	 não é o script oficial 1.2
 Phrase::. The CD data was not found in 	. Os dados do CD não foram encontrados em 
 Phrase::, and none of the 	, e nenhuma das 
 Phrase:: disc image(s) in the selection holds this edition's CD	 imagem(ns) de disco da seleção contém o CD desta edição
@@ -364,7 +331,7 @@ Phrase::: the DOSBox configuration mounts the CD as 	: a configuração do DOSBo
 Phrase::, which is not in the folder	, que não está na pasta
 Phrase::Found 	Encontrado: 
 Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 fora de uma pasta PATCH dentro da seleção. Selecione a pasta que contém PATCH, DATA e CD.
-Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Arquivos do jogo sem executável do Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE).
+Phrase::Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).	Arquivos do jogo sem executável do Stonekeep (SK.EXE, CD\\DATA\\SK.EXE ou PATCH\\SK_V12.EXE).
 Phrase::Patch missing	Patch ausente
 Phrase::Not supported	Não suportado
 Phrase::No executable	Sem executável
@@ -398,13 +365,21 @@ Phrase::the imported files failed validation: 	os arquivos importados falharam n
 Phrase::refusing to replace an unsafe backup path	recusando substituir um caminho de backup inseguro
 Phrase::cannot replace the existing installation: 	não foi possível substituir a instalação existente: 
 Phrase::cannot commit the installation: 	não foi possível concluir a instalação: 
+Phrase::Close any program that is using the game folder and try again. Your current installation was kept.	Feche qualquer programa que esteja usando a pasta do jogo e tente novamente. Sua instalação atual foi mantida.
+Phrase::Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.	Não foi possível restaurar automaticamente a instalação anterior; ela foi mantida na pasta com o mesmo nome terminada em .old.
+Phrase::cannot restore the installation of an interrupted import:	não foi possível restaurar a instalação de uma importação interrompida:
+Phrase::cannot remove the backup of an earlier import.	não foi possível remover o backup de uma importação anterior.
+Phrase::The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.	Não foi possível verificar a instalação atual; por isso o backup de uma importação anterior foi mantido na pasta com o mesmo nome terminada em .old.
+Phrase::Another import or reinstallation is running. Wait for it to finish, then try again.	Outra importação ou reinstalação está em andamento. Aguarde o término e tente novamente.
+Phrase::The import cannot be started because its lock could not be taken. Check that the game folder can be written to.	Não foi possível iniciar a importação porque a trava não pôde ser obtida. Verifique se a pasta do jogo pode ser gravada.
+Phrase::The game is running. Close it before importing.	O jogo está em execução. Feche-o antes de importar.
 Phrase::unsupported Stonekeep executable (SHA-256 	executável do Stonekeep não suportado (SHA-256 
 Phrase::the selected folder does not exist	a pasta selecionada não existe
 Phrase::different from the release: 	diferente da versão: 
 Phrase::a required file does not match the release: 	um arquivo obrigatório não corresponde à versão: 
 Phrase::the installation is incomplete: 	a instalação está incompleta: 
 Phrase::executable is supported, but the data matches none of the releases that use it (	executável é suportado, mas os dados não correspondem a nenhuma das versões que o usam (
-Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	nenhum executável do Stonekeep (SK.EXE ou PATCH\\SK_V12.EXE) em 
+Phrase::no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in 	nenhum executável do Stonekeep (SK.EXE, CD\\DATA\\SK.EXE ou PATCH\\SK_V12.EXE) em\s
 Phrase::the installed version does not match its manifest	a versão instalada não corresponde ao seu manifesto
 Bug Report	Relatar problema
 Report a problem and send it with one game log.	Relate um problema e envie com um log do jogo.
@@ -570,7 +545,7 @@ Close Stonekeep to apply changes or restore a backup.	Feche o Stonekeep para apl
 No game imported	Nenhum jogo importado
 Import the game on the Play page. Its saves appear here after you save in the game.	Importe o jogo na página Jogar. Os saves aparecem aqui depois que você salvar no jogo.
 No saves yet	Nenhum save ainda
-Save a game in Stonekeep, then come back to edit it.	Salve um jogo no Stonekeep e volte para editá-lo.
+Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.	Salve um jogo no Stonekeep, ou importe um save de uma instalação original, e volte para editá-lo.
 This save cannot be edited	Este save não pode ser editado
 The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	O arquivo não é um save que o editor reconhece, por isso nada pode ser alterado. Restaurar backup continua disponível.
 You have unsaved changes. Apply them, discard them, or cancel.	Você tem alterações não salvas. Aplique, descarte ou cancele.
@@ -603,6 +578,27 @@ The whole slot is backed up first. Keep the game closed.	O slot inteiro recebe u
 Restore a backup of this save slot	Restaurar um backup deste slot
 No backups of this slot yet. The Save Editor makes one before every change it writes.	Ainda não há backups deste slot. O editor faz um antes de cada alteração que grava.
 Damaged backup	Backup danificado
+This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.	Este espaço foi salvo pelo executável de uma versão localizada (save versão 1.3). O jogo aqui carrega saves da versão 1.05, que guardam os mesmos dados na mesma estrutura. Converter para 1.05 altera apenas os bytes de versão, depois de fazer backup do espaço.
+Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.	Copia um save da pasta SAVEGAME de uma instalação original para um espaço desta edição. Os arquivos originais são apenas lidos; um save de um executável 1.3 é convertido para 1.05.
+Before a conversion	Antes de uma conversão
+Before an import	Antes de uma importação
+Could not convert the save. The log has the reason.	Não foi possível converter o save. O log tem o motivo.
+Save converted to version 1.05. The slot was backed up first.	Save convertido para a versão 1.05. Foi feito backup do espaço antes.
+Close the game before importing a save.	Feche o jogo antes de importar um save.
+That save is already this slot.	Esse save já é este espaço.
+Could not import the save. The log has the reason.	Não foi possível importar o save. O log tem o motivo.
+Save imported. The slot it replaced was backed up first.	Save importado. Foi feito backup do espaço substituído antes.
+Save version	Versão do save
+Saved by another version of the game	Salvo por outra versão do jogo
+Convert to 1.05	Converter para 1.05
+Original saves	Saves originais
+Import Save...	Importar save...
+Select a SAVEGAME folder or a save slot	Selecione uma pasta SAVEGAME ou um espaço de save
+Import a save from another installation	Importar um save de outra instalação
+No Stonekeep saves were found in this folder.	Nenhum save de Stonekeep foi encontrado nesta pasta.
+Into	Para
+empty	vazio
+A save already in that slot is backed up first. Keep the game closed.	Um save que já esteja nesse espaço é copiado para backup antes. Mantenha o jogo fechado.
 Replace this save slot with the selected backup? The current slot is backed up first.	Substituir este slot pelo backup selecionado? O slot atual recebe um backup antes.
 Restore	Restaurar
 Strength	Força
@@ -771,3 +767,84 @@ Phrase::The request could not be prepared.	Não foi possível preparar a solicit
 Phrase::The request headers are not valid.	Os cabeçalhos da solicitação não são válidos.
 Phrase::The request is not valid.	A solicitação não é válida.
 Phrase::curl is needed to download. Install it with your package manager.	O curl é necessário para baixar. Instale-o com o gerenciador de pacotes.
+Import Game File	Importar arquivo do jogo
+Import Game Folder	Importar pasta do jogo
+No matching files or folders here.	Nenhum arquivo ou pasta compatível aqui.
+Choose the file. Controller: D-pad to move, A to choose, B to cancel.	Escolha o arquivo. Controle: direcional para mover, A para escolher, B para cancelar.
+Reading game files...	Lendo arquivos do jogo...
+The source cannot be imported	Não é possível importar a origem
+The source could not be searched	Não foi possível pesquisar na origem
+Select your Stonekeep game file	Selecione o arquivo do jogo Stonekeep
+Stonekeep game files	Arquivos do jogo Stonekeep
+Russian	Russo
+Unofficial repack	Repack não oficial
+Unverified	Não verificado
+Phrase::Cannot replace game files inside an original installation.	Não é possível substituir arquivos dentro de uma instalação original.
+Phrase::Invalid CUE file. Select the data BIN or its matching CUE.	CUE inválido. Selecione o BIN de dados ou o CUE correspondente.
+Phrase::Missing or unsafe CUE companion:	Arquivo do CUE ausente ou inseguro:
+Phrase::duplicate disc path	caminho duplicado no disco
+Phrase::Cannot import a linked disc image.	Não é possível importar uma imagem por link.
+Phrase::Select the original game files instead of a link.	Selecione os arquivos originais do jogo em vez de um link.
+Phrase::Select an ISO, BIN, CUE or ZIP file.	Selecione um arquivo ISO, BIN, CUE ou ZIP.
+Phrase::No complete Stonekeep installation or CD was found in the ZIP.	O ZIP não contém uma instalação completa nem um CD de Stonekeep.
+Phrase::This image does not contain a Stonekeep CD.	Esta imagem não contém um CD de Stonekeep.
+Phrase::Cannot read the selected game file. Check available memory and disk space.	Não foi possível ler o arquivo selecionado. Verifique a memória e o espaço em disco.
+Phrase::Cannot create a private temporary folder for import.	Não foi possível criar uma pasta temporária privada para importar.
+Phrase::Cannot read ZIP or archive exceeds 1 GiB.	Não foi possível ler o ZIP ou ele excede 1 GiB.
+Phrase::Cannot read ZIP file.	Não foi possível ler o ZIP.
+Phrase::Unsafe or conflicting ZIP path.	Caminho inseguro ou conflitante no ZIP.
+Phrase::Cannot write the temporary game files. Check free disk space.	Não foi possível gravar os arquivos temporários do jogo. Verifique o espaço livre.
+Phrase::Unrecognized or damaged Stonekeep installer disc.	Disco de instalação de Stonekeep desconhecido ou danificado.
+Phrase::Cannot unpack DATA.RES. Check the disc and free disk space.	Não foi possível descompactar DATA.RES. Verifique o disco e o espaço livre.
+Phrase:: is not an ISO 9660 disc image	 não é uma imagem ISO 9660
+Phrase::the disc image named by	a imagem indicada por
+Phrase:: was not found	 não foi encontrada
+Phrase::the directory of	o diretório de
+Phrase:: is damaged	 está danificado
+Phrase::not a zip archive	não é um arquivo ZIP
+Phrase::invalid or unsupported zip directory	diretório ZIP inválido ou incompatível
+Phrase::damaged zip directory	diretório ZIP danificado
+Phrase::zip64 archives are not supported	arquivos ZIP64 não são compatíveis
+Phrase::unsafe zip link	link inseguro no ZIP
+Phrase::encrypted or unsupported zip entry	entrada ZIP criptografada ou incompatível
+Phrase::damaged zip entry	entrada ZIP danificada
+Phrase::unsafe zip path	caminho inseguro no ZIP
+Phrase::duplicate zip path	caminho duplicado no ZIP
+Phrase::zip contents are too large	conteúdo do ZIP grande demais
+Phrase::damaged zip folder	pasta ZIP danificada
+Phrase::cannot inflate	não foi possível descompactar
+Phrase::unsupported compression method	método de compressão incompatível
+Phrase::checksum mismatch	soma de verificação incorreta
+Phrase::The source could not be searched	Não foi possível pesquisar na origem
+Phrase::It is not a supported Stonekeep installation	Não é uma instalação compatível de Stonekeep
+Import your original Stonekeep installation, CD image, ZIP archive or GOG.com installer. Reinstalling preserves your saves and settings.	Importe sua instalação original de Stonekeep, imagem de CD, arquivo ZIP ou instalador da GOG.com. Reinstalar preserva seus saves e configurações.
+ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder	ISO, BIN, CUE, ZIP, instalador da GOG.com (EXE) ou a pasta do jogo
+Supported file formats	Formatos de arquivo suportados
+Import Game File or Folder...	Importar arquivo ou pasta do jogo...
+Import cancelled	Importação cancelada
+Selected: %s	Selecionado: %s
+The selection cannot be imported	A seleção não pode ser importada
+Demos are not supported	Demos não são suportadas
+The game files are incomplete	Os arquivos do jogo estão incompletos
+Unknown Stonekeep version	Versão de Stonekeep desconhecida
+Successfully imported %s	Importado com sucesso: %s
+Successfully reinstalled %s	Reinstalado com sucesso: %s
+Your saves and settings were kept.	Seus saves e configurações foram preservados.
+It was added to Game version and selected.	Ela foi adicionada a Versão do jogo e selecionada.
+Phrase::Select an ISO, BIN, CUE or ZIP file, a GOG.com installer (EXE) or the game folder.	Selecione um arquivo ISO, BIN, CUE ou ZIP, um instalador da GOG.com (EXE) ou a pasta do jogo.
+Phrase::This program is not a Stonekeep installer. Select the game's GOG.com installer, a CD image, a ZIP file or the game folder.	Este programa não é um instalador de Stonekeep. Selecione o instalador da GOG.com do jogo, uma imagem de CD, um arquivo ZIP ou a pasta do jogo.
+Phrase::This image does not contain a Stonekeep CD or installer.	Esta imagem não contém um CD nem um instalador de Stonekeep.
+Phrase::The installer does not contain Stonekeep.	O instalador não contém Stonekeep.
+Phrase::The installer's game files are too large to unpack.	Os arquivos do jogo do instalador são grandes demais para extrair.
+Phrase::The installer's setup data is damaged.	Os dados de instalação do instalador estão danificados.
+Phrase::This installer uses an Inno Setup version that cannot be read. Install the game with it, then import the installed folder.	Este instalador usa uma versão do Inno Setup que não pode ser lida. Instale o jogo com ele e depois importe a pasta instalada.
+Phrase::This installer is password protected and cannot be imported.	Este instalador é protegido por senha e não pode ser importado.
+Phrase::This installer uses a compression method that cannot be read. Install the game with it, then import the installed folder.	Este instalador usa um método de compressão que não pode ser lido. Instale o jogo com ele e depois importe a pasta instalada.
+Phrase::The installer's data is damaged.	Os dados do instalador estão danificados.
+Phrase::the installer's data is damaged.	os dados do instalador estão danificados.
+Phrase::Unsafe or conflicting path in the installer:	Caminho inseguro ou conflitante no instalador:
+Phrase::The installer's data file	O arquivo de dados do instalador
+Phrase:: is missing or damaged. Keep it next to	 está ausente ou danificado. Mantenha-o ao lado de
+Phrase:: is missing or damaged.	 está ausente ou danificado.
+Phrase::The installer holds several versions of	O instalador contém várias versões de
+Phrase:: and cannot be imported.	 e não pode ser importado.

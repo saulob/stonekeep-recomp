@@ -67,7 +67,7 @@
   },
   {
    "id": "editions",
-   "name": "Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (ISO or BIN/CUE) with the official patch 1.2",
+   "name": "Supported editions: GOG English, French, German, Brazilian Portuguese; retail CD (installed copy with its ISO, BIN/CUE or CD folder), with or without the official patch 1.2; every edition's CD alone (ISO, BIN/CUE or folder), without an installation",
    "scope": "global",
    "shared": [
     {
@@ -84,39 +84,64 @@
      "suite": "media",
      "file": "tests/media_tests.cpp",
      "pattern": "TestOfficialPatch"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestRetailWithoutPatch"
+    },
+    {
+     "suite": "discovery",
+     "file": "tests/discovery_tests.cpp",
+     "pattern": "TestLocalizedOwnExecutable"
+    },
+    {
+     "suite": "core",
+     "file": "tests/core_tests.cpp",
+     "pattern": "FindScriptFix"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestCdAlone"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestInstallerFiles"
     }
    ],
    "windows": {
     "status": "HEADLESS PASS",
     "evidence": [],
-    "reason": "All six real sources (4 GOG, 2 retail) import into isolated folders, validate as their edition and give a SHA-256 manifest; the originals were compared before and after.",
     "implementation": [
      "config/game_versions.ini",
-     "src/core/install.cpp"
+     "src/core/install.cpp",
+     "src/core/script_fixes.cpp",
+     "src/core/cd_install.cpp",
+     "src/core/source_files.cpp",
+     "src/core/discovery.cpp"
     ],
     "run": [
-     "win-ctest",
-     "win-editions-import",
-     "win-editions-full",
-     "win-final-suite",
-     "win-review-editions"
+     "win-compat-suite",
+     "win-compat-editions"
     ]
    },
    "linux": {
     "status": "HEADLESS PASS",
     "evidence": [],
-    "reason": "All six real sources import with manifests equal to Windows' and pass the same 13 checks each.",
     "implementation": [
      "config/game_versions.ini",
-     "src/core/install.cpp"
+     "src/core/install.cpp",
+     "src/core/script_fixes.cpp",
+     "src/core/cd_install.cpp",
+     "src/core/source_files.cpp",
+     "src/core/discovery.cpp"
     ],
     "run": [
-     "lin-ctest",
-     "lin-editions-import",
-     "lin-editions-full",
-     "lin-final-suite",
-     "lin-review-editions"
-    ]
+     "lin-compat-editions"
+    ],
+    "reason": "The full Linux suite has not been run since the importer changed."
    }
   },
   {
@@ -143,27 +168,20 @@
      "src/core/discovery.cpp"
     ],
     "run": [
-     "win-ctest",
-     "win-editions-import",
-     "win-editions-full",
-     "win-final-suite",
-     "win-review-editions"
+     "win-compat-suite",
+     "win-compat-editions"
     ]
    },
    "linux": {
     "status": "HEADLESS PASS",
     "evidence": [],
-    "reason": "Folder, ISO and BIN/CUE plus SK_P12.ZIP imports run on Linux; the German GOG tree keeps lower-case names and is read case-insensitively. A POSIX path of non-ASCII characters keeps all its bytes (TestUtf8PathsRoundTrip).",
     "implementation": [
      "src/core/paths.cpp",
      "src/runtime/main.cpp"
     ],
     "run": [
-     "lin-ctest",
-     "lin-editions-import",
-     "lin-editions-full",
-     "lin-final-suite",
-     "lin-review-editions"
+     "lin-update-suite",
+     "lin-compat-editions"
     ]
    }
   },
@@ -541,38 +559,51 @@
   },
   {
    "id": "save-editor",
-   "name": "Save Editor page: attributes, skills, floor, backups",
+   "name": "Save Editor page: attributes, skills, floor, backups, 1.3 saves converted to 1.05, import from an original installation",
    "scope": "global",
    "shared": [
     {
      "suite": "save_editor",
      "file": "tests/save_editor_tests.cpp",
      "pattern": "TestAttributeEdits"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "TestConvertSlot"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "TestImportFromOriginalInstallation"
     }
    ],
    "windows": {
     "status": "HEADLESS PASS",
     "evidence": [],
     "implementation": [
-     "src/launcher/save_editor_page.cpp"
+     "src/launcher/save_editor_page.cpp",
+     "src/launcher/save_import.cpp",
+     "src/launcher/save_game.cpp",
+     "src/launcher/save_backup.cpp"
     ],
     "run": [
-     "win-ctest",
-     "win-final-suite",
-     "win-editions-full"
-    ]
+     "win-compat-suite",
+     "win-compat-editions"
+    ],
+    "reason": "No real 1.3 save exists, and no converted save has been loaded in the running game on either platform."
    },
    "linux": {
     "status": "HEADLESS PASS",
     "evidence": [],
-    "reason": "The save_editor suite passes on Linux; the launcher page was not opened.",
     "implementation": [
-     "src/launcher/save_editor_page.cpp"
+     "src/launcher/save_editor_page.cpp",
+     "src/launcher/save_import.cpp",
+     "src/launcher/save_game.cpp",
+     "src/launcher/save_backup.cpp"
     ],
     "run": [
-     "lin-ctest",
-     "lin-editions-full",
-     "lin-final-suite"
+     "lin-compat-editions"
     ]
    }
   },
@@ -777,30 +808,20 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "assets/translations/pt-BR.interface.txt"
     ],
-    "run": [
-     "win-ctest",
-     "win-editions-unicorn",
-     "win-final-suite",
-     "win-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "l10n, the translation tests and localization_unicorn pass, on every edition's real files.",
     "implementation": [
      "assets/translations/pt-BR.interface.txt"
     ],
-    "run": [
-     "lin-ctest",
-     "lin-final-suite",
-     "lin-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
    }
   },
   {
@@ -1126,6 +1147,214 @@
      "lin-ctest"
     ]
    }
+  },
+  {
+   "id": "direct-import",
+   "name": "Play page file and folder selection, ISO, BIN, CUE and ZIP staging",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestDirectMedia"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestSwapFailures"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestConsecutiveImports"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestPreinstalledArchive"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestGameFilePicker"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/install.cpp",
+     "src/launcher/folder_browser.cpp"
+    ],
+    "reason": "New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/install.cpp",
+     "src/launcher/folder_browser.cpp"
+    ],
+    "reason": "New native tests await compilation. Check keyboard, mouse and controller at 100%, 150% and 225%."
+   }
+  },
+  {
+   "id": "installer-import",
+   "name": "GOG.com installers read without running them (Inno Setup 5.5/5.6, Galaxy parts, slices, CD image inside)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestInnoInstallers"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestPlayPageShowsImportOutcomes"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/inno_setup.cpp",
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/disc_image.cpp",
+     "third_party/lzma/Lzma2Dec.c"
+    ],
+    "reason": "New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/inno_setup.cpp",
+     "src/core/import_media.cpp",
+     "src/core/discovery.cpp",
+     "src/core/disc_image.cpp",
+     "third_party/lzma/Lzma2Dec.c"
+    ],
+    "reason": "New native tests await compilation. The real GOG.com installers (din-stonekeepgogwin.iso, ik-skeep BIN/CUE, the loose setup files) need tools/edition_matrix.py."
+   }
+  },
+  {
+   "id": "repack-media",
+   "name": "Russian edition detection and separate saves",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "changed soundtrack"
+    },
+    {
+     "suite": "save_editor",
+     "file": "tests/save_editor_tests.cpp",
+     "pattern": "repack_slot"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "config/game_versions.ini",
+     "src/core/game_version.cpp"
+    ],
+    "reason": "Static media comparison only. Repack import, save round-trip and audio language need verification."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/import_media.cpp",
+     "config/game_versions.ini",
+     "src/core/game_version.cpp"
+    ],
+    "reason": "Static media comparison only. Repack import, save round-trip and audio language need verification."
+   }
+  },
+  {
+   "id": "interface-language",
+   "name": "Interface in English or Brazilian Portuguese, following the game text",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "l10n",
+     "file": "tests/l10n_tests.cpp",
+     "pattern": "InterfaceLanguageFor"
+    },
+    {
+     "suite": "tests/test_supported_languages.py",
+     "file": "tests/test_supported_languages.py",
+     "pattern": "test_interface_language_follows_game_text"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "assets/translations/en.interface.txt",
+     "src/core/ui_text.cpp",
+     "src/runtime/objective_policy.c",
+     "src/runtime/overlay_panel.cpp"
+    ],
+    "reason": "Pack checks only. The native selector tests have not been run in this state."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "assets/translations/en.interface.txt",
+     "src/core/ui_text.cpp",
+     "src/runtime/objective_policy.c",
+     "src/runtime/overlay_panel.cpp"
+    ],
+    "reason": "Pack checks only. The native selector tests have not been run in this state."
+   }
+  },
+  {
+   "id": "original-game-text",
+   "name": "Executable messages, book records and the intro title card are each release's own, or the original English",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "tests/test_original_messages.py",
+     "file": "tests/test_original_messages.py",
+     "pattern": "test_the_packs_match_each_releases_executable"
+    },
+    {
+     "suite": "exit_text",
+     "file": "tests/exit_text_tests.cpp",
+     "pattern": "KeepsEnglish"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "tools/original_messages.py",
+     "tools/original_messages.json",
+     "src/runtime/exit_text.c"
+    ],
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "tools/original_messages.py",
+     "tools/original_messages.json",
+     "src/runtime/exit_text.c"
+    ],
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+   }
   }
  ],
  "editions": [
@@ -1135,19 +1364,23 @@
   },
   {
    "id": "gog-fr",
-   "name": "GOG.com French v1.2"
+   "name": "GOG.com French 1.05 (plays the 1.2 code)"
   },
   {
    "id": "gog-de",
-   "name": "GOG.com German v1.2"
+   "name": "GOG.com German 1.1 (plays the 1.2 code)"
   },
   {
    "id": "gog-ptbr",
-   "name": "GOG.com Brazilian Portuguese v1.2"
+   "name": "GOG.com Brazilian Portuguese 1.05 (plays the 1.2 code)"
   },
   {
    "id": "retail-en",
-   "name": "Retail CD-ROM English v1.0 (patched to 1.2 by the import)"
+   "name": "Retail CD-ROM English 1.05 (plays the 1.2 code, with or without the official patch)"
+  },
+  {
+   "id": "repack-ru",
+   "name": "Russian 1.05 (Retail CD data with Russian dubbing; plays the 1.2 code)"
   }
  ],
  "edition_sources": [
@@ -1179,7 +1412,126 @@
   {
    "id": "Stonekeep_1995/stonkeep/STONKEEP",
    "edition": "retail-en",
-   "label": "Retail: BIN/CUE image with SK_P12.ZIP"
+   "label": "Retail: BIN/CUE image with SK_P12.ZIP in the folder"
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/STONKEEP --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: BIN/CUE image, SK_P12.ZIP ignored"
+  },
+  {
+   "id": "Stonekeep (1995)(Interplay).iso --cd-alone --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: ISO image alone, no installation or patch"
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue --cd-alone --no-official-patch",
+   "edition": "retail-en",
+   "label": "Retail: BIN/CUE image alone, no installation or patch"
+  },
+  {
+   "id": "EnglishGOG/CD --cd-alone",
+   "edition": "gog-en",
+   "label": "GOG English: its CD folder alone"
+  },
+  {
+   "id": "French/CD --cd-alone",
+   "edition": "gog-fr",
+   "label": "GOG French: its CD folder alone"
+  },
+  {
+   "id": "German/CD --cd-alone",
+   "edition": "gog-de",
+   "label": "GOG German: its CD folder alone"
+  },
+  {
+   "id": "Portuguese_Brazilian/CD --cd-alone",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese: its CD folder alone"
+  },
+  {
+   "id": "Stonekeep (1995)(Interplay).iso",
+   "edition": "retail-en",
+   "label": "Retail ISO selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.bin",
+   "edition": "retail-en",
+   "label": "Retail BIN selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue",
+   "edition": "retail-en",
+   "label": "Retail CUE selected directly",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "Stonekeep_1995.zip",
+   "edition": "retail-en",
+   "label": "Retail ZIP with installation and BIN/CUE",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "STONEKEEP.RUS.WINDOWS7.iso",
+   "edition": "repack-ru",
+   "label": "Russian ISO",
+   "pending": "Direct file import and manifest comparison have not run on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-en]",
+   "edition": "gog-en",
+   "label": "GOG English installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-fr]",
+   "edition": "gog-fr",
+   "label": "GOG French installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-de]",
+   "edition": "gog-de",
+   "label": "GOG German installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "din-stonekeepgogwin.iso [gog-ptbr]",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese installer on ISO",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "ik-skeep.bin",
+   "edition": "gog-en",
+   "label": "GOG 2012 installer of the GOG English CD on BIN",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "ik-skeep.cue",
+   "edition": "gog-en",
+   "label": "GOG 2012 installer of the GOG English CD on CUE",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(french)_(81082).exe",
+   "edition": "gog-fr",
+   "label": "GOG French installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(german)_(81082).exe",
+   "edition": "gog-de",
+   "label": "GOG German installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
+  },
+  {
+   "id": "setup_stonekeep_1.2_gog_(portuguese_brazilian)_(81082).exe",
+   "edition": "gog-ptbr",
+   "label": "GOG Brazilian Portuguese installer (EXE + BIN)",
+   "pending": "Static Inno Setup import not built or run yet on either platform."
   }
  ],
  "runs": {
@@ -1532,11 +1884,47 @@
    "data": "independent",
    "editions": [],
    "command": "tools/test.sh --jobs 4 with the updater (53/53 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)"
+  },
+  "win-compat-suite": {
+   "platform": "windows",
+   "date": "2026-12-13",
+   "result": "PASS",
+   "data": "independent",
+   "editions": [],
+   "command": "tools\\test.ps1 with the all-editions importer (CTest, 301 Python with 43 skipped, Worker tests)"
+  },
+  "win-compat-editions": {
+   "platform": "windows",
+   "date": "2026-12-13",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools\\test.ps1 -EditionsRoot <folder> (13/13 sources, 14 checks each, originals untouched)"
+  },
+  "lin-compat-editions": {
+   "platform": "linux",
+   "date": "2026-12-13",
+   "result": "PASS",
+   "data": "edition",
+   "editions": [
+    "gog-en",
+    "gog-fr",
+    "gog-de",
+    "gog-ptbr",
+    "retail-en"
+   ],
+   "command": "tools/test.sh --editions <folder> (13/13 sources, 14 checks each, manifests equal to Windows')"
   }
  },
  "edition_results": {
   "windows": {
-   "date": "2026-12-12",
+   "date": "2026-12-13",
    "originals_untouched": true,
    "tool": "tools/edition_matrix.py",
    "sources": [
@@ -1553,6 +1941,7 @@
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1569,15 +1958,16 @@
      "source": "French",
      "edition": "gog-fr",
      "ok": true,
-     "version": "GOG.com French v1.2",
-     "files": 202,
-     "bytes": 606253030,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "1d85f2c642159cb7ba4c6dac003fecb7e1cd3c1fbb8e63bf7195eb5fc1ee5460",
+     "version": "GOG.com French v1.05",
+     "files": 200,
+     "bytes": 606256998,
+     "exe_sha256": "61fb6be3ddcc812eb263721031658949605cd64ea36c5a11dac426a4483dcb09",
+     "manifest": "75af64c1ebf455d8004b776a094fc5114273a12afc91dccadc82553edc35f822",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1594,15 +1984,16 @@
      "source": "German",
      "edition": "gog-de",
      "ok": true,
-     "version": "GOG.com German v1.2",
-     "files": 202,
-     "bytes": 621626724,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "67542a460060eb9af057cb332e64a7bdcf0f02aaf069fa1a84a0a1e888512f09",
+     "version": "GOG.com German v1.1",
+     "files": 200,
+     "bytes": 621616304,
+     "exe_sha256": "dc729e4fea0b7177d65b4a3ac604e6d8f29b4b25ca30f3049c38d5b45b772416",
+     "manifest": "6d9e84e02d13929949b593f4bda2b347b8afe8186e9dcf2ed11cf0a1ba36cec4",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1619,15 +2010,16 @@
      "source": "Portuguese_Brazilian",
      "edition": "gog-ptbr",
      "ok": true,
-     "version": "GOG.com Brazilian Portuguese v1.2",
-     "files": 208,
-     "bytes": 606398405,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "5e5b231a0319b3e79c38f758a7fb3528fc53b5136bd8f47491a7b6f5207250a9",
+     "version": "GOG.com Brazilian Portuguese v1.05",
+     "files": 206,
+     "bytes": 606400873,
+     "exe_sha256": "e9def6e13c2038614fff739cacbf334d0a38a3af6c990f4f6be2a6dec1a79acd",
+     "manifest": "1f2b265fae5a376468de8dfed5036c58ff16ab848c86af5a69516f7dd0f85495",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1644,15 +2036,16 @@
      "source": "Stonekeep-Preinstalled/C/STONEK",
      "edition": "retail-en",
      "ok": true,
-     "version": "Retail CD-ROM English v1.0",
+     "version": "Retail CD-ROM English v1.05",
      "files": 136,
-     "bytes": 575287313,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "8dd4e3cd5ba34d02721aaa651cde9fb0f8da0079fab756f6b98e7584a449a3be",
+     "bytes": 575286873,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "b0edd24cda0820853fe2611145056e7555d2f83100cc2d697aa2502f990be506",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1669,15 +2062,198 @@
      "source": "Stonekeep_1995/stonkeep/STONKEEP",
      "edition": "retail-en",
      "ok": true,
-     "version": "Retail CD-ROM English v1.0",
+     "version": "Retail CD-ROM English v1.05",
      "files": 208,
-     "bytes": 606342776,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "e528974de406b4f0704ce06898b7d6b480b9789bf6d4377375f97cd349929684",
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "0e8613efdd72de1133885687d289a209d38cf9348046048e2b55347199d7c54d",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/STONKEEP --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 208,
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "0e8613efdd72de1133885687d289a209d38cf9348046048e2b55347199d7c54d",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep (1995)(Interplay).iso --cd-alone --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 209,
+     "bytes": 606350030,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "694163cf1552d6962c3324065f093f220cc6b604a0d6fd15e847d11c6f2d1156",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue --cd-alone --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 208,
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "e47a544af206f9f37177697a3ef2df8dd4a5e9f1b23e756137659b68b9ad29b7",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "EnglishGOG/CD --cd-alone",
+     "edition": "gog-en",
+     "ok": true,
+     "version": "GOG.com English v1.2",
+     "files": 206,
+     "bytes": 606333906,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "4f62c49471c76a973fd07fab8d5c40420d3c2f3cfa0270fd622eece2488fefcc",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "French/CD --cd-alone",
+     "edition": "gog-fr",
+     "ok": true,
+     "version": "GOG.com French v1.05",
+     "files": 200,
+     "bytes": 606256998,
+     "exe_sha256": "61fb6be3ddcc812eb263721031658949605cd64ea36c5a11dac426a4483dcb09",
+     "manifest": "7329c1f969082e2eef9ddc86b6d57c199ed6f7cda89933ecd3ef6d047b3defbb",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "German/CD --cd-alone",
+     "edition": "gog-de",
+     "ok": true,
+     "version": "GOG.com German v1.1",
+     "files": 200,
+     "bytes": 621616304,
+     "exe_sha256": "dc729e4fea0b7177d65b4a3ac604e6d8f29b4b25ca30f3049c38d5b45b772416",
+     "manifest": "e0567b704302e724b8a811aa59a720b99705fdb54b56746a922ea8718dcdedc9",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "gps_floors": true,
+      "shared": true,
+      "objectives_retail": true,
+      "gps_progression": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Portuguese_Brazilian/CD --cd-alone",
+     "edition": "gog-ptbr",
+     "ok": true,
+     "version": "GOG.com Brazilian Portuguese v1.05",
+     "files": 206,
+     "bytes": 606400873,
+     "exe_sha256": "e9def6e13c2038614fff739cacbf334d0a38a3af6c990f4f6be2a6dec1a79acd",
+     "manifest": "eba614759bef9bb8bec3e0a729f4958c2d1f0c783cc8406ba49870533f120cfe",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
       "gps_floors": true,
       "shared": true,
       "objectives_retail": true,
@@ -1693,7 +2269,7 @@
    ]
   },
   "linux": {
-   "date": "2026-12-12",
+   "date": "2026-12-13",
    "originals_untouched": true,
    "tool": "tools/edition_matrix.py",
    "sources": [
@@ -1710,6 +2286,7 @@
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,
@@ -1726,15 +2303,16 @@
      "source": "French",
      "edition": "gog-fr",
      "ok": true,
-     "version": "GOG.com French v1.2",
-     "files": 202,
-     "bytes": 606253030,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "1d85f2c642159cb7ba4c6dac003fecb7e1cd3c1fbb8e63bf7195eb5fc1ee5460",
+     "version": "GOG.com French v1.05",
+     "files": 200,
+     "bytes": 606256998,
+     "exe_sha256": "61fb6be3ddcc812eb263721031658949605cd64ea36c5a11dac426a4483dcb09",
+     "manifest": "75af64c1ebf455d8004b776a094fc5114273a12afc91dccadc82553edc35f822",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,
@@ -1751,15 +2329,16 @@
      "source": "German",
      "edition": "gog-de",
      "ok": true,
-     "version": "GOG.com German v1.2",
-     "files": 202,
-     "bytes": 621626724,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "67542a460060eb9af057cb332e64a7bdcf0f02aaf069fa1a84a0a1e888512f09",
+     "version": "GOG.com German v1.1",
+     "files": 200,
+     "bytes": 621616304,
+     "exe_sha256": "dc729e4fea0b7177d65b4a3ac604e6d8f29b4b25ca30f3049c38d5b45b772416",
+     "manifest": "6d9e84e02d13929949b593f4bda2b347b8afe8186e9dcf2ed11cf0a1ba36cec4",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,
@@ -1776,15 +2355,16 @@
      "source": "Portuguese_Brazilian",
      "edition": "gog-ptbr",
      "ok": true,
-     "version": "GOG.com Brazilian Portuguese v1.2",
-     "files": 208,
-     "bytes": 606398405,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "5e5b231a0319b3e79c38f758a7fb3528fc53b5136bd8f47491a7b6f5207250a9",
+     "version": "GOG.com Brazilian Portuguese v1.05",
+     "files": 206,
+     "bytes": 606400873,
+     "exe_sha256": "e9def6e13c2038614fff739cacbf334d0a38a3af6c990f4f6be2a6dec1a79acd",
+     "manifest": "1f2b265fae5a376468de8dfed5036c58ff16ab848c86af5a69516f7dd0f85495",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,
@@ -1801,15 +2381,16 @@
      "source": "Stonekeep-Preinstalled/C/STONEK",
      "edition": "retail-en",
      "ok": true,
-     "version": "Retail CD-ROM English v1.0",
+     "version": "Retail CD-ROM English v1.05",
      "files": 136,
-     "bytes": 575287313,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "8dd4e3cd5ba34d02721aaa651cde9fb0f8da0079fab756f6b98e7584a449a3be",
+     "bytes": 575286873,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "b0edd24cda0820853fe2611145056e7555d2f83100cc2d697aa2502f990be506",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,
@@ -1826,15 +2407,198 @@
      "source": "Stonekeep_1995/stonkeep/STONKEEP",
      "edition": "retail-en",
      "ok": true,
-     "version": "Retail CD-ROM English v1.0",
+     "version": "Retail CD-ROM English v1.05",
      "files": 208,
-     "bytes": 606342776,
-     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
-     "manifest": "e528974de406b4f0704ce06898b7d6b480b9789bf6d4377375f97cd349929684",
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "0e8613efdd72de1133885687d289a209d38cf9348046048e2b55347199d7c54d",
      "checks": {
       "speech": true,
       "sos_host": true,
       "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/STONKEEP --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 208,
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "0e8613efdd72de1133885687d289a209d38cf9348046048e2b55347199d7c54d",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep (1995)(Interplay).iso --cd-alone --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 209,
+     "bytes": 606350030,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "694163cf1552d6962c3324065f093f220cc6b604a0d6fd15e847d11c6f2d1156",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Stonekeep_1995/stonkeep/CD/StoneKeep.cue --cd-alone --no-official-patch",
+     "edition": "retail-en",
+     "ok": true,
+     "version": "Retail CD-ROM English v1.05",
+     "files": 208,
+     "bytes": 606342336,
+     "exe_sha256": "a9ef6071f405d4713666b365768e3fe687dbc9b5f2063b6b7325cc66eba1d63a",
+     "manifest": "e47a544af206f9f37177697a3ef2df8dd4a5e9f1b23e756137659b68b9ad29b7",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "EnglishGOG/CD --cd-alone",
+     "edition": "gog-en",
+     "ok": true,
+     "version": "GOG.com English v1.2",
+     "files": 206,
+     "bytes": 606333906,
+     "exe_sha256": "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2",
+     "manifest": "4f62c49471c76a973fd07fab8d5c40420d3c2f3cfa0270fd622eece2488fefcc",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "French/CD --cd-alone",
+     "edition": "gog-fr",
+     "ok": true,
+     "version": "GOG.com French v1.05",
+     "files": 200,
+     "bytes": 606256998,
+     "exe_sha256": "61fb6be3ddcc812eb263721031658949605cd64ea36c5a11dac426a4483dcb09",
+     "manifest": "7329c1f969082e2eef9ddc86b6d57c199ed6f7cda89933ecd3ef6d047b3defbb",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "German/CD --cd-alone",
+     "edition": "gog-de",
+     "ok": true,
+     "version": "GOG.com German v1.1",
+     "files": 200,
+     "bytes": 621616304,
+     "exe_sha256": "dc729e4fea0b7177d65b4a3ac604e6d8f29b4b25ca30f3049c38d5b45b772416",
+     "manifest": "e0567b704302e724b8a811aa59a720b99705fdb54b56746a922ea8718dcdedc9",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
+      "objectives_retail": true,
+      "gps_floors": true,
+      "gps_progression": true,
+      "shared": true,
+      "noclip": true,
+      "localization": true,
+      "campaign": true,
+      "movies": true,
+      "cheats": true,
+      "gps_party": true
+     }
+    },
+    {
+     "source": "Portuguese_Brazilian/CD --cd-alone",
+     "edition": "gog-ptbr",
+     "ok": true,
+     "version": "GOG.com Brazilian Portuguese v1.05",
+     "files": 206,
+     "bytes": 606400873,
+     "exe_sha256": "e9def6e13c2038614fff739cacbf334d0a38a3af6c990f4f6be2a6dec1a79acd",
+     "manifest": "eba614759bef9bb8bec3e0a729f4958c2d1f0c783cc8406ba49870533f120cfe",
+     "checks": {
+      "speech": true,
+      "sos_host": true,
+      "l10n": true,
+      "updater": true,
       "objectives_retail": true,
       "gps_floors": true,
       "gps_progression": true,

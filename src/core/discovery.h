@@ -1,10 +1,9 @@
-// Finds the original Stonekeep installations inside a folder the player selected: up to kDiscoveryDepth levels of
-// subfolders, never outside the folder, and reports why every candidate that is not importable is not. Launcher, build
-// tools and the importer use the same answer (tools/build.ps1 follows the same rules).
+// Finds installations in a selected folder, disc image or ZIP.
 #pragma once
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -18,38 +17,52 @@ inline constexpr int kDiscoveryFolders = 20000;
 enum class CandidateState {
     kReady,         // supported, complete and validated
     kIncomplete,    // a supported executable whose data is missing or differs
-    kPatchMissing,  // only the official 1.2 patch's files are missing
+    kPatchMissing,  // only 1.2 scripts that neither the release nor its own scripts provide are missing
     kIncompatible,  // an executable no known release uses
     kUnsupported,   // a known release this port does not run
     kNoExecutable,  // game files without a Stonekeep executable
     kDemo,          // a demo or a sample
 };
 
+struct ImportMedia {
+    std::filesystem::path original;
+    std::shared_ptr<const std::filesystem::path> temporary;
+};
+
 struct Candidate {
     std::filesystem::path root;     // the folder with the executable, DATA and CONFIG
     std::filesystem::path cd_root;  // the CD's folder
     std::filesystem::path disc;     // the disc image that holds the CD's files when there is no CD folder
-    std::filesystem::path patch;    // Interplay's patch archive found in the selection, used only when the files lack it
+    std::filesystem::path patch;    // Interplay's patch archive found in the selection, used only when nothing else gives a 1.2 script
+    bool cd_only = false;           // a CD alone (its folder, or `disc` as `root`): the import installs it as its installer would
     int depth = 0;                  // of `root` below the selected folder
     CandidateState state = CandidateState::kNoExecutable;
     InstallCheck check;
     std::string reason;             // one line for the player
+    std::shared_ptr<const ImportMedia> media;
 };
 
 struct DiscoveryProgress {
     int folders = 0;
     std::filesystem::path current;
+    long long done = 0;
+    long long total = 0;
 };
 
 struct DiscoveryOptions {
     int max_depth = kDiscoveryDepth;
     int max_folders = kDiscoveryFolders;
+    bool official_patch = true;  // false: patch archives and extracted patch folders in the selection are not used
+    bool cd_alone = false;       // also every CD folder and image as a CD alone, even one an installation uses
+    bool scan_repack = true;
+    bool scan_installers = true;  // GOG.com and other Inno Setup installers, when nothing else in the selection is ready
     std::function<bool()> cancel;
     std::function<void(const DiscoveryProgress&)> progress;
 };
 
 struct DiscoveryResult {
     std::filesystem::path selected;
+    std::string error;
     std::vector<Candidate> candidates;  // shallowest first
     int folders = 0;
     bool selected_missing = false;
@@ -66,6 +79,9 @@ std::vector<const Candidate*> ReadyCandidates(const DiscoveryResult& result);
 const char* StateLabel(CandidateState state);
 // What to tell the player when nothing can be imported: the candidates' reasons, or what the search covered.
 std::string DescribeNoInstallation(const DiscoveryResult& result);
+// Where the candidate is, as the player selected it: a folder, or the selected archive, image or installer and the
+// folder inside it, never the private temporary folder it was unpacked to.
+std::string CandidateLocation(const Candidate& candidate);
 // "GOG.com French v1.2": the edition, or what was found when there is none.
 std::string CandidateTitle(const Candidate& candidate);
 

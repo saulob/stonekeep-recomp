@@ -7,12 +7,17 @@
 #include <iomanip>
 #include <set>
 #include <sstream>
+#include <thread>
 #include <vector>
 #include <system_error>
 
+#include "core/cd_install.h"
+#include "core/discovery.h"
+#include "core/file_lock.h"
 #include "core/ini.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/script_fixes.h"
 
 namespace sk {
 namespace {
@@ -41,6 +46,18 @@ bool StaysInside(const std::filesystem::path& relative) {
     for (const std::filesystem::path& part : relative)
         if (part == ".." || part == ".") return false;
     return true;
+}
+
+bool IsWithin(const std::filesystem::path& path, const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::path current = std::filesystem::weakly_canonical(Absolute(path), ec);
+    if (ec) current = Absolute(path);
+    while (!current.empty()) {
+        if (std::filesystem::equivalent(current, folder, ec)) return true;
+        if (current == current.parent_path()) break;
+        current = current.parent_path();
+    }
+    return false;
 }
 
 bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
@@ -98,9 +115,24 @@ bool CopyFile(const ImportFile& file, const std::filesystem::path& destination,
     return true;
 }
 
+bool CanReplaceTree(const std::filesystem::path& destination) {
+    std::error_code ec;
+    if (!std::filesystem::exists(destination, ec)) return !ec;
+    if (!std::filesystem::is_directory(destination, ec)) return false;
+    for (std::filesystem::recursive_directory_iterator it(destination, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto name = Lower(PathToUtf8(it->path().filename()));
+        if (name == ".git" || name == ".claude" || HasLinkComponent(it->path())) return false;
+        if (!it->is_regular_file(ec) && !it->is_directory(ec)) return false;
+    }
+    return !ec;
+}
+
 bool CopyPreserved(const std::filesystem::path& from, const std::filesystem::path& to, std::string* error) {
     std::error_code ec;
-    if (!std::filesystem::exists(from, ec)) return true;
+    if (!std::filesystem::exists(from, ec)) {
+        if (ec && error) *error = ec.message();
+        return !ec;
+    }
     std::filesystem::create_directories(to.parent_path(), ec);
     if (ec) {
         if (error) *error = ec.message();
@@ -125,12 +157,12 @@ bool PreserveUserData(const std::filesystem::path& destination, const std::files
     if (!std::filesystem::is_directory(destination, ec)) return true;
     if (!CopyPreserved(destination / L"savegame", staging / L"savegame", error)) return false;
     if (!CopyPreserved(destination / L"CONFIG", staging / L"CONFIG", error)) return false;
-    for (const auto& entry : std::filesystem::directory_iterator(destination, ec)) {
-        if (ec) {
-            if (error) *error = ec.message();
-            return false;
+    for (std::filesystem::directory_iterator it(destination, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto& entry = *it;
+        if (!entry.is_regular_file(ec)) {
+            if (ec) break;
+            continue;
         }
-        if (!entry.is_regular_file(ec)) continue;
         std::string name = PathToUtf8(entry.path().filename());
         std::string lower = name;
         for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -139,14 +171,110 @@ bool PreserveUserData(const std::filesystem::path& destination, const std::files
             if (!CopyPreserved(entry.path(), staging / entry.path().filename(), error)) return false;
         }
     }
-    return true;
+    if (ec && error) *error = ec.message();
+    return !ec;
 }
 
 bool SafeRemove(const std::filesystem::path& path, const std::filesystem::path& root) {
-    if (!IsSafeRemovalTarget(path, root)) return false;
+    if (HasLinkComponent(path) || !IsSafeRemovalTarget(path, root)) return false;
     std::error_code ec;
     std::filesystem::remove_all(path, ec);
     return !ec;
+}
+
+constexpr const char* kKept = "Close any program that is using the game folder and try again. Your current installation was kept.";
+constexpr const char* kInBackup =
+    "Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.";
+
+constexpr const char* kImportBusy = "Another import or reinstallation is running. Wait for it to finish, then try again.";
+constexpr const char* kLockUnavailable = "The import cannot be started because its lock could not be taken. Check that the game folder can be written to.";
+constexpr const char* kGameInUse = "The game is running. Close it before importing.";
+
+constexpr const char* kUnverified =
+    "The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.";
+
+bool IsBusy(const std::error_code& ec) {
+#ifdef _WIN32
+    return ec.value() == 5 || ec.value() == 32 || ec.value() == 33 || ec == std::errc::permission_denied;  // Win32 access denied, sharing and lock violations
+#else
+    return ec == std::errc::device_or_resource_busy || ec == std::errc::text_file_busy;
+#endif
+}
+
+void Pause(const ImportOptions& options) {
+    if (options.rename_pause_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(options.rename_pause_ms));
+}
+
+std::error_code Move(const ImportOptions& options, const std::filesystem::path& from, const std::filesystem::path& to, int* attempts) {
+    std::error_code ec;
+    for (int attempt = 1;; ++attempt) {
+        ec.clear();
+        if (options.rename) ec = options.rename(from, to);
+        else std::filesystem::rename(from, to, ec);
+        *attempts = attempt;
+        if (!ec || !IsBusy(ec) || attempt >= options.rename_attempts) return ec;
+        Pause(options);
+    }
+}
+
+bool RemoveBackup(const ImportOptions& options, const std::filesystem::path& path, const std::filesystem::path& root) {
+    if (HasLinkComponent(path) || !IsSafeRemovalTarget(path, root)) return false;
+    std::error_code ec;
+    for (int attempt = 1;; ++attempt) {
+        if (SafeRemove(path, root) || !std::filesystem::exists(path, ec)) return true;
+        if (attempt >= options.rename_attempts) return false;
+        Pause(options);
+    }
+}
+
+std::string Reason(const std::error_code& ec) {
+    std::string text = ec.message();
+    while (!text.empty() && (text.back() == '.' || text.back() == ' ')) text.pop_back();
+    return text;
+}
+
+void Fail(ImportResult* result, const char* step, const char* operation, const std::filesystem::path& from,
+          const std::filesystem::path& to, const std::error_code& ec, int attempts, std::string error,
+          const std::string& rollback, const std::string& previous) {
+    result->error = std::move(error);
+    result->transaction = std::string("step=") + step + " operation=" + operation + " native_error=" + std::to_string(ec.value()) +
+                          " (" + ec.category().name() + ": " + ec.message() + ") attempts=" + std::to_string(attempts) +
+                          " from=" + PathToUtf8(from) + " to=" + PathToUtf8(to) + " rollback=" + rollback + " previous=" + previous;
+    Log().Error("import transaction failed: " + result->transaction);
+}
+
+// An import that stopped between its two renames left the installation in `previous`; one whose cleanup failed left an
+// older copy beside the new installation.
+bool SettleBackup(const ImportOptions& options, const std::filesystem::path& destination, const std::filesystem::path& previous,
+                  ImportResult* result) {
+    std::error_code ec;
+    if (!std::filesystem::exists(previous, ec)) {
+        if (ec) result->error = "cannot read " + PathToUtf8(previous) + ": " + ec.message();
+        return !ec;
+    }
+    int attempts = 0;
+    if (!std::filesystem::exists(destination, ec)) {
+        ec = Move(options, previous, destination, &attempts);
+        if (ec) {
+            Fail(result, "recover", "rename", previous, destination, ec, attempts,
+                 "cannot restore the installation of an interrupted import: " + Reason(ec) + ". " + kInBackup, "failed", "kept-in-backup");
+            return false;
+        }
+        Log().Warn("import transaction: the installation of an interrupted import was restored from " + PathToUtf8(previous));
+        return true;
+    }
+    if (!ValidateInstalled(destination).ok) {
+        Fail(result, "cleanup", "verify", previous, destination, {}, 0,
+             std::string("cannot remove the backup of an earlier import. ") + kUnverified, "none", "kept-in-backup");
+        return false;
+    }
+    if (!RemoveBackup(options, previous, destination.parent_path())) {
+        Fail(result, "cleanup", "remove", previous, {}, std::make_error_code(std::errc::device_or_resource_busy), options.rename_attempts,
+             std::string("cannot remove the backup of an earlier import. ") + kKept, "none", "kept");
+        return false;
+    }
+    Log().Warn("import transaction: removed the backup an earlier import left beside " + PathToUtf8(destination));
+    return true;
 }
 
 }
@@ -166,6 +294,9 @@ bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* e
     plan->prepared_version = check.prepared_version;
     plan->patch_needed = check.patch_needed;
     plan->cd_from_image = check.cd_from_image;
+    plan->hd_from_cd = check.hd_from_cd;
+    plan->scripts_derived = check.scripts_derived;
+    const GameVersion* version = FindVersion(check.version_id);
 
     SourceSet sources(roots);
     std::set<std::string> planned;
@@ -189,16 +320,25 @@ bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* e
         return true;
     };
 
+    SourceFile config = sources.Find("CONFIG");
+    if (check.hd_from_cd && version) {
+        const std::string text = InstallerConfig(version->captions);
+        config.bytes = std::make_shared<const std::vector<uint8_t>>(text.begin(), text.end());
+        config.size = static_cast<long long>(text.size());
+    }
     const std::filesystem::path exe = PathFromUtf8(check.exe);
-    if (!add(exe, sources.Find(check.exe)) || !add(L"CONFIG", sources.Find("CONFIG"))) {
+    if (!add(exe, sources.Find(check.exe)) || !add(L"CONFIG", config)) {
         if (error) *error = "the selected installation is missing " + check.exe + " or CONFIG";
         return false;
     }
-    // The 1.2 executable reads its script fixes from the PATCH folder (WAHOOKA.S02, DOMBUR.S10).
-    if (exe.has_parent_path() && !add_tree("PATCH", false)) return false;
-    if (const GameVersion* version = FindVersion(check.version_id)) {
-        for (const std::string& required : version->required) {
-            if (Lower(required).rfind("patch/", 0) == 0) add(PathFromUtf8(required), sources.Find(required));
+    // The 1.2 code reads a loose PATCH\<script> before the one in its group: only the 1.2 scripts the groups lack go there.
+    if (version) {
+        for (const ScriptCheck& script : CheckScriptFixes(*version, &sources)) {
+            if (script.state == ScriptState::kUnknown) {
+                if (error) *error = script.error;
+                return false;
+            }
+            if (script.state != ScriptState::kCurrent) add(PathFromUtf8(script.fix->patch_path()), script.file);
         }
     }
     return add_tree("DATA", true) && add_tree("CD/DATA", true) && add_tree("CD/MOVIES", true);
@@ -213,20 +353,72 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     ImportResult result;
     std::string error;
     ImportPlan plan;
-    InstallRoots roots{options.source, options.cd_root.empty() ? RootsOf(options.source).cd : options.cd_root};
+    InstallRoots roots{options.source, options.cd_root.empty() && !options.cd_only ? RootsOf(options.source).cd : options.cd_root};
     roots.disc = options.disc;
     roots.patch = options.patch;
+    roots.cd_only = options.cd_only;
     if (!BuildImportPlan(roots, &plan, &error)) {
         result.error = error;
         return result;
     }
     std::filesystem::path destination = Absolute(options.destination);
     std::filesystem::path staging_root = options.staging_root.empty() ? StagingRoot() : options.staging_root;
-    if (destination.empty() || destination == destination.root_path() ||
-        staging_root.empty() || staging_root == staging_root.root_path()) {
+    const auto leaf = options.destination.filename();
+    if (leaf.empty() || leaf == "." || leaf == ".." || destination.empty() || destination == destination.root_path() ||
+        staging_root.empty() || staging_root == staging_root.root_path() ||
+        IsWithin(std::filesystem::current_path(), destination) ||
+        HasLinkComponent(options.destination) || HasLinkComponent(staging_root) ||
+        !IsSafeRemovalTarget(destination, destination.parent_path())) {
         result.error = "invalid import destination";
         return result;
     }
+    for (const auto& part : destination) {
+        const auto name = Lower(PathToUtf8(part));
+        if (name == ".git" || name == ".claude") {
+            result.error = "invalid import destination";
+            return result;
+        }
+    }
+    std::filesystem::path previous = destination;
+    previous += ".old";
+    if (HasLinkComponent(previous) || Absolute(staging_root) == destination || Absolute(staging_root) == previous ||
+        IsWithin(staging_root, destination) || IsWithin(staging_root, previous) ||
+        IsPathInside(staging_root, destination) || IsPathInside(staging_root, previous)) {
+        result.error = "invalid import destination";
+        return result;
+    }
+    const auto image = roots.disc.empty() ? nullptr : DiscImage::Open(roots.disc, &error);
+    if (!roots.disc.empty() && !image) {
+        result.error = error;
+        return result;
+    }
+    const auto original = options.media ? options.media->original : std::filesystem::path();
+    const auto companion = image ? image->path() : std::filesystem::path();
+    for (const std::filesystem::path& input : {options.source, roots.cd, roots.disc, roots.patch, original, companion}) {
+        if (input.empty()) continue;
+        if (IsWithin(input, destination) || IsWithin(input, previous)) {
+            result.error = "the folder to import is inside the folder the import replaces: " + PathToUtf8(input);
+            return result;
+        }
+        if (HasLinkComponent(input) || IsWithin(destination, input) || IsWithin(previous, input) ||
+            IsWithin(staging_root, input)) {
+            result.error = "Cannot replace game files inside an original installation.";
+            return result;
+        }
+    }
+    const FileLock lock(destination.parent_path() / "import.lock");
+    if (!lock.held()) {
+        result.busy = lock.busy();
+        result.error = lock.busy() ? kImportBusy : kLockUnavailable;
+        Log().Warn(std::string("import refused: ") + (lock.busy() ? "the import lock is held by another process" : "the import lock cannot be taken") +
+                   " (" + PathToUtf8(destination.parent_path() / "import.lock") + ")");
+        return result;
+    }
+    if (options.game_running && options.game_running()) {
+        result.error = kGameInUse;
+        return result;
+    }
+    if (!SettleBackup(options, destination, previous, &result)) return result;
     if (!EnsureDirectory(staging_root, &error)) {
         result.error = error;
         return result;
@@ -234,8 +426,9 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     std::ostringstream staging_name;
     staging_name << "install-" << std::hex << std::chrono::steady_clock::now().time_since_epoch().count();
     std::filesystem::path staging = staging_root / staging_name.str();
-    if (!EnsureDirectory(staging, &error)) {
-        result.error = error;
+    std::error_code ec;
+    if (!std::filesystem::create_directory(staging, ec) || HasLinkComponent(staging) || !IsSafeRemovalTarget(staging, staging_root)) {
+        result.error = "Cannot create a private temporary folder for import.";
         return result;
     }
 
@@ -259,6 +452,11 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
         return result;
     }
 
+    if (!CanReplaceTree(destination)) {
+        SafeRemove(staging, staging_root);
+        result.error = "invalid import destination";
+        return result;
+    }
     if (options.preserve_user_data && !PreserveUserData(destination, staging, &error)) {
         SafeRemove(staging, staging_root);
         result.error = error;
@@ -272,6 +470,10 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     manifest.Set("install", "prepared_version", plan.prepared_version);
     manifest.Set("install", "official_patch_added", plan.patch_needed ? "1" : "0");
     manifest.Set("install", "cd_from_image", plan.cd_from_image ? "1" : "0");
+    manifest.Set("install", "hd_from_cd", plan.hd_from_cd ? "1" : "0");
+    std::string derived;
+    for (const std::string& name : plan.scripts_derived) derived += (derived.empty() ? "" : "|") + name;
+    manifest.Set("install", "scripts_derived", derived);
     manifest.Set("install", "exe_sha256", plan.exe_sha256);
     manifest.Set("install", "files", std::to_string(plan.files.size()));
     manifest.Set("install", "bytes", std::to_string(plan.total_bytes));
@@ -283,42 +485,58 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     }
 
     InstallCheck staged = ValidateSource(staging);
-    if (!staged.ok) {
+    if (!staged.ok || staged.version_id != plan.version_id || (cancel && cancel())) {
         SafeRemove(staging, staging_root);
-        result.error = "the imported files failed validation: " + staged.error;
+        result.cancelled = staged.ok && staged.version_id == plan.version_id;
+        result.error = result.cancelled ? "cancelled" : "the imported files failed validation: " + staged.error;
         return result;
     }
 
-    std::error_code ec;
     std::filesystem::path backup;
+    int attempts = 0;
     if (std::filesystem::exists(destination, ec)) {
-        backup = destination;
-        backup += ".old";
-        if (!IsSafeRemovalTarget(backup, destination.parent_path())) {
+        backup = previous;
+        if (HasLinkComponent(destination) || HasLinkComponent(backup) || std::filesystem::exists(backup, ec) ||
+            ec || !IsSafeRemovalTarget(backup, destination.parent_path())) {
             SafeRemove(staging, staging_root);
             result.error = "refusing to replace an unsafe backup path";
             return result;
         }
-        std::filesystem::remove_all(backup, ec);
-        std::filesystem::rename(destination, backup, ec);
+        ec = Move(options, destination, backup, &attempts);
         if (ec) {
             SafeRemove(staging, staging_root);
-            result.error = "cannot replace the existing installation: " + ec.message();
+            Fail(&result, "backup", "rename", destination, backup, ec, attempts,
+                 "cannot replace the existing installation: " + Reason(ec) + ". " + kKept, "none", "kept");
             return result;
         }
     }
+    const char* failed_operation = "create_directories";
+    std::filesystem::path failed_to = destination.parent_path();
+    attempts = 0;
     std::filesystem::create_directories(destination.parent_path(), ec);
-    std::filesystem::rename(staging, destination, ec);
+    if (!ec) {
+        failed_operation = "rename";
+        failed_to = destination;
+        ec = Move(options, staging, destination, &attempts);
+    }
     if (ec) {
+        std::string rollback = "none";
+        std::string state = "missing";
+        std::string advice = ".";
         if (!backup.empty()) {
-            std::error_code restore;
-            std::filesystem::rename(backup, destination, restore);
+            int restore_attempts = 0;
+            const std::error_code restore = Move(options, backup, destination, &restore_attempts);
+            rollback = restore ? "failed (" + restore.message() + ")" : "restored";
+            state = restore ? "kept-in-backup" : "kept";
+            advice = std::string(". ") + (restore ? kInBackup : kKept);
         }
         SafeRemove(staging, staging_root);
-        result.error = "cannot commit the installation: " + ec.message();
+        Fail(&result, "commit", failed_operation, staging, failed_to, ec, attempts,
+             "cannot commit the installation: " + Reason(ec) + advice, rollback, state);
         return result;
     }
-    if (!backup.empty()) std::filesystem::remove_all(backup, ec);
+    if (!backup.empty() && !RemoveBackup(options, backup, destination.parent_path()))
+        Log().Warn("import transaction: the backup " + PathToUtf8(backup) + " could not be removed; the next import removes it");
 
     result.ok = true;
     result.version_id = plan.version_id;
@@ -327,6 +545,8 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     result.prepared_version = plan.prepared_version;
     result.patch_applied = plan.patch_needed;
     result.cd_extracted = plan.cd_from_image;
+    result.hd_from_cd = plan.hd_from_cd;
+    result.scripts_derived = plan.scripts_derived;
     result.files = static_cast<long long>(plan.files.size());
     result.bytes = plan.total_bytes;
     result.installed_path = destination;

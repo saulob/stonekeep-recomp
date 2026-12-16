@@ -13,22 +13,19 @@ small pieces of pictures that hold words: no audio, lip-sync, movie, full pictur
 | `pt-BR.subtitles.txt` | likewise | GOG.com Stonekeep 1.2 (Brazilian Portuguese) |
 | `en.ccfont.txt` | the caption font's cells that differ between releases, English form (the base) | `CCFONT.SCX` of the same releases |
 | `fr`, `de`, `pt-BR` `.ccfont.txt` | the cells that differ from the English form | likewise |
-| `<language>.book.txt` | the 389 records of the book script: menus, inventory, items, spells, journal, books, scrolls | `BOOKINT.ENC` in `GROUP24` of each release |
+| `<language>.book.txt` | the records of the book script: menus, inventory, items, spells, journal, books, scrolls (389; 388 in French and German, which have no `item_shad_orb`) | `BOOKINT.ENC` in `GROUP24` of each release |
 | `<language>.fonts.txt` | the glyphs of `MENUFONT.MMP` and `BOOKFONT.MMP` a language draws differently (English lists every one) | likewise |
 | `<language>.sprites.txt` | the entries of `COMPASS.MSP` and `BOOK.MSP` that hold words | likewise |
-| `fr.video.txt`, `pt-BR.video.txt` | the subtitles of 12 movies with their frames | the frame-timed `*.TXT` of the French and Portuguese releases' `GROUP24` |
-| `en.video.txt`, `de.video.txt` | the 12 movies with speech, each timed twice: the English audio (`MOVIE`) and the German dub (`MOVIE@de`) | local speech-to-text of the English and German audio of the movies (`tools/movie_speech.py`, reviewed text in `tools/movie_speech_script.txt`); the English and German releases have no subtitles |
-| `<language>.interface.txt` | the launcher, F10 menu and Map & Objectives texts | written for this project (7 Portuguese rows adapted from Trespasser Recompiled) |
+| `fr.video.txt`, `pt-BR.video.txt` | the subtitles of 12 movies with their frames; the sections `MOVIE@de` and `MOVIE@ru` are the same cues moved onto the German and Russian dubs (`tools/movie_speech.py build`) | the frame-timed `*.TXT` of the French and Portuguese releases' `GROUP24` |
+| `en.video.txt`, `de.video.txt` | the 12 movies with speech, each timed three times: the English audio (`MOVIE`), the German dub (`MOVIE@de`) and the Russian dub (`MOVIE@ru`) | local speech-to-text of the English, German and Russian audio of the movies (`tools/movie_speech.py`, reviewed text in `tools/movie_speech_script.txt`); the English and German releases have no subtitles |
+| `en.interface.txt`, `pt-BR.interface.txt` | the launcher, F10 menu and Map & Objectives texts | written for this project (7 Portuguese rows adapted from Trespasser Recompiled) |
+| `fr`, `de`, `pt-BR` `.messages.txt` | the 38 messages of the game's executable: farewell, ending, error and retry texts | each release's own `SK.EXE` (`tools/original_messages.py`); English where it has none |
 
-The text and fonts are Interplay's. The project owner authorized embedding them; no licence text accompanies the GOG.com
-releases they come from, and no other rights holder's terms are known.
+## Interface and game text
 
-## Not translated
-
-Spanish, Italian and Russian have no text here: no release of Stonekeep in those languages is known, and no community
-translation was found. They are not offered by Gameplay > Language until a complete translation of the 1369 dialogue
-entries and a caption font with their letters (`<language>.subtitles.txt` and `<language>.ccfont.txt`) are added.
-A language is offered only when its dialogue and caption font files are present.
+Gameplay > Language offers game text only when both dialogue and caption font files are present. The Russian edition
+shows English text; no Russian, Spanish or Italian pack exists. The program's interface is Brazilian Portuguese when the
+game text is, and English otherwise. Changing the language keeps the voices and movies of the imported edition.
 
 ## Format
 
@@ -54,6 +51,7 @@ fragments of messages built at run time and `Compass::N` ... the compass letters
 ## Regenerating and checking
 
 `stonekeep_translation_pack <folder> --out assets\translations` reads every installation found in the folder (never
-modifies it) and writes the release files (not `*.interface.txt`, which is written by hand). `l10n_tests` proves that the embedded text covers the 1369 entries in every language, that
+modifies it) and writes the release files (not `*.interface.txt`, which is written by hand but for the executable
+messages: `python tools/original_messages.py write --editions <folder>`). `l10n_tests` proves that the embedded text covers the 1369 entries in every language, that
 every character is in its release's caption font, and (with `STONEKEEP_L10N_PREPARED`) that a release's own files give
 back exactly these files.

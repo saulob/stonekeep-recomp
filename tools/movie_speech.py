@@ -5,9 +5,14 @@ libraries (never part of the program or the build). Reads the installations; wri
 
   inventory  <install> --work W/<lang>   frame timer, frame count, audio length, PCM hash and loudness per movie
   extract    <install> --work W/<lang>   16 kHz mono WAV of each movie's audio, raw and filtered
-  transcribe --lang en|de --work W/<lang> --models M   large-v3 passes (whole file, 20 s windows, filtered windows)
-  probe      --lang en|de --work W/<lang> --models M MOVIE:start-end...   re-run short slices with other beams
+  transcribe --lang en|de|ru --work W/<lang> --models M   large-v3 passes (whole file, 20 s windows, filtered windows)
+  probe      --lang en|de|ru --work W/<lang> --models M MOVIE:start-end...   re-run short slices with other beams
   build      --work W --script tools/movie_speech_script.txt --out assets/translations
+
+The Russian dub is transcribed to time the other languages' text over it; there is no Russian text pack.
+build also gives the French and Brazilian Portuguese packs already in --out (the releases' own subtitles, timed to the
+English audio) their German- and Russian-audio timings, mapping each cue through the units' English and dubbed times;
+run it again after tools/translation_pack.cpp rewrites those packs.
 
 Set HF_HUB_DISABLE_IMPLICIT_TOKEN=1 for the first model download when a stale Hugging Face token is configured.
 """
@@ -19,6 +24,9 @@ import sys
 from pathlib import Path
 
 FRAME_SECONDS = 100096e-6
+TEXT_LANGUAGES = ("en", "de")
+AUDIO_LANGUAGES = ("en", "de", "ru")
+RETIMED = ("fr", "pt-BR")
 
 
 def movies(install):
@@ -286,7 +294,10 @@ def read_script(path):
             current = movies.setdefault(line[1:-1], [])
             continue
         language, _, text = line.partition(" ")
-        unit[language] = text
+        if language == "absent":
+            unit["absent"] = set(text.split())
+        else:
+            unit[language] = text
     if unit:
         current.append(unit)
     return movies
@@ -300,6 +311,9 @@ def align_movie(work, movie, units, language):
     words = load_words(work, movie)
     cursor, rows = 0, []
     for unit in units:
+        if language in unit.get("absent", ()):
+            rows.append(None)
+            continue
         text = unit[language]
         tokens = [normalize(t) for t in spoken(text).replace("-", " ").replace("'", " ").split()]
         tokens = [t for t in tokens if t]
@@ -320,6 +334,8 @@ def frame_of(seconds, frame_seconds):
 
 
 def schedule(rows, texts, frame_seconds, last_frame):
+    spoken_rows = [(row, text) for row, text in zip(rows, texts) if row is not None]
+    rows, texts = [row for row, _ in spoken_rows], [text for _, text in spoken_rows]
     cues = []
     for i, row in enumerate(rows):
         start = max(frame_of(row["start"], frame_seconds), cues[-1][0] + 1 if cues else 1)
@@ -333,18 +349,22 @@ def schedule(rows, texts, frame_seconds, last_frame):
 
 def cmd_build(args):
     script = read_script(args.script)
-    inventory = {lang: json.loads((Path(args.work) / lang / "inventory.json").read_text(encoding="utf-8")) for lang in ("en", "de")}
-    report, packs = {}, {"en": {}, "de": {}}
+    inventory = {lang: json.loads((Path(args.work) / lang / "inventory.json").read_text(encoding="utf-8")) for lang in AUDIO_LANGUAGES}
+    report, packs = {}, {lang: {} for lang in TEXT_LANGUAGES}
     for movie, units in script.items():
-        timing = {lang: align_movie(Path(args.work) / lang, movie, units, lang) for lang in ("en", "de")}
+        timing = {lang: align_movie(Path(args.work) / lang, movie, units, lang) for lang in AUDIO_LANGUAGES}
         source = TRANSCRIPT_FILES.get(movie, movie)
-        for text_language in ("en", "de"):
-            for audio_language in ("en", "de"):
+        for text_language in TEXT_LANGUAGES:
+            for audio_language in AUDIO_LANGUAGES:
                 info = inventory[audio_language][source]
                 cues = schedule(timing[audio_language], [u[text_language] for u in units], info["frameSeconds"], info["frames"])
-                packs[text_language][movie if audio_language == "en" else movie + "@de"] = cues
+                packs[text_language][movie if audio_language == "en" else movie + "@" + audio_language] = cues
         report[movie] = timing
     (Path(args.work) / "build_report.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    for language in RETIMED:
+        target = Path(args.out) / ("%s.video.txt" % language)
+        if target.exists():
+            retime_pack(target, script, report, inventory)
     for language, pack in packs.items():
         out = ["# Stonekeep Recompiled video subtitles 1"]
         for name in sorted(pack):
@@ -353,6 +373,58 @@ def cmd_build(args):
         target = Path(args.out) / ("%s.video.txt" % language)
         target.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
         print(target, sum(len(c) for c in pack.values()), "rows")
+
+
+def read_pack(path):
+    pack, name = {}, None
+    for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+        if line.startswith("["):
+            name = line[1:-1]
+            pack[name] = []
+        elif line:
+            frame, _, text = line.partition("\t")
+            pack[name].append((int(frame), text))
+    return pack
+
+
+def warp(seconds, anchors):
+    """Piecewise-linear map from English-audio time to dubbed-audio time through matching (English, dubbed) points."""
+    if seconds <= anchors[0][0]:
+        return anchors[0][1] + seconds - anchors[0][0]
+    for (a0, b0), (a1, b1) in zip(anchors, anchors[1:]):
+        if seconds <= a1:
+            return b0 + (seconds - a0) * (b1 - b0) / (a1 - a0)
+    return anchors[-1][1] + seconds - anchors[-1][0]
+
+
+def retime_pack(path, script, report, inventory):
+    pack = {name: cues for name, cues in read_pack(path).items() if "@" not in name}
+    for movie in script:
+        if movie not in pack:
+            continue
+        source = TRANSCRIPT_FILES.get(movie, movie)
+        english = inventory["en"][source]
+        for audio in AUDIO_LANGUAGES[1:]:
+            info = inventory[audio][source]
+            anchors = []
+            for en_row, dub_row in zip(report[movie]["en"], report[movie][audio]):
+                if en_row and dub_row:
+                    for a, b in ((en_row["start"], dub_row["start"]), (en_row["end"], dub_row["end"])):
+                        if not anchors or (a > anchors[-1][0] and b > anchors[-1][1]):
+                            anchors.append((a, b))
+            cues, last = [], 0
+            for frame, text in pack[movie]:
+                moved = frame_of(warp((frame - 1) * english["frameSeconds"], anchors), info["frameSeconds"])
+                moved = min(max(moved, last + 1), info["frames"] + 1)
+                cues.append((moved, text))
+                last = moved
+            pack[movie + "@" + audio] = cues
+    out = ["# Stonekeep Recompiled video subtitles 1"]
+    for name in sorted(pack):
+        out.append("[%s]" % name)
+        out += ["%d\t%s" % (frame, text) for frame, text in pack[name]]
+    path.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+    print(path, sum(len(c) for c in pack.values()), "rows")
 
 
 def main():
@@ -365,7 +437,7 @@ def main():
         p.set_defaults(fn=fn)
     p = sub.add_parser("transcribe")
     p.add_argument("--work", required=True)
-    p.add_argument("--lang", required=True, choices=("en", "de"))
+    p.add_argument("--lang", required=True, choices=AUDIO_LANGUAGES)
     p.add_argument("--models", required=True)
     p.add_argument("--compute", default="float16")
     p.add_argument("--passes", nargs="+", default=["novad", "window", "clean"], choices=sorted(PASSES))
@@ -378,7 +450,7 @@ def main():
     p.set_defaults(fn=cmd_build)
     p = sub.add_parser("probe")
     p.add_argument("--work", required=True)
-    p.add_argument("--lang", required=True, choices=("en", "de"))
+    p.add_argument("--lang", required=True, choices=AUDIO_LANGUAGES)
     p.add_argument("--models", required=True)
     p.add_argument("--compute", default="float16")
     p.add_argument("slices", nargs="+")

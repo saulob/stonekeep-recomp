@@ -19,8 +19,8 @@ extern "C" {
 #define OB_TYPES_PER_TEST 9
 #define OB_PLACES_MAX 4
 
-typedef enum { OB_LANG_EN, OB_LANG_PT_BR, OB_LANG_FR, OB_LANG_DE, OB_LANG_COUNT } ob_lang_t;
-/* "en-US", "pt-BR", "fr-FR", "de-DE" (config/game_versions.ini); English for anything else. */
+typedef enum { OB_LANG_EN, OB_LANG_PT_BR, OB_LANG_COUNT } ob_lang_t;
+/* Brazilian Portuguese for a "pt" tag; English for anything else. */
 ob_lang_t ob_language(const char* tag);
 
 typedef enum { OB_PROVEN, OB_PARTIAL, OB_UNKNOWN } ob_evidence_t;

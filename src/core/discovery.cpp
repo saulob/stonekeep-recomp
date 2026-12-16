@@ -14,6 +14,7 @@
 #endif
 
 #include "core/disc_image.h"
+#include "core/import_media.h"
 #include "core/official_patch.h"
 #include "core/paths.h"
 
@@ -68,6 +69,9 @@ int DepthOf(const fs::path& path, const fs::path& selected) {
 struct Finding {
     fs::path root;
     bool exe = false;       // a Stonekeep executable stands where the catalog expects it
+    bool cd_exe = false;    // the CD's own CD\DATA\SK.EXE, which an extracted CD beside a hard-disk install also has
+    bool cd_folder = false; // the root is a CD's own folder: DATA\SK.EXE beside DATA\MASTER
+    bool marker = false;    // SK.BAT or STONKEEP.PIF
     bool demo = false;
     fs::path stray_exe;     // an executable outside the places the catalog names
 };
@@ -75,7 +79,7 @@ struct Finding {
 bool IsDiscImageName(const std::string& name) {
     const size_t dot = name.find_last_of('.');
     const std::string ext = dot == std::string::npos ? "" : name.substr(dot);
-    return ext == ".iso" || ext == ".cue" || ext == ".bin" || ext == ".img";
+    return ext == ".iso" || ext == ".cue" || ext == ".bin" || ext == ".img" || ext == ".gog" || ext == ".inst";
 }
 
 bool IsPatchFolder(const fs::path& dir) {
@@ -113,6 +117,8 @@ public:
     const std::map<std::string, Finding>& findings() const { return findings_; }
     const std::vector<fs::path>& discs() const { return discs_; }
     const std::vector<fs::path>& patches() const { return patches_; }
+    const std::vector<fs::path>& cd_folders() const { return cd_folders_; }
+    const std::vector<fs::path>& programs() const { return programs_; }
 
 private:
     Finding& At(const fs::path& root) {
@@ -131,7 +137,7 @@ private:
             std::error_code status;
             if (entry.is_directory(status)) {
                 Descend(entry.path(), depth, pending);
-            } else if (entry.is_regular_file(status)) {
+            } else if (entry.is_regular_file(status) && !IsLink(entry.path())) {
                 Classify(dir, entry.path());
             }
         }
@@ -149,13 +155,17 @@ private:
             result_->depth_limit = true;
             return;
         }
-        pending->emplace_back(child, depth + 1);
+        pending->emplace_back(Canonical(child), depth + 1);
     }
 
     void Classify(const fs::path& dir, const fs::path& file) {
         const std::string name = NameOf(file);
         if (name == "sk.exe") {
-            if (IsCdDataFolder(dir)) At(dir.parent_path().parent_path()).exe = true;
+            std::error_code ec;
+            if (IsCdDataFolder(dir)) {
+                At(dir.parent_path().parent_path()).cd_exe = true;
+                cd_folders_.push_back(dir.parent_path());
+            } else if (NameOf(dir) == "data" && fs::is_regular_file(ResolveNoCase(dir, "MASTER"), ec)) At(dir.parent_path()).cd_folder = true;
             else At(dir).exe = true;
         } else if (name == "sk_v12.exe") {
             if (NameOf(dir) == "patch" && Within(dir.parent_path(), selected_)) {
@@ -171,9 +181,11 @@ private:
         } else if (IsDiscImageName(name)) {
             discs_.push_back(file);
         } else if (name == "sk.bat" || name == "stonkeep.pif") {
-            At(dir);
+            At(dir).marker = true;
         } else if (name == "skdemo.exe" || name == "sksample.exe" || name == "preview.exe" || name == "preview.dat") {
             At(dir).demo = true;
+        } else if (name.size() > 4 && name.compare(name.size() - 4, 4, ".exe") == 0 && programs_.size() < 64) {
+            programs_.push_back(file);
         }
     }
 
@@ -184,6 +196,8 @@ private:
     std::map<std::string, Finding> findings_;
     std::vector<fs::path> discs_;
     std::vector<fs::path> patches_;
+    std::vector<fs::path> cd_folders_;  // the CD folders of the installations (their CD\DATA\SK.EXE)
+    std::vector<fs::path> programs_;    // other executables, which may be installers
 };
 
 struct CdSearch {
@@ -219,10 +233,13 @@ struct Media {
 
 Media ReadableMedia(const std::vector<fs::path>& discs, const std::vector<fs::path>& patches) {
     Media media;
-    std::set<std::string> seen;
+    std::map<std::string, size_t> seen;
     for (const fs::path& path : discs) {
         const std::shared_ptr<const DiscImage> image = DiscImage::Open(path, nullptr);
-        if (image && seen.insert(KeyOf(image->path())).second) media.discs.push_back(path);
+        if (!image) continue;
+        const auto [it, added] = seen.emplace(KeyOf(image->path()), media.discs.size());
+        if (added) media.discs.push_back(path);
+        else if (IsCueSheet(path)) media.discs[it->second] = path;  // a BIN/CUE is named by its .cue
     }
     for (const fs::path& path : patches) {
         const std::shared_ptr<const OfficialPatch> patch = OfficialPatch::Load(path, nullptr);
@@ -280,29 +297,38 @@ bool AllUnder(const std::vector<std::string>& names, const char* prefix) {
     return !names.empty() && std::all_of(names.begin(), names.end(), [&](const std::string& n) { return Lower(n).rfind(prefix, 0) == 0; });
 }
 
-std::string Join(const std::vector<std::string>& items, size_t limit) {
-    std::string out;
-    for (size_t i = 0; i < items.size() && i < limit; ++i) out += (i ? ", " : "") + items[i];
-    if (items.size() > limit) out += " and " + std::to_string(items.size() - limit) + " more";
-    return out;
+std::string ContentKey(const DiscImage& image) {
+    std::string key = image.volume();
+    for (const DiscEntry& entry : image.entries()) key += "\n" + entry.path + "|" + std::to_string(entry.size);
+    return key;
 }
 
-std::string Backslashes(std::string text) {
-    std::replace(text.begin(), text.end(), '/', '\\');
-    return text;
+bool HasHardDiskPart(const fs::path& root) {
+    std::error_code ec;
+    return fs::exists(ResolveNoCase(root, "CONFIG"), ec) || fs::is_directory(ResolveNoCase(root, "DATA"), ec);
 }
 
-Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media) {
+// A CD with no hard-disk installation of its own: its folder, a CD folder under a folder that holds nothing else of the
+// game, or a disc image.
+bool IsCdAlone(const Finding& finding) {
+    if (finding.exe || finding.demo || finding.marker || !finding.stray_exe.empty()) return false;
+    return finding.cd_folder || (finding.cd_exe && !HasHardDiskPart(finding.root));
+}
+
+// `disc`: the finding is that image, a CD alone.
+Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media, const fs::path& disc = {}) {
     Candidate c;
     c.root = finding.root;
-    c.depth = DepthOf(finding.root, selected);
-    const CdSearch cd = FindCd(finding.root, selected);
-    c.cd_root = cd.cd;
-    InstallRoots roots{c.root, c.cd_root};
+    c.depth = DepthOf(disc.empty() ? finding.root : finding.root.parent_path(), selected);
+    c.cd_only = !disc.empty() || IsCdAlone(finding);
+    if (disc.empty()) c.cd_root = finding.cd_folder ? finding.root : FindCd(finding.root, selected).cd;
+    InstallRoots roots{disc.empty() ? c.root : c.root.parent_path(), c.cd_root};
+    roots.cd_only = c.cd_only;
+    roots.disc = c.disc = disc;
     const std::vector<fs::path> patches = NearestFirst(media.patches, c.root);
     if (!patches.empty()) roots.patch = c.patch = patches.front();
     c.check = ValidateRoots(roots);
-    if (!c.check.ok) {
+    if (!c.check.ok && !c.cd_only) {
         for (const fs::path& disc : NearestFirst(media.discs, c.root)) {
             roots.disc = disc;
             InstallCheck attempt = ValidateRoots(roots);
@@ -333,8 +359,8 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
         const bool patch_only = check.differs.empty() && AllUnder(check.missing, "patch/");
         c.state = patch_only ? CandidateState::kPatchMissing : CandidateState::kIncomplete;
         if (patch_only) {
-            c.reason = "The official 1.2 patch files are missing: " + Backslashes(Join(check.missing, 4)) +
-                       ". Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.";
+            c.reason = check.error + ". Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.";
+            c.reason[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(c.reason[0])));
             return c;
         }
         c.reason = check.error;
@@ -365,13 +391,67 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
         c.reason = "Found " + PathToUtf8(finding.stray_exe) + " outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.";
         return c;
     }
-    c.reason = "Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).";
+    c.reason = "Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).";
     return c;
+}
+
+// Names `original` where `text` names the private temporary folder it was unpacked to.
+std::string WithOriginal(std::string text, const ImportMedia& media) {
+    if (!media.temporary) return text;
+    const std::string temporary = PathToUtf8(*media.temporary);
+    const std::string original = PathToUtf8(media.original);
+    for (size_t at = text.find(temporary); !temporary.empty() && at != std::string::npos; at = text.find(temporary, at + original.size()))
+        text.replace(at, temporary.size(), original);
+    return text;
+}
+
+// The candidates found in what an archive, image or installer was unpacked to, seen as coming from `original`.
+void Adopt(DiscoveryResult* result, DiscoveryResult nested, const std::shared_ptr<ImportMedia>& media, const fs::path& original) {
+    if (result->error.empty()) result->error = WithOriginal(nested.error, *media);
+    result->cancelled = result->cancelled || nested.cancelled;
+    result->folders += nested.folders;
+    for (auto& candidate : nested.candidates) {
+        if (candidate.media) {
+            auto inner = std::make_shared<ImportMedia>(*candidate.media);
+            inner->original = original;
+            candidate.reason = WithOriginal(candidate.reason, *inner);
+            candidate.media = std::move(inner);
+        } else {
+            candidate.media = media;
+        }
+        candidate.reason = WithOriginal(candidate.reason, *media);
+        result->candidates.push_back(std::move(candidate));
+    }
 }
 
 } // namespace
 
-DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const DiscoveryOptions& options) {
+static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const DiscoveryOptions& options, bool archive);
+
+// Unpacks the installers and searches what they hold. Installers inside installers are not followed.
+// `problem`: why another installer in the selection could not be read.
+static void SearchInstallers(DiscoveryResult* result, std::vector<InnoInstaller>& installers, const fs::path& original,
+                             const DiscoveryOptions& options, const std::string& problem) {
+    if (installers.empty()) {
+        if (result->error.empty() && result->candidates.empty()) result->error = problem;
+        return;
+    }
+    DiscoveryResult unpacked;
+    auto media = ExpandInstallers(original, installers, options, &unpacked);
+    result->cancelled = result->cancelled || unpacked.cancelled;
+    if (!media) {
+        if (result->error.empty()) result->error = unpacked.error;
+        return;
+    }
+    DiscoveryOptions inner = options;
+    inner.scan_installers = false;
+    const size_t before = result->candidates.size();
+    Adopt(result, DiscoverFolder(*media->temporary, inner, true), media, original);
+    if (result->error.empty() && !result->cancelled && result->candidates.size() == before)
+        result->error = problem.empty() ? "The installer does not contain Stonekeep." : problem;
+}
+
+static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const DiscoveryOptions& options, bool archive) {
     DiscoveryResult result;
     result.selected = selected_input;
     std::error_code ec;
@@ -384,17 +464,24 @@ DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const Disc
     scanner.Run();
     if (result.cancelled) return result;
 
-    const Media media = ReadableMedia(scanner.discs(), scanner.patches());
+    if (archive) {
+        for (const auto& path : scanner.discs()) {
+            if (IsCueSheet(path) && !DiscImage::Open(path, &result.error)) return result;
+        }
+    }
+    const Media media = ReadableMedia(scanner.discs(), options.official_patch ? scanner.patches() : std::vector<fs::path>());
     std::vector<Finding> found;
     for (const auto& [key, finding] : scanner.findings()) found.push_back(finding);
-    const auto has_exe = [](const Finding& f) { return f.exe || f.demo || !f.stray_exe.empty(); };
+    // Of two nested findings the stronger stands: an executable, then an install's own files, then a CD folder alone.
+    const auto rank = [](const Finding& f) {
+        return f.exe || f.demo || !f.stray_exe.empty() ? 2 : f.cd_folder || (f.cd_exe && !f.marker) ? 0 : 1;
+    };
     for (const Finding& finding : found) {
-        if (!has_exe(finding)) {
-            const bool nested = std::any_of(found.begin(), found.end(), [&](const Finding& other) {
-                return &other != &finding && has_exe(other) && (IsPathInside(other.root, finding.root) || IsPathInside(finding.root, other.root));
-            });
-            if (nested) continue;
-        }
+        const bool outranked = std::any_of(found.begin(), found.end(), [&](const Finding& other) {
+            return &other != &finding && rank(other) > rank(finding) &&
+                   (IsPathInside(other.root, finding.root) || IsPathInside(finding.root, other.root));
+        });
+        if (outranked) continue;
         if (options.cancel && options.cancel()) {
             result.cancelled = true;
             return result;
@@ -402,14 +489,161 @@ DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const Disc
         if (options.progress) options.progress({result.folders, finding.root});
         result.candidates.push_back(Evaluate(finding, selected, media));
     }
+    if (options.cd_alone) {
+        for (const fs::path& cd : scanner.cd_folders()) {
+            Finding finding;
+            finding.root = cd;
+            finding.cd_folder = true;
+            result.candidates.push_back(Evaluate(finding, selected, media));
+        }
+    }
+    // A Stonekeep CD image that no installation in the selection is ready with is a CD alone. An ISO and a BIN/CUE of
+    // the same CD are one disc.
+    std::set<std::string> taken;
+    if (!options.cd_alone) {
+        for (const Candidate& c : result.candidates) {
+            if (c.state != CandidateState::kReady || c.disc.empty()) continue;
+            if (const std::shared_ptr<const DiscImage> image = DiscImage::Open(c.disc, nullptr)) taken.insert(ContentKey(*image));
+        }
+    }
+    bool unpacked = !options.scan_repack;
+    for (const fs::path& disc : media.discs) {
+        const std::shared_ptr<const DiscImage> image = DiscImage::Open(disc, nullptr);
+        if (!unpacked && image && !image->Find("DATA/SK.EXE") && image->Find("SETUP/STONEKEEP.MSI")) {
+            const auto* cab = image->Find("SETUP/DATA1.CAB");
+            if (cab && cab->size == 398926068) {
+                unpacked = true;
+                auto source = ExpandRepack(*image, *cab, options, &result);
+                if (result.cancelled) return result;
+                if (source) {
+                    source->original = disc;
+                    Finding finding;
+                    finding.root = *source->temporary / "data.iso";
+                    auto candidate = Evaluate(finding, *source->temporary, {}, finding.root);
+                    candidate.media = std::move(source);
+                    result.candidates.push_back(std::move(candidate));
+                }
+                continue;
+            }
+        }
+        if (!image || !image->Find("DATA/SK.EXE") || !taken.insert(ContentKey(*image)).second) continue;
+        if (options.cancel && options.cancel()) {
+            result.cancelled = true;
+            return result;
+        }
+        Finding finding;
+        finding.root = disc;
+        result.candidates.push_back(Evaluate(finding, selected, media, disc));
+    }
+    const bool ready = std::any_of(result.candidates.begin(), result.candidates.end(),
+                                   [](const Candidate& c) { return c.state == CandidateState::kReady; });
+    if (options.scan_installers && !ready) {
+        std::string problem;
+        std::vector<InnoInstaller> installers = FindInstallers(scanner.programs(), &problem);
+        for (const fs::path& disc : media.discs) {
+            const std::shared_ptr<const DiscImage> image = DiscImage::Open(disc, nullptr);
+            if (!image || image->Find("DATA/SK.EXE")) continue;
+            for (InnoInstaller& installer : FindInstallers(image, &problem)) {
+                installer.name = PathToUtf8(disc.filename()) + "/" + installer.name;
+                installers.push_back(std::move(installer));
+            }
+        }
+        SearchInstallers(&result, installers, selected, options, problem);
+        if (result.cancelled) return result;
+    }
     std::sort(result.candidates.begin(), result.candidates.end(), [](const Candidate& a, const Candidate& b) {
         return a.depth != b.depth ? a.depth < b.depth : PathToUtf8(a.root) < PathToUtf8(b.root);
     });
     return result;
 }
 
+DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const DiscoveryOptions& options) {
+    DiscoveryResult result;
+    result.selected = selected_input;
+    std::error_code ec;
+    if (selected_input.empty() || !fs::exists(selected_input, ec)) {
+        result.selected_missing = true;
+        return result;
+    }
+    if (HasLinkComponent(selected_input)) {
+        result.error = "Select the original game files instead of a link.";
+        return result;
+    }
+    try {
+        if (fs::is_directory(selected_input, ec)) return DiscoverFolder(selected_input, options, false);
+    } catch (const std::exception&) {
+        result.error = "Cannot read the selected game file. Check available memory and disk space.";
+        return result;
+    }
+    const auto path = Canonical(selected_input);
+    const auto ext = NameOf(path.extension());
+    const bool image_file = ext == ".cue" || ext == ".iso" || ext == ".bin" || ext == ".inst" || ext == ".gog";
+    const bool installer = ext == ".exe" && options.scan_installers;
+    if (!fs::is_regular_file(path, ec) || (ext != ".zip" && !installer && !image_file)) {
+        result.error = "Select an ISO, BIN, CUE or ZIP file, a GOG.com installer (EXE) or the game folder.";
+        return result;
+    }
+    if (options.cancel && options.cancel()) {
+        result.cancelled = true;
+        return result;
+    }
+    try {
+        if (ext == ".zip") {
+            auto media = ExpandGameZip(path, options, &result);
+            if (!media) return result;
+            Adopt(&result, DiscoverFolder(*media->temporary, options, true), media, path);
+            if (result.error.empty() && result.candidates.empty()) result.error = "No complete Stonekeep installation or CD was found in the ZIP.";
+            return result;
+        }
+        if (installer) {
+            if (options.progress) options.progress({0, path});
+            std::string problem;
+            std::vector<InnoInstaller> installers = FindInstallers(std::vector<fs::path>{path}, &problem);
+            if (installers.empty() && problem.empty()) {
+                result.error = "This program is not a Stonekeep installer. Select the game's GOG.com installer, a CD image, a ZIP file or the game folder.";
+                return result;
+            }
+            SearchInstallers(&result, installers, path, options, problem);
+            return result;
+        }
+        if (options.progress) options.progress({0, path});
+        const auto image = DiscImage::Open(path, &result.error);
+        if (!image) return result;
+        auto media = std::make_shared<ImportMedia>();
+        media->original = path;
+        Finding finding;
+        finding.root = path;
+        if (!image->Find("DATA/SK.EXE")) {
+            const auto* cabinet = image->Find("SETUP/DATA1.CAB");
+            if (!cabinet || !image->Find("SETUP/STONEKEEP.MSI")) {
+                std::string problem;
+                std::vector<InnoInstaller> installers;
+                if (options.scan_installers) installers = FindInstallers(image, &problem);
+                if (installers.empty() && problem.empty()) {
+                    result.error = "This image does not contain a Stonekeep CD or installer.";
+                    return result;
+                }
+                SearchInstallers(&result, installers, path, options, problem);
+                return result;
+            }
+            media = ExpandRepack(*image, *cabinet, options, &result);
+            if (!media) return result;
+            media->original = path;
+            finding.root = *media->temporary / "data.iso";
+        }
+        auto candidate = Evaluate(finding, finding.root.parent_path(), {}, finding.root);
+        candidate.media = std::move(media);
+        result.candidates.push_back(std::move(candidate));
+    } catch (const std::exception&) {
+        result.candidates.clear();
+        result.error = "Cannot read the selected game file. Check available memory and disk space.";
+    }
+    return result;
+}
+
 std::vector<const Candidate*> ReadyCandidates(const DiscoveryResult& result) {
     std::vector<const Candidate*> ready;
+    if (result.cancelled) return ready;
     for (const Candidate& candidate : result.candidates)
         if (candidate.state == CandidateState::kReady) ready.push_back(&candidate);
     return ready;
@@ -428,6 +662,17 @@ const char* StateLabel(CandidateState state) {
     return "";
 }
 
+std::string CandidateLocation(const Candidate& candidate) {
+    if (!candidate.media || !candidate.media->temporary) return PathToUtf8(candidate.root);
+    std::string location = PathToUtf8(candidate.media->original);
+    const fs::path& temporary = *candidate.media->temporary;
+    const fs::path inside = candidate.root.lexically_relative(temporary);
+    std::string relative = PathToUtf8(inside);
+    std::replace(relative.begin(), relative.end(), '\\', '/');
+    if (!relative.empty() && relative != "." && relative.rfind("..", 0) != 0 && relative != "data.iso") location += " > " + relative;
+    return location;
+}
+
 std::string CandidateTitle(const Candidate& candidate) {
     if (!candidate.check.version_name.empty()) return candidate.check.version_name;
     switch (candidate.state) {
@@ -443,6 +688,7 @@ std::string DescribeNoInstallation(const DiscoveryResult& result) {
     const auto add = [&](const std::string& line) { text += (text.empty() ? "" : "\n") + line; };
     if (result.selected_missing) return "The selected folder does not exist.";
     if (result.cancelled) return "The search was cancelled.";
+    if (!result.error.empty()) return result.error;
     if (result.candidates.empty()) {
         add("No Stonekeep executable (SK.EXE or SK_V12.EXE) was found in " + PathToUtf8(result.selected) + " or its subfolders (" +
             std::to_string(result.folders) + " folders searched, up to " + std::to_string(kDiscoveryDepth) + " levels deep).");
@@ -453,7 +699,7 @@ std::string DescribeNoInstallation(const DiscoveryResult& result) {
                 add("and " + std::to_string(result.candidates.size() - 6) + " more folders with Stonekeep files.");
                 break;
             }
-            add(PathToUtf8(candidate.root) + ": " + StateLabel(candidate.state) + ". " + candidate.reason);
+            add(CandidateLocation(candidate) + ": " + StateLabel(candidate.state) + ". " + candidate.reason);
         }
     }
     if (result.unreadable) add(std::to_string(result.unreadable) + " folder(s) could not be read (access denied), so they were not searched.");

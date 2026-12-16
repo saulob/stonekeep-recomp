@@ -256,6 +256,8 @@ Enter or double click imports the highlighted one. Controller: D-pad to move, A 
 Original v%s, runs as v%s	Original v%s, runs as v%s
 Ready to import	Ready to import
 ; the official 1.2 patch from %s is added	; the official 1.2 patch from %s is added
+; the 1.2 script fixes are made from its own files	; the 1.2 script fixes are made from its own files
+; the hard-disk files are made from the CD, as its installer makes them	; the hard-disk files are made from the CD, as its installer makes them
 ; the CD is read from %s	; the CD is read from %s
 Close	Close
 Settings	Settings
@@ -287,44 +289,6 @@ Compass::S	Compass::S
 Compass::SW	Compass::SW
 Compass::W	Compass::W
 Compass::NW	Compass::NW
-Thera will try and keep the Shadows at bay until you return.	Thera will try and keep the Shadows at bay until you return.
-The Shadowking awaits your next attempt...	The Shadowking awaits your next attempt...
-Even the bravest of heroes must rest sometime.	Even the bravest of heroes must rest sometime.
-Your soul is chilled at the thought of facing more creatures of Shadow.	Your soul is chilled at the thought of facing more creatures of Shadow.
-If you don't return to Stonekeep, Thera will never be freed!	If you don't return to Stonekeep, Thera will never be freed!
-And thus ends this part of the Stonekeep legend.	And thus ends this part of the Stonekeep legend.
-The Shadowking has been banished, and the restoration of Stonekeep	The Shadowking has been banished, and the restoration of Stonekeep
-begins.  It will not be an easy road, and there are still other	begins.  It will not be an easy road, and there are still other
-stories to be told.  The Stonekeep tale is not yet done...	stories to be told.  The Stonekeep tale is not yet done...
-Thank you for playing!	Thank you for playing!
-ERROR:  Cannot find CONFIG file.  Please run SETUP.	ERROR:  Cannot find CONFIG file.  Please run SETUP.
-Error in writing %s	Error in writing %s
-Error in reading %s	Error in reading %s
-Cannot locate %s on the CD.  Retry? (Y/N)	Cannot locate %s on the CD.  Retry? (Y/N)
-Error writing %s.  Retry? (Y/N)	Error writing %s.  Retry? (Y/N)
-Error reading %s.  Retry? (Y/N)	Error reading %s.  Retry? (Y/N)
-Too many open files.	Too many open files.
-Can't determine CDROM location.	Can't determine CDROM location.
-ERROR:  Could not read font file	ERROR:  Could not read font file
-ERROR:  Cannot open file %s.  Retry? (Y/N)	ERROR:  Cannot open file %s.  Retry? (Y/N)
-ERROR:  Cannot read from file.  Retry? (Y/N)	ERROR:  Cannot read from file.  Retry? (Y/N)
-Unable to save game.	Unable to save game.
-ERROR:  Cannot write to file.  Retry? (Y/N)	ERROR:  Cannot write to file.  Retry? (Y/N)
-Error during digital audio initialization.	Error during digital audio initialization.
-Stonekeep DPMI memory error %d.	Stonekeep DPMI memory error %d.
-Stonekeep requires a VGA or Super VGA card.	Stonekeep requires a VGA or Super VGA card.
-Stonekeep internal error.	Stonekeep internal error.
-Stonekeep requires an additional %ld bytes of hard disk space.	Stonekeep requires an additional %ld bytes of hard disk space.
-OUT OF MEMORY allocating: %s (%d bytes)	OUT OF MEMORY allocating: %s (%d bytes)
-Error in movie allocation	Error in movie allocation
-Movie %s unavailable	Movie %s unavailable
-Error in soundcard initialization.  Aborting...	Error in soundcard initialization.  Aborting...
-Stonekeep requires a mouse.	Stonekeep requires a mouse.
-Sound heap initialization failure	Sound heap initialization failure
-HMI midi system failure	HMI midi system failure
-Unable to load instrument data for FM music.	Unable to load instrument data for FM music.
-Unable to load drum data for FM music.	Unable to load drum data for FM music.
-Internal error allocating low memory	Internal error allocating low memory
 Checking for updates	Checking for updates
 Update available	Update available
 Downloading update	Downloading update
@@ -355,8 +319,11 @@ Downloading update %d%%	Downloading update %d%%
 Version %s is ready. The launcher will restart.	Version %s is ready. The launcher will restart.
 Phrase::A Stonekeep demo or sample, not the full game.	A Stonekeep demo or sample, not the full game.
 Phrase::Executable found, but no supported release uses it: 	Executable found, but no supported release uses it: 
-Phrase::The official 1.2 patch files are missing: 	The official 1.2 patch files are missing: 
-Phrase::. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.	. Put Interplay's SK_P12.ZIP in the selected folder and select it again, or import the GOG.com release.
+Phrase::The 1.2 script fixes cannot be made from this installation: 	The 1.2 script fixes cannot be made from this installation:\s
+Phrase::the 1.2 script fixes cannot be made from this installation: 	the 1.2 script fixes cannot be made from this installation:\s
+Phrase::. Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.	. Put Interplay's 1.2 patch (SK_P12.ZIP) in the selected folder and remove any other copy in PATCH.
+Phrase:: is a revision this program does not know (SHA-256 	 is a revision this program does not know (SHA-256\s
+Phrase:: is not the official 1.2 script	 is not the official 1.2 script
 Phrase::. The CD data was not found in 	. The CD data was not found in 
 Phrase::, and none of the 	, and none of the 
 Phrase:: disc image(s) in the selection holds this edition's CD	 disc image(s) in the selection holds this edition's CD
@@ -364,7 +331,7 @@ Phrase::: the DOSBox configuration mounts the CD as 	: the DOSBox configuration 
 Phrase::, which is not in the folder	, which is not in the folder
 Phrase::Found 	Found 
 Phrase:: outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.	 outside a PATCH folder inside the selection. Select the folder that holds PATCH, DATA and CD.
-Phrase::Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).	Game files without a Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE).
+Phrase::Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).	Game files without a Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE).
 Phrase::Patch missing	Patch missing
 Phrase::Not supported	Not supported
 Phrase::No executable	No executable
@@ -398,13 +365,21 @@ Phrase::the imported files failed validation: 	the imported files failed validat
 Phrase::refusing to replace an unsafe backup path	refusing to replace an unsafe backup path
 Phrase::cannot replace the existing installation: 	cannot replace the existing installation: 
 Phrase::cannot commit the installation: 	cannot commit the installation: 
+Phrase::Close any program that is using the game folder and try again. Your current installation was kept.	Close any program that is using the game folder and try again. Your current installation was kept.
+Phrase::Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.	Your previous installation could not be put back automatically; it was kept in the folder with the same name ending in .old.
+Phrase::cannot restore the installation of an interrupted import:	cannot restore the installation of an interrupted import:
+Phrase::cannot remove the backup of an earlier import.	cannot remove the backup of an earlier import.
+Phrase::The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.	The current installation could not be verified, so the backup of an earlier import was kept in the folder with the same name ending in .old.
+Phrase::Another import or reinstallation is running. Wait for it to finish, then try again.	Another import or reinstallation is running. Wait for it to finish, then try again.
+Phrase::The import cannot be started because its lock could not be taken. Check that the game folder can be written to.	The import cannot be started because its lock could not be taken. Check that the game folder can be written to.
+Phrase::The game is running. Close it before importing.	The game is running. Close it before importing.
 Phrase::unsupported Stonekeep executable (SHA-256 	unsupported Stonekeep executable (SHA-256 
 Phrase::the selected folder does not exist	the selected folder does not exist
 Phrase::different from the release: 	different from the release: 
 Phrase::a required file does not match the release: 	a required file does not match the release: 
 Phrase::the installation is incomplete: 	the installation is incomplete: 
 Phrase::executable is supported, but the data matches none of the releases that use it (	executable is supported, but the data matches none of the releases that use it (
-Phrase::no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE or PATCH\\SK_V12.EXE) in 
+Phrase::no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in 	no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in\s
 Phrase::the installed version does not match its manifest	the installed version does not match its manifest
 Bug Report	Bug Report
 Report a problem and send it with one game log.	Report a problem and send it with one game log.
@@ -570,7 +545,7 @@ Close Stonekeep to apply changes or restore a backup.	Close Stonekeep to apply c
 No game imported	No game imported
 Import the game on the Play page. Its saves appear here after you save in the game.	Import the game on the Play page. Its saves appear here after you save in the game.
 No saves yet	No saves yet
-Save a game in Stonekeep, then come back to edit it.	Save a game in Stonekeep, then come back to edit it.
+Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.	Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.
 This save cannot be edited	This save cannot be edited
 The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.	The file is not a save this editor recognizes, so nothing can be changed. Restore Backup is still available.
 You have unsaved changes. Apply them, discard them, or cancel.	You have unsaved changes. Apply them, discard them, or cancel.
@@ -603,6 +578,27 @@ The whole slot is backed up first. Keep the game closed.	The whole slot is backe
 Restore a backup of this save slot	Restore a backup of this save slot
 No backups of this slot yet. The Save Editor makes one before every change it writes.	No backups of this slot yet. The Save Editor makes one before every change it writes.
 Damaged backup	Damaged backup
+This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.	This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up the slot.
+Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.	Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files are only read; a save from a 1.3 executable is converted to 1.05.
+Before a conversion	Before a conversion
+Before an import	Before an import
+Could not convert the save. The log has the reason.	Could not convert the save. The log has the reason.
+Save converted to version 1.05. The slot was backed up first.	Save converted to version 1.05. The slot was backed up first.
+Close the game before importing a save.	Close the game before importing a save.
+That save is already this slot.	That save is already this slot.
+Could not import the save. The log has the reason.	Could not import the save. The log has the reason.
+Save imported. The slot it replaced was backed up first.	Save imported. The slot it replaced was backed up first.
+Save version	Save version
+Saved by another version of the game	Saved by another version of the game
+Convert to 1.05	Convert to 1.05
+Original saves	Original saves
+Import Save...	Import Save...
+Select a SAVEGAME folder or a save slot	Select a SAVEGAME folder or a save slot
+Import a save from another installation	Import a save from another installation
+No Stonekeep saves were found in this folder.	No Stonekeep saves were found in this folder.
+Into	Into
+empty	empty
+A save already in that slot is backed up first. Keep the game closed.	A save already in that slot is backed up first. Keep the game closed.
 Replace this save slot with the selected backup? The current slot is backed up first.	Replace this save slot with the selected backup? The current slot is backed up first.
 Restore	Restore
 Strength	Strength
@@ -771,3 +767,84 @@ Phrase::The request could not be prepared.	The request could not be prepared.
 Phrase::The request headers are not valid.	The request headers are not valid.
 Phrase::The request is not valid.	The request is not valid.
 Phrase::curl is needed to download. Install it with your package manager.	curl is needed to download. Install it with your package manager.
+Import Game File	Import Game File
+Import Game Folder	Import Game Folder
+No matching files or folders here.	No matching files or folders here.
+Choose the file. Controller: D-pad to move, A to choose, B to cancel.	Choose the file. Controller: D-pad to move, A to choose, B to cancel.
+Reading game files...	Reading game files...
+The source cannot be imported	The source cannot be imported
+The source could not be searched	The source could not be searched
+Select your Stonekeep game file	Select your Stonekeep game file
+Stonekeep game files	Stonekeep game files
+Russian	Russian
+Unofficial repack	Unofficial repack
+Unverified	Unverified
+Phrase::Cannot replace game files inside an original installation.	Cannot replace game files inside an original installation.
+Phrase::Invalid CUE file. Select the data BIN or its matching CUE.	Invalid CUE file. Select the data BIN or its matching CUE.
+Phrase::Missing or unsafe CUE companion:	Missing or unsafe CUE companion:
+Phrase::duplicate disc path	duplicate disc path
+Phrase::Cannot import a linked disc image.	Cannot import a linked disc image.
+Phrase::Select the original game files instead of a link.	Select the original game files instead of a link.
+Phrase::Select an ISO, BIN, CUE or ZIP file.	Select an ISO, BIN, CUE or ZIP file.
+Phrase::No complete Stonekeep installation or CD was found in the ZIP.	No complete Stonekeep installation or CD was found in the ZIP.
+Phrase::This image does not contain a Stonekeep CD.	This image does not contain a Stonekeep CD.
+Phrase::Cannot read the selected game file. Check available memory and disk space.	Cannot read the selected game file. Check available memory and disk space.
+Phrase::Cannot create a private temporary folder for import.	Cannot create a private temporary folder for import.
+Phrase::Cannot read ZIP or archive exceeds 1 GiB.	Cannot read ZIP or archive exceeds 1 GiB.
+Phrase::Cannot read ZIP file.	Cannot read ZIP file.
+Phrase::Unsafe or conflicting ZIP path.	Unsafe or conflicting ZIP path.
+Phrase::Cannot write the temporary game files. Check free disk space.	Cannot write the temporary game files. Check free disk space.
+Phrase::Unrecognized or damaged Stonekeep installer disc.	Unrecognized or damaged Stonekeep installer disc.
+Phrase::Cannot unpack DATA.RES. Check the disc and free disk space.	Cannot unpack DATA.RES. Check the disc and free disk space.
+Phrase:: is not an ISO 9660 disc image	 is not an ISO 9660 disc image
+Phrase::the disc image named by	the disc image named by
+Phrase:: was not found	 was not found
+Phrase::the directory of	the directory of
+Phrase:: is damaged	 is damaged
+Phrase::not a zip archive	not a zip archive
+Phrase::invalid or unsupported zip directory	invalid or unsupported zip directory
+Phrase::damaged zip directory	damaged zip directory
+Phrase::zip64 archives are not supported	zip64 archives are not supported
+Phrase::unsafe zip link	unsafe zip link
+Phrase::encrypted or unsupported zip entry	encrypted or unsupported zip entry
+Phrase::damaged zip entry	damaged zip entry
+Phrase::unsafe zip path	unsafe zip path
+Phrase::duplicate zip path	duplicate zip path
+Phrase::zip contents are too large	zip contents are too large
+Phrase::damaged zip folder	damaged zip folder
+Phrase::cannot inflate	cannot inflate
+Phrase::unsupported compression method	unsupported compression method
+Phrase::checksum mismatch	checksum mismatch
+Phrase::The source could not be searched	The source could not be searched
+Phrase::It is not a supported Stonekeep installation	It is not a supported Stonekeep installation
+Import your original Stonekeep installation, CD image, ZIP archive or GOG.com installer. Reinstalling preserves your saves and settings.	Import your original Stonekeep installation, CD image, ZIP archive or GOG.com installer. Reinstalling preserves your saves and settings.
+ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder	ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder
+Supported file formats	Supported file formats
+Import Game File or Folder...	Import Game File or Folder...
+Import cancelled	Import cancelled
+Selected: %s	Selected: %s
+The selection cannot be imported	The selection cannot be imported
+Demos are not supported	Demos are not supported
+The game files are incomplete	The game files are incomplete
+Unknown Stonekeep version	Unknown Stonekeep version
+Successfully imported %s	Successfully imported %s
+Successfully reinstalled %s	Successfully reinstalled %s
+Your saves and settings were kept.	Your saves and settings were kept.
+It was added to Game version and selected.	It was added to Game version and selected.
+Phrase::Select an ISO, BIN, CUE or ZIP file, a GOG.com installer (EXE) or the game folder.	Select an ISO, BIN, CUE or ZIP file, a GOG.com installer (EXE) or the game folder.
+Phrase::This program is not a Stonekeep installer. Select the game's GOG.com installer, a CD image, a ZIP file or the game folder.	This program is not a Stonekeep installer. Select the game's GOG.com installer, a CD image, a ZIP file or the game folder.
+Phrase::This image does not contain a Stonekeep CD or installer.	This image does not contain a Stonekeep CD or installer.
+Phrase::The installer does not contain Stonekeep.	The installer does not contain Stonekeep.
+Phrase::The installer's game files are too large to unpack.	The installer's game files are too large to unpack.
+Phrase::The installer's setup data is damaged.	The installer's setup data is damaged.
+Phrase::This installer uses an Inno Setup version that cannot be read. Install the game with it, then import the installed folder.	This installer uses an Inno Setup version that cannot be read. Install the game with it, then import the installed folder.
+Phrase::This installer is password protected and cannot be imported.	This installer is password protected and cannot be imported.
+Phrase::This installer uses a compression method that cannot be read. Install the game with it, then import the installed folder.	This installer uses a compression method that cannot be read. Install the game with it, then import the installed folder.
+Phrase::The installer's data is damaged.	The installer's data is damaged.
+Phrase::the installer's data is damaged.	the installer's data is damaged.
+Phrase::Unsafe or conflicting path in the installer:	Unsafe or conflicting path in the installer:
+Phrase::The installer's data file	The installer's data file
+Phrase:: is missing or damaged. Keep it next to	 is missing or damaged. Keep it next to
+Phrase:: is missing or damaged.	 is missing or damaged.
+Phrase::The installer holds several versions of	The installer holds several versions of
+Phrase:: and cannot be imported.	 and cannot be imported.

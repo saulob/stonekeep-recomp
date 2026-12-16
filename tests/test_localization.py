@@ -63,19 +63,19 @@ def unescape(text):
     while i < len(text):
         if text[i] == "\\" and i + 1 < len(text):
             i += 1
-            out.append({"n": "\n", "t": "\t"}.get(text[i], text[i]))
+            out.append({"n": "\n", "t": "\t", "s": " "}.get(text[i], text[i]))
         else:
             out.append(text[i])
         i += 1
     return "".join(out)
 
 
-def interface_rows(language):
+def message_rows(language):
     rows = {}
-    with open(os.path.join(TRANSLATIONS, language + ".interface.txt"), encoding="utf-8", newline="") as stream:
+    with open(os.path.join(TRANSLATIONS, language + ".messages.txt"), encoding="utf-8", newline="") as stream:
         for line in stream.read().splitlines()[1:]:
             key, _, text = line.partition("\t")
-            if key and not key.startswith("Phrase::"):
+            if key:
                 rows[unescape(key)] = unescape(text)
     return rows
 
@@ -236,16 +236,18 @@ class FarewellText(unittest.TestCase):
 
     def test_translated_lines_through_the_same_places(self):
         for language in LANGUAGES:
-            rows = interface_rows(language)
+            rows = message_rows(language)
             for k in range(5):
                 expected = b"\n" + console_bytes(rows[FAREWELL[k].strip().decode()]) + b"\n"
                 self.assertLess(len(expected), sk_text.LINE_BYTES)
+                # A console without the code page gets UTF-8 (Linux), which must fit the slot as well.
+                self.assertLess(len(rows[FAREWELL[k].strip().decode()].encode("utf-8")) + 2, sk_text.LINE_BYTES)
                 self.assertEqual(expected, self.run_death(rows, k))
             writes = self.run_ending(rows)
             for k, (line, original) in enumerate(zip(writes, ENDING)):
                 head, core, tail = core_split(original)
                 self.assertEqual(head + console_bytes(rows[core.decode()]) + tail, line[1])
-                self.assertLess(len(line[1]), sk_text.LINE_BYTES)
+                self.assertLess(len(head + rows[core.decode()].encode("utf-8") + tail), 256)
 
     def run_death(self, rows, k):
         def hook(machine, frame):
@@ -264,9 +266,10 @@ class FarewellText(unittest.TestCase):
             line = bytes(machine.read(machine.reg("eax"), 256)).split(b"\0")[0]
             head, core, tail = core_split(line)
             text = head + console_bytes(rows[core.decode()]) + tail
-            slot = frame + index * sk_text.LINE_BYTES
-            machine.write(slot, text + b"\0" * (sk_text.LINE_BYTES - len(text)))
-            machine.set_reg("eax", slot)
+            # A translated ending line can pass the 80-byte slot, so the runtime keeps it in memory of its own.
+            separate = self.farewell.target.allocate(len(text) + 1)
+            machine.write(separate, text + b"\0")
+            machine.set_reg("eax", separate)
 
         return self.farewell.run(True, after_move=move)[0]
 
@@ -287,15 +290,14 @@ class MessageBoxes(unittest.TestCase):
                              self.boxes.show(prompt, b"Stonekeep DPMI memory error %d.", 1234))
 
     def test_every_translated_format_takes_the_same_arguments(self):
-        english = interface_rows("en")
         for language in LANGUAGES:
-            rows = interface_rows(language)
+            rows = message_rows(language)
             for key in MESSAGES:
-                self.assertIn(key, english)
                 self.assertEqual(conversions(key), conversions(rows[key]), key)
                 translated = caption_bytes(language, rows[key])
                 arguments = pattern_arguments(key)
-                expected = self.PREFIX + printf(translated, arguments)
+                drawn = printf(translated, arguments)
+                expected = bytes([drawn.count(b"\n") + 1]) + self.PREFIX[1:] + drawn
                 for prompt in (False, True):
                     self.assertEqual(expected, self.boxes.show(prompt, translated, *arguments), "%s: %s" % (language, key))
                 self.assertEqual(self.PREFIX + printf(key.encode("ascii"), arguments),

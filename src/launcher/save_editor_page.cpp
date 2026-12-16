@@ -10,6 +10,7 @@
 #include "core/game_version.h"
 #include "core/paths.h"
 #include "core/ui_text.h"
+#include "launcher/save_import.h"
 
 namespace sk {
 namespace {
@@ -37,8 +38,16 @@ constexpr char kReadOnlyEdition[] =
     "This edition's game has not been verified to use the same save format, so its saves are shown read-only.";
 constexpr char kDirtyReason[] =
     "The Save Editor has unapplied changes. Use Apply Changes or Discard Changes on the Save Editor page first.";
+constexpr char kOtherRevision[] =
+    "This slot was saved by a localized release's own executable (save version 1.3). The game here loads version 1.05 "
+    "saves, which hold the same data in the same layout. Convert to 1.05 changes only the version bytes, after backing up "
+    "the slot.";
+constexpr char kImportHelp[] =
+    "Copies a save from the SAVEGAME folder of an original installation into a slot of this edition. The original files "
+    "are only read; a save from a 1.3 executable is converted to 1.05.";
 constexpr char kApplyPopup[] = "##save_editor_apply";
 constexpr char kRestorePopup[] = "##save_editor_restore";
+constexpr char kImportPopup[] = "##save_editor_import";
 constexpr char kDot[] = "  \xC2\xB7  ";
 
 const char* LockText(Lock lock) {
@@ -90,6 +99,8 @@ std::string FieldName(const save::Change& change) {
 const char* ReasonText(const std::string& reason) {
     if (reason == "edit") return "Before an edit";
     if (reason == "restore") return "Before a restore";
+    if (reason == "convert") return "Before a conversion";
+    if (reason == "import") return "Before an import";
     return "Backup";
 }
 
@@ -110,8 +121,27 @@ void SaveEditorPage::Log(const std::string& line) const {
 }
 
 bool SaveEditorPage::Editable() const {
+    return edit_ && edit_->persisted().revision() == save::SaveRevision::k105 && SlotWritable();
+}
+
+bool SaveEditorPage::SlotWritable() const {
     const bool running = places_.game_running && places_.game_running();
-    return edit_ && edition_ >= 0 && editions_[size_t(edition_)].writable && !running;
+    return edition_ >= 0 && editions_[size_t(edition_)].writable && !running;
+}
+
+void SaveEditorPage::ImportFrom(const std::filesystem::path& folder) {
+    import_folder_ = folder;
+    import_slots_ = save::SlotsInFolder(folder);
+    import_pick_ = import_slots_.empty() ? -1 : 0;
+    import_target_ = import_pick_ >= 0 && import_slots_[0].number >= 0 ? import_slots_[0].number : 0;
+    open_import_ = true;
+}
+
+void SaveEditorPage::ShowSlot(int number) {
+    LoadSlots();
+    for (size_t i = 0; i < slots_.size(); ++i)
+        if (slots_[i].number == number) slot_ = int(i);
+    LoadSelectedSave();
 }
 
 std::filesystem::path SaveEditorPage::BackupFolder() const {
@@ -144,7 +174,7 @@ void SaveEditorPage::LoadEditions() {
         edition.id = version.id;
         edition.name = version.name;
         edition.saves_dir = places_.saves_dir(version.id);
-        edition.writable = version.exe_sha256 == save::kProvenExeSha256;
+        edition.writable = version.code_sha256 == save::kProvenExeSha256;
         std::error_code ec;
         const bool imported = places_.install_dir && std::filesystem::is_directory(places_.install_dir(version.id), ec);
         const bool saves = std::filesystem::is_directory(save::SlotRoot(edition.saves_dir), ec);
@@ -275,6 +305,56 @@ void SaveEditorPage::RestoreSelectedBackup(trg::Ui& ui) {
     Refresh();
 }
 
+void SaveEditorPage::ConvertSelectedSlot(trg::Ui& ui) {
+    if (dirty() || slot_ < 0 || !SlotWritable()) return;
+    const save::SlotInfo& slot = slots_[size_t(slot_)];
+    const std::string where = editions_[size_t(edition_)].id + "/" + slot.folder_name;
+    const std::optional<std::string> error = save::ConvertSlot(slot.folder, save::SaveRevision::k105, BackupFolder(),
+                                                               EditionFolder(editions_[size_t(edition_)].id), slot.folder_name);
+    if (error) {
+        Log(where + " conversion to 1.05 failed: " + *error);
+        ui.SetStatus(Tr("Could not convert the save. The log has the reason."), 8.0);
+    } else {
+        Log(where + " converted to 1.05");
+        ui.SetStatus(Tr("Save converted to version 1.05. The slot was backed up first."), 5.0);
+    }
+    Refresh();
+}
+
+void SaveEditorPage::ImportSelected(trg::Ui& ui) {
+    if (dirty() || edition_ < 0 || import_pick_ < 0 || import_pick_ >= int(import_slots_.size())) return;
+    if (!SlotWritable()) {
+        ui.SetStatus(Tr("Close the game before importing a save."), 6.0);
+        return;
+    }
+    const Edition& edition = editions_[size_t(edition_)];
+    const save::SlotInfo& source = import_slots_[size_t(import_pick_)];
+    const std::string target_name = save::SlotFolderName(import_target_);
+    std::filesystem::path target = save::SlotRoot(edition.saves_dir) / target_name;
+    for (const save::SlotInfo& slot : slots_)
+        if (slot.number == import_target_) target = slot.folder;
+    const std::string where = edition.id + "/" + target_name;
+    std::error_code ec;
+    if (std::filesystem::equivalent(source.folder, target, ec)) {
+        ui.SetStatus(Tr("That save is already this slot."), 6.0);
+        return;
+    }
+    const save::SlotImport inspected = save::InspectSlot(source.folder, save::SaveRevision::k105);
+    std::optional<std::string> error = inspected.valid ? std::nullopt : std::optional<std::string>(inspected.problem);
+    if (!error)
+        error = save::CommitSlot(inspected, target, save::BackupFolderFor(places_.backups_root, EditionFolder(edition.id), target_name),
+                                 EditionFolder(edition.id), target_name, "import");
+    if (error) {
+        Log(where + " import from " + PathToUtf8(source.folder) + " failed: " + *error);
+        ui.SetStatus(Tr("Could not import the save. The log has the reason."), 8.0);
+        return;
+    }
+    Log(where + " imported from " + PathToUtf8(source.folder) + " (version " + save::RevisionName(inspected.found) + ", " +
+        std::to_string(inspected.converted) + " files converted)");
+    ui.SetStatus(Tr("Save imported. The slot it replaced was backed up first."), 5.0);
+    ShowSlot(import_target_);
+}
+
 void SaveEditorPage::Draw(trg::Ui& ui) {
     const int frame = ImGui::GetFrameCount();
     if (frame > last_frame_ + 1 && !dirty()) Refresh();
@@ -291,8 +371,10 @@ void SaveEditorPage::Draw(trg::Ui& ui) {
     DrawSwitchPrompt(ui);
     if (pending_ != Pending::kNone) return;
     DrawSelectors(ui);
+    DrawImport(ui);
     if (slots_.empty()) {
-        ui.StatusCard(trg::Status::kAttention, "No saves yet", "Save a game in Stonekeep, then come back to edit it.");
+        ui.StatusCard(trg::Status::kAttention, "No saves yet",
+                      "Save a game in Stonekeep, or import a save from an original installation, then come back to edit it.");
         return;
     }
     DrawActions(ui);
@@ -302,6 +384,7 @@ void SaveEditorPage::Draw(trg::Ui& ui) {
                       "available.");
     } else {
         if (!editions_[size_t(edition_)].writable) ui.Help(kReadOnlyEdition);
+        DrawRevision(ui);
         DrawSummary(ui);
         DrawMember(ui);
         DrawApplyConfirm(ui);
@@ -450,6 +533,7 @@ void SaveEditorPage::DrawSummary(trg::Ui& ui) {
     ui.Info("Save name", slot.name.empty() ? "-" : slot.name.c_str());
     ui.Info("Slot", (TrFormat("Slot %d", slot.number + 1) + " (" + slot.folder_name + ")").c_str());
     ui.Info("Saved", slot.modified.empty() ? "-" : slot.modified.c_str());
+    ui.Info("Save version", save::RevisionName(info.revision()));
     std::string party;
     for (int member = 0; member < save::kPartySize; ++member)
         if (info.Present(member)) party += (party.empty() ? "" : ", ") + MemberName(info, member);
@@ -611,6 +695,86 @@ void SaveEditorPage::DrawRestore(trg::Ui& ui) {
     if (restore || cancel) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
     if (restore) RestoreSelectedBackup(ui);
+}
+
+void SaveEditorPage::DrawRevision(trg::Ui& ui) {
+    if (edit_->persisted().revision() == save::SaveRevision::k105) return;
+    ui.StatusCard(trg::Status::kAttention, "Saved by another version of the game", kOtherRevision);
+    ImGui::BeginDisabled(dirty() || !SlotWritable());
+    if (ui.AccentButton(Tr("Convert to 1.05"), ImVec2(std::min(220.0f * ui.scale(), ImGui::GetContentRegionAvail().x), 0)))
+        ConvertSelectedSlot(ui);
+    ImGui::EndDisabled();
+    ImGui::Spacing();
+}
+
+void SaveEditorPage::DrawImport(trg::Ui& ui) {
+    ui.Row("Original saves", kImportHelp);
+    ImGui::BeginDisabled(dirty() || !SlotWritable() || !places_.browse_folder);
+    if (ImGui::Button(Tr("Import Save..."), ImVec2(-FLT_MIN, 0))) places_.browse_folder("Select a SAVEGAME folder or a save slot");
+    ImGui::EndDisabled();
+    ui.EndRows();
+
+    if (open_import_) {
+        ImGui::OpenPopup(kImportPopup);
+        open_import_ = false;
+    }
+    const float scale = ui.scale();
+    CenterNextPopup(640.0f * scale);
+    if (!ImGui::BeginPopupModal(kImportPopup, nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove)) return;
+    ImGui::TextWrapped("%s", Tr("Import a save from another installation"));
+    ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().dim);
+    ImGui::TextWrapped("%s", PathToUtf8(import_folder_).c_str());
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+    if (import_slots_.empty()) {
+        ImGui::TextWrapped("%s", Tr("No Stonekeep saves were found in this folder."));
+    } else {
+        const float rows = float(std::min<size_t>(import_slots_.size(), 8));
+        ImGui::BeginChild("##import_slots", ImVec2(0.0f, rows * ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().FramePadding.y * 2));
+        for (int i = 0; i < int(import_slots_.size()); ++i) {
+            const save::SlotInfo& slot = import_slots_[size_t(i)];
+            std::string label = slot.number >= 0 ? SlotLabel(slot) : (slot.name.empty() ? std::string("-") : slot.name);
+            if (!slot.modified.empty()) label += kDot + slot.modified;
+            ImGui::PushID(i);
+            if (ImGui::Selectable(label.c_str(), i == import_pick_)) {
+                import_pick_ = i;
+                if (slot.number >= 0) import_target_ = slot.number;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        ImGui::Spacing();
+        ImGui::TextUnformatted(Tr("Into"));
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        const auto target_label = [this](int number) {
+            for (const save::SlotInfo& slot : slots_)
+                if (slot.number == number) return SlotLabel(slot);
+            return TrFormat("Slot %d", number + 1) + kDot + Tr("empty");
+        };
+        if (ImGui::BeginCombo("##import_target", target_label(import_target_).c_str())) {
+            for (int number = 0; number < save::kSlotCount; ++number) {
+                ImGui::PushID(number);
+                if (ImGui::Selectable(target_label(number).c_str(), number == import_target_)) import_target_ = number;
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    ImGui::Spacing();
+    ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().dim);
+    ImGui::TextWrapped("%s", Tr("A save already in that slot is backed up first. Keep the game closed."));
+    ImGui::PopStyleColor();
+    ImGui::Spacing();
+    const ImVec2 button(150.0f * scale, 0.0f);
+    ImGui::BeginDisabled(import_pick_ < 0);
+    const bool chosen = ui.AccentButton(Tr("Import"), button);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    const bool cancel = ImGui::Button(Tr("Cancel"), button) || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    if (chosen || cancel) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (chosen) ImportSelected(ui);
 }
 
 } // namespace sk

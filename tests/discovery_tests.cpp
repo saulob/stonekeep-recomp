@@ -1,5 +1,6 @@
 // Discovery of the original installations inside a selected folder, on synthetic installs in a temp folder: depth,
-// roots, the four editions that share one executable, several installs, links, limits, import and saves.
+// roots, the four editions that share one executable, a localized release found by its own executable with or without
+// its PATCH folder, several installs, links, limits, import and saves.
 // STONEKEEP_REAL_INSTALLS=<folder> adds a read-only pass over real installs (never written to).
 #ifdef NDEBUG
 #undef NDEBUG
@@ -38,6 +39,7 @@ std::string Hash(const std::string& text) { return sk::Sha256Hex(reinterpret_cas
 
 const std::string kExe = "stonekeep 1.2 executable";
 const std::string kNative = "localized native executable";
+const std::string kLocal = "localized release executable";
 const std::string kOld = "retail 1.0 executable";
 const std::string kGroup24 = "group24";
 
@@ -60,14 +62,20 @@ std::string Catalog() {
         out += std::string("[") + e.id + "]\nname = Test " + e.id + "\nversion = 1.2\ntext_language = Text " + e.id +
                "\nvoice_language = Voice " + e.id + "\nexe = " + exe_path + "\nexe_size = " + std::to_string(kExe.size()) +
                "\nexe_sha256 = " + Hash(kExe) + "\nrequired = " +
-               (e.patch ? "PATCH/SK_V12.EXE|PATCH/WAHOOKA.S02|PATCH/DOMBUR.S10" : "SK.EXE") +
+               (e.patch ? "PATCH/SK_V12.EXE" : "SK.EXE") +
                "|CONFIG|DATA|CD/DATA|CD/MOVIES|CD/DATA/MASTER|CD/DATA/VOICES|CD/MOVIES/IPLOGOH.MVE|DATA/GROUP01|DATA/GROUP24" +
                "\nkey_files = " + exe_path + "|" + std::to_string(kExe.size()) + "|" + Hash(kExe) + ";CD/DATA/MASTER|" +
                std::to_string(master.size()) + "|" + Hash(master) + ";DATA/GROUP24|" + std::to_string(kGroup24.size()) + "|" +
                Hash(kGroup24) + "\n";
     }
+    out += "[t-local]\nname = Test local\nversion = 1.05\nprepared_version = 1.2\ntext_language = Text t-local\nvoice_language = "
+           "Voice t-local\nexe = CD/DATA/SK.EXE\nexe_size = " + std::to_string(kLocal.size()) + "\nexe_sha256 = " + Hash(kLocal) +
+           "\nalso_exe = PATCH/SK_V12.EXE|" + std::to_string(kExe.size()) + "|" + Hash(kExe) + "\ncode_sha256 = " + Hash(kExe) +
+           "\nrun_as = PATCH/SK_V12.EXE\nrequired = CONFIG|DATA|CD/DATA|CD/MOVIES|CD/DATA/MASTER|CD/DATA/VOICES|CD/MOVIES/IPLOGOH.MVE|"
+           "DATA/GROUP01|DATA/GROUP24\nkey_files = CD/DATA/MASTER|11|" + Hash("master-loca") + ";DATA/GROUP24|" +
+           std::to_string(kGroup24.size()) + "|" + Hash(kGroup24) + "\n";
     out += "[t-native]\nname = Test native\nversion = 1.05\nexe = CD/DATA/SK.EXE\nexe_size = " + std::to_string(kNative.size()) +
-           "\nexe_sha256 = " + Hash(kNative) + "\nsupported = 0\nnote = a localized executable this port does not run\n";
+           "\nexe_sha256 = " + Hash(kNative) + "\nsupported = 0\nnote = a release this port does not run\n";
     out += "[t-old]\nname = Test retail 1.0\nversion = 1.0\nexe = SK.EXE\nexe_size = " + std::to_string(kOld.size()) +
            "\nexe_sha256 = " + Hash(kOld) + "\nsupported = 0\nnote = replaced by the official 1.2 patch\n";
     return out;
@@ -277,6 +285,51 @@ void TestEditions(const Temp& temp) {
     }
 }
 
+// A localized release is found by its own CD\DATA\SK.EXE, with or without the PATCH folder of the official 1.2
+// executable; the prepared folder keeps its executable and never needs that folder.
+void BuildLocal(const fs::path& root, bool patch) {
+    for (const char* rel : {"CONFIG", "DATA/GROUP01", "CD/DATA/VOICES", "CD/MOVIES/IPLOGOH.MVE"}) Write(root / rel, rel);
+    Write(root / "DATA" / "GROUP24", kGroup24);
+    Write(root / "CD" / "DATA" / "MASTER", "master-loca");
+    Write(root / "CD" / "DATA" / "SK.EXE", kLocal);
+    if (patch) Write(root / "PATCH" / "SK_V12.EXE", kExe);
+}
+
+void TestLocalizedOwnExecutable(const Temp& temp) {
+    for (const bool patch : {true, false}) {
+        const fs::path selection = temp.Dir(patch ? "local_patch" : "local_alone");
+        BuildLocal(selection / "game", patch);
+        const std::map<std::string, std::string> before = Snapshot(selection);
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+        const sk::Candidate* candidate = Only(found);
+        CHECK(candidate && candidate->state == sk::CandidateState::kReady && candidate->check.version_id == "t-local");
+        if (!candidate) continue;
+        CHECK(SamePath(candidate->root, selection / "game") && candidate->check.exe == "CD/DATA/SK.EXE");
+        CHECK(candidate->check.exe_sha256 == Hash(kLocal) && candidate->check.code_sha256 == Hash(kExe));
+        CHECK(candidate->check.run_as == "PATCH/SK_V12.EXE" && candidate->check.version_number == "1.05");
+        sk::ImportOptions options;
+        options.source = candidate->root;
+        options.cd_root = candidate->cd_root;
+        options.destination = temp.Dir(patch ? "local_patch_out" : "local_alone_out") / "t-local";
+        options.staging_root = temp.Dir(patch ? "local_patch_stage" : "local_alone_stage");
+        CHECK(sk::ImportGame(options, nullptr, nullptr).ok);
+        CHECK(fs::exists(options.destination / "CD" / "DATA" / "SK.EXE") && !fs::exists(options.destination / "PATCH"));
+        const sk::InstallCheck installed = sk::ValidateInstalled(options.destination);
+        CHECK(installed.ok && installed.version_id == "t-local" && installed.code_sha256 == Hash(kExe));
+        CHECK(Snapshot(selection) == before);
+    }
+    {   // an extracted CD folder above a hard-disk install without any executable belongs to that install
+        const fs::path selection = temp.Dir("local_cd_above");
+        BuildLocal(selection / "C" / "GAME", false);
+        fs::rename(selection / "C" / "GAME" / "CD", selection / "CD");
+        Write(selection / "C" / "GAME" / "SK.BAT", "@echo off");
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
+        const sk::Candidate* candidate = Only(found);
+        CHECK(candidate && candidate->state == sk::CandidateState::kReady && SamePath(candidate->root, selection / "C" / "GAME"));
+        CHECK(candidate && SamePath(candidate->cd_root, selection / "CD") && candidate->check.version_id == "t-local");
+    }
+}
+
 void TestMultipleAndDuplicates(const Temp& temp) {
     const fs::path selection = temp.Dir("several");
     Build(selection / "a", kFr);
@@ -315,14 +368,6 @@ void TestStates(const Temp& temp) {
         CHECK(candidate && candidate->state == sk::CandidateState::kIncomplete);
         CHECK(candidate && Contains(candidate->reason, "GROUP24") && Contains(candidate->reason, "VOICES"));
         CHECK(candidate && !Contains(candidate->reason, "t-fr") && !Contains(candidate->reason, "PATCH"));
-    }
-    {   // only the official patch's files missing
-        const fs::path selection = temp.Dir("patch_missing");
-        Build(selection, kDe, {"PATCH/WAHOOKA.S02", "PATCH/DOMBUR.S10"});
-        const sk::DiscoveryResult found = sk::DiscoverInstallations(selection);
-        const sk::Candidate* candidate = Only(found);
-        CHECK(candidate && candidate->state == sk::CandidateState::kPatchMissing);
-        CHECK(candidate && Contains(candidate->reason, "WAHOOKA.S02") && Contains(candidate->reason, "patch"));
     }
     {   // an executable no release uses
         const fs::path selection = temp.Dir("incompatible");
@@ -542,6 +587,7 @@ int main() {
         TestDepth(temp);
         TestRoots(temp);
         TestEditions(temp);
+        TestLocalizedOwnExecutable(temp);
         TestMultipleAndDuplicates(temp);
         TestStates(temp);
         TestLinksAndLimits(temp);

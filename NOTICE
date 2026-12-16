@@ -1,9 +1,14 @@
 Stonekeep Recompiled
 ====================
 
-The project source is MIT licensed. It does not contain Stonekeep game data.
-The recompiled C is generated locally from the user's own installation and is
-not part of the repository or of any source package.
+The project source is MIT licensed. It holds no Stonekeep executable, data,
+audio or movie files; assets/translations holds the game's own text and glyph
+cells. The recompiled C is generated locally from the user's own installation
+and is not part of the repository or of any source package.
+
+The released programs contain that recompiled code, the original executable's
+code and initial data image, and that text. These remain the property of their
+owner and are not covered by the MIT licence.
 
 Third-party components
 ----------------------
@@ -56,6 +61,10 @@ dependency off, and its memory mixer feeds the project's float mixer.
 GeneralUser GS 2.0.3 by S. Christian Collins (GeneralUser GS License v2.0) is the SoundFont the music is played with, fetched at
 build time by tools/fetch-soundfont.ps1 (third_party/soundfont) and shipped with the game:
   https://github.com/mrbumpy409/GeneralUser-GS (commit 684543d5e5efaef08d02be50dcda8d552478fa60)
+
+The LZMA SDK decoders (third_party/lzma, Igor Pavlov, public domain; 7-Zip commit
+d3296e39e1f1f92c7b41c0c3848e65640428d42d) read the LZMA and LZMA2 streams of GOG.com's Inno Setup installers during an
+import. The files are the ones Trespasser Recompiled's launcher carries.
 
 nanosvg (third_party/nanosvg) is zlib licensed, taken from the Alienation PC launcher:
   https://github.com/memononen/nanosvg

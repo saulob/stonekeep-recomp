@@ -128,12 +128,6 @@ bool WriteText(const std::filesystem::path& path, const std::string& text) {
 
 std::string Hash(const std::vector<uint8_t>& bytes) { return sk::Sha256Hex(bytes.data(), bytes.size()); }
 
-struct SlotFile {
-    std::string name;
-    std::vector<uint8_t> bytes;
-};
-
-// Every file of a slot folder, or nothing when it holds anything else (a folder, a link, a strange name).
 std::optional<std::vector<SlotFile>> ReadSlot(const std::filesystem::path& slot_folder, std::string* error) {
     std::vector<SlotFile> files;
     std::error_code ec;
@@ -163,6 +157,13 @@ std::optional<std::vector<SlotFile>> ReadSlot(const std::filesystem::path& slot_
     }
     std::sort(files.begin(), files.end(), [](const SlotFile& a, const SlotFile& b) { return a.name < b.name; });
     return files;
+}
+
+std::optional<std::string> SlotFileProblem(const std::vector<SlotFile>& files) {
+    if (int(files.size()) > kMostSlotFiles) return "the save slot holds too many files";
+    for (const SlotFile& file : files)
+        if (!PlainToken(file.name) || file.bytes.size() > kMostSlotFileBytes) return "not a save file: " + file.name;
+    return std::nullopt;
 }
 
 std::string MetaText(const SlotBackup& backup) {
@@ -237,6 +238,12 @@ void RemoveOwnFolder(const std::filesystem::path& folder, const std::filesystem:
         if (!IsLink(file) && std::filesystem::is_regular_file(file, ec)) std::filesystem::remove(file, ec);
     }
     std::filesystem::remove(folder, ec); // only when it is empty
+}
+
+bool EnsureFolder(const std::filesystem::path& folder) {
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    return std::filesystem::is_directory(folder, ec);
 }
 
 std::vector<std::string> NamesOf(const std::vector<SlotFile>& files) {
@@ -426,7 +433,17 @@ std::optional<std::string> RestoreSlotBackup(const SlotBackup& backup, const std
         files.push_back(std::move(copy));
     }
     if (!HasRoomFor(backup_folder, total + SlotBytes(slot_folder))) return "there is not enough free disk space to restore";
+    return ReplaceSlotFiles(files, slot_folder, backup_folder, edition, slot, "restore");
+}
 
+std::optional<std::vector<SlotFile>> ReadSlotFiles(const std::filesystem::path& slot_folder, std::string* error) {
+    return ReadSlot(slot_folder, error);
+}
+
+std::optional<std::string> ReplaceSlotFiles(const std::vector<SlotFile>& files, const std::filesystem::path& slot_folder,
+                                            const std::filesystem::path& backup_folder, std::string_view edition,
+                                            std::string_view slot, std::string_view reason) {
+    if (std::optional<std::string> problem = SlotFileProblem(files)) return problem;
     std::error_code ec;
     const bool slot_exists = std::filesystem::exists(std::filesystem::symlink_status(slot_folder, ec));
     if (slot_exists && (IsLink(slot_folder) || !std::filesystem::is_directory(slot_folder, ec)))
@@ -437,18 +454,23 @@ std::optional<std::string> RestoreSlotBackup(const SlotBackup& backup, const std
         const std::optional<std::vector<SlotFile>> current = ReadSlot(slot_folder, &error);
         if (!current) return error;
         current_names = NamesOf(*current);
-        if (!current->empty() && !CreateSlotBackup(backup_folder, slot_folder, edition, slot, "restore", &error))
-            return "could not back up the current save before restoring: " + error;
+        if (!current->empty() && !CreateSlotBackup(backup_folder, slot_folder, edition, slot, reason, &error))
+            return "could not back up the current save first: " + error;
     }
 
+    if (!EnsureFolder(backup_folder)) return "could not prepare the new copy of the save";
     const auto staging = ClaimFolder(backup_folder, ".restore-");
-    if (!staging) return "could not prepare the restored copy";
+    if (!staging) return "could not prepare the new copy of the save";
     const std::vector<std::string> names = NamesOf(files);
     if (!CopyChecked(files, staging->first)) {
         RemoveOwnFolder(staging->first, backup_folder, names);
-        return "could not prepare the restored copy";
+        return "could not prepare the new copy of the save";
     }
     std::filesystem::path aside;
+    if (!slot_exists && !EnsureFolder(slot_folder.parent_path())) {
+        RemoveOwnFolder(staging->first, backup_folder, names);
+        return "could not create the save folder";
+    }
     if (slot_exists) {
         aside = backup_folder / (".replaced-" + staging->second);
         std::filesystem::rename(slot_folder, aside, ec);
@@ -462,12 +484,12 @@ std::optional<std::string> RestoreSlotBackup(const SlotBackup& backup, const std
         std::error_code back;
         if (!aside.empty()) std::filesystem::rename(aside, slot_folder, back);
         RemoveOwnFolder(staging->first, backup_folder, names);
-        return "could not put the restored copy in place";
+        return "could not put the new copy of the save in place";
     }
     for (const SlotFile& file : files) {
         std::vector<uint8_t> written;
         if (!ReadFileBytes(slot_folder / file.name, written, size_t(kMostSlotFileBytes)) || written != file.bytes)
-            return "the restored save did not read back identically";
+            return "the save did not read back identically";
     }
     // The slot that was replaced is already in its own backup.
     if (!aside.empty()) RemoveOwnFolder(aside, backup_folder, current_names);

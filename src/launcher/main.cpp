@@ -82,12 +82,14 @@ std::string FormatBytes(long long bytes) {
     return text;
 }
 
-// What the import adds beyond copying: files the installation lacks that come from the official patch or a disc image.
+// What the import adds beyond copying: the 1.2 script fixes, and files that come from the official patch or a disc image.
 std::string ReadyNote(const sk::Candidate& candidate) {
     std::string note = sk::Tr("Ready to import");
+    if (!candidate.check.scripts_derived.empty()) note += sk::Tr("; the 1.2 script fixes are made from its own files");
     if (candidate.check.patch_needed)
         note += sk::TrFormat("; the official 1.2 patch from %s is added", PathToUtf8(candidate.patch.filename()).c_str());
     if (candidate.check.cd_from_image) note += sk::TrFormat("; the CD is read from %s", PathToUtf8(candidate.disc.filename()).c_str());
+    if (candidate.check.hd_from_cd) note += sk::Tr("; the hard-disk files are made from the CD, as its installer makes them");
     return note;
 }
 
@@ -121,10 +123,12 @@ public:
             header_art_aspect_ = float(header_art_image_.width) / float(header_art_image_.height);
         else
             sk::Log().Warn("launcher header art unavailable");
-        save_editor_ = std::make_unique<sk::SaveEditorPage>(sk::SaveEditorPage::Places{
+        sk::SaveEditorPage::Places save_places{
             [](const std::string& id) { return sk::SavesDirFor(id); }, [](const std::string& id) { return sk::InstallDirFor(id); },
             sk::UserDataDir() / "backups" / "saves", [this] { return settings_.Get(keys::kGameVersion); }, [] { return GameRunning(); },
-            [](const std::string& line) { sk::Log().Info(line); }, sk::save::HasRoomFor});
+            [](const std::string& line) { sk::Log().Info(line); }, sk::save::HasRoomFor,
+            [this](const char* title) { Browse(PickerUse::kSaves, title); }};
+        save_editor_ = std::make_unique<sk::SaveEditorPage>(std::move(save_places));
         launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
         bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
@@ -135,7 +139,8 @@ public:
     }
 
     Outcome Frame() {
-        sk::SetUiLanguage(sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_));
+        const auto text = sk::ResolveLanguage(settings_.Get(keys::kLanguage), edition_language_);
+        sk::SetUiLanguage(sk::InterfaceLanguageFor(text));
         PollInstall();
         if (updater_) updater_->Poll();
         if (restart_for_update_) return Outcome::kQuit;
@@ -156,8 +161,8 @@ public:
         if (const std::optional<size_t> picked = chooser_.Draw(fonts_.regular, fonts_.size, LauncherTheme())) {
             if (*picked < offered_.size()) StartImport(offered_[*picked]);
         }
-        if (const std::optional<std::filesystem::path> folder = folder_browser_.Draw(fonts_.regular, fonts_.size, LauncherTheme()))
-            StartSearch(PathToUtf8(*folder));
+        if (!chooser_.active()) offered_.clear();
+        if (const auto picked = folder_browser_.Draw(fonts_.regular, fonts_.size, LauncherTheme())) SourceChosen(*picked);
         switch (result) {
         case trg::Result::kPlay: RequestPlay(); break;
         case trg::Result::kQuit:
@@ -270,10 +275,7 @@ private:
                 return trg::PlayCheck{false, save_editor_->DirtyReason(), PageIndex(sk::PageId::kSaveEditor)};
             return trg::PlayCheck{};
         };
-        c.on_file_drop = [this](const std::string& path) {
-            std::error_code ec;
-            if (std::filesystem::is_directory(PathFromUtf8(path), ec)) StartSearch(path);
-        };
+        c.on_file_drop = [this](const std::string& path) { if (!path.empty()) StartSearch(path); };
         return c;
     }
 
@@ -351,6 +353,8 @@ private:
         view.source = settings_.Get(keys::kGameSource);
         view.failure_title = failure_title_;
         view.failure_text = failure_text_;
+        view.notice_title = notice_title_;
+        view.notice_text = notice_text_;
         const int last_exit = settings_.GetInt(keys::kLastExit, 0);
         if (last_exit != 0) {
             view.crash_lines = {sk::Tr("The last session ended unexpectedly"), sk::TrFormat("The game exited with code %d.", last_exit)};
@@ -359,7 +363,7 @@ private:
         for (const Installed& release : releases_) view.releases.push_back(sk::Tr(release.check.version_name));
         view.selected_release = selected_;
         view.choose_release = [this](int index) { SelectRelease(index); };
-        sk::PlayRows(ui, view, {[this](bool reinstall) { BrowseAndImport(reinstall); }, [] { OpenLogs(); },
+        sk::PlayRows(ui, view, {[this](sk::InstallSource source) { BrowseAndImport(source); }, [] { OpenLogs(); },
                                 [this] { launcher_->GoToPage(launcher_->FindPage("Bug Report")); }});
     }
 
@@ -597,9 +601,28 @@ private:
         sk::Log().Info("release selected: " + installed_.version_name);
     }
 
-    void BrowseAndImport(bool reinstall) {
-        if (task_.running() || chooser_.active() || folder_browser_.active()) return;
-        const char* title = reinstall ? "Select the Stonekeep installation to reinstall from" : "Select your Stonekeep installation folder";
+    enum class PickerUse { kFile, kFolder, kSaves };
+
+    void BrowseAndImport(sk::InstallSource source) {
+        if (source == sk::InstallSource::kFile)
+            Browse(PickerUse::kFile, "Select your Stonekeep game file");
+        else
+            Browse(PickerUse::kFolder, installed_.ok ? "Select the Stonekeep installation to reinstall from"
+                                                     : "Select your Stonekeep installation folder");
+    }
+
+    void SourceChosen(const std::filesystem::path& picked) {
+        if (picker_use_ == PickerUse::kSaves) {
+            if (save_editor_) save_editor_->ImportFrom(picked);
+        } else {
+            StartSearch(PathToUtf8(picked));
+        }
+    }
+
+    void Browse(PickerUse use, const char* title) {
+        if (task_.running() || play_.starting() || chooser_.active() || folder_browser_.active()) return;
+        picker_use_ = use;
+        const bool file = use == PickerUse::kFile;
 #ifdef _WIN32
         constexpr bool is_windows = true;
 #else
@@ -607,7 +630,7 @@ private:
 #endif
         const bool native = sk::NativePickerAvailable();
         if (sk::UseBuiltInFileChooser(is_windows, sk::InGamescope(), native, sk::FileChooserPreference())) {
-            folder_browser_.Open(sk::CurrentLayout().root, title);
+            folder_browser_.Open(sk::CurrentLayout().root, title, file);
             return;
         }
         if (!native) {
@@ -615,29 +638,59 @@ private:
             launcher_->SetStatus(sk::Tr("No file picker was found. Install zenity or kdialog, or set STONEKEEP_FILE_CHOOSER=builtin."), 10.0);
             return;
         }
-        const std::string picked = trg::BrowseForFolder(sk::Tr(title));
-        if (!picked.empty()) StartSearch(picked);
+        const std::string picked = file ? trg::BrowseForFile(sk::Tr(title), {{sk::Tr("Stonekeep game files"), sk::GameFilePatterns()}})
+                                        : trg::BrowseForFolder(sk::Tr(title));
+        if (!picked.empty()) SourceChosen(sk::PathFromUtf8(picked));
     }
 
-    void Refuse(const std::string& title, const std::string& text) {
+    void Refuse(const std::string& title, const std::string& text, const std::string& selected = {}) {
         failure_title_ = title;
-        failure_text_ = text;
-        sk::Log().Warn(title + ": " + text);
+        failure_text_ = selected.empty() ? text : sk::TrFormat("Selected: %s", selected.c_str()) + "\n" + text;
+        notice_title_.clear();
+        notice_text_.clear();
+        sk::Log().Warn(title + ": " + (selected.empty() ? "" : "Selected: " + selected + " | ") + text);
     }
 
-    // The selected folder may be the installation itself, a folder that holds it or one that holds several editions.
+    void Notice(const std::string& title, const std::string& text) {
+        notice_title_ = title;
+        notice_text_ = text;
+        failure_title_.clear();
+        failure_text_.clear();
+    }
+
+    // The heading of a refused search: what kind of problem the selection has.
+    static const char* RefusalTitle(const sk::DiscoveryResult& result) {
+        if (!result.error.empty() || result.candidates.empty()) return "The selection cannot be imported";
+        const auto all = [&](std::initializer_list<sk::CandidateState> states) {
+            return std::all_of(result.candidates.begin(), result.candidates.end(), [&](const sk::Candidate& c) {
+                return std::find(states.begin(), states.end(), c.state) != states.end();
+            });
+        };
+        if (all({sk::CandidateState::kDemo})) return "Demos are not supported";
+        if (all({sk::CandidateState::kIncomplete, sk::CandidateState::kPatchMissing})) return "The game files are incomplete";
+        if (all({sk::CandidateState::kIncompatible, sk::CandidateState::kUnsupported})) return "Unknown Stonekeep version";
+        return "No installation can be imported";
+    }
+
     void StartSearch(const std::string& source) {
         if (task_.running() || play_.starting() || chooser_.active() || folder_browser_.active()) return;
         failure_title_.clear();
         failure_text_.clear();
+        notice_title_.clear();
+        notice_text_.clear();
         auto found = std::make_shared<sk::DiscoveryResult>();
         found_ = found;
         phase_ = Phase::kSearch;
-        search_folder_ = source;
+        search_source_ = source;
         const bool started = task_.Start(sk::Tr("Searching for Stonekeep installations..."), [source, found](trg::Task& task) -> std::string {
             sk::DiscoveryOptions options;
             options.cancel = [&task] { return task.cancelled(); };
             options.progress = [&task](const sk::DiscoveryProgress& progress) {
+                task.Progress(progress.done, progress.total);
+                if (progress.total > 0) {
+                    task.SetLabel(sk::Tr("Reading game files..."));
+                    return;
+                }
                 task.SetLabel(sk::TrFormat("Searching: %d folders, in %s", static_cast<int>(progress.folders),
                                            PathToUtf8(progress.current.filename()).c_str()));
             };
@@ -661,7 +714,7 @@ private:
             return;
         }
         if (ready.empty()) {
-            Refuse("No installation can be imported", sk::DescribeNoInstallation(result));
+            Refuse(RefusalTitle(result), sk::DescribeNoInstallation(result), search_source_);
             return;
         }
         offered_.clear();
@@ -676,13 +729,13 @@ private:
                 entry.details = sk::TrFormat("Original v%s, runs as v%s", candidate.check.version_number.c_str(),
                                              candidate.check.prepared_version.c_str());
             }
-            entry.path = PathToUtf8(candidate.root);
+            entry.path = sk::CandidateLocation(candidate);
             entry.state = candidate.state == sk::CandidateState::kReady ? ReadyNote(candidate) : sk::TrMessage(candidate.reason);
             entry.ready = candidate.state == sk::CandidateState::kReady;
             entries.push_back(std::move(entry));
             offered_.push_back(candidate);
         }
-        chooser_.Open(std::move(entries), search_folder_);
+        chooser_.Open(std::move(entries), search_source_);
     }
 
     void StartImport(const sk::Candidate& candidate) {
@@ -690,12 +743,14 @@ private:
         failure_title_.clear();
         failure_text_.clear();
         const sk::InstallCheck& check = candidate.check;
+        reinstalling_ = std::any_of(releases_.begin(), releases_.end(),
+                                    [&](const Installed& release) { return release.check.version_id == check.version_id; });
         if (candidate.state != sk::CandidateState::kReady || !check.ok) {
-            Refuse("The folder cannot be imported", candidate.reason.empty() ? "It is not a supported Stonekeep installation" : candidate.reason);
+            Refuse("The source cannot be imported", candidate.reason.empty() ? "It is not a supported Stonekeep installation" : candidate.reason);
             return;
         }
-        const std::string source = PathToUtf8(candidate.root);
-        settings_.Set(keys::kGameSource, search_folder_.empty() ? source : search_folder_);
+        const auto media = candidate.media;
+        const std::string source = PathToUtf8(media ? media->original : candidate.root);
         const std::filesystem::path destination = sk::InstallDirFor(check.version_id);
         importing_ = check.version_id;
         phase_ = Phase::kImport;
@@ -703,13 +758,17 @@ private:
         const std::filesystem::path cd_root = candidate.cd_root;
         const std::filesystem::path disc = candidate.disc;
         const std::filesystem::path patch = candidate.patch;
-        const bool started = task_.Start(sk::Tr("Reading the folder..."), [root, cd_root, disc, patch, destination](trg::Task& task) -> std::string {
+        const bool cd_only = candidate.cd_only;
+        const bool started = task_.Start(sk::Tr("Reading game files..."), [root, cd_root, disc, patch, cd_only, media, destination](trg::Task& task) -> std::string {
             sk::ImportOptions options;
+            options.media = media;
             options.source = root;
             options.cd_root = cd_root;
             options.disc = disc;
             options.patch = patch;
+            options.cd_only = cd_only;
             options.destination = destination;
+            options.game_running = [] { return sk::GameRunning(); };
             sk::ImportResult result = sk::ImportGame(
                 options,
                 [&task](long long done, long long total, const std::string& current) {
@@ -736,31 +795,41 @@ private:
         phase_ = Phase::kNone;
         if (phase == Phase::kSearch) {
             if (state == trg::Task::State::kDone && found_) FinishSearch();
-            else if (state == trg::Task::State::kCancelled) launcher_->SetStatus(sk::Tr("Search cancelled. Nothing was changed."), 6.0);
-            else Refuse("The search failed", error.empty() ? "The folder could not be searched" : error);
+            else if (state == trg::Task::State::kCancelled) {
+                Notice(sk::Tr("Import cancelled"), sk::Tr("Search cancelled. Nothing was changed."));
+                launcher_->SetStatus(sk::Tr("Search cancelled. Nothing was changed."), 6.0);
+            } else {
+                Refuse("The search failed", error.empty() ? "The source could not be searched" : error, search_source_);
+            }
             found_.reset();
             return;
         }
         switch (state) {
         case trg::Task::State::kDone:
+            settings_.Set(keys::kGameSource, search_source_);
             settings_.Set(keys::kGameVersion, importing_);
             Recheck();
             sk::Log().Info(std::string("game imported: ") + (installed_.ok ? installed_.version_name : installed_.error));
             launcher_->SetStatus(sk::Tr(installed_.ok ? "Game imported. Ready to play." : "The import failed its check."), 8.0);
             if (!installed_.ok) {
-                failure_title_ = "The import failed its check";
-                failure_text_ = installed_.error;
+                Refuse("The import failed its check", installed_.error);
+            } else if (reinstalling_) {
+                Notice(sk::TrFormat("Successfully reinstalled %s", sk::Tr(installed_.version_name).c_str()),
+                       sk::Tr("Your saves and settings were kept."));
+            } else {
+                Notice(sk::TrFormat("Successfully imported %s", sk::Tr(installed_.version_name).c_str()),
+                       sk::Tr("It was added to Game version and selected."));
             }
             break;
         case trg::Task::State::kFailed:
             Recheck();
-            failure_title_ = "Import failed";
-            failure_text_ = error;
+            Refuse("Import failed", error, search_source_);
             sk::Log().Error("import failed: " + error);
             launcher_->SetStatus(sk::TrFormat("Import failed: %s", sk::TrMessage(error).c_str()), 8.0);
             break;
         case trg::Task::State::kCancelled:
             Recheck();
+            Notice(sk::Tr("Import cancelled"), sk::Tr("Import cancelled. Nothing was changed."));
             launcher_->SetStatus(sk::Tr("Import cancelled. Nothing was changed."), 6.0);
             break;
         default: break;
@@ -793,11 +862,14 @@ private:
     Phase phase_ = Phase::kNone;
     std::shared_ptr<sk::DiscoveryResult> found_;
     std::vector<sk::Candidate> offered_;
-    std::string search_folder_;
+    std::string search_source_;
     sk::InstallChooser chooser_;
     sk::FolderBrowser folder_browser_;
+    PickerUse picker_use_ = PickerUse::kFolder;
     std::string importing_;
     std::string failure_title_, failure_text_;
+    std::string notice_title_, notice_text_;
+    bool reinstalling_ = false;
     SDL_Renderer* renderer_ = nullptr;
     trg::Fonts fonts_;
     ImTextureID sponsor_icon_{};
