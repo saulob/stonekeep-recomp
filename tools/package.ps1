@@ -77,9 +77,16 @@ function Get-StaleBuildProblems {
     if (-not (Test-Path -LiteralPath $ninja -PathType Leaf)) { return @("missing $ninja") }
     if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'build.ninja') -PathType Leaf)) { return @("no Release build in $buildDir") }
     $problems = New-Object System.Collections.Generic.List[string]
-    $plan = & $ninja -C $buildDir -n stonekeep trg-updater 2>&1 | Out-String
-    if ($LASTEXITCODE -ne 0) { $problems.Add('the pending work of the Release build could not be read') }
-    elseif ($plan -match '(?m)^\s*\[[0-9]+/[0-9]+\]') { $problems.Add('the Release build has pending work: its inputs changed after it was built') }
+    # ninja -n stops at the CONFIGURE_DEPENDS glob check, so the manifest is updated first and a copy of it is dry-run.
+    & $ninja -C $buildDir build.ninja 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { return @('the build manifest could not be brought up to date') }
+    $manifest = [IO.Path]::GetTempFileName()
+    try {
+        Copy-Item -LiteralPath (Join-Path $buildDir 'build.ninja') -Destination $manifest -Force
+        $plan = & $ninja -C $buildDir -f $manifest -n stonekeep trg-updater 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) { $problems.Add('the pending work of the Release build could not be read') }
+        elseif ($plan -match '(?m)^\s*\[[0-9]+/[0-9]+\]') { $problems.Add('the Release build has pending work: its inputs changed after it was built') }
+    } finally { Remove-Item -LiteralPath $manifest -Force -ErrorAction SilentlyContinue }
     foreach ($leaf in $release.program, 'trg-updater.exe') {
         $built = Join-Path $buildDir $leaf
         $staged = Join-Path $stageBuild $leaf

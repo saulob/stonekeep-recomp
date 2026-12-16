@@ -1,10 +1,12 @@
 Stonekeep Recompiled @VERSION@ for Linux x86_64 (experimental)
 ==============================================================
 
-A native recompilation of Stonekeep (Interplay, 1995). No game data is included: you need your own copy of the
-game: GOG.com English, French, German or Brazilian Portuguese (installed, or its offline installer), the 1995
+A native recompilation of Stonekeep (Interplay, 1995). The game is not included: you need your own legally obtained
+copy: GOG.com English, French, German or Brazilian Portuguese (installed, or its offline installer), the 1995
 retail CD-ROM (installed, or just the CD as an ISO or BIN/CUE image or a copy of its files) or the unofficial
 Russian compilation (its ISO). Folders, ISO, BIN/CUE and ZIP files are read directly; Interplay's patch 1.2 is not needed.
+The program itself contains code translated from the original executable, that executable's code and initial data, and
+the game's text and fonts for the four text languages. They remain the property of their owner.
 No Wine, Proton, DOSBox or emulator is used.
 
 1. Make the AppImage executable (chmod +x, or Properties > Permissions) and start it.

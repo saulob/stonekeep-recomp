@@ -136,7 +136,14 @@ step "Stonekeep Recompiled $version - Linux AppImage (local only)"
 [[ -x $program ]] || die "Missing $program (run without --skip-build)"
 if ((skip_build)); then
     command -v ninja >/dev/null || die 'ninja is needed to check that the Release build is current.'
-    if ! pending=$(ninja -C "$build_dir" -n stonekeep 2>&1); then die 'The pending work of the Release build could not be read.'; fi
+    # ninja -n stops at the CONFIGURE_DEPENDS glob check, so the manifest is updated first and a copy of it is dry-run.
+    ninja -C "$build_dir" build.ninja >/dev/null || die 'The build manifest could not be brought up to date.'
+    manifest=$(mktemp)
+    cp -- "$build_dir/build.ninja" "$manifest"
+    pending_status=0
+    pending=$(ninja -C "$build_dir" -f "$manifest" -n stonekeep 2>&1) || pending_status=$?
+    rm -f -- "$manifest"
+    ((pending_status == 0)) || die 'The pending work of the Release build could not be read.'
     grep -qE '^\[[0-9]+/[0-9]+\]' <<<"$pending" && die 'The Release build has pending work: its inputs changed after it was built (run without --skip-build).'
 fi
 grep -qsx 'CMAKE_BUILD_TYPE:STRING=Release' "$build_dir/CMakeCache.txt" ||
