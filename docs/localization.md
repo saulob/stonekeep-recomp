@@ -27,7 +27,7 @@ Brazilian Portuguese only.
 | Glyphs of those texts | `MENUFONT.MMP`, `BOOKFONT.MMP` in GROUP24 | yes, the cells a language draws differently |
 | Words inside pictures: compass letters, journal and book labels | `COMPASS.MSP`, `BOOK.MSP` in GROUP24 | yes, the entries a language draws differently |
 | Launcher, F10 menu, Map & Objectives panel | the program (`assets/translations/<language>.interface.txt`) | Portuguese or English, at once |
-| Campaign GPS objectives | the port's own texts (`src/runtime/objective_policy.c`) | Portuguese or English, at once |
+| Campaign objectives | the port's own texts (`src/runtime/objective_policy.c`) | Portuguese or English, at once |
 | Movie subtitles | the French and Brazilian Portuguese releases only: frame-timed `FQUEENn.TXT`, `END1H`/`END2H.TXT`, `SKINTH.TXT` in GROUP24, drawn by those releases' own executables (the 1.2 executable reads none) | yes: embedded for all four languages, drawn by the program over the movie (Gameplay > Video Subtitles); English and German are transcribed from their own audio |
 | The executable's messages (farewell, errors, retry prompts) | inside the 1.2 `SK.EXE` that every supported release runs | yes: 38 rows taken from each release's own `SK.EXE`, through the overrides of `tools/run_lift.py` (see below), after a re-lift |
 
@@ -113,7 +113,7 @@ through `sm_set_translate` and `op_set_translate`. A text without a row is shown
 
 The interface has two languages, chosen by the language the game text is shown in (`InterfaceLanguageFor`): Brazilian
 Portuguese for Portuguese, English for every other. Original is resolved to the imported release's language first, and
-there is no setting of its own; a `gameplay.interface_language` left in an older configuration file is ignored. The GPS
+there is no setting of its own; a `gameplay.interface_language` left in an older configuration file is ignored. Waypoints
 and objectives follow the same rule. The original game dialogs use the game text language and its caption font.
 
 ## Movie subtitles

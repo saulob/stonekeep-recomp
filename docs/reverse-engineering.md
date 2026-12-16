@@ -465,7 +465,7 @@ The barrier between level13a (17, 4) and (17, 5) is code 481: it opens both side
 and never closes again. The party's own casting reaches cells with other phases (`0x21`–`0x24` for projectiles, `0x49`–`0x4B`
 for casts), which this cell ignores. Phase `0x43` comes from creature scripts and native script functions: `FARLI.S17`
 casts `0x2D` at (17, 4) once Farli's conversation word `0x1C` is 2, and native function 38 (`0x4130A7`, called by
-`CHNDWARF.MMS`) does the same. `gt_plan` points at the barrier when it blocks the Ankh's route; the GPS asks for a talk
+`CHNDWARF.MMS`) does the same. `gt_plan` points at the barrier when it blocks the Ankh's route; the tracker asks for a talk
 with Farli when Farli is in the party and promises no action otherwise. The tower dwarf's trigger for function 38 is not
 established.
 The barrier closes no objective off. The Ankh at (6, 4) is walked to from every other arrival, and the barrier is the only
@@ -482,7 +482,7 @@ modeled inventory, visits, loads and new games.
 
 - **Item recovery.** SK.EXE's `0x4010B0` connects a world container's head at object offset `0x22` to the original
   item IDs, linked at item offset `0x18`. The floor writer at `0x44D731` preserves the grid and those object records.
-  The GPS traverses these lists and the floor cell lists against the current global item table. This works with objects
+  The tracker traverses these lists and the floor cell lists against the current global item table. This works with objects
   outside the recorded source and with the prefixes of the session's floor saves. Current-floor creature inventory
   comes from the creature records. Off-floor creatures in saved floors are located by walking the variable-length saved
   script sections after the object table using each creature's MMS header sizes. The native party check and altar order
@@ -497,13 +497,13 @@ modeled inventory, visits, loads and new games.
   They consume the items and set the side bytes to 12 and 11. The drain callbacks set `0x69C712` when the repaired
   switches' positions match. Opposed positions set `0x69C708`, and entering level03 through stairway codes 154–156 with
   `0x69C708 == 1` clears the floodgates between (16, 18)/(16, 19) and (22, 12)/(22, 13), connecting all three sewer wings
-  to the statue and the return stairs (28, 21). The GPS directs installation at the unfilled switch, then operation of a
+  to the statue and the return stairs (28, 21). The tracker directs installation at the unfilled switch, then operation of a
   repaired switch. With the statue type 236 in hand, code 142 consumes it and opens the exit. Code 143 hands off to
   floor 4 at (32, 19). The switch animation and full traversal still need gameplay verification.
 - **Temple and Feeding Grounds.** In the Lower Mines the exit at (2, 10) starts with lock word `-1` and key type 163
   in its auxiliary word, from init block `0x440DCB`. The Upper Mines chest at (18, 28) holds the key and Aquila's
   Orb. The transition reaches floor 6 at (32, 4). At (5, 30) in the Temple, code 231 tests for party member type 10
-  (Dombur), then enables the transition to floor 8 at (28, 13). The GPS reads the state of Dombur's grille to guide the
+  (Dombur), then enables the transition to floor 8 at (28, 13). The tracker reads the state of Dombur's grille to guide the
   west lever at (13, 14) and the approach to his cell. The complete rescue dialogue and natural lock interaction remain
   to be tested in gameplay.
 - **Ice exit.** The walls at (31, 11) and (31, 12) open when the Ice Queen dies. The test runs the original creature script
@@ -516,7 +516,7 @@ modeled inventory, visits, loads and new games.
   The scroll reader writes the learned word at `0x69C188 + 2*21`. The five runecaster records at `0x69C804` use stride `0x91`,
   remaining mana at `+2` and eight inscriptions at `+0x5F`. The base rune costs one mana. Native tests cover charging at
   the circle, rejecting insufficient mana, selecting the projectile, serializing learned rune and charge, and resetting for a
-  new game. While the party is in the Lower Keep with a runecaster, the GPS uses those fields to select the shelf, reading,
+  new game. While the party is in the Lower Keep with a runecaster, the tracker uses those fields to select the shelf, reading,
   recharging or inscription; the Palace tower door is the later use.
 - **Faerie Realm.** level06b code 260 checks for primrose type 137 on (28, 10) and opens the east wall. Code 261 takes the
   party from (29, 10) to level08 (39, 1). The return reaches level06b (29, 10), facing west. On level08 the real daisy chain
@@ -524,11 +524,11 @@ modeled inventory, visits, loads and new games.
   native VM accepts chain 129 in `FAEGIRL.S08`, opens the offer for clover 140, and taking it increments `0x69C6DC`.
   `TROLL.MMS` takes a different branch with that counter set. A lethal native melee hit feeds the damage into the original
   VM, which kills the troll and drops item 185 through its inventory routine. The native pickup puts it in the hand.
-  The GPS follows the chain, Sweetie, clover, carrier and dropped orb. The original routines run on prepared scenes.
+  The tracker follows the chain, Sweetie, clover, carrier and dropped orb. The original routines run on prepared scenes.
 - **Saffrini.** The pushed wall at (12, 9) west opens the way to the west pit at (9, 11). The ladder at (17, 11) leads back up
   to the area with the pit at (18, 8). On level10b, code 395 clears the north wall of (18, 8) only with the falling flag
   `0x69C70E` set. The original pit callback writes that flag before calling the fall transition. This clears the one-way
-  passage to item 184 at (19, 4), which the geometry check cannot reach from the landing with its initial wall. The GPS
+  passage to item 184 at (19, 4), which the geometry check cannot reach from the landing with its initial wall. The tracker
   distinguishes the ladder and the fall onto the plate. The native item routines put item 184 into the hand after the
   plate. The tracker waits for possession, reconstructing the earlier objective when a save predates the pickup.
 - **Palace.** Item 184 lets Drake rise through the pits, including into the nook (13, 25), whose south wall yields to a push.
@@ -539,7 +539,7 @@ modeled inventory, visits, loads and new games.
   crossing between (8, 20) and (8, 21) for the return from the Wolf room. Downstairs, face south at (7, 19) to open the
   wall behind Drake. At the timed pair on row 37, the north switch at (13, 34) is reachable from between the grilles.
   The original portcullis update loops through 22 rising and 22 falling advances. The native crossing check accepts
-  frames 15–21 while rising, or a grille held open. The falling grille can spring a spear trap. The GPS points at the
+  frames 15–21 while rising, or a grille held open. The falling grille can spring a spear trap. The tracker points at the
   first grille on the path and changes its instruction when the safe window opens. From (13, 16), the portal queues
   `0x492BA6`. The test executes
   the queued callback through the write of floor 16 at (17, 12), facing north, with resource and file calls stubbed. The
@@ -551,15 +551,15 @@ modeled inventory, visits, loads and new games.
   used on Drake reveal the stairs to level13a (13, 19), with a return stair. Palace return portals also link to level10b
   and level05b. The Gatekeeper checks for seven orbs and accepts No, then Yes. Its cell stores the unlocked state.
 - **Khull-Khuum.** Level13d places Khull-Khuum at (5, 10) carrying types 180 and 186. Three silver symbols establish the
-  approach to the center. E, S, W, N is the order the GPS suggests when all four pedestals are empty. The original
+  approach to the center. E, S, W, N is the order the tracker suggests when all four pedestals are empty. The original
   `KING_SPC.MMS` marks the king eligible for capture. The fourth placement can then queue `trapking.mve` (movie 21).
   A premature fourth placement clears the armed count and queues action 13. The original handler at `0x475474` runs
   center phase `0x14`, and the timers in slots 7 and 6 release the four symbols back onto the pedestals. Unicorn checks
-  that the symbol records reappear and the capture flag stays clear. The GPS waits during the timers and can guide the
+  that the symbol records reappear and the capture flag stays clear. The tracker waits during the timers and can guide the
   approach to Khull-Khuum again. Replaying the complete encounter and handover after recovery still needs gameplay.
 - **Nine orbs and the ending.** Types 178–186 originate with Helion, Aquila, Thera, Azrael, Marif, Afri, Saffrini,
   Yoth and Kor respectively. The portal at level13d (5, 14) checks all nine together using native party possession.
-  This covers the pointer, backpack and equipment slots. Items stored in the world must be recovered, and the GPS can
+  This covers the pointer, backpack and equipment slots. Items stored in the world must be recovered, and the tracker can
   locate a loose orb on the current floor. At `end_game` (8, 9), the altar callback consumes each offered orb and the
   save stores the ordered stack at `0x69C2D8` and count at `0x69C6D8`. The first seven types go in ascending order.
   Neptune and Pluto may go in either order. The altar can return the last placement. The tracker recognizes only the

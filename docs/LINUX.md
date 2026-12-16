@@ -25,8 +25,8 @@ states, per platform:
 - The game: the same supported releases (GOG English, French, German, Brazilian Portuguese and the retail CD, installed
   or the CD alone, with or without Interplay's patch 1.2), the same import into `game/prepared/<edition>`, and the original installation is never
   modified.
-- Launcher pages, `user/stonekeep.ini` with the same keys, the F10 menu, cheats, Save Editor, campaign GPS, text
-  languages (en, pt-BR, fr, de), movie subtitles and the Bug Report page on the same service.
+- Launcher pages, `user/stonekeep.ini` with the same keys, the F10 menu, cheats, Save Editor, waypoints and
+  objective tracking, text languages (en, pt-BR, fr, de), movie subtitles and the Bug Report page on the same service.
 - Sound: SDL3 output (PipeWire, PulseAudio or ALSA) with FluidSynth and the bundled GeneralUser GS SoundFont.
 - Picture: the presenter and the Enhanced renderer are the D3D11 shaders ported to Vulkan through SDL3's GPU API, with the
   same filters, scaling, Vivid color, VSync and video enhancements. Without Vulkan the picture falls back to an

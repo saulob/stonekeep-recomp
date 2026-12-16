@@ -2,7 +2,7 @@
 
 # Stonekeep - PC Port
 
-### Interplay's classic 1995 dungeon crawler running natively on Windows, and experimentally on Linux and Steam Deck, with an enhanced renderer, Campaign GPS, minimap, controller support, cheats, a Save Editor and the TRG launcher
+### Interplay's classic 1995 dungeon crawler running natively on Windows, and experimentally on Linux and Steam Deck, with an enhanced renderer, waypoints, objective tracking, minimap, controller support, cheats, a Save Editor and the TRG launcher
 
 [![Latest release](https://img.shields.io/github/v/release/saulob/stonekeep-recomp?style=for-the-badge&label=release&color=ed8c33&labelColor=1b1714&include_prereleases&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/saulob/stonekeep-recomp/total?style=for-the-badge&color=ed8c33&labelColor=1b1714&cacheSeconds=300)](https://github.com/saulob/stonekeep-recomp/releases)
@@ -23,7 +23,8 @@
   and no Wine or Proton on Linux
 - **Enhanced renderer** (optional): the dungeon is redrawn on your graphics card from the game's own sprites, up to the
   4:3 picture of a 4K screen
-- **Campaign GPS**, made for this port: the next objective, a compass, waypoints, distances and routes
+- **Waypoints & Objective Tracking**, developed for this port: 40 campaign objectives, dynamic objective markers,
+  compass, distances and route guidance.
 - **Minimap** with **Reveal Full Map**, turning with the party
 - **Controller support** with rebindable buttons, alongside the original keyboard and mouse controls
 - **Modern display options**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, scaling and
@@ -95,10 +96,11 @@ XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck
 | F12 | Next filter |
 | Alt+F4 | Exit |
 
-## Campaign GPS
+## Waypoints & Objective Tracking
 
-Stonekeep tells you very little about where to go next. The **Campaign GPS** was developed for this port to answer
-that without playing the game for you. It reads the game's real state, so it follows what you have actually done:
+Stonekeep tells you very little about where to go next. **Waypoints & Objective Tracking** was developed for this port
+to answer that without playing the game for you. It reads the game's real state, so it follows what you have actually
+done:
 
 - **40 objectives** across the campaign, updated as you progress: the sewer switches, Farli's door, the statue pedestal,
   Sardin's chisel, flint and key halves, the daisy chain, Yoth's Orb, the Ice Queen, the palace switches and portcullis,
@@ -333,7 +335,7 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 ## Known limitations
 
 - The original FM (OPL3) music is not implemented; the music is the game's own songs played by FluidSynth.
-- Inventory and much of the interface have not been played through end to end, and the Campaign GPS has known gaps
+- Inventory and much of the interface have not been played through end to end, and objective tracking has known gaps
   ([Campaign coverage](docs/reverse-engineering.md#campaign-coverage)).
 - The Save Editor does not edit inventory, quests or the exact position. Loading a converted 1.3 save or a retail CD
   save has not been tested in the running game, and no real 1.3 save was available to the project.

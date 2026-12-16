@@ -142,7 +142,7 @@ Design (`src/runtime/noclip.c`, policy in `noclip_policy.c`, guest access only t
   for the first valid cell (inside the floor, bit 0x10 clear) along the step, at most 8 solid cells away. The game makes its own
   one-cell step; the override of `0x4039CB`/`0x403646` then completes the move to the target, only if the party is exactly on the
   expected one-cell position of the same floor. The party never occupies rock, padding or a cell outside the floor, so saves,
-  the minimap and the GPS need nothing: `route.c` already gives no route from a non-walkable cell.
+  the minimap and the waypoints need nothing: `route.c` already gives no route from a non-walkable cell.
 - Crash of session 028 (level13e, (8, 3) facing west, two rock cells): the wall in the party's own cell made the first step of
   No Clip start the slide animation at distance 0, which the game never does (proven: its table reads fall before the tables).
   The crash itself is `0x411337` writing through creature 3's sprite pointer `[0x67757F]`, which held `0xE4E7EAF5`, four
@@ -178,5 +178,5 @@ Design (`src/runtime/noclip.c`, policy in `noclip_policy.c`, guest access only t
 5. Detailed logging on: `combat:` lines and, at exit, the `combat:` summary.
 6. No Clip (needs a re-lift and a build): Cheats page row Off by default, toggled in F10 and in the launcher with the same state;
    walk into a wall, a closed door, a locked door and a rock span: the party arrives on the first walkable cell, the view,
-   minimap and GPS follow it; map edge and 9+ cell rock refuse; creatures still block; turning it off beside a wall blocks again; save
+   minimap and waypoints follow it; map edge and 9+ cell rock refuse; creatures still block; turning it off beside a wall blocks again; save
    and load while crossing; floor changes and stairs unchanged.

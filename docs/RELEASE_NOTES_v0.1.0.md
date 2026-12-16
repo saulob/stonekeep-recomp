@@ -13,7 +13,8 @@ changes the original.
 - **Native static recompilation**: no DOSBox, no CPU emulation while you play, no Wine or Proton on Linux
 - **Enhanced renderer**: the dungeon redrawn on your graphics card from the game's own sprites, up to the 4:3 picture of
   a 4K screen
-- **Campaign GPS**, made for this port: 40 objectives, compass, waypoints, distances and routes
+- **Waypoints & Objective Tracking**, developed for this port: 40 campaign objectives, dynamic objective markers,
+  compass, distances and route guidance
 - **Minimap** with **Reveal Full Map**
 - **Controller support** with rebindable buttons
 - **Modern display options**, cleaner movies with subtitles, and SDL3 and FluidSynth audio
@@ -44,12 +45,13 @@ Stonekeep's own game logic runs as native code, with a native runtime in place o
 - Sound mixed through **SDL3** with a peak limiter, spoken lines played as continuous tracks
 - The game's music played by **FluidSynth** with the bundled GeneralUser GS SoundFont
 
-## Campaign GPS and Minimap
+## Waypoints, Objective Tracking and Minimap
 
-The Campaign GPS was developed specifically for this port. It reads the game's real state and shows what to do next:
-dynamic objectives, a compass, waypoints with the distance in steps, the route on the minimap, a **Map & Objectives**
-panel (F1) and pointers to the items you still need, whether they lie on the floor, sit in a container or are carried by
-a creature. It only guides: it gives no items and completes nothing.
+Developed specifically for this port, the system reads the game's real state, follows your progress through the campaign
+and points to the next objective with objective markers, a compass, the distance in steps and the route on the minimap.
+The **Map & Objectives** panel (F1) is available at any time, and the items you still need are pointed out, whether they
+lie on the floor, sit in a container or are carried by a creature. It only guides: it gives no items and completes
+nothing.
 
 The **Minimap** shows the explored dungeon during play, turning with the party. **Reveal Full Map** shows the rest
 without changing your save or your exploration progress.
@@ -151,7 +153,7 @@ Download only from this repository's Releases page and verify each file against 
 
 - The original FM (OPL3) music is not implemented; music is the game's own songs through FluidSynth
 - The game has not been played through from start to finish on this port; inventory and much of the interface still need
-  testing, and the Campaign GPS has known gaps
+  testing, and objective tracking has known gaps
 - Editions that import correctly have not all been played; a game imported from the CD alone and the Russian edition
   have not been played through
 - The Save Editor does not edit inventory, quests or the exact position, and loading a converted 1.3 save has not been

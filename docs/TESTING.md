@@ -124,7 +124,7 @@ bash tools/test.sh --editions /path/to/editions
 bash tools/test.sh --research-game /path/to/prepared-game
 ```
 
-The checks are the entries of `research` in `tools/test_groups.json`: speech, SOS host, text, updater, GPS, objectives,
+The checks are the entries of `research` in `tools/test_groups.json`: speech, SOS host, text, updater, waypoints, objectives,
 No Clip, campaign, movies and cheats with the original `SK.EXE` (Unicorn emulation, memory captures, maps, scripts, videos,
 audio). They need the research Python environment (`unicorn`, `pillow`, `capstone`, `pefile`; `packaging/linux/test-deps.sh`
 on Linux). `melee_flow` needs the code generated from the original executable (`src/recomp/gen/`), so it is a research
