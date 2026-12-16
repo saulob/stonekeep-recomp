@@ -40,6 +40,14 @@ bool locate(Cursor& out, const gs_cmd& cmd, const uint32_t* palette, const uint3
 
 } // namespace menu_hd
 
+struct dialogue_picture {
+    const gs_caption* caption = nullptr;
+    const uint32_t* palette = nullptr;
+    present_effective area{};
+    void prepare(gs_caption& source, const uint8_t* shown, const uint32_t* colors, const uint32_t* characters);
+    void draw(ImDrawList* dl) const;
+};
+
 struct menu_picture {
     const menu_hd::Page* page = nullptr;
     const uint32_t* pixels = nullptr;

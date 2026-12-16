@@ -63,6 +63,19 @@ enum {
     GS_FLIP_KEPT     /* the picture under it could not be proven: it stays, and no other cursor may be drawn */
 };
 
+enum { GS_CAPTION_W = 6, GS_CAPTION_H = 7, GS_CAPTION_MAX = 128 };
+typedef struct {
+    int x, y;
+    uint8_t code, ink;
+    uint8_t mask[GS_CAPTION_H], shade[GS_CAPTION_H][GS_CAPTION_W];
+    uint32_t replacement; /* Unicode character selected on the presenter's copy, or zero for original ink. */
+} gs_caption_glyph;
+
+typedef struct {
+    int count;
+    gs_caption_glyph glyphs[GS_CAPTION_MAX];
+} gs_caption;
+
 typedef struct {
     uint32_t serial;
     int count;
@@ -74,6 +87,7 @@ typedef struct {
     gs_cursor_state composited;
     gs_cmd composited_cmd;         /* its sprite; the texture is NULL when none of it is on the screen */
     uint8_t under[GS_CURSOR_SIZE * GS_CURSOR_SIZE]; /* the picture under each of its opaque canvas pixels */
+    gs_caption caption;
 } gs_frame;
 
 typedef struct {
@@ -120,6 +134,7 @@ int gs_blit_begin(const gs_blit* blit);
 /* One pixel store of the blit in progress: `count` pixels from `offset` in the framebuffer, all `value`. */
 void gs_store(uint32_t offset, uint8_t value, int count);
 void gs_blit_end(const gs_source* source);
+void gs_caption_record(int x, int y, uint8_t code, uint8_t ink, const uint8_t* mask, const uint8_t* shade, const uint8_t* surface);
 /* The game showed `surface`: the blits since the last call become the newest frame. */
 void gs_present(const uint8_t* surface);
 /* The same, for a surface the game composited its cursor into. */

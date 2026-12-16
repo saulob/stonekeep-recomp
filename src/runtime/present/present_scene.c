@@ -447,6 +447,17 @@ static void build_layers(const gs_frame* frame, const uint8_t* shown, const gs_o
         if (shown[i] != clean[i] && !(cursor && cursor->mask[i] == shown[i]))
             picture[i] = foreign[i] = (uint16_t)(shown[i] | SK_TEXEL_OPAQUE);
     }
+    for (int n = 0; n < frame->caption.count; ++n) {
+        const gs_caption_glyph* g = &frame->caption.glyphs[n];
+        if (!g->replacement) continue;
+        for (int j = 0; j < GS_CAPTION_H; ++j) {
+            for (int i = 0; i < GS_CAPTION_W; ++i) {
+                if (!(g->mask[j] & (1 << i))) continue;
+                const int at = (g->y + j) * GS_W + g->x + i;
+                picture[at] = foreign[at] = (uint16_t)(g->shade[j][i] | SK_TEXEL_OPAQUE);
+            }
+        }
+    }
 }
 
 present_scene_view* present_scene_render(present_scene_t* s, const present_scene_input* in) {

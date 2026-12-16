@@ -137,11 +137,18 @@ and the other way round.
 
 ## What the suite does not cover
 
+For dialogue subtitles, regenerate the lifted code with `-ForceLift` on Windows or `--force-lift` on Linux
+when upgrading from a build without the caption hooks. In Thera's opening dialogue, switch between Original
+and Enhanced with F10. Check the red speaker name, pale text, shaded background, two lines and the second
+page without a name. Advance a page, end the line and check for leftover letters. Repeat with accented
+text and check that changing the graphics filter leaves the vector strokes intact.
+
 The `present` group checks the game menu layouts in all four text languages, vector drawing with synthetic frames
-and cursor matching. For a visual check, open the start menu and change **F10 > Graphics > Renderer** between
-**Original** and **Enhanced**. Repeat in the in-game menu, Options, Save, Load and both confirmation dialogs.
-Check the pointer tip on button edges, the gold selection, changing numbers, occupied slots and the return to the
-dungeon. Check Letterbox, Stretch and integer scaling. The HD artwork still needs this check on both platforms.
+and cursor matching, size and tip alignment. For a visual check, open the start menu and switch between
+**Original** and **Enhanced** in **F10 > Graphics > Renderer**. Repeat in the in-game menu, Options, Save,
+Load and both confirmation dialogs. Check that the 12.5% smaller Enhanced pointer still clicks at its tip
+on button edges. Check the gold selection, changing numbers, occupied slots and the return to the dungeon.
+Check Letterbox, Stretch and integer scaling. The HD artwork still needs this check on both platforms.
 
 The `storage` group checks preview replacement, slot identity, file bounds and fallback with synthetic saves.
 Regenerate the lifted sources with `-ForceLift` on Windows or `--force-lift` on Linux when updating from a build

@@ -109,6 +109,27 @@ static int follow_scene(const uint32_t* d, uint32_t caller) {
 
 static int guest_int(uint32_t va) { return (int)*(const uint32_t*)dos32_mem(va); }
 
+static int g_caption_page;
+
+void gfx_caption_page(void (*lifted)(void)) {
+    g_caption_page = 1;
+    lifted();
+    g_caption_page = 0;
+}
+
+void gfx_caption_glyph(void (*lifted)(void)) {
+    const unsigned code = g_eax & 255u;
+    if (g_scene_on && g_caption_page && code > 32 && code <= 0xB0 && guest_int(0x5CAAE4) == BACKBUFFER) {
+        const uint32_t tables = (uint32_t)guest_int(0x650BC4);
+        if (tables && tables <= MEMORY_END - 0x1600) {
+            const uint8_t ink = *(const uint8_t*)dos32_mem(0x5CAAF0);
+            gs_caption_record(guest_int(0x5CAAEC), guest_int(0x5CAAE8), (uint8_t)code, ink,
+                              dos32_mem(0x5CA664 + (code - 32) * 8), dos32_mem(tables + 0x1500), dos32_mem(BACKBUFFER));
+        }
+    }
+    lifted();
+}
+
 static void finish_scene(const uint32_t* d) {
     const gs_source source = {(const uint8_t*)dos32_mem(d[0]), SCRATCH_BYTES, guest_int(CLIP_STRIDE), guest_int(CLIP_SKIP_X),
                               guest_int(CLIP_SKIP_Y)};

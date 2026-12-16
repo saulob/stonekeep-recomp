@@ -960,11 +960,13 @@ void map_panel(ImDrawList* dl, const op_map_t& m) {
 
 bool shown(const op_frame_t* f) {
     if (!f->game_menu && current()) release_previews();
-    return f->game_menu || f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) || (f->subtitle && f->subtitle->text[0]);
+    return f->game_menu || f->dialogue || f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) ||
+           (f->subtitle && f->subtitle->text[0]);
 }
 
 void draw_ui(const op_frame_t* f) {
     ImDrawList* background = ImGui::GetBackgroundDrawList();
+    if (f->dialogue) f->dialogue->draw(background);
     if (f->game_menu) {
         uint64_t textures[3];
         for (int i = 0; i < 3; ++i) {

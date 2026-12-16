@@ -14,6 +14,7 @@
 #include <algorithm>
 
 #include "common/sk_display.h"
+#include "common/sk_l10n.h"
 #include "common/sk_options.h"
 #include "common/sk_video_pass.h"
 #include "fps_counter.h"
@@ -204,6 +205,75 @@ void TestSaveMenuScroll() {
     CHECK(capture() && rows.first == -1);
 }
 
+void TestDialogueCaptions() {
+    static gs_frame frame;
+    gs_reset();
+    std::vector<uint8_t> pixels(GS_PIXELS, 12);
+    uint8_t shade[256]{};
+    shade[12] = 3;
+    const uint8_t mask[7] = {0, 31, 4, 4, 4, 4, 0};
+    auto draw = [&](int x, int y, uint8_t code, uint8_t ink) {
+        gs_caption_record(x, y, code, ink, mask, shade, pixels.data());
+        for (int j = 0; j < 7; ++j)
+            for (int i = 0; i < 6; ++i)
+                pixels[(y + 1 + j) * GS_W + x + i] = (mask[j] & (1 << i)) ? ink : 3;
+    };
+    gs_caption_record(-1, 0, 'T', 80, mask, shade, pixels.data());
+    gs_caption_record(315, 192, 'T', 80, mask, shade, pixels.data());
+    draw(8, 176, 'T', 80);
+    draw(8, 185, 0x82, 64);
+    gs_present(pixels.data());
+    CHECK(gs_acquire(&frame, 0));
+    CHECK(frame.caption.count == 2);
+    CHECK(frame.caption.glyphs[0].shade[1][0] == 3);
+    CHECK(frame.presented[178 * GS_W + 8] == 80);
+    uint32_t palette[256]{}, characters[256]{};
+    palette[80] = 0xff2020;
+    palette[64] = 0xffffb0;
+    dialogue_picture picture;
+    for (const char* lang : {"en", "fr", "de", "pt-BR"}) {
+        for (int i = 0; i < 256; ++i) characters[i] = sk_l10n_decode(lang, static_cast<unsigned char>(i));
+        picture.prepare(frame.caption, pixels.data(), palette, characters);
+        CHECK(picture.caption == &frame.caption);
+        CHECK(frame.caption.glyphs[0].replacement == 'T');
+        CHECK(frame.caption.glyphs[1].replacement == (std::strcmp(lang, "en") ? 0xe9u : 0u));
+    }
+    ImGuiContext* context = ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = io.LogFilename = nullptr;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    io.Fonts->AddFontDefault();
+    for (int width : {640, 960, 1440}) {
+        const int height = width * 3 / 4;
+        io.DisplaySize = {static_cast<float>(width + 100), static_cast<float>(height)};
+        picture.area.area_w = width;
+        picture.area.area_h = height;
+        picture.area.area_x = 50;
+        ImGui::NewFrame();
+        ImDrawList* list = ImGui::GetBackgroundDrawList();
+        picture.draw(list);
+        int red = 0, cream = 0;
+        for (const auto& v : list->VtxBuffer) {
+            if (v.col == IM_COL32(255, 32, 32, 255) && v.pos.y < height * 0.925f) ++red;
+            if (v.col == IM_COL32(255, 255, 176, 255) && v.pos.y > height * 0.925f) ++cream;
+            CHECK(v.pos.x > 50 && v.pos.x < 50 + width * 0.05f);
+        }
+        CHECK(red > 0 && cream > 0);
+        ImGui::Render();
+    }
+    ImGui::DestroyContext(context);
+    pixels[178 * GS_W + 8] = 99;
+    picture.prepare(frame.caption, pixels.data(), palette, characters);
+    CHECK(!frame.caption.glyphs[0].replacement && frame.caption.glyphs[1].replacement);
+    gs_release(&frame);
+    gs_present(pixels.data());
+    CHECK(gs_acquire(&frame, 0));
+    picture.prepare(frame.caption, pixels.data(), palette, characters);
+    CHECK(!picture.caption && frame.caption.count == 0);
+    gs_release(&frame);
+    gs_reset();
+}
+
 void TestGameMenuArt() {
     char name[257]{};
     for (const char* typed : {"", "t", "te", "tes", "test", "teste", "test", "tes", "te", "t", ""}) {
@@ -298,10 +368,18 @@ void TestGameMenuArt() {
                 }
                 for (int n : letters) CHECK(n > 20);
             }
-            bool arrow = false;
-            for (const auto& vertex : list->VtxBuffer)
-                if (vertex.col == IM_COL32(253, 221, 128, 255)) arrow = true;
-            CHECK(arrow);
+            bool tip = false, heel = false, end = false;
+            constexpr float arrowSize = 15.f * 0.875f;
+            for (const auto& vertex : list->VtxBuffer) {
+                if (vertex.col != IM_COL32(199, 146, 53, 255)) continue;
+                const float dx = vertex.pos.x - pic.cursor.tip_x * 4 * scale;
+                const float dy = vertex.pos.y - pic.cursor.tip_y * 4.8f * scale;
+                // Filled edges can move inward a few pixels at acute corners.
+                tip |= std::abs(dx) < 3 && std::abs(dy) < 3;
+                heel |= std::abs(dx - arrowSize * 4 * scale) < 2;
+                end |= std::abs(dy - arrowSize * 4.8f * scale) < 2;
+            }
+            CHECK(tip && heel && end);
             ImGui::Render();
             CHECK(ImGui::GetDrawData()->TotalVtxCount > 100);
         }
@@ -926,6 +1004,7 @@ int main() {
     TestTransitionsAndResizeFollowTheFrame();
     TestMouseReachesTheGuestThroughTheView();
     TestSaveMenuScroll();
+    TestDialogueCaptions();
     TestGameMenuArt();
     TestGameMenuCursor();
     TestDisplayArithmetic();

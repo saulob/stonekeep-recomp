@@ -1,6 +1,7 @@
 #include "menu_hd.h"
 
 #include "menu_lettering.h"
+#include "caption_lettering.h"
 
 #include <algorithm>
 #include <cmath>
@@ -263,7 +264,9 @@ struct Canvas {
     }
 
     void cursor(const menu_hd::Cursor& c, float fade) const {
-        auto p = [&](float u, float v) { return at(c.tip_x + u * c.w / 15, c.tip_y + v * c.h / 15); };
+        constexpr float scale = 0.875f;
+        const float stroke = sx * scale;
+        auto p = [&](float u, float v) { return at(c.tip_x + u * c.w * scale / 15, c.tip_y + v * c.h * scale / 15); };
         auto metal = [fade](int r, int g, int b) {
             return IM_COL32(static_cast<int>(r * fade), static_cast<int>(g * fade), static_cast<int>(b * fade), 255);
         };
@@ -278,10 +281,10 @@ struct Canvas {
         dl->AddTriangleFilled(ridge, right, notch, metal(155, 101, 35));
         dl->AddQuadFilled(ridge, notch, heel, shaft, metal(238, 193, 94));
         dl->AddQuadFilled(ridge, shaft, end, base, metal(168, 112, 39));
-        dl->AddPolyline(outline, 7, metal(99, 65, 22), std::max(1.f, 0.52f * sx), ImDrawFlags_Closed);
-        dl->AddLine(p(0.85f, 0.85f), shaft, metal(255, 239, 164), std::max(1.f, 0.47f * sx));
-        dl->AddLine(ridge, p(12.5f, 6.45f), metal(255, 230, 151), std::max(1.f, 0.23f * sx));
-        dl->AddLine(ridge, p(5.25f, 11.3f), metal(255, 218, 111), std::max(1.f, 0.23f * sx));
+        dl->AddPolyline(outline, 7, metal(99, 65, 22), std::max(1.f, 0.52f * stroke), ImDrawFlags_Closed);
+        dl->AddLine(p(0.85f, 0.85f), shaft, metal(255, 239, 164), std::max(1.f, 0.47f * stroke));
+        dl->AddLine(ridge, p(12.5f, 6.45f), metal(255, 230, 151), std::max(1.f, 0.23f * stroke));
+        dl->AddLine(ridge, p(5.25f, 11.3f), metal(255, 218, 111), std::max(1.f, 0.23f * stroke));
     }
 };
 
@@ -334,6 +337,51 @@ int menu_hd::visible_page(const Pages& pages, int requested, int previous, const
     for (int id : {1, 12, 13, 14, 27, 16, 17, 10, 11})
         if (id != requested && id != previous && matches(id)) return id;
     return 0;
+}
+
+void dialogue_picture::prepare(gs_caption& source, const uint8_t* shown, const uint32_t* colors, const uint32_t* characters) {
+    caption = nullptr;
+    palette = colors;
+    for (int n = 0; n < source.count; ++n) {
+        auto& glyph = source.glyphs[n];
+        glyph.replacement = 0;
+        const uint32_t c = characters[glyph.code];
+        if (!caption_letter(c).body) continue;
+        bool matches = true, visible = false;
+        for (int j = 0; j < GS_CAPTION_H && matches; ++j) {
+            for (int i = 0; i < GS_CAPTION_W; ++i) {
+                const bool ink = (glyph.mask[j] & (1 << i)) != 0;
+                visible |= ink;
+                if (shown[(glyph.y + j) * GS_W + glyph.x + i] != (ink ? glyph.ink : glyph.shade[j][i])) {
+                    matches = false;
+                    break;
+                }
+            }
+        }
+        if (matches && visible) {
+            glyph.replacement = c;
+            caption = &source;
+        }
+    }
+}
+
+void dialogue_picture::draw(ImDrawList* dl) const {
+    if (!caption || area.area_w <= 0 || area.area_h <= 0) return;
+    const float sx = static_cast<float>(area.area_w) / GS_W, sy = static_cast<float>(area.area_h) / GS_H;
+    const float left = static_cast<float>(area.area_x), top = static_cast<float>(area.area_y);
+    const float weight = std::max(1.f, std::min(sx, sy) * 0.88f);
+    dl->PushClipRect({left, top}, {left + area.area_w, top + area.area_h}, true);
+    for (int n = 0; n < caption->count; ++n) {
+        const auto& glyph = caption->glyphs[n];
+        if (!glyph.replacement) continue;
+        const auto letter = caption_letter(glyph.replacement);
+        const uint32_t rgb = palette[glyph.ink];
+        const ImU32 color = IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+        const Pen pen{dl, {left + sx * glyph.x, top + sy * (glyph.y - 0.5f)}, sx * 0.25f, sy * 0.25f};
+        pen.trace(letter.body, color, weight, 0);
+        if (*letter.mark) pen.trace(letter.mark, color, weight, 0);
+    }
+    dl->PopClipRect();
 }
 
 void menu_picture::draw(ImDrawList* dl, const uint64_t* textures) const {

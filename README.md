@@ -50,7 +50,10 @@ sprites, using its shading tables and palette, so scaled walls and creatures kee
 drops. The style stays the original one: there are no replacement textures.
 
 - **Render resolution** from 640 x 480 up to the 4:3 picture of a 4K screen (2880 x 2160)
-- **HD game menus** (experimental) draw the lettering, double borders, arrows, option values and gold mouse pointer
+- **HD dialogue subtitles** (experimental) draw vector letters at the window's resolution. The game controls
+  the speaker color, shaded background, line breaks and timing. Original keeps the game's bitmap lettering.
+  Visual checks on Windows and Linux are pending.
+- **HD game menus** (experimental) draw the lettering, double borders, arrows, option values and a smaller gold mouse pointer
   at the window's resolution. Switch between **Original** and **Enhanced** in **F10 > Graphics > Renderer** while a
   menu is open. Save and Load draw slot names in the same lettering, including while typing and behind Game Saved.
   Names and thumbnails scroll together, including when an empty slot comes into view.

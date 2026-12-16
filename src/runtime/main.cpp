@@ -114,6 +114,8 @@ uint32_t g_screen[kMaxWidth * kMaxHeight];
 uint32_t g_pixels[kMaxWidth * kMaxHeight];
 menu_hd::Pages g_menu_pages;
 menu_picture g_game_menu;
+dialogue_picture g_dialogue;
+uint32_t g_caption_chars[256];
 uint32_t g_video[SK_MOVIE_SRC_W * SK_MOVIE_SRC_H];
 sk_frame_view_t g_view{0, 0, 320, 200, 4, 3};
 int g_last_width = 0;
@@ -353,6 +355,8 @@ void SetUpTextLanguage(const sk::InstallCheck& check, const std::filesystem::pat
     if (sk::EmbeddedTranslation(g_text_language + ".book.txt", &book) && sk::ParseBookPack(book, &records, &error))
         g_menu_pages = menu_hd::layouts(records);
     if (g_menu_pages.empty()) sk::Log().Warn("video: no vector menu labels for " + g_text_language + " " + error);
+    for (int i = 0; i < 256; ++i)
+        g_caption_chars[i] = sk_l10n_decode(g_text_language.c_str(), static_cast<unsigned char>(i));
 }
 
 bool WriteBmp(const std::filesystem::path& path, const uint32_t* pixels, int width, int height) {
@@ -394,7 +398,7 @@ std::filesystem::path g_scene_dir;
 int g_scene_every = 140;
 int g_scene_count = 6;
 
-const present_scene_input* SceneFor(int w, int h);
+const present_scene_input* SceneFor(int w, int h, dialogue_picture* dialogue = nullptr);
 void LogSceneSummary();
 
 // The Enhanced renderer's picture of the running game, on a WARP device with no window, next to the framebuffer it
@@ -1034,7 +1038,7 @@ void LogCursorFallbacks() {
 
 // The dungeon picture as its parts, for the frame the game shows: the newest parts the screen still matches, with what the
 // game drew on the screen since (the cursor) laid over them as it drew it; else nullptr and the framebuffer is presented.
-const present_scene_input* SceneFor(int w, int h) {
+const present_scene_input* SceneFor(int w, int h, dialogue_picture* dialogue) {
     static gs_frame frames[2];
     static bool held[2];
     static int newest = 0;
@@ -1094,6 +1098,7 @@ const present_scene_input* SceneFor(int w, int h) {
     if (overlay_held[overlay_slot]) gs_overlay_release(&overlays[overlay_slot]);
     overlay_held[overlay_slot] = gs_overlay_acquire(&overlays[overlay_slot]) != 0;
     input = {&frames[best], palette, 0, 0, SCENE_QUALITY_NEAREST, shown, overlay_held[overlay_slot] ? &overlays[overlay_slot] : nullptr, nullptr};
+    if (dialogue) dialogue->prepare(frames[best].caption, shown, palette, g_caption_chars);
     if (g_detailed_log) LogCursorFallbacks();
     g_effective_width = present_scene_sizes[g_present.render_size].width;
     g_effective_height = present_scene_sizes[g_present.render_size].height;
@@ -1307,7 +1312,8 @@ int GameFrame(present_frame* frame) {
     saves.update(menu, visible_page, rows);
     if (g_present.renderer && !g_present.gdi && visible_page) PrepareGameMenu(visible_page);
     // SceneFor owns these frame references until its next call. Keep them intact throughout the menu.
-    if (!menu) saves.before_menu = SceneFor(w, h);
+    g_dialogue.caption = nullptr;
+    if (!menu) saves.before_menu = SceneFor(w, h, &g_dialogue);
     frame->scene = !menu && g_present.renderer ? saves.before_menu : nullptr;
     if (view.w == 576 && view.h == SK_MOVIE_SRC_H && dos32_video_mode() == SK_MOVIE_MODE) {
         sk_movie_unwiden(g_pixels, view.w, g_video);
@@ -2170,6 +2176,10 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     op_hud_t hud{};
     op_map_t map{};
     op_subtitle_t subtitle{};
+    if (g_dialogue.caption && g_present.renderer && !g_present.gdi) {
+        g_dialogue.area = present_get_effective();
+        if (g_dialogue.area.scene_w > 0) f.dialogue = &g_dialogue;
+    }
     if (g_game_menu.page && g_present.renderer && !g_present.gdi) {
         g_game_menu.area = present_get_effective();
         f.game_menu = &g_game_menu;

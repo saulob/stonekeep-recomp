@@ -52,6 +52,8 @@ OVERRIDES = {
     0x43129A: "sos_speech_session",
     0x430F7A: "sos_speech_tick",
     0x45D0DE: "sk_menu_session",
+    0x4108C0: "gfx_caption_page",
+    0x4106F0: "gfx_caption_glyph",
     0x4B5901: "sos_midi_init_song",
     0x4B6126: "sos_midi_start_song",
     0x4B61B5: "sos_midi_stop_song",
