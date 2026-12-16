@@ -1,0 +1,79 @@
+{
+  "$schema": "https://recomp.fyi/schema/v1.json",
+  "game": "Stonekeep",
+  "system": "PC (DOS)",
+  "type": "recomp",
+  "original": [
+    {
+      "revision": "1.2"
+    },
+    {
+      "revision": "1.05"
+    },
+    {
+      "revision": "1.05"
+    },
+    {
+      "revision": "1.1"
+    },
+    {
+      "revision": "1.05"
+    },
+    {
+      "revision": "1.05"
+    }
+  ],
+  "project": "Stonekeep Recompiled",
+  "status": "released",
+  "targets": [
+    "Windows x64",
+    "Linux x86-64",
+    "Steam Deck"
+  ],
+  "toolchain": "pcrecomp x86-32 lifter (sp00nznet) with dos32 runtime",
+  "approach": "Static recompilation of the original DOS/4GW SK.EXE machine code to C, compiled natively, with no DOSBox or CPU emulation",
+  "maintainers": [
+    {
+      "name": "saulob",
+      "link": "https://github.com/saulob"
+    }
+  ],
+  "links": [
+    {
+      "label": "Latest release",
+      "url": "https://github.com/saulob/stonekeep-recomp/releases/latest"
+    },
+    {
+      "label": "Release v0.1.0",
+      "url": "https://github.com/saulob/stonekeep-recomp/releases/tag/v0.1.0"
+    },
+    {
+      "label": "Reddit announcement",
+      "url": "https://www.reddit.com/r/recomps/comments/1ylxawl/31_years_later_stonekeep_gets_a_new_life_on/"
+    }
+  ],
+  "tags": [
+    "Static Recompilation",
+    "Enhanced Renderer",
+    "4K",
+    "Waypoints",
+    "Objective Tracking",
+    "Minimap",
+    "Compass",
+    "Controller Support",
+    "Cheats",
+    "No Clip",
+    "Save Editor",
+    "Enemy Health Bars",
+    "Enhanced Video Playback",
+    "Multilingual Subtitles",
+    "SDL3",
+    "FluidSynth",
+    "Direct Game Import",
+    "TRG Launcher",
+    "Linux",
+    "Steam Deck",
+    "AppImage"
+  ],
+  "notes": "Version 0.1.0, the first public release, for Windows x64, the primary tested platform. Linux x86-64 (AppImage) and Steam Deck are experimental: the game has not yet been run on a Linux desktop or Steam Deck hardware. You need your own legitimate copy of Stonekeep; no game files are included. The launcher (TRG Launcher) imports the copy directly from a folder, ISO, BIN/CUE image or the CD, and never changes the original. Supported editions: GOG.com English v1.2 (the base executable of the recompiled code), Retail CD-ROM English v1.05, GOG.com French v1.05, GOG.com German v1.1, GOG.com Brazilian Portuguese v1.05, and Russian v1.05, an unofficial third-party compilation that is not an Interplay release. All six run the same recompiled 1.2 code over their own data, text and voices. Features: 40 dynamic campaign objectives with Waypoints and Objective Tracking; a minimap with Reveal Full Map and a compass; enhanced renderer with render resolutions up to 4K and an enhanced HD menu (experimental); cleaner movies with multilingual subtitles; modern audio through SDL3 and FluidSynth; controller support; cheats including No Clip; enemy health bars; a Save Editor in the launcher with backups. Not yet verified in the running game: loading converted saves from 1.3 editions and some localized releases."
+}
