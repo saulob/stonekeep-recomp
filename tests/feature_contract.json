@@ -760,6 +760,55 @@
    }
   },
   {
+   "id": "hd-interface",
+   "name": "HD game menus, dialogue subtitles and save previews drawn at the window's resolution",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "TestGameMenuArt"
+    },
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "TestSaveMenuScroll"
+    },
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "TestDialogueCaptions"
+    },
+    {
+     "suite": "storage",
+     "file": "tests/storage_tests.cpp",
+     "pattern": "TestSavePreviews"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/menu_hd.cpp",
+     "src/runtime/overlay_panel.cpp",
+     "src/core/save_preview.cpp",
+     "src/runtime/present/present_d3d.c"
+    ],
+    "reason": "The tests are in the tree; checked by hand on Windows."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/menu_hd.cpp",
+     "src/runtime/overlay_panel.cpp",
+     "src/core/save_preview.cpp",
+     "src/runtime/present/present_sdl.c"
+    ],
+    "reason": "The same shared drawing code on the SDL GPU backend; it has not been drawn or used on Linux."
+   }
+  },
+  {
    "id": "gamepad",
    "name": "Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu",
    "scope": "global",
@@ -1629,7 +1678,7 @@
    "result": "PASS",
    "data": "independent",
    "editions": [],
-   "command": "tools/build.sh --jobs 4 --skip-lift, and --release (DcpFocalBuild, Ubuntu 20.04, glibc 2.31; 0 warnings)"
+   "command": "tools/build.sh --jobs 4 --skip-lift, and --release (Ubuntu 20.04 WSL distribution, glibc 2.31; 0 warnings)"
   },
   "lin-test": {
    "platform": "linux",
@@ -1807,7 +1856,7 @@
    "result": "PASS",
    "data": "independent",
    "editions": [],
-   "command": "tools\\package-release.ps1 in DcpFocalBuild (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage"
+   "command": "tools\\package-release.ps1 in an Ubuntu 20.04 WSL distribution (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage"
   },
   "win-review-suite": {
    "platform": "windows",

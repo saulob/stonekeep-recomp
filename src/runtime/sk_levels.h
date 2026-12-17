@@ -17,6 +17,22 @@ enum {
     SK_MIDI_FULL = 127
 };
 
+/* The game's cursor (handler 0x4A6CE6, set 0x469FCA): position and limits in picture pixels, and what gates the handler. */
+enum {
+    SK_CURSOR_X_VA = 0x504A98,
+    SK_CURSOR_Y_VA = 0x504A94,
+    SK_CURSOR_MIN_X_VA = 0x638AE0,
+    SK_CURSOR_MIN_Y_VA = 0x638AE4,
+    SK_CURSOR_MAX_X_VA = 0x638AE8,
+    SK_CURSOR_MAX_Y_VA = 0x638AF0,
+    SK_CURSOR_INSTALLED_VA = 0x4E3872,
+    SK_CURSOR_ENABLED_VA = 0x69C504,
+    SK_CURSOR_LOCKED_VA = 0x4E5415,
+    SK_CURSOR_SCALE_SET_VA = 0x4E5417,
+    SK_CURSOR_SCALE_VA = 0x638914, /* 0x280: the handler halves the driver's x */
+    SK_CURSOR_SCALE_HALVED = 0x280
+};
+
 int sk_option_clamp(int setting);
 
 /* A song's MIDI volume for a Music setting: the game's setting * 127 / 9 (0x46FAC8). */

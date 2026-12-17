@@ -119,6 +119,20 @@ class BuildTests(unittest.TestCase):
         self.assertIn("\nprefix=/opt/stonekeep-test\n", read("packaging", "linux", "test-deps.sh"))
         self.assertIn("${STONEKEEP_TEST_DEPS:-/opt/stonekeep-test}", read("tools", "_linux_env.sh"))
 
+    def test_the_linux_entry_scripts_enter_ub_run_in_the_shared_distribution(self):
+        entering = ('[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run '
+                    '--project stonekeep --config %s -- bash "$0" "$@"')
+        for name, config in (("test.sh", "test"), ("build.sh", "dev"), ("package-linux.sh", "release"),
+                             ("package-release-linux.sh", "release"), ("import-appimage-runtime.sh", "release")):
+            self.assertIn("\nset -euo pipefail\n" + entering % config + "\n", read("tools", name), name)
+        self.assertIn("mirror=${STONEKEEP_WSL_BUILD_DIR:-${UB_WORK:-", read("tools", "package-release-linux.sh"))
+        self.assertIn("[string]$WslDistro = 'UbuntuBuild'", read("tools", "package-release.ps1"))
+        self.assertIn("else { 'UbuntuBuild' }", read("tools", "_common.ps1"))
+        for name in ("build-appimage-runtime.sh", "package-linux.sh", "fetch-soundfont.sh"):
+            self.assertIn("UB_DL_CACHE", read("tools", name), name)
+        for name in ("build-appimage-runtime.sh", "import-appimage-runtime.sh"):
+            self.assertIn("UB_RUNTIME_STORE", read("tools", name), name)
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "build.sh runs on Linux")
     def test_the_lift_runs_on_the_prepared_python_without_any_setup(self):
         def stub(path, body):
@@ -142,7 +156,8 @@ class BuildTests(unittest.TestCase):
             stub(root / "deps" / "venv" / "bin" / "python", 'echo "prepared $*" >> "$SK_CALLS"')
             stub(root / "own", 'echo "own $*" >> "$SK_CALLS"')
             calls = root / "calls"
-            env = {"PATH": f"{root}/bin:/usr/bin:/bin", "STONEKEEP_TEST_DEPS": str(root / "deps"), "SK_CALLS": str(calls)}
+            env = {"PATH": f"{root}/bin:/usr/bin:/bin", "STONEKEEP_TEST_DEPS": str(root / "deps"), "SK_CALLS": str(calls),
+                   "UB_RUN_ID": "test"}
             for override, expected in (({}, "prepared"), ({"STONEKEEP_RESEARCH_PYTHON": str(root / "own")}, "own")):
                 calls.write_text("")
                 run = subprocess.run(["bash", str(root / "tools" / "build.sh"), "--game", str(root / "game")],
@@ -162,7 +177,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("((run)) || exit 0", build)
         self.assertIn("jobs > 4", build)
         test = read("tools", "test.sh")
-        self.assertNotIn("stonekeep --", test)
+        self.assertNotIn("stonekeep --", test.replace("--project stonekeep --config", ""))
         self.assertIn("--timeout 120", test)
 
 
@@ -259,9 +274,9 @@ class PackagingTests(unittest.TestCase):
         release = json.loads(read("config", "release.json"))
         version = read("VERSION").strip()
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['windows_suffix']}.zip",
-                         "Stonekeep-Recompiled-v0.1.0-windows-x64.zip")
+                         "Stonekeep-Recompiled-v0.1.1-windows-x64.zip")
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['linux_suffix']}.AppImage",
-                         "Stonekeep-Recompiled-v0.1.0-x86_64.AppImage")
+                         "Stonekeep-Recompiled-v0.1.1-x86_64.AppImage")
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
 
     def test_the_appimage_carries_validated_appstream_metadata(self):
@@ -374,7 +389,7 @@ class ParityContractTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental", readme)
         self.assertNotRegex(readme, r"(?i)deck(%20|-)verified|virustotal-(clean|passed|0)")
-        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"),
+        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"),
                       ("packaging", "README-linux.txt")):
             text = read(*parts)
             self.assertIn("xperimental", text, parts)

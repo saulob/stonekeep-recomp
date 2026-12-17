@@ -14,10 +14,11 @@
 
 <img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
 
-> **Version 0.1.0, the first release**, for Windows (ZIP) and Linux (AppImage). Windows is the primary platform and the
-> port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes its headless tests,
-> but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
-> [release notes](docs/RELEASE_NOTES_v0.1.0.md).
+> **Version 0.1.1**, for Windows (ZIP) and Linux (AppImage), adds HD game menus, dialogue subtitles and
+> save previews. Windows is the primary platform and the port is still being play-tested. **Linux and Steam Deck are
+> experimental**: the Linux build passes its headless tests, but the game has not been run on a Linux desktop or on
+> Steam Deck hardware. See the
+> [release notes](docs/RELEASE_NOTES_v0.1.1.md).
 
 ## Highlights
 
@@ -52,7 +53,17 @@ sprites, using its shading tables and palette, so scaled walls and creatures kee
 drops. The style stays the original one: there are no replacement textures.
 
 - **Render resolution** from 640 x 480 up to the 4:3 picture of a 4K screen (2880 x 2160)
-- The interface and fonts are shown as the game draws them
+- **HD dialogue subtitles** draw vector letters at the window's resolution. The game controls
+  the speaker color, shaded background, line breaks and timing. Original keeps the game's bitmap lettering.
+- **HD game menus** draw the lettering, double borders, arrows, option values and a smaller gold mouse pointer
+  at the window's resolution. Switch between **Original** and **Enhanced** in **F10 > Graphics > Renderer** while a
+  menu is open. Save and Load draw slot names in the same lettering, including while typing and behind Game Saved.
+  Names and thumbnails scroll together, including when an empty slot comes into view.
+  Both renderers can store a [full-resolution preview](docs/storage-and-diagnostics.md#enhanced-save-previews)
+  for Enhanced to display, even when you save in Original.
+  Older slots keep their original thumbnails until saved again. The game keeps its own click areas and save format.
+  Unrecognized screens keep the game's artwork.
+  Not yet viewed on Linux.
 - **Original** is always available. A frame the enhanced picture cannot reproduce exactly is shown as the original one,
   and the original renderer is used when the graphics card cannot run the enhanced one
 
@@ -77,12 +88,6 @@ Sound is mixed through **SDL3** with a peak limiter, spoken lines are played as 
 game's own music is played by **FluidSynth** with the bundled GeneralUser GS SoundFont. The music and the effects are
 the game's; the original FM (OPL3) sound of a Sound Blaster is not reproduced.
 
-## Screenshots
-
-<img width="1155" height="921" alt="2026-12-15_22-23" src="https://github.com/user-attachments/assets/c26b90bd-46ae-45e2-9f29-9128d844d46f" />
-
-<img width="1150" height="917" alt="2026-12-15_22-36" src="https://github.com/user-attachments/assets/86aa8fc7-20e1-48b3-99fe-bad2abd2501b" />
-
 ## Controller and controls
 
 XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck.
@@ -93,6 +98,9 @@ XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck
 - The launcher's **Controls** page rebinds buttons (also Space, to skip speech and movies, and Enter, to pause speech)
   and sets cursor speed, stick deadzone and trigger threshold
 - The game's own keyboard and mouse controls keep working with a controller connected
+- The system pointer follows the game's cursor: coming into the picture, or back from the controller, a menu or another
+  window, continues from where the cursor is, and it leaves the window at the cursor's edge. On a native Wayland session
+  the pointer is captured while over the picture and released when the cursor is pushed past an edge
 
 | Key | Action |
 | --- | --- |
@@ -243,7 +251,7 @@ Reinstalling an edition keeps your saves and settings.
 
 ### Windows
 
-1. Download **Stonekeep-Recompiled-v0.1.0-windows-x64.zip** from the
+1. Download **Stonekeep-Recompiled-v0.1.1-windows-x64.zip** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
@@ -254,9 +262,9 @@ Reinstalling an edition keeps your saves and settings.
 
 **Experimental.** A native x86_64 program in one AppImage.
 
-1. Download **Stonekeep-Recompiled-v0.1.0-x86_64.AppImage** from the
+1. Download **Stonekeep-Recompiled-v0.1.1-x86_64.AppImage** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` (or Properties > Permissions) and start it.
+2. `chmod +x Stonekeep-Recompiled-v0.1.1-x86_64.AppImage` (or Properties > Permissions) and start it.
 3. Import your game from the **Play** page, as on Windows.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
@@ -271,7 +279,7 @@ in [docs/LINUX.md](docs/LINUX.md) and [docs/LINUX_PARITY.md](docs/LINUX_PARITY.m
 
 Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
 this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
-published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.0.md#checksums).
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.1.md#checksums).
 
 ## Saves and settings
 

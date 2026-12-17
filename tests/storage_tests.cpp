@@ -24,6 +24,7 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/save_vfs.h"
+#include "core/save_preview.h"
 #include "core/sha256.h"
 
 namespace fs = std::filesystem;
@@ -509,6 +510,45 @@ void TestCrashReport() {
     CHECK(!crash_dump_path(dump, sizeof dump, nullptr, 1));
 }
 
+void TestSavePreviews() {
+    TempRoot temp;
+    const auto saves = temp / "edition";
+    const auto slot = saves / "savegame" / "game19";
+    const auto file = saves / "previews" / "game19.skp";
+    const auto dat = slot / "GAMEINFO.DAT", sav = slot / "gameinfo.sav";
+    sk::SavePreview picture{640, 480, std::vector<uint32_t>(640 * 480, 0x00334455)};
+    picture.pixels.back() = 0x00abcdef;
+    CHECK(!sk::WriteSavePreview(saves, 19, picture));
+    Write(dat, "teste");
+    Write(sav, "party");
+    CHECK(!sk::ReadSavePreview(saves, 19));
+    CHECK(!sk::WriteSavePreview(saves, -1, picture));
+    CHECK(!sk::WriteSavePreview(saves, 20, picture));
+    CHECK(sk::WriteSavePreview(saves, 19, picture));
+    const auto first = sk::ReadSavePreview(saves, 19);
+    CHECK(first && first->width == 640 && first->height == 480 && first->pixels == picture.pixels);
+    CHECK(Read(dat) == "teste" && Read(sav) == "party");
+    CHECK(!sk::ReadSavePreview(temp / "other", 19));
+    Write(dat, "outro");
+    CHECK(!sk::ReadSavePreview(saves, 19));
+    Write(dat, "teste");
+    Write(sav, "other");
+    CHECK(!sk::ReadSavePreview(saves, 19));
+    picture.pixels.front() = 0x00bb7700;
+    CHECK(sk::WriteSavePreview(saves, 19, picture));
+    const auto second = sk::ReadSavePreview(saves, 19);
+    CHECK(second && second->pixels == picture.pixels);
+    picture.pixels.pop_back();
+    CHECK(!sk::WriteSavePreview(saves, 19, picture));
+    auto bytes = Read(file);
+    CHECK(bytes.size() > 140);
+    Write(file, bytes.substr(0, bytes.size() - 1));
+    CHECK(!sk::ReadSavePreview(saves, 19));
+    bytes[7] = 127;
+    Write(file, bytes);
+    CHECK(!sk::ReadSavePreview(saves, 19));
+}
+
 void TestUtf8PathsRoundTrip() {
     const std::string name = "Jo\xC3\xA3o \xE6\x97\xA5\xE6\x9C\xAC/S\xC3\xA9rie 1";
     const fs::path path = sk::PathFromUtf8(name);
@@ -531,6 +571,7 @@ int main() {
     TestClassification();
     TestRelativeToGame();
     TestSaveRedirect();
+    TestSavePreviews();
     TestGameConfigOutsideTheGameFolder();
     TestReinstallKeepsPlayerData();
     TestLogNumbering();

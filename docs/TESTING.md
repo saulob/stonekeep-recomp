@@ -68,17 +68,20 @@ step, only the processes of this run inside WSL; the summary then says `INTERRUP
 A group that exceeds its limit (four times its nominal duration, at least 300 s, or the limit the manifest names) is stopped
 and counted as `TIMEOUT`. The limit is never raised to hide a timeout.
 
-`-Full` and `-FullSequential` on Windows end with the Linux step: `bash tools/test.sh --full` (or `--full-sequential`) in a WSL
-distribution, with the same worker count. The distribution is `STONEKEEP_WSL_DISTRO` when set, else `DcpFocalBuild`, else the first
-one that has clang, CMake and Ninja; without one the step is skipped with its reason, as with `-SkipLinux`. The Linux groups
+`-Full` and `-FullSequential` on Windows end with the Linux step: `bash tools/test.sh --full` (or `--full-sequential`) in the
+WSL distribution `UbuntuBuild`, shared with the other projects, with the same worker count. `STONEKEEP_WSL_DISTRO` names another
+distribution; no other one is probed. `tools/test.sh` enters `ub-run` itself (project `stonekeep`, configuration `test`), so the
+step has a private temporary folder and is refused while another `test` run of this project is active. Without the distribution
+the step is skipped with its reason, as with `-SkipLinux`. The Linux groups
 appear in the report one by one. The default and focused runs are Windows only. `STONEKEEP_TEST_JOBS` sets the default worker
 count, `STONEKEEP_TEST_ANIMATE=0` turns the animation off and `STONEKEEP_PROGRESS=0|1` forces the compact area off or on.
 
 The only extra tools are those a developer needs to build the project anyway:
 
 * Windows: MSYS2 CLANG64 toolchain, CMake and Ninja ([README](../README.md#building-it-yourself)), PowerShell 7.
-* Linux: `packaging/linux/ci-deps.sh` and, for the renderer and Worker tests, `packaging/linux/test-deps.sh`
-  ([LINUX.md](LINUX.md)).
+* Linux: `UbuntuBuild`, provisioned once for all projects (`ub-doctor` checks it); the renderer and Worker tests also need
+  `/opt/stonekeep-test`, which `UbuntuBuild` provisions on request (`provision-focal.sh --test-deps stonekeep`). On a separate
+  Ubuntu 20.04 machine: `packaging/linux/ci-deps.sh` and `packaging/linux/test-deps.sh` ([LINUX.md](LINUX.md)).
 * Python 3 with `pip install -r tools/requirements.txt` (`capstone`, `pefile`) for the Python groups that read the
   project's own tools. The runner stops with that command when they are missing.
 * Node.js for the Worker (bug report) tests. Without it that group reports `SKIPPED` with its reason; it is never
@@ -136,6 +139,36 @@ A run with real files documents what the developer's files proved on that day. A
 and the other way round.
 
 ## What the suite does not cover
+
+For dialogue subtitles, regenerate the lifted code with `-ForceLift` on Windows or `--force-lift` on Linux
+when upgrading from a build without the caption hooks. In Thera's opening dialogue, switch between Original
+and Enhanced with F10. Check the red speaker name, pale text, shaded background, two lines and the second
+page without a name. Advance a page, end the line and check for leftover letters. Repeat with accented
+text and check that changing the graphics filter leaves the vector strokes intact.
+
+The `present` group checks the game menu layouts in all four text languages, vector drawing with synthetic frames
+and cursor matching, size and tip alignment. For a visual check, open the start menu and switch between
+**Original** and **Enhanced** in **F10 > Graphics > Renderer**. Repeat in the in-game menu, Options, Save,
+Load and both confirmation dialogs. Check that the 12.5% smaller Enhanced pointer still clicks at its tip
+on button edges. Check the gold selection, changing numbers, occupied slots and the return to the dungeon.
+Check Letterbox, Stretch and integer scaling. The HD interface was checked by hand on Windows; the same check on Linux and the Steam Deck is still pending.
+
+The `storage` group checks preview replacement, slot identity, file bounds and fallback with synthetic saves.
+Regenerate the lifted sources with `-ForceLift` on Windows or `--force-lift` on Linux when updating from a build
+without the save menu hooks.
+For the in-game check, enter Save from an Enhanced dungeon scene and use an empty test slot. Type a name with
+spaces, move the caret, save and reopen Load after restarting. Check the preview against the scene before opening
+the menu. Scroll quickly in both directions past the last occupied slot in Save and Load. Check that each
+name moves with its preview and neither briefly reappears in an empty row. Switch renderers and repeat.
+Cancel an edit, then overwrite the test slot from a different
+view. Only a completed save should change the preview. An older save should still show its original thumbnail
+and a high-resolution name.
+
+Repeat with Original selected before opening Save. Switch to Enhanced while editing and back to Original
+before confirming. Check each character and backspace, then switch to Enhanced on Game Saved and check
+the rows behind the message. Reopen Load and check that the new preview survives a restart. Move between
+Options, Save, Load and the main menu and watch for any frame of original artwork during the transition.
+The `gfx_scene` group checks the off-screen preview against a synthetic scene and a separate screen cursor.
 
 The game, the launcher, the renderers on real hardware, the sound, controllers and gameplay are tested by hand. The
 Linux build has been exercised by the headless tests only. Real-release compatibility is covered only by the optional

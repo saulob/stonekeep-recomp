@@ -1,6 +1,7 @@
 """The localization against the original routines, run under Unicorn on the installed SK.EXE (research environment,
 tools/setup.ps1 -Research; skipped without it or without the game): the PATCH files the game loads, the farewell text
 and the message boxes. Nothing is started and nothing is written."""
+import hashlib
 import json
 import os
 import re
@@ -125,6 +126,36 @@ def printf(text_bytes, arguments):
     text = text_bytes.decode("latin-1")
     text = re.sub(r"%l([dux])", r"%\1", text)
     return (text % tuple(a.decode("latin-1") if isinstance(a, bytes) else a for a in arguments)).encode("latin-1")
+
+
+@unittest.skipUnless(HAS_GAME, "needs the installed game (STONEKEEP_GAME or game/prepared)")
+class DialogueCaption(unittest.TestCase):
+    def test_page_draws_colored_cells_on_the_recorded_surface(self):
+        with open(EXE, "rb") as stream:
+            data = stream.read()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), run_lift.KNOWN_SHA256)
+        image, base, _, _ = run_lift.LEImage(data).build(run_lift.LOAD_BASE)
+        decoder = run_lift.Cs(run_lift.CS_ARCH_X86, run_lift.CS_MODE_32)
+
+        def instruction(address):
+            offset = address - base
+            op = next(decoder.disasm(bytes(image[offset:offset + 16]), address, count=1))
+            return op.mnemonic + " " + op.op_str
+
+        for site, hook in [(0x430E17, "gfx_caption_page"), (0x4109EB, "gfx_caption_glyph")]:
+            call = instruction(site)
+            self.assertTrue(call.startswith("call 0x"))
+            self.assertEqual(run_lift.OVERRIDES[int(call.split()[1], 16)], hook)
+        self.assertEqual(instruction(0x4108CC), "mov edx, 8")
+        self.assertEqual(instruction(0x4108D1), "mov ebx, 0xb0")
+        self.assertEqual(instruction(0x41093E), "mov byte ptr [0x5caaf0], 0x50")
+        self.assertEqual(instruction(0x41094A), "mov byte ptr [0x5caaf0], 0x40")
+        self.assertEqual(instruction(0x4109F0), "add dword ptr [0x5caaec], 6")
+        self.assertEqual(instruction(0x4109D7), "add edx, 9")
+        self.assertEqual(instruction(0x4106FB), "mov esi, dword ptr [0x650bc4]")
+        self.assertEqual(instruction(0x410703), "add esi, 0x1500")
+        self.assertEqual(instruction(0x41077E), "mov bl, byte ptr [ebp + 0x5ca663]")
+        self.assertEqual(int.from_bytes(image[0x4ECD05 - base:0x4ECD09 - base], "little"), 0x663070)
 
 
 @unittest.skipUnless(HAS_GAME, "needs the installed game (STONEKEEP_GAME or game/prepared)")

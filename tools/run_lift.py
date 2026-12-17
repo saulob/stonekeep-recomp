@@ -52,6 +52,8 @@ OVERRIDES = {
     0x43129A: "sos_speech_session",
     0x430F7A: "sos_speech_tick",
     0x45D0DE: "sk_menu_session",
+    0x4108C0: "gfx_caption_page",
+    0x4106F0: "gfx_caption_glyph",
     0x4B5901: "sos_midi_init_song",
     0x4B6126: "sos_midi_start_song",
     0x4B61B5: "sos_midi_stop_song",
@@ -86,6 +88,8 @@ OVERRIDES = {
 # and the backward step leave, the answer of the object check of each side, and the forward key just before it opens the
 # door ahead (src/runtime/noclip.h).
 CALL_HOOKS = {
+    0x408C1F: "sk_menu_rows_drawn",
+    0x409FFF: "sk_menu_save_result",
     0x41CEC2: "sk_door_authorize",
     0x4AEFEA: "sk_movie_frame",
     0x472714: "sk_noclip_wall_ahead",

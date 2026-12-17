@@ -25,12 +25,10 @@ static WINDOWPLACEMENT s_placed; /* the window before fullscreen */
 static int s_have_placed;
 static int s_buttons, s_pad_buttons, s_enter_taken;
 static volatile int s_closing;
-static POINT s_at;                 /* where the game's pointer is, frame pixels */
-static double s_pad_x, s_pad_y;    /* the pad's pointer, frame pixels, to the fraction */
-static double s_visual_x, s_visual_y; /* the pointer's last point, frame pixels, to the fraction */
-static int s_visual_known;
 static sk_pointer_t s_pointer;
-static LPARAM s_mouse_lp = -1;     /* the last WM_MOUSEMOVE's client point */
+static POINT s_last;          /* the OS pointer's last handled client point */
+static ULONGLONG s_sent_at;   /* when the game was last sent its pointer */
+static int s_watching_leave;
 static LARGE_INTEGER s_qpc_hz, s_last_tick;
 
 present_hooks present_title;
@@ -80,41 +78,75 @@ static int menu_open(void) { return present_title.overlay_open && present_title.
 
 static void layout(void) {
     present_fit(s_cw, s_ch, &s_frame, g_present.integer && !present_frame_enhanced(&s_frame), g_present.stretch, &s_dst);
+    sk_pointer_untrack(&s_pointer);
 }
 
 void present_relayout(void) { layout(); }
 
 static int buttons(void) { return s_buttons | s_pad_buttons; }
 
-/* The game pointer for the OS pointer at a client point: the same point, or its moves at Mouse Sensitivity's speed. */
-static POINT to_frame(int x, int y) {
-    double ex, ey;
+int present_visual_pointer(double* x, double* y) {
+    *x = s_pointer.x;
+    *y = s_pointer.y;
+    return s_pointer.anchored;
+}
+
+/* The picture as the pointer sees it now, the game's limits and its own cursor moves taken in. */
+static sk_pointer_view_t pointer_view(void) {
+    sk_pointer_view_t v;
+    sk_game_pointer_t g;
+    sk_pointer_view(&v, s_dst.left, s_dst.top, s_dst.right, s_dst.bottom, s_frame.w, s_frame.h);
+    if (present_title.game_pointer && present_title.game_pointer(&g))
+        sk_pointer_game(&s_pointer, &v, &g, GetTickCount64() - s_sent_at >= SK_POINTER_SETTLE_MS);
+    return v;
+}
+
+static POINT cursor_point(HWND h, LPARAM fallback) {
     POINT p;
-    present_to_frame_exact(&s_dst, s_frame.w, s_frame.h, x, y, &ex, &ey);
-    sk_pointer_follow(&s_pointer, ex, ey, present_title.pointer_percent ? present_title.pointer_percent() : 100, s_frame.w,
-                      s_frame.h);
-    s_visual_x = s_pointer.x;
-    s_visual_y = s_pointer.y;
-    s_visual_known = 1;
-    p.x = (LONG)s_visual_x;
-    p.y = (LONG)s_visual_y;
+    if (GetCursorPos(&p) && ScreenToClient(h, &p)) return p;
+    p.x = GET_X_LPARAM(fallback);
+    p.y = GET_Y_LPARAM(fallback);
     return p;
 }
 
-int present_visual_pointer(double* x, double* y) {
-    *x = s_visual_x;
-    *y = s_visual_y;
-    return s_visual_known;
+/* 1 when the OS pointer was put on the game pointer. */
+static int move_pointer(HWND h, POINT at) {
+    const sk_pointer_view_t v = pointer_view();
+    const int percent = present_title.pointer_percent ? present_title.pointer_percent() : 100;
+    int wx, wy;
+    s_last = at;
+    if (!sk_pointer_move(&s_pointer, &v, at.x, at.y, percent, &wx, &wy)) return 0;
+    POINT to = { wx, wy };
+    if (!ClientToScreen(h, &to) || !SetCursorPos(to.x, to.y)) {
+        sk_pointer_anchor(&s_pointer, &v, at.x, at.y);
+        return 0;
+    }
+    s_last.x = wx;
+    s_last.y = wy;
+    return 1;
 }
 
-static int on_bars(LPARAM lp) {
-    POINT p = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+static void touch_pointer(POINT at) {
+    const sk_pointer_view_t v = pointer_view();
+    sk_pointer_absolute(&s_pointer, &v, at.x, at.y);
+}
+
+/* A mouse message synthesized from touch or pen: its point is where the player pointed. */
+static int from_touch(void) { return (GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700; }
+
+static void watch_leave(HWND h) {
+    TRACKMOUSEEVENT t = { sizeof t, TME_LEAVE, h, 0 };
+    if (!s_watching_leave) s_watching_leave = TrackMouseEvent(&t) != 0;
+}
+
+static int on_bars(POINT p) {
     RECT d = { s_dst.left, s_dst.top, s_dst.right, s_dst.bottom };
     return !PtInRect(&d, p);
 }
 
 static void send_mouse(void) {
-    if (present_title.mouse) present_title.mouse(s_at.x, s_at.y, buttons());
+    s_sent_at = GetTickCount64();
+    if (present_title.mouse) present_title.mouse((int)s_pointer.x, (int)s_pointer.y, buttons());
 }
 
 void present_release_input(void) {
@@ -123,24 +155,13 @@ void present_release_input(void) {
         ReleaseCapture();
         send_mouse();
     }
+    sk_pointer_untrack(&s_pointer);
     present_release_held();
 }
 
 void present_pad_pointer(double dx, double dy) {
-    if ((int)s_pad_x != s_at.x || (int)s_pad_y != s_at.y) { /* the mouse moved it since */
-        s_pad_x = s_at.x;
-        s_pad_y = s_at.y;
-    }
-    s_pad_x += dx;
-    s_pad_y += dy;
-    s_pad_x = s_pad_x < 0 ? 0 : s_pad_x > s_frame.w - 1 ? s_frame.w - 1 : s_pad_x;
-    s_pad_y = s_pad_y < 0 ? 0 : s_pad_y > s_frame.h - 1 ? s_frame.h - 1 : s_pad_y;
-    s_at.x = (LONG)s_pad_x;
-    s_at.y = (LONG)s_pad_y;
-    s_visual_x = s_pad_x;
-    s_visual_y = s_pad_y;
-    s_visual_known = 1;
-    sk_pointer_put(&s_pointer, s_pad_x, s_pad_y);
+    const sk_pointer_view_t v = pointer_view();
+    sk_pointer_nudge(&s_pointer, &v, dx, dy);
     send_mouse();
 }
 
@@ -388,18 +409,42 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_SYSCHAR:
         if (wp != ' ') return 0; /* no beep for Alt and a game key; Alt+Space is the window menu */
         break;
-    case WM_MOUSEMOVE:
+    case WM_MOUSEMOVE: {
+        watch_leave(h);
         if (menu_open()) {
             sk_pointer_untrack(&s_pointer);
             if (present_title.overlay_pointer) present_title.overlay_pointer(PRESENT_POINTER_MOVE, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             return 0;
         }
-        if (lp != s_mouse_lp) { /* Windows sends one where nothing moved too: it took the pad's pointer back */
-            s_mouse_lp = lp;
-            s_at = to_frame(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (from_touch()) {
+            touch_pointer(cursor_point(h, lp));
             send_mouse();
+        } else if (GetForegroundWindow() != h) {
+            sk_pointer_untrack(&s_pointer);
+        } else {
+            const POINT at = cursor_point(h, lp);
+            const int was_tracked = s_pointer.tracked;
+            if (was_tracked && at.x == s_last.x && at.y == s_last.y) return 0; /* nothing moved */
+            move_pointer(h, at);
+            if (was_tracked || s_pointer.tracked) send_mouse(); /* over the bars the game keeps its pointer */
         }
         return 0;
+    }
+    case WM_MOUSELEAVE:
+        s_watching_leave = 0;
+        if (s_pointer.tracked && !menu_open() && GetForegroundWindow() == h) {
+            RECT client;
+            POINT at;
+            GetClientRect(h, &client);
+            if (GetCursorPos(&at) && ScreenToClient(h, &at) && !PtInRect(&client, at)) {
+                const int pulled_back = move_pointer(h, at);
+                send_mouse();
+                if (pulled_back) return 0;
+            }
+        }
+        sk_pointer_untrack(&s_pointer);
+        return 0;
+    case WM_MOVE: sk_pointer_untrack(&s_pointer); break;
     case WM_ACTIVATE: /* Alt+Tab, the Windows key: nothing stays held */
         if (LOWORD(wp) == WA_INACTIVE) present_release_input();
         sk_pointer_untrack(&s_pointer);
@@ -417,11 +462,13 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         }
         const int b = (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0);
-        if (down && !s_buttons && on_bars(lp)) return 0; /* a press on the bars is not the game's */
+        const POINT pressed = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+        if (down && !s_buttons && on_bars(pressed)) return 0; /* a press on the bars is not the game's */
         if (b && !s_buttons) SetCapture(h);              /* held while a button is, so a drag */
         else if (!b) ReleaseCapture();                   /* that leaves the picture still ends */
         s_buttons = b;
-        s_at = to_frame(GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
+        if (from_touch()) touch_pointer(pressed);
+        else move_pointer(h, cursor_point(h, lp));
         send_mouse();
         return 0;
     }
@@ -435,12 +482,12 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         }
         break;
-    case WM_SETCURSOR: /* over the picture the game draws its own; over the bars and the menu, Windows' */
+    case WM_SETCURSOR: /* over the focused picture the game draws its own; elsewhere Windows' */
         if (LOWORD(lp) == HTCLIENT) {
             POINT p;
             GetCursorPos(&p);
             ScreenToClient(h, &p);
-            SetCursor(menu_open() || on_bars(MAKELPARAM(p.x, p.y)) ? LoadCursor(NULL, IDC_ARROW) : NULL);
+            SetCursor(menu_open() || on_bars(p) || GetForegroundWindow() != h ? LoadCursor(NULL, IDC_ARROW) : NULL);
             return TRUE;
         }
         break;
@@ -467,6 +514,7 @@ static void render(void) {
             sk_pointer_reset(&s_pointer);
         }
     }
+    if (!menu_open()) (void)pointer_view();
     caption();
     draw();
 }

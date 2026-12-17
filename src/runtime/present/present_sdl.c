@@ -30,11 +30,12 @@ static present_rect s_dst;
 static int s_cw, s_ch;
 static int s_buttons, s_pad_buttons, s_enter_taken, s_captured;
 static volatile int s_closing;
-static int s_at_x, s_at_y;
-static double s_pad_x, s_pad_y;
-static double s_visual_x, s_visual_y;
-static int s_visual_known;
 static sk_pointer_t s_pointer;
+static int s_last_x, s_last_y; /* the OS pointer's last handled point */
+static int s_moved;            /* a motion event waits to be handled */
+static Uint64 s_sent_at;       /* when the game was last sent its pointer */
+/* Wayland places no pointer, so there it is captured while over the picture. */
+static int s_wayland, s_relative, s_capture_failed;
 static Uint64 s_last_tick;
 
 present_hooks present_title;
@@ -61,36 +62,69 @@ static int menu_open(void) { return present_title.overlay_open && present_title.
 
 static void layout(void) {
     present_fit(s_cw, s_ch, &s_frame, g_present.integer && !present_frame_enhanced(&s_frame), g_present.stretch, &s_dst);
+    if (!s_relative) sk_pointer_untrack(&s_pointer);
 }
 
 void present_relayout(void) { layout(); }
 
 static int buttons(void) { return s_buttons | s_pad_buttons; }
 
-static void to_frame(int x, int y) {
-    double ex, ey;
-    present_to_frame_exact(&s_dst, s_frame.w, s_frame.h, x, y, &ex, &ey);
-    sk_pointer_follow(&s_pointer, ex, ey, present_title.pointer_percent ? present_title.pointer_percent() : 100, s_frame.w,
-                      s_frame.h);
-    s_visual_x = s_pointer.x;
-    s_visual_y = s_pointer.y;
-    s_visual_known = 1;
-    s_at_x = (int)s_visual_x;
-    s_at_y = (int)s_visual_y;
+int present_visual_pointer(double* x, double* y) {
+    *x = s_pointer.x;
+    *y = s_pointer.y;
+    return s_pointer.anchored;
 }
 
-int present_visual_pointer(double* x, double* y) {
-    *x = s_visual_x;
-    *y = s_visual_y;
-    return s_visual_known;
+/* The picture as the pointer sees it now, the game's limits and its own cursor moves taken in. */
+static sk_pointer_view_t pointer_view(void) {
+    sk_pointer_view_t v;
+    sk_game_pointer_t g;
+    sk_pointer_view(&v, s_dst.left, s_dst.top, s_dst.right, s_dst.bottom, s_frame.w, s_frame.h);
+    if (present_title.game_pointer && present_title.game_pointer(&g))
+        sk_pointer_game(&s_pointer, &v, &g, SDL_GetTicks() - s_sent_at >= SK_POINTER_SETTLE_MS);
+    return v;
 }
+
+static int pointer_percent(void) { return present_title.pointer_percent ? present_title.pointer_percent() : 100; }
 
 static int on_bars(int x, int y) {
     return x < s_dst.left || x >= s_dst.right || y < s_dst.top || y >= s_dst.bottom;
 }
 
 static void send_mouse(void) {
-    if (present_title.mouse) present_title.mouse(s_at_x, s_at_y, buttons());
+    s_sent_at = SDL_GetTicks();
+    if (present_title.mouse) present_title.mouse((int)s_pointer.x, (int)s_pointer.y, buttons());
+}
+
+static float pixel_density(void) {
+    const float density = s_wnd ? SDL_GetWindowPixelDensity(s_wnd) : 1.0f;
+    return density > 0.0f ? density : 1.0f;
+}
+
+static void warp(int px, int py) {
+    const float density = pixel_density();
+    SDL_WarpMouseInWindow(s_wnd, (px + 0.5f) / density, (py + 0.5f) / density);
+}
+
+static void set_relative(int on) {
+    if (on == s_relative) return;
+    if (!SDL_SetWindowRelativeMouseMode(s_wnd, on ? true : false)) {
+        fprintf(stderr, "[present] the pointer cannot be captured here, the game pointer follows the system's: %s\n",
+                SDL_GetError());
+        s_capture_failed = 1;
+        on = 0;
+    }
+    s_relative = on;
+}
+
+/* Ends the capture with the system pointer on the game pointer. */
+static void let_go(void) {
+    if (!s_relative) return;
+    const sk_pointer_view_t v = pointer_view();
+    int x, y;
+    sk_pointer_client(&s_pointer, &v, &x, &y);
+    warp(x, y);
+    set_relative(0);
 }
 
 static void capture(int on) {
@@ -105,24 +139,14 @@ void present_release_input(void) {
         capture(0);
         send_mouse();
     }
+    let_go();
+    sk_pointer_untrack(&s_pointer);
     present_release_held();
 }
 
 void present_pad_pointer(double dx, double dy) {
-    if ((int)s_pad_x != s_at_x || (int)s_pad_y != s_at_y) {
-        s_pad_x = s_at_x;
-        s_pad_y = s_at_y;
-    }
-    s_pad_x += dx;
-    s_pad_y += dy;
-    s_pad_x = s_pad_x < 0 ? 0 : s_pad_x > s_frame.w - 1 ? s_frame.w - 1 : s_pad_x;
-    s_pad_y = s_pad_y < 0 ? 0 : s_pad_y > s_frame.h - 1 ? s_frame.h - 1 : s_pad_y;
-    s_at_x = (int)s_pad_x;
-    s_at_y = (int)s_pad_y;
-    s_visual_x = s_pad_x;
-    s_visual_y = s_pad_y;
-    s_visual_known = 1;
-    sk_pointer_put(&s_pointer, s_pad_x, s_pad_y);
+    const sk_pointer_view_t v = pointer_view();
+    sk_pointer_nudge(&s_pointer, &v, dx, dy);
     send_mouse();
 }
 
@@ -407,6 +431,11 @@ static int scene_w, scene_h;
 static present_effective s_effective;
 
 present_effective present_get_effective(void) { return s_effective; }
+present_scene_t* present_window_scene(void) {
+    if (d.scene_failed || !d.dev) return NULL;
+    if (!d.scene) d.scene = present_scene_create(d.dev);
+    return d.scene;
+}
 
 static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
     const present_scene_input* in = (const present_scene_input*)f->scene;
@@ -417,7 +446,7 @@ static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
     input.width = size->width;
     input.height = size->height;
     input.quality = filter == PRESENT_SHARP ? SCENE_QUALITY_SHARP : filter == PRESENT_BILINEAR ? SCENE_QUALITY_BILINEAR : SCENE_QUALITY_NEAREST;
-    if (!d.scene) d.scene = present_scene_create(d.dev);
+    present_scene_t* scene = present_window_scene();
     double vx, vy;
     float pointer[2];
     if (present_visual_pointer(&vx, &vy)) {
@@ -425,7 +454,7 @@ static SDL_GPUTexture* scene_view(const present_frame* f, int filter) {
         pointer[1] = (float)vy;
         input.pointer = pointer;
     }
-    SDL_GPUTexture* view = d.scene ? present_scene_render(d.scene, &input) : NULL;
+    SDL_GPUTexture* view = scene ? present_scene_render(scene, &input) : NULL;
     if (!view) {
         fprintf(stderr, "[present] enhanced renderer unavailable (%s): the original picture\n", present_scene_error());
         d.scene_failed = 1;
@@ -638,28 +667,109 @@ static void on_key(const SDL_KeyboardEvent* k) {
 /* ---- the mouse ------------------------------------------------------------------- */
 
 static void pixel_point(float x, float y, int* px, int* py) {
-    const float density = s_wnd ? SDL_GetWindowPixelDensity(s_wnd) : 1.0f;
-    *px = (int)(x * (density > 0.0f ? density : 1.0f));
-    *py = (int)(y * (density > 0.0f ? density : 1.0f));
+    const float density = pixel_density();
+    *px = (int)(x * density);
+    *py = (int)(y * density);
 }
 
+static int focused(void) { return s_wnd && (SDL_GetWindowFlags(s_wnd) & SDL_WINDOW_INPUT_FOCUS) != 0; }
+
 static void cursor_for(int x, int y) {
-    const int system = menu_open() || on_bars(x, y);
+    const int system = menu_open() || on_bars(x, y) || !focused();
     if (system && !SDL_CursorVisible()) SDL_ShowCursor();
     else if (!system && SDL_CursorVisible()) SDL_HideCursor();
+}
+
+static int from_touch(SDL_MouseID which) { return which == SDL_TOUCH_MOUSEID || which == SDL_PEN_MOUSEID; }
+
+static void touch_pointer(int x, int y) {
+    const sk_pointer_view_t v = pointer_view();
+    sk_pointer_absolute(&s_pointer, &v, x, y);
+}
+
+/* 1 when the system pointer was put on the game pointer. */
+static int move_pointer(int x, int y) {
+    const sk_pointer_view_t v = pointer_view();
+    int wx, wy;
+    s_last_x = x;
+    s_last_y = y;
+    if (!sk_pointer_move(&s_pointer, &v, x, y, pointer_percent(), &wx, &wy)) return 0;
+    warp(wx, wy);
+    /* The warp's own motion and any queued from before it: positions are absolute, so nothing is lost. */
+    SDL_PumpEvents();
+    SDL_FlushEvent(SDL_EVENT_MOUSE_MOTION);
+    s_last_x = wx;
+    s_last_y = wy;
+    return 1;
+}
+
+/* Queued motions carry points from before a warp, so only the pointer's latest point counts. */
+static void apply_motion(void) {
+    float fx, fy;
+    int x, y;
+    if (!s_moved) return;
+    s_moved = 0;
+    if (menu_open()) return;
+    if (!focused()) {
+        sk_pointer_untrack(&s_pointer);
+        return;
+    }
+    SDL_GetMouseState(&fx, &fy);
+    pixel_point(fx, fy, &x, &y);
+    const int was_tracked = s_pointer.tracked;
+    if (was_tracked && x == s_last_x && y == s_last_y) return;
+    move_pointer(x, y);
+    if (was_tracked || s_pointer.tracked) send_mouse(); /* over the bars the game keeps its pointer */
+}
+
+static void captured_motion(const SDL_MouseMotionEvent* m, int x, int y) {
+    const sk_pointer_view_t v = pointer_view();
+    const float density = pixel_density();
+    if (s_relative) {
+        if (sk_pointer_relative(&s_pointer, &v, m->xrel * density, m->yrel * density, pointer_percent())) let_go();
+        send_mouse();
+    } else if (focused() && sk_pointer_engage(&s_pointer, &v, x, y, m->xrel, m->yrel)) {
+        set_relative(1);
+        if (!s_relative) sk_pointer_untrack(&s_pointer);
+    }
 }
 
 static void on_motion(const SDL_MouseMotionEvent* m) {
     int x, y;
     pixel_point(m->x, m->y, &x, &y);
-    cursor_for(x, y);
+    if (!s_relative) cursor_for(x, y);
     if (menu_open()) {
         sk_pointer_untrack(&s_pointer);
         if (present_title.overlay_pointer) present_title.overlay_pointer(PRESENT_POINTER_MOVE, x, y);
         return;
     }
-    to_frame(x, y);
-    send_mouse();
+    if (from_touch(m->which) || s_capture_failed) {
+        touch_pointer(x, y);
+        send_mouse();
+    } else if (s_wayland) {
+        captured_motion(m, x, y);
+    } else {
+        s_moved = 1;
+    }
+}
+
+/* The system pointer left the window: the game pointer goes to the edge with it, or takes it back if it is not there yet. */
+static void mouse_left(void) {
+    if (s_relative) return;
+    apply_motion();
+    if (s_pointer.tracked && !menu_open() && focused()) {
+        float gx, gy;
+        int wx = 0, wy = 0, x, y;
+        SDL_GetGlobalMouseState(&gx, &gy);
+        SDL_GetWindowPosition(s_wnd, &wx, &wy);
+        pixel_point(gx - wx, gy - wy, &x, &y);
+        if (x < 0 || y < 0 || x >= s_cw || y >= s_ch) {
+            const int pulled_back = move_pointer(x, y);
+            send_mouse();
+            if (pulled_back) return;
+        }
+    }
+    sk_pointer_untrack(&s_pointer);
 }
 
 static int button_bit(Uint8 button) {
@@ -677,12 +787,17 @@ static void on_button(const SDL_MouseButtonEvent* b) {
     }
     const int bit = button_bit(b->button);
     if (!bit) return;
-    if (down && !s_buttons && on_bars(x, y)) return;
+    if (down && !s_buttons && !s_relative && on_bars(x, y)) return;
     const int next = down ? s_buttons | bit : s_buttons & ~bit;
     if (next && !s_buttons) capture(1);
     else if (!next) capture(0);
     s_buttons = next;
-    to_frame(x, y);
+    if (from_touch(b->which) || s_capture_failed) {
+        touch_pointer(x, y);
+    } else if (!s_wayland) {
+        s_moved = 1;
+        apply_motion();
+    }
     send_mouse();
 }
 
@@ -711,7 +826,11 @@ static void handle(const SDL_Event* e) {
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
     case SDL_EVENT_WINDOW_RESIZED:
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED: resized(); break;
-    case SDL_EVENT_WINDOW_MOVED: remember_place(); break;
+    case SDL_EVENT_WINDOW_MOVED:
+        if (!s_relative) sk_pointer_untrack(&s_pointer);
+        remember_place();
+        break;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE: mouse_left(); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST:
         present_release_input();
         sk_pointer_untrack(&s_pointer);
@@ -740,9 +859,12 @@ static void render(void) {
         s_frame = f;
         if (moved) {
             layout();
+            let_go();
             sk_pointer_reset(&s_pointer);
         }
     }
+    if (menu_open()) let_go();
+    else (void)pointer_view();
     caption();
     draw();
 }
@@ -753,6 +875,10 @@ void present_run(void) {
         fprintf(stderr, "[present] no video: %s\n", SDL_GetError());
         return;
     }
+    const char* driver = SDL_GetCurrentVideoDriver();
+    s_wayland = driver && !strcmp(driver, "wayland");
+    SDL_SetHint(SDL_HINT_MOUSE_EMULATE_WARP_WITH_RELATIVE, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "1");
     const sk_rect_t r = first_place();
     s_wnd = SDL_CreateWindow(present_title.name ? present_title.name : "", r.right - r.left, r.bottom - r.top,
                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN);
@@ -767,6 +893,7 @@ void present_run(void) {
     while (!s_closing) {
         SDL_Event e;
         while (SDL_PollEvent(&e)) handle(&e);
+        apply_motion();
         if (s_closing) break;
         if (SDL_GetWindowFlags(s_wnd) & SDL_WINDOW_MINIMIZED) {
             SDL_Delay(50);

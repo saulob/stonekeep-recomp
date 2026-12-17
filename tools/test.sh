@@ -29,6 +29,7 @@
 # With packaging/linux/test-deps.sh run once, its Lavapipe, Node.js and Python are used and the graphics tests fail instead of
 # running compile-only.
 set -euo pipefail
+[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run --project stonekeep --config test -- bash "$0" "$@"
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 original_args=("$@")
 verbose=0
@@ -67,7 +68,7 @@ while (($#)); do
         --audio-blocks) audio_blocks=${2:?--audio-blocks needs a file}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
         --verbose) verbose=1 ;;
-        -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -157,7 +158,7 @@ finish() {
 # The Python of the checks needs the packages tools/requirements.txt names.
 require_python_packages() {
     "$python" -I -c 'import capstone, pefile' 2>/dev/null ||
-        die "$python lacks capstone or pefile. Install the development dependencies once: python3 -m pip install -r tools/requirements.txt (or run packaging/linux/test-deps.sh)"
+        die "$python lacks capstone or pefile. Install the development dependencies once: python3 -m pip install -r tools/requirements.txt (UbuntuBuild gets them from its provisioning, ubuntu-build provision-focal.sh --test-deps stonekeep; another Ubuntu 20.04 machine: packaging/linux/test-deps.sh)"
 }
 
 research_python=${STONEKEEP_RESEARCH_PYTHON:-}

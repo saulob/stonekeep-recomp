@@ -10,6 +10,8 @@
 #pragma once
 #include <stdint.h>
 
+#include "pointer_follow.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -76,6 +78,7 @@ typedef struct {
     void (*overlay_pointer)(int event, int x, int y);   /* client pixels; PRESENT_POINTER_* */
     int  (*map_available)(void);                        /* F1 is the map's, not the game's */
     int  (*pointer_percent)(void);                      /* the game pointer's speed, percent of the mouse's; 100 when NULL */
+    int  (*game_pointer)(sk_game_pointer_t* g);         /* 0 while the game does not follow the mouse */
 } present_hooks;
 
 extern present_hooks present_title;
@@ -129,8 +132,6 @@ typedef struct { int left, top, right, bottom; } present_rect;
 void present_fit(int cw, int ch, const present_frame* f, int integer, int stretch, present_rect* r);
 /* A client point in frame pixels, held to the picture: in the bars it is the picture's edge. */
 void present_to_frame(const present_rect* dst, int frame_w, int frame_h, int x, int y, int* fx, int* fy);
-/* The same point to the fraction, held to [0, frame size). */
-void present_to_frame_exact(const present_rect* dst, int frame_w, int frame_h, int x, int y, double* fx, double* fy);
 /* Where the pointer is now in frame pixels to the fraction, for drawing the cursor between the game's own pixels; the
  * game's position is that point rounded down. 0 while the pointer has not been placed. */
 int present_visual_pointer(double* x, double* y);

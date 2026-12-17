@@ -46,6 +46,8 @@ configure_file("${CMAKE_SOURCE_DIR}/src/core/game_versions_data.h.in"
                "${CMAKE_BINARY_DIR}/generated/core/game_versions_data.h" @ONLY)
 configure_file("${CMAKE_SOURCE_DIR}/src/core/version.h.in"
                "${CMAKE_BINARY_DIR}/generated/core/version.h" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
+set_source_files_properties(src/stonekeep.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/generated/core/version.h")
 
 if(MSVC)
     set(STONEKEEP_WARNINGS /W4 /permissive- /utf-8)
@@ -93,6 +95,7 @@ add_library(stonekeep_core STATIC
     src/core/paths.cpp
     src/core/process.cpp
     src/core/save_vfs.cpp
+    src/core/save_preview.cpp
     src/core/script_fixes.cpp
     src/core/settings.cpp
     src/core/sha256.cpp
@@ -160,6 +163,7 @@ add_library(stonekeep_present STATIC
     src/runtime/fps_counter.c
     src/runtime/hotkeys.c
     src/runtime/menu_layout.c
+    src/runtime/menu_hd.cpp
     src/runtime/compass_policy.c
     src/runtime/minimap.c
     src/runtime/navigation.c
@@ -223,7 +227,7 @@ else()
 endif()
 set_source_files_properties(
     src/runtime/present/present.c ${STONEKEEP_PRESENT_BACKEND} src/runtime/fps_counter.c src/runtime/hotkeys.c
-    src/runtime/menu_layout.c src/runtime/overlay_panel.cpp src/runtime/settings_menu.c
+    src/runtime/menu_layout.c src/runtime/menu_hd.cpp src/runtime/overlay_panel.cpp src/runtime/settings_menu.c
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
     src/runtime/enemy_health.c src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c

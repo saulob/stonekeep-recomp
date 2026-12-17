@@ -306,8 +306,13 @@ a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit.
 
 Music follows `songvol[handle] * live / applied` where `applied` is the setting when the game last gave the song its
 volume, so the menu's half-volume fade is kept and a change in Options is heard at once, in steps of 8/127 per frame. Mouse
-Sensitivity scales the moves of the OS pointer in frame pixels (`1 / table[sens]`, 50% to 200%); the setting 5 is today's
-absolute pointer. The controller's cursor speed is separate.
+Sensitivity scales the moves of the OS pointer in frame pixels (`1 / table[sens]`, 50% to 200%), and the presenter puts
+the OS pointer back on the game pointer (`present/pointer_follow.c`). The controller's cursor speed is separate.
+
+The game's cursor is at `0x504A98` / `0x504A94` (picture pixels), held to `0x638AE0..0x638AE8` / `0x638AE4..0x638AF0`,
+limits that follow the cursor shape. The handler `0x4A6CE6` moves it, halving the driver's x once its first event sets
+`0x638914` to `0x280`; the game also moves it itself through `0x469FCA` (INT 33h AX=04h), which the presenter reads back
+once no pointer has been sent for 100 ms.
 
 ## Saved party (gameinfo.sav)
 

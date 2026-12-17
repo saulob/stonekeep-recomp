@@ -34,6 +34,7 @@
 
 #include "compass_policy.h"
 #include "minimap.h"
+#include "menu_hd.h"
 #include "overlay_panel.h"
 
 namespace {
@@ -77,6 +78,47 @@ const ImVec4 kRouteDoor(MM_COLOR_DOOR, 1.0f);
 
 int g_imgui_errors;
 
+void update_texture(ImTextureData* data) {
+#ifdef _WIN32
+    ImGui_ImplDX11_UpdateTexture(data);
+#else
+    ImGui_ImplSDLGPU3_UpdateTexture(data);
+#endif
+}
+
+struct PreviewTexture {
+    std::weak_ptr<const sk::SavePreview> source;
+    ImTextureData texture;
+
+    void release() {
+        if (texture.GetTexID() == ImTextureID_Invalid) return;
+        texture.UnusedFrames = 1;
+        texture.SetStatus(ImTextureStatus_WantDestroy);
+        update_texture(&texture);
+        source.reset();
+    }
+
+    ImTextureID upload(const sk::PreviewPtr& image) {
+        if (image && source.lock() == image) return texture.GetTexID();
+        release();
+        if (!image) return ImTextureID_Invalid;
+        texture.Create(ImTextureFormat_RGBA32, static_cast<int>(image->width), static_cast<int>(image->height));
+        auto* rgba = reinterpret_cast<ImU32*>(texture.Pixels);
+        for (const auto rgb : image->pixels)
+            *rgba++ = IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255);
+        update_texture(&texture);
+        texture.DestroyPixels();
+        source = image;
+        return texture.GetTexID();
+    }
+};
+
+PreviewTexture g_previews[3];
+
+void release_previews() {
+    for (auto& preview : g_previews) preview.release();
+}
+
 void count_imgui_error(ImGuiContext*, void*, const char*) { g_imgui_errors++; }
 
 bool current() {
@@ -93,6 +135,7 @@ void backend_shutdown() { ImGui_ImplSDLGPU3_Shutdown(); }
 
 void shut_down() {
     if (!current()) return;
+    release_previews();
     if (g_panel.device) backend_shutdown();
     ImGui::DestroyContext(g_panel.context);
     g_panel = Panel();
@@ -110,6 +153,7 @@ void create_context() {
 
 #ifdef _WIN32
 bool rebind(ID3D11Device* device, ID3D11DeviceContext* context) {
+    release_previews();
     ImGui_ImplDX11_Shutdown();
     if (!ImGui_ImplDX11_Init(device, context)) {
         g_panel.device = nullptr;
@@ -915,11 +959,22 @@ void map_panel(ImDrawList* dl, const op_map_t& m) {
 }
 
 bool shown(const op_frame_t* f) {
-    return f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) || (f->subtitle && f->subtitle->text[0]);
+    if (!f->game_menu && current()) release_previews();
+    return f->game_menu || f->dialogue || f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) ||
+           (f->subtitle && f->subtitle->text[0]);
 }
 
 void draw_ui(const op_frame_t* f) {
     ImDrawList* background = ImGui::GetBackgroundDrawList();
+    if (f->dialogue) f->dialogue->draw(background);
+    if (f->game_menu) {
+        uint64_t textures[3];
+        for (int i = 0; i < 3; ++i) {
+            const int slot = f->game_menu->first_slot + i;
+            textures[i] = g_previews[slot % 3].upload(f->game_menu->rows[i].preview);
+        }
+        f->game_menu->draw(background, textures);
+    }
     hud(background, f->hud);
     if (f->subtitle && f->subtitle->text[0]) subtitle(background, *f->subtitle);
     if (f->map && f->map->nav && f->map->nav->valid) map_panel(background, *f->map);

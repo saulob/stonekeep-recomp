@@ -3,7 +3,8 @@
 # for the Worker, capstone and unicorn in a venv, and Lavapipe for the renderer tests. 20.04's Mesa has no
 # VK_EXT_headless_surface, which SDL needs for a GPU device without a window, so Lavapipe alone is built from a pinned
 # release, with the newer libdrm it asks for; the system libraries are left alone. Mesa offers that surface only with a
-# window system compiled in (X11 here); no server is used. Run as root.
+# window system compiled in (X11 here); no server is used. Run as root. UbuntuBuild runs it when asked
+# (ubuntu-build provision-focal.sh --test-deps stonekeep).
 #
 #   packaging/linux/test-deps.sh
 set -euo pipefail
@@ -37,6 +38,7 @@ fetch() { # url sha256 file
 }
 
 step 'Packages of the Ubuntu 20.04 archive'
+apt-get update -qq
 apt-get install -y -qq --no-install-recommends python3-venv python3-pip python3-mako llvm-12-dev bison flex \
     pkg-config ninja-build zlib1g-dev libexpat1-dev libx11-dev libx11-xcb-dev libxext-dev libxcb-randr0-dev \
     libxcb-dri2-0-dev libxcb-dri3-dev libxcb-present-dev libxcb-sync-dev libxcb-shm0-dev libxcb-xfixes0-dev \

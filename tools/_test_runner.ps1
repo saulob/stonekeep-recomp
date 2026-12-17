@@ -106,7 +106,7 @@ function Invoke-Wsl([string[]]$Arguments) {
     return @{ Code = $process.ExitCode; Lines = @($output.Result -split '\r?\n' | Where-Object { $_.Trim() }) }
 }
 
-# Ends only the Linux processes marked with $Owner, in the distributions that are already running.
+# Ends only the Linux processes marked with $Owner, in UbuntuBuild when it is already running.
 function Stop-WslOwned([string]$Owner) {
     if (-not $Owner -or -not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return }
     $script = 'owner=$1; list() { for f in /proc/[0-9]*/environ; do p=${f%/environ}; p=${p#/proc/}; [ $p = $$ ] && continue; ' +
@@ -116,7 +116,7 @@ function Stop-WslOwned([string]$Owner) {
     try {
         $running = Invoke-Wsl @('--list', '--running', '--quiet')
         if ($running.Code -ne 0) { return }
-        foreach ($distro in $running.Lines) { $null = Invoke-Wsl @('-d', $distro.Trim(), '--exec', 'bash', '-c', $script, 'stonekeep-stop', $Owner) }
+        foreach ($distro in @($running.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq 'UbuntuBuild' })) { $null = Invoke-Wsl @('-d', $distro, '--exec', 'bash', '-c', $script, 'stonekeep-stop', $Owner) }
     } catch { Write-Warning "Linux processes of this run could not be stopped: $($_.Exception.Message)" }
 }
 

@@ -13,8 +13,9 @@
 #
 # The program runs from its build folder: soundfonts/ and licenses/ are put beside it, and the game, user and logs
 # folders stay at the repository root (src/core/paths.cpp). Missing tools are listed; packaging/linux/ci-deps.sh
-# prepares the Ubuntu 20.04 release environment (docs/LINUX.md).
+# prepares a separate Ubuntu 20.04 machine; UbuntuBuild is provisioned once for all projects (docs/LINUX.md).
 set -euo pipefail
+[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run --project stonekeep --config dev -- bash "$0" "$@"
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 config=RelWithDebInfo
 clean=0 skip_lift=0 force_lift=0 run=0
@@ -62,7 +63,7 @@ if command -v pkg-config >/dev/null; then
 fi
 if ((${#missing[@]})); then
     echo "Missing: ${missing[*]}" >&2
-    echo 'packaging/linux/ci-deps.sh prepares the Ubuntu 20.04 release build environment (docs/LINUX.md).' >&2
+    echo 'UbuntuBuild is provisioned once for all projects (ub-doctor checks it); packaging/linux/ci-deps.sh prepares a separate Ubuntu 20.04 machine (docs/LINUX.md).' >&2
     exit 1
 fi
 step "Toolchain: $($cc --version | head -1), $config, $jobs job(s)"
@@ -99,7 +100,7 @@ elif ((force_lift)) || [[ ! -f $gen_dir/recomp_dispatch.c ]]; then
         die "$exe ($sha) is not the official 1.2 executable the recompilation is lifted from (SK.EXE of GOG.com English, or PATCH/SK_V12.EXE; config/game_versions.ini code_sha256)"
     command -v "$sk_python" >/dev/null || die "Missing $sk_python"
     "$sk_python" -c 'import capstone, pefile' 2>/dev/null ||
-        die "$sk_python lacks capstone or pefile (packaging/linux/test-deps.sh installs them; tools/requirements.txt)"
+        die "$sk_python lacks capstone or pefile (UbuntuBuild has them from its provisioning; another machine: packaging/linux/test-deps.sh; tools/requirements.txt)"
     step "Generating the recompilation from $exe"
     PYTHONUNBUFFERED=1 PYTHONIOENCODING=utf-8 "$sk_python" "$root/tools/run_lift.py" --exe "$exe"
     [[ -f $gen_dir/recomp_dispatch.c ]] || die 'run_lift.py did not produce recomp_dispatch.c'

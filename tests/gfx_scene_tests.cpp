@@ -351,6 +351,12 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     const Sprite masked = MakeSprite(2, 1, {-1, 40});
     Draw(surface, masked, 100, 50, 2, 1, false, IdentityLut);
     surface.px[22 * GS_W + 22] = 77; // drawn over the checker by something that is not followed
+    const uint8_t caption_mask[7] = {0, 31, 4, 4, 4, 4, 0};
+    shade[5] = 9;
+    gs_caption_record(8, 176, 'T', 80, caption_mask, shade, surface.px.data());
+    for (int j = 0; j < 7; ++j)
+        for (int i = 0; i < 6; ++i)
+            surface.px[(177 + j) * GS_W + 8 + i] = (caption_mask[j] & (1 << i)) ? 80 : 9;
     gs_present(surface.px.data());
     gs_frame frame;
     CHECK(gs_acquire(&frame, 0));
@@ -379,6 +385,15 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     CHECK(Rgb(at(100.2, 50.5)) == PaletteColor(5)); // a transparent texel shows what is under it
     CHECK(Rgb(at(101.5, 50.5)) == PaletteColor(40));
     CHECK(Rgb(at(22.5, 22.5)) == PaletteColor(77)); // what drew over a sprite stays on top of it
+    CHECK(Rgb(at(8.5, 178.5)) == PaletteColor(80));
+    frame.caption.glyphs[0].replacement = 'T';
+    CHECK(present_scene_render(scene, &input) != nullptr);
+    CHECK(ReadBack(scene, rt.data()));
+    CHECK(Rgb(at(8.5, 178.5)) == PaletteColor(9));
+    CHECK(Rgb(at(10.5, 182.5)) == PaletteColor(9));
+    CHECK(Rgb(at(7.5, 178.5)) == PaletteColor(5));
+    CHECK(frame.presented[178 * GS_W + 8] == 80);
+    frame.caption.glyphs[0].replacement = 0;
     // What the game drew on the screen after the frame was published (its cursor) is laid over the composition.
     std::vector<uint8_t> shown(frame.presented, frame.presented + GS_PIXELS);
     shown[100 * GS_W + 150] = 99;
@@ -391,6 +406,18 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     CHECK(present_scene_render(scene, &input) != nullptr); // and nothing is left of it once the screen matches again
     CHECK(ReadBack(scene, rt.data()));
     CHECK(Rgb(at(150.5, 100.5)) == PaletteColor(5));
+    CHECK(!present_scene_render_preview(scene, nullptr, 1));
+    CHECK(!present_scene_render_preview(scene, &input, PRESENT_SCENE_SIZES));
+    CHECK(present_scene_render_preview(scene, &with_cursor, present_scene_size_index("1024x768")));
+    int preview_w, preview_h;
+    present_scene_target_size(scene, &preview_w, &preview_h);
+    CHECK(preview_w == 1024 && preview_h == 768);
+    if (preview_w == 1024 && preview_h == 768) {
+        std::vector<uint32_t> preview(1024 * 768);
+        CHECK(present_scene_readback(scene, preview.data()));
+        CHECK(Rgb(preview[385 * 1024 + 481]) == PaletteColor(5));
+        CHECK(Rgb(preview[86 * 1024 + 72]) == PaletteColor(77));
+    }
     // Every render resolution is the same renderer: the picture keeps its shape and its content at each size.
     for (int i = 0; i < PRESENT_SCENE_SIZES; ++i) {
         const present_scene_size& size = present_scene_sizes[i];

@@ -835,7 +835,7 @@ static void test_real_captures(void) {
            found - other, other, routes, shortest, revealed);
 }
 
-/* No Clip never reaches the GPS: the route starts where the party really stands and keeps to the game's own edges, whatever the
+/* No Clip never reaches the waypoints: the route starts where the party really stands and keeps to the game's own edges, whatever the
  * party crossed to get there, and a party on a cell outside the maze or in a pocket the walls close has no route, not a wrong one. */
 static void test_party_through_walls(void) {
     static nav_snapshot_t s;

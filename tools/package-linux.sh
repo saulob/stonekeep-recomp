@@ -8,9 +8,10 @@
 #   tools/package-linux.sh --verify DIR   check an existing AppDir
 #
 # Needs patchelf, binutils, curl and dpkg (licence texts come from the packages of the bundled libraries). Build on
-# Ubuntu 20.04 (packaging/linux/ci-deps.sh): the glibc of the build host is the oldest one the AppImage runs on. GPU
+# Ubuntu 20.04 (UbuntuBuild, or packaging/linux/ci-deps.sh): the glibc of the build host is the oldest one the AppImage runs on. GPU
 # drivers, the Vulkan loader, X11/Wayland, audio daemons and glibc always come from the player's system.
 set -euo pipefail
+[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run --project stonekeep --config release -- bash "$0" "$@"
 root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 skip_build=0 verify_dir= out_dir=
 while (($#)); do
@@ -119,7 +120,7 @@ for tool in patchelf objdump objcopy readelf strip curl dpkg dpkg-query ldd sha2
 done
 host_glibc=$(getconf GNU_LIBC_VERSION | cut -d' ' -f2)
 newer_than "$host_glibc" "$max_glibc" &&
-    die "This system has glibc $host_glibc. Release AppImages are built on Ubuntu 20.04 (glibc $max_glibc): see packaging/linux/ci-deps.sh."
+    die "This system has glibc $host_glibc. Release AppImages are built on Ubuntu 20.04 (glibc $max_glibc): in UbuntuBuild, or on a machine prepared by packaging/linux/ci-deps.sh."
 
 version=$(tr -d '[:space:]' < VERSION)
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "VERSION is not MAJOR.MINOR.PATCH: '$version'"
@@ -260,7 +261,7 @@ for lib in $(cd "$appdir/usr/lib" && ls -- *.so* compat/*.so* 2>/dev/null | sed 
         printf '\n%s (%s %s)\n  Licence text: licenses/system/%s/copyright\n' "$lib" "$package" "$version_of" "$package" >> "$manifest"
     elif component=${source_built[${lib%%.so*}]:-} && [[ -n $component && $(readlink -f -- "$path") == /usr/local/lib/* ]]; then
         texts=(/usr/local/share/licenses/"$component"/*)
-        [[ -f ${texts[0]} ]] || die "No licence text in /usr/local/share/licenses/$component (run packaging/linux/ci-deps.sh)"
+        [[ -f ${texts[0]} ]] || die "No licence text in /usr/local/share/licenses/$component (UbuntuBuild is provisioned once for all projects, ub-doctor checks it; another machine: packaging/linux/ci-deps.sh)"
         mkdir -p "$licenses/system/$component"
         install -m644 "${texts[@]}" "$licenses/system/$component/"
         printf '\n%s (%s, built from source by packaging/linux/ci-deps.sh)\n  Licence text: licenses/system/%s/\n' \
@@ -276,9 +277,15 @@ check_appdir "$appdir"
 step 'Writing the AppImage'
 tool=$work/appimagetool-$appimagetool_version-x86_64.AppImage
 if [[ ! -x $tool ]]; then
-    curl -fL --retry 3 -o "$tool.part" \
-        "https://github.com/AppImage/appimagetool/releases/download/$appimagetool_version/appimagetool-x86_64.AppImage"
-    echo "$appimagetool_sha256  $tool.part" | sha256sum -c - || die 'appimagetool does not match the pinned checksum'
+    cached=${UB_DL_CACHE:+$UB_DL_CACHE/$appimagetool_sha256}
+    rm -f -- "$tool.part"
+    [[ -n $cached && -f $cached ]] && cp -- "$cached" "$tool.part"
+    if ! echo "$appimagetool_sha256  $tool.part" | sha256sum -c --status - 2>/dev/null; then
+        curl -fL --retry 3 -o "$tool.part" \
+            "https://github.com/AppImage/appimagetool/releases/download/$appimagetool_version/appimagetool-x86_64.AppImage"
+        echo "$appimagetool_sha256  $tool.part" | sha256sum -c - || die 'appimagetool does not match the pinned checksum'
+        [[ -z $cached ]] || { mkdir -p -- "${cached%/*}" && cp -- "$tool.part" "$cached.part.$$" && mv -f -- "$cached.part.$$" "$cached"; }
+    fi
     chmod +x "$tool.part"
     mv "$tool.part" "$tool"
 fi

@@ -241,10 +241,10 @@ foreach ($i in 1..1500) { "making all in crypto/openssl $i"; "[$i/1500] compilin
     $distro = $null
     if (Get-Command wsl.exe -ErrorAction SilentlyContinue) {
         $listed = Invoke-Wsl @('--list', '--quiet')
-        $distro = $listed.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -notlike 'docker*' } |
+        $distro = $listed.Lines | ForEach-Object { $_.Trim() } | Where-Object { $_ -eq 'UbuntuBuild' } |
             Where-Object { (Invoke-Wsl @('-d', $_, '--exec', 'bash', '-c', 'true')).Code -eq 0 } | Select-Object -First 1
     }
-    if (-not $distro) { Write-Output 'WSL interruption: SKIPPED (no WSL distribution)' }
+    if (-not $distro) { Write-Output 'WSL interruption: SKIPPED (UbuntuBuild is not registered)' }
     else {
         function Test-LinuxAlive([string]$Id) { return (Invoke-Wsl @('-d', $distro, '--exec', 'bash', '-c', "kill -0 $Id")).Code -eq 0 }
         $outside = New-Object System.Diagnostics.ProcessStartInfo('wsl.exe')

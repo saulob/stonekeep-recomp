@@ -137,7 +137,7 @@ class OptionsAndInputContractTests(unittest.TestCase):
             self.assertRegex(lift, r'%s: "%s"' % (address, host))
 
     def test_the_mouse_setting_scales_moves_in_the_presenter_not_positions(self):
-        self.assertIn("sk_pointer_follow", PRESENT)
+        self.assertIn("sk_pointer_move", PRESENT)
         self.assertIn("pointer_percent", RUNTIME)
         self.assertNotIn("0x0F", PRESENT)
 

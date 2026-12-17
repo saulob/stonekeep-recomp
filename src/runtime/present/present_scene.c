@@ -447,6 +447,17 @@ static void build_layers(const gs_frame* frame, const uint8_t* shown, const gs_o
         if (shown[i] != clean[i] && !(cursor && cursor->mask[i] == shown[i]))
             picture[i] = foreign[i] = (uint16_t)(shown[i] | SK_TEXEL_OPAQUE);
     }
+    for (int n = 0; n < frame->caption.count; ++n) {
+        const gs_caption_glyph* g = &frame->caption.glyphs[n];
+        if (!g->replacement) continue;
+        for (int j = 0; j < GS_CAPTION_H; ++j) {
+            for (int i = 0; i < GS_CAPTION_W; ++i) {
+                if (!(g->mask[j] & (1 << i))) continue;
+                const int at = (g->y + j) * GS_W + g->x + i;
+                picture[at] = foreign[at] = (uint16_t)(g->shade[j][i] | SK_TEXEL_OPAQUE);
+            }
+        }
+    }
 }
 
 present_scene_view* present_scene_render(present_scene_t* s, const present_scene_input* in) {
@@ -525,6 +536,19 @@ present_scene_view* present_scene_render(present_scene_t* s, const present_scene
     scene_gpu_end(s->gpu);
     scene_gpu_finish(s->gpu);
     return (present_scene_view*)scene_gpu_view(s->target);
+}
+
+int present_scene_render_preview(present_scene_t* s, const present_scene_input* source, int render_size) {
+    if (!s || !source || !source->frame || render_size < 0 || render_size >= PRESENT_SCENE_SIZES) return 0;
+    const present_scene_size size = present_scene_sizes[render_size];
+    uint8_t clean[GS_PIXELS];
+    gs_clean_picture(source->frame, clean);
+    const present_scene_input input = {source->frame, source->palette, size.width, size.height, SCENE_QUALITY_SHARP,
+                                       clean, NULL, NULL};
+    /* A one-off still has no previous palette or subsequent frames to settle the sprite cache. */
+    s->have_palette = 0;
+    s->settle_frames = 1;
+    return present_scene_render(s, &input) != NULL;
 }
 
 int present_scene_readback(present_scene_t* s, uint32_t* out) {

@@ -65,6 +65,7 @@ static uint8_t g_overlay_mask[GS_PIXELS];
 static gs_cursor_state g_cursor;
 
 static gs_frame g_published;
+static gs_caption g_caption;
 static int g_have_published;
 static uint32_t g_serial;
 static gs_stats g_stats;
@@ -94,6 +95,7 @@ static void texture_release(gs_texture* t) {
 }
 
 static void drop_recording(void) {
+    g_caption.count = 0;
     for (int i = 0; i < g_blit_count; ++i) texture_release(g_blits[i].cmd.texture);
     g_blit_count = 0;
     g_store_count = 0;
@@ -486,6 +488,19 @@ void gs_overlay_release(gs_overlay* overlay) {
     UNLOCK();
 }
 
+void gs_caption_record(int x, int y, uint8_t code, uint8_t ink, const uint8_t* mask, const uint8_t* shade, const uint8_t* surface) {
+    if (x < 0 || x > GS_W - GS_CAPTION_W || y < 0 || y > GS_H - 9 || g_caption.count >= GS_CAPTION_MAX) return;
+    gs_caption_glyph* g = &g_caption.glyphs[g_caption.count++];
+    g->x = x;
+    g->y = y + 1; /* The first scanline is shaded padding. */
+    g->code = code;
+    g->ink = ink;
+    memcpy(g->mask, mask, GS_CAPTION_H);
+    for (int j = 0; j < GS_CAPTION_H; ++j)
+        for (int i = 0; i < GS_CAPTION_W; ++i)
+            g->shade[j][i] = shade[surface[(g->y + j) * GS_W + x + i]];
+}
+
 void gs_present(const uint8_t* surface) { gs_present_with_cursor(surface, NULL); }
 
 void gs_present_with_cursor(const uint8_t* surface, const gs_flip_cursor* cursor) {
@@ -533,6 +548,9 @@ void gs_present_with_cursor(const uint8_t* surface, const gs_flip_cursor* cursor
     drop_published_locked();
     gs_frame* f = &g_published;
     f->serial = ++g_serial;
+    f->caption.count = g_caption.count;
+    memcpy(f->caption.glyphs, g_caption.glyphs, (size_t)g_caption.count * sizeof(gs_caption_glyph));
+    g_caption.count = 0;
     f->count = g_blit_count;
     for (int k = 0; k < g_blit_count; ++k) f->cmds[k] = g_blits[k].cmd;
     memcpy(f->presented, surface, GS_PIXELS);

@@ -90,6 +90,8 @@ typedef struct {
     const op_hud_t* hud;      /* NULL for none */
     const op_map_t* map;      /* NULL unless the map panel is open */
     const op_subtitle_t* subtitle; /* NULL for none */
+    const struct menu_picture* game_menu;
+    const struct dialogue_picture* dialogue;
 } op_frame_t;
 
 #ifdef __cplusplus

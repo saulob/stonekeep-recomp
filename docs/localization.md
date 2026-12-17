@@ -76,6 +76,11 @@ cells that differ, and the ï cell below, are embedded. A character a font lacks
 installed text and the log names it. The French text uses 8Bh (ï) once, a cell the release's font draws empty; the program adds a drawn ï to the French cells
 (`AddGlyphSupplements`, 22 cells in the English file), so the text shows it in every release.
 
+Enhanced follows the dialogue page at `0x4108C0` and its character draws at `0x4106F0`. It decodes each
+cell with the active caption encoding. When the cell matches the displayed frame, the renderer restores
+the shaded pixels under the ink and draws the letter at window resolution. Covered and unsupported cells
+keep the game's artwork. This is independent of the movie subtitle track.
+
 ## Menus, items, books, fonts and word pictures
 
 `src/core/game_text.cpp`. The 1.2 game reads `BOOKINT.ENC`, `MENUFONT.MMP`, `BOOKFONT.MMP`, `COMPASS.MSP` and `BOOK.MSP`

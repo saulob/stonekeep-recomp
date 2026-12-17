@@ -8,18 +8,20 @@
   counts as prepared only when both artifacts exist and their .sha256 files match. Names come from config\release.json and
   the version from VERSION.
 
-  The Linux side builds in a WSL2 distribution running Ubuntu 20.04 (the AppImage's glibc baseline) prepared with
-  packaging/linux/ci-deps.sh. The distribution is used as it is and never changed by this script.
+  The Linux side builds in the WSL2 distribution UbuntuBuild: Ubuntu 20.04, the AppImage's glibc baseline, provisioned once
+  for all projects (ubuntu-build/docs/MIGRATION.md; ub-doctor checks it). The distribution is used as it is and never
+  changed by this script. tools/package-release-linux.sh enters ub-run itself (project stonekeep, configuration release).
 
   The reviewed AppImage runtime is cache\appimage-runtime\runtime-x86_64 when it has the SHA-256 pinned in
-  patches\appimage-runtime\baseline.env; otherwise tools/import-appimage-runtime.sh looks for it in the WSL packaging caches
-  of the sibling projects, and tools/build-appimage-runtime.sh builds it and refuses any other SHA-256.
+  patches\appimage-runtime\baseline.env; otherwise tools/import-appimage-runtime.sh looks for it in the shared runtime store
+  of UbuntuBuild and in the WSL packaging caches of the sibling projects, and tools/build-appimage-runtime.sh builds it and
+  refuses any other SHA-256.
 .PARAMETER Clean
   Clean build for both platforms.
 .PARAMETER SkipBuild
   Package the existing builds of both platforms.
 .PARAMETER WslDistro
-  The WSL distribution to build in.
+  The WSL distribution to build in (default UbuntuBuild).
 .EXAMPLE
   .\tools\package-release.ps1
 #>
@@ -28,7 +30,7 @@
 param(
     [switch]$Clean,
     [switch]$SkipBuild,
-    [string]$WslDistro = 'DcpFocalBuild'
+    [string]$WslDistro = 'UbuntuBuild'
 )
 
 . (Join-Path $PSScriptRoot '_common.ps1')
@@ -94,12 +96,12 @@ Write-Step "Linux x86_64 AppImage (tools/package-release-linux.sh in WSL $WslDis
 Remove-Artifacts $linuxFiles
 $linuxProblems = @()
 if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) {
-    $linuxProblems += 'wsl.exe was not found. The AppImage is built in WSL2, in an Ubuntu 20.04 distribution (docs/LINUX.md).'
+    $linuxProblems += 'wsl.exe was not found. The AppImage is built in the WSL2 distribution UbuntuBuild (ubuntu-build/docs/MIGRATION.md).'
 } else {
     $wslArgs = @('-d', $WslDistro)
     $repoWsl = (& wsl.exe @wslArgs --exec /usr/bin/wslpath -a -u $root | Out-String).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $repoWsl) {
-        $linuxProblems += "The WSL distribution $WslDistro cannot be started (prepare one with packaging/linux/ci-deps.sh, docs/LINUX.md)."
+        $linuxProblems += "The WSL distribution $WslDistro cannot be started. UbuntuBuild is provisioned once for all projects (ubuntu-build/docs/MIGRATION.md; check it with ub-doctor)."
     } else {
         $pinned = Get-PinnedRuntimeSha256
         $runtime = Join-Path $root 'cache\appimage-runtime\runtime-x86_64'

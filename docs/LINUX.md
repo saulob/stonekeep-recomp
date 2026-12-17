@@ -128,8 +128,9 @@ letterboxed. None of this has been tried on a Deck yet.
 
 ## Building
 
-The release build environment is Ubuntu 20.04, whose glibc is the oldest the AppImage supports. On a fresh Ubuntu 20.04
-machine, container or WSL distribution, run once as root (it needs network access and changes system packages):
+The release build environment is Ubuntu 20.04, whose glibc is the oldest the AppImage supports. On Windows it is the WSL
+distribution `UbuntuBuild`, provisioned once for all projects and checked with `ub-doctor`; `ci-deps.sh` does nothing there.
+On a fresh, separate Ubuntu 20.04 machine or container, run once as root (it needs network access and changes system packages):
 
 ```bash
 sudo bash packaging/linux/ci-deps.sh
@@ -154,10 +155,15 @@ bash tools/test.sh --verbose                    # every line instead of the comp
 `tools/build.sh` uses at most four compile jobs (`--jobs N` to change it). It never starts the program unless `--run` is
 given. A development build keeps `game/`, `user/` and `logs/` at the repository root, as on Windows.
 
+In `UbuntuBuild` the Linux scripts enter `ub-run` by themselves (project `stonekeep`; configuration `dev` for `tools/build.sh`,
+`test` for `tools/test.sh`, `release` for the packaging scripts): one run per project and configuration, a private temporary
+folder, at most four workers. The sources mirror of the packaging build (`STONEKEEP_WSL_BUILD_DIR` when set) is the work
+directory of the run, `/var/lib/ubuntu-build/work/stonekeep/release`; outside `ub-run` it is `~/.cache/stonekeep-recomp-build`.
+
 ## Testing
 
 `tools/test.sh` opens no window and plays no sound, and needs no game file ([TESTING.md](TESTING.md)). To run every check, install the test tools once, also as root on
-Ubuntu 20.04:
+Ubuntu 20.04 (`UbuntuBuild` provisions them on request with `provision-focal.sh --test-deps stonekeep`, which runs this script):
 
 ```bash
 sudo bash packaging/linux/test-deps.sh
@@ -179,7 +185,9 @@ bash tools/package-linux.sh            # dist/Stonekeep-Recompiled-v<version>-x8
 ```
 
 From Windows, `tools/package-release.ps1` builds the Windows ZIP and then the AppImage in the WSL distribution given by
-`-WslDistro`, from a copy of the sources in that distribution's home. The AppImage runtime is built from a pinned
+`-WslDistro` (default `UbuntuBuild`), from a copy of the sources in the work directory described above. The pinned
+downloads (appimagetool, SoundFont) and the reviewed AppImage runtime are shared with the other projects through
+`$UB_DL_CACHE` and `$UB_RUNTIME_STORE`. The AppImage runtime is built from a pinned
 type2-runtime commit with one patch (`patches/appimage-runtime`) that makes it extract and run when FUSE is missing;
 appimagetool is pinned by version and SHA-256. The package checks refuse game data, saves, settings, logs, debug symbols
 (they go to a separate `-symbols` folder), local paths and any library that needs a glibc newer than 2.31.

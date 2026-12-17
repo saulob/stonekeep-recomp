@@ -10,6 +10,8 @@ void gfx_blit_prepare(void (*lifted)(void));
 void gfx_blit_build(void (*lifted)(void));
 void gfx_draw_sprite(void (*lifted)(void));
 void gfx_present_screen(void (*lifted)(void));
+void gfx_caption_page(void (*lifted)(void));
+void gfx_caption_glyph(void (*lifted)(void));
 
 /* Follows the blits for the enhanced renderer (gfx_scene.h). */
 void gfx_scene_enable(int on);

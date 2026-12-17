@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-30 features. Windows: 20 HEADLESS PASS, 9 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 8 IMPLEMENTED, 3 PENDING.
+31 features. Windows: 20 HEADLESS PASS, 10 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 9 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -28,6 +28,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **file-picker** Choosing the installation folder: the desktop dialog, or the launcher's own picker under Gamescope or without zenity/kdialog (STONEKEEP_FILE_CHOOSER) | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The built-in picker is selected under Gamescope and walks real folders in the platform suite; it was not drawn on screen. |
 | **f10-menu** F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys | IMPLEMENTED | PENDING | `launcher` | `launcher` | Windows: The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings. Linux: Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux. |
 | **keyboard-mouse** Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The SDL key tables match the Windows codes; no real keyboard or mouse input was tried. |
+| **hd-interface** HD game menus, dialogue subtitles and save previews drawn at the window's resolution | IMPLEMENTED | IMPLEMENTED | `present`, `storage` | `present`, `storage` | Windows: The tests are in the tree; checked by hand on Windows. Linux: The same shared drawing code on the SDL GPU backend; it has not been drawn or used on Linux. |
 | **gamepad** Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected. |
 | **localization** Interface and game text in English, Brazilian Portuguese, French and German | IMPLEMENTED | IMPLEMENTED | `l10n` | `l10n` | Windows: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. Linux: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. |
 | **bug-report** Bug Report: the same Worker, privacy filter, crash summary, My reports (no real sends in tests) | HEADLESS PASS | HEADLESS PASS | `bug_report` | `bug_report` | Linux: The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server. |
@@ -68,6 +69,7 @@ below the table.
 | file-picker | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
 | keyboard-mouse | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
+| hd-interface | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | gamepad | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | localization | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | bug-report | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
@@ -96,7 +98,7 @@ below the table.
 | win-editions-voices | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (speech and sos_host on the real VOICES of each import)` |
 | win-editions-objectives | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (objectives_retail)` |
 | win-editions-unicorn | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (noclip, localization and campaign under Unicorn, research environment)` |
-| lin-build | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/build.sh --jobs 4 --skip-lift, and --release (DcpFocalBuild, Ubuntu 20.04, glibc 2.31; 0 warnings)` |
+| lin-build | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/build.sh --jobs 4 --skip-lift, and --release (Ubuntu 20.04 WSL distribution, glibc 2.31; 0 warnings)` |
 | lin-test | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4` |
 | lin-ctest | linux | 2026-12-11 | edition-independent fixtures | PASS | `ctest --preset linux-clang-tests (34 suites)` |
 | lin-editions-import | linux | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> (discover, import, validate, SHA-256 manifest of 6 sources)` |
@@ -113,7 +115,7 @@ below the table.
 | win-review-editions | windows | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> after the final review fixes (6/6 sources, 13 checks each, manifests unchanged, originals untouched)` |
 | lin-review-editions | linux | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> after the final review fixes (6/6 sources, 13 checks each, manifests equal to Windows')` |
 | win-release-package | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1: Release build (0 warnings), staged-folder and ZIP checks, SHA-256` |
-| lin-release-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1 in DcpFocalBuild (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage` |
+| lin-release-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1 in an Ubuntu 20.04 WSL distribution (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage` |
 | win-review-suite | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 after the final review fixes (50/50 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)` |
 | lin-review-suite | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4 after the final review fixes (50/50 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)` |
 | win-updater | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 -UpdaterOnly (update, update_network, update_helper, download, launcher, l10n; 0 warnings)` |
