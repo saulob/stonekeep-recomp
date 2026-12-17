@@ -46,6 +46,8 @@ configure_file("${CMAKE_SOURCE_DIR}/src/core/game_versions_data.h.in"
                "${CMAKE_BINARY_DIR}/generated/core/game_versions_data.h" @ONLY)
 configure_file("${CMAKE_SOURCE_DIR}/src/core/version.h.in"
                "${CMAKE_BINARY_DIR}/generated/core/version.h" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/VERSION")
+set_source_files_properties(src/stonekeep.rc PROPERTIES OBJECT_DEPENDS "${CMAKE_BINARY_DIR}/generated/core/version.h")
 
 if(MSVC)
     set(STONEKEEP_WARNINGS /W4 /permissive- /utf-8)

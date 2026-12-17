@@ -177,7 +177,7 @@ class BuildTests(unittest.TestCase):
         self.assertIn("((run)) || exit 0", build)
         self.assertIn("jobs > 4", build)
         test = read("tools", "test.sh")
-        self.assertNotIn("stonekeep --", test)
+        self.assertNotIn("stonekeep --", test.replace("--project stonekeep --config", ""))
         self.assertIn("--timeout 120", test)
 
 
@@ -274,9 +274,9 @@ class PackagingTests(unittest.TestCase):
         release = json.loads(read("config", "release.json"))
         version = read("VERSION").strip()
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['windows_suffix']}.zip",
-                         "Stonekeep-Recompiled-v0.1.0-windows-x64.zip")
+                         "Stonekeep-Recompiled-v0.1.1-windows-x64.zip")
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['linux_suffix']}.AppImage",
-                         "Stonekeep-Recompiled-v0.1.0-x86_64.AppImage")
+                         "Stonekeep-Recompiled-v0.1.1-x86_64.AppImage")
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
 
     def test_the_appimage_carries_validated_appstream_metadata(self):
@@ -389,7 +389,7 @@ class ParityContractTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental", readme)
         self.assertNotRegex(readme, r"(?i)deck(%20|-)verified|virustotal-(clean|passed|0)")
-        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"),
+        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"),
                       ("packaging", "README-linux.txt")):
             text = read(*parts)
             self.assertIn("xperimental", text, parts)

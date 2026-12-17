@@ -18,7 +18,7 @@
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
-  The campaign GPS checks. -LocalizationOnly, -BugReportOnly, -SaveEditorOnly, -NoClipOnly, -UpdaterOnly and -PlatformOnly select
+  The waypoints and objective tracking checks. -LocalizationOnly, -BugReportOnly, -SaveEditorOnly, -NoClipOnly, -UpdaterOnly and -PlatformOnly select
   the focus of the same name; they are the earlier spelling of -Focus.
 .PARAMETER Jobs
   Compile jobs and the Linux run's workers, 1 to 4 (default 2; STONEKEEP_TEST_JOBS sets the default).

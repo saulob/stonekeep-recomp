@@ -12,10 +12,11 @@
 
 </div>
 
-> **Version 0.1.0, the first release**, for Windows (ZIP) and Linux (AppImage). Windows is the primary platform and the
-> port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes its headless tests,
-> but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
-> [release notes](docs/RELEASE_NOTES_v0.1.0.md).
+> **Version 0.1.1**, for Windows (ZIP) and Linux (AppImage), adds HD game menus, dialogue subtitles and
+> save previews. Windows is the primary platform and the port is still being play-tested. **Linux and Steam Deck are
+> experimental**: the Linux build passes its headless tests, but the game has not been run on a Linux desktop or on
+> Steam Deck hardware. See the
+> [release notes](docs/RELEASE_NOTES_v0.1.1.md).
 
 ## Highlights
 
@@ -50,18 +51,17 @@ sprites, using its shading tables and palette, so scaled walls and creatures kee
 drops. The style stays the original one: there are no replacement textures.
 
 - **Render resolution** from 640 x 480 up to the 4:3 picture of a 4K screen (2880 x 2160)
-- **HD dialogue subtitles** (experimental) draw vector letters at the window's resolution. The game controls
+- **HD dialogue subtitles** draw vector letters at the window's resolution. The game controls
   the speaker color, shaded background, line breaks and timing. Original keeps the game's bitmap lettering.
-  Visual checks on Windows and Linux are pending.
-- **HD game menus** (experimental) draw the lettering, double borders, arrows, option values and a smaller gold mouse pointer
+- **HD game menus** draw the lettering, double borders, arrows, option values and a smaller gold mouse pointer
   at the window's resolution. Switch between **Original** and **Enhanced** in **F10 > Graphics > Renderer** while a
   menu is open. Save and Load draw slot names in the same lettering, including while typing and behind Game Saved.
   Names and thumbnails scroll together, including when an empty slot comes into view.
   Both renderers can store a [full-resolution preview](docs/storage-and-diagnostics.md#enhanced-save-previews)
   for Enhanced to display, even when you save in Original.
   Older slots keep their original thumbnails until saved again. The game keeps its own click areas and save format.
-  Unrecognized screens keep the game's artwork. Visual comparison on
-  Windows and Linux is pending.
+  Unrecognized screens keep the game's artwork.
+  Not yet viewed on Linux.
 - **Original** is always available. A frame the enhanced picture cannot reproduce exactly is shown as the original one,
   and the original renderer is used when the graphics card cannot run the enhanced one
 
@@ -249,7 +249,7 @@ Reinstalling an edition keeps your saves and settings.
 
 ### Windows
 
-1. Download **Stonekeep-Recompiled-v0.1.0-windows-x64.zip** from the
+1. Download **Stonekeep-Recompiled-v0.1.1-windows-x64.zip** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
@@ -260,9 +260,9 @@ Reinstalling an edition keeps your saves and settings.
 
 **Experimental.** A native x86_64 program in one AppImage.
 
-1. Download **Stonekeep-Recompiled-v0.1.0-x86_64.AppImage** from the
+1. Download **Stonekeep-Recompiled-v0.1.1-x86_64.AppImage** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.0-x86_64.AppImage` (or Properties > Permissions) and start it.
+2. `chmod +x Stonekeep-Recompiled-v0.1.1-x86_64.AppImage` (or Properties > Permissions) and start it.
 3. Import your game from the **Play** page, as on Windows.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
@@ -277,7 +277,7 @@ in [docs/LINUX.md](docs/LINUX.md) and [docs/LINUX_PARITY.md](docs/LINUX_PARITY.m
 
 Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
 this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
-published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.0.md#checksums).
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.1.md#checksums).
 
 ## Saves and settings
 

@@ -151,7 +151,7 @@ and cursor matching, size and tip alignment. For a visual check, open the start 
 **Original** and **Enhanced** in **F10 > Graphics > Renderer**. Repeat in the in-game menu, Options, Save,
 Load and both confirmation dialogs. Check that the 12.5% smaller Enhanced pointer still clicks at its tip
 on button edges. Check the gold selection, changing numbers, occupied slots and the return to the dungeon.
-Check Letterbox, Stretch and integer scaling. The HD artwork still needs this check on both platforms.
+Check Letterbox, Stretch and integer scaling. The HD interface was checked by hand on Windows; the same check on Linux and the Steam Deck is still pending.
 
 The `storage` group checks preview replacement, slot identity, file bounds and fallback with synthetic saves.
 Regenerate the lifted sources with `-ForceLift` on Windows or `--force-lift` on Linux when updating from a build
