@@ -1558,6 +1558,20 @@ void WriteGameOptions() {
 // Mouse Sensitivity as the Options menu shows it: the pointer's speed in percent of the neutral setting.
 int PointerPercent() { return sk_mouse_percent(GuestWord(SK_MOUSE_SENSITIVITY_VA)); }
 
+int GamePointer(sk_game_pointer_t* g) {
+    if (dos32_video_mode() != 0x13 || !GuestWord(SK_CURSOR_INSTALLED_VA) || !GuestWord(SK_CURSOR_ENABLED_VA) ||
+        GuestWord(SK_CURSOR_LOCKED_VA))
+        return 0;
+    if (GuestWord(SK_CURSOR_SCALE_SET_VA) && GuestWord(SK_CURSOR_SCALE_VA) != SK_CURSOR_SCALE_HALVED) return 0;
+    g->x = GuestWord(SK_CURSOR_X_VA) - g_view.x;
+    g->y = GuestWord(SK_CURSOR_Y_VA) - g_view.y;
+    g->min_x = GuestWord(SK_CURSOR_MIN_X_VA) - g_view.x;
+    g->max_x = GuestWord(SK_CURSOR_MAX_X_VA) - g_view.x;
+    g->min_y = GuestWord(SK_CURSOR_MIN_Y_VA) - g_view.y;
+    g->max_y = GuestWord(SK_CURSOR_MAX_Y_VA) - g_view.y;
+    return 1;
+}
+
 void LogMouseSensitivity() {
     static int logged = -1;
     const int setting = sk_option_clamp(GuestWord(SK_MOUSE_SENSITIVITY_VA));
@@ -2679,6 +2693,7 @@ int main(int argc, char** argv) {
     present_title.overlay_pointer = GameOverlayPointer;
     present_title.map_available = MapAvailable;
     present_title.pointer_percent = PointerPercent;
+    present_title.game_pointer = GamePointer;
     wp_reset(&g_waypoint);
     ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));

@@ -68,17 +68,20 @@ step, only the processes of this run inside WSL; the summary then says `INTERRUP
 A group that exceeds its limit (four times its nominal duration, at least 300 s, or the limit the manifest names) is stopped
 and counted as `TIMEOUT`. The limit is never raised to hide a timeout.
 
-`-Full` and `-FullSequential` on Windows end with the Linux step: `bash tools/test.sh --full` (or `--full-sequential`) in a WSL
-distribution, with the same worker count. The distribution is `STONEKEEP_WSL_DISTRO` when set, else `DcpFocalBuild`, else the first
-one that has clang, CMake and Ninja; without one the step is skipped with its reason, as with `-SkipLinux`. The Linux groups
+`-Full` and `-FullSequential` on Windows end with the Linux step: `bash tools/test.sh --full` (or `--full-sequential`) in the
+WSL distribution `UbuntuBuild`, shared with the other projects, with the same worker count. `STONEKEEP_WSL_DISTRO` names another
+distribution; no other one is probed. `tools/test.sh` enters `ub-run` itself (project `stonekeep`, configuration `test`), so the
+step has a private temporary folder and is refused while another `test` run of this project is active. Without the distribution
+the step is skipped with its reason, as with `-SkipLinux`. The Linux groups
 appear in the report one by one. The default and focused runs are Windows only. `STONEKEEP_TEST_JOBS` sets the default worker
 count, `STONEKEEP_TEST_ANIMATE=0` turns the animation off and `STONEKEEP_PROGRESS=0|1` forces the compact area off or on.
 
 The only extra tools are those a developer needs to build the project anyway:
 
 * Windows: MSYS2 CLANG64 toolchain, CMake and Ninja ([README](../README.md#building-it-yourself)), PowerShell 7.
-* Linux: `packaging/linux/ci-deps.sh` and, for the renderer and Worker tests, `packaging/linux/test-deps.sh`
-  ([LINUX.md](LINUX.md)).
+* Linux: `UbuntuBuild`, provisioned once for all projects (`ub-doctor` checks it); the renderer and Worker tests also need
+  `/opt/stonekeep-test`, which `UbuntuBuild` provisions on request (`provision-focal.sh --test-deps stonekeep`). On a separate
+  Ubuntu 20.04 machine: `packaging/linux/ci-deps.sh` and `packaging/linux/test-deps.sh` ([LINUX.md](LINUX.md)).
 * Python 3 with `pip install -r tools/requirements.txt` (`capstone`, `pefile`) for the Python groups that read the
   project's own tools. The runner stops with that command when they are missing.
 * Node.js for the Worker (bug report) tests. Without it that group reports `SKIPPED` with its reason; it is never

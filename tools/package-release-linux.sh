@@ -6,10 +6,11 @@
 #   tools/package-release-linux.sh [--clean] [--skip-build]
 #
 # A Windows drive is slow to build on and has no Unix file modes, so the sources (with the generated src/recomp/gen) are
-# mirrored, only what changed, into ${STONEKEEP_WSL_BUILD_DIR:-~/.cache/stonekeep-recomp-build}, where
-# tools/package-linux.sh builds and packages them. Needs the build environment of packaging/linux/ci-deps.sh and rsync;
+# mirrored, only what changed, into ${STONEKEEP_WSL_BUILD_DIR:-${UB_WORK:-~/.cache/stonekeep-recomp-build}}, where
+# tools/package-linux.sh builds and packages them. Needs the build environment of UbuntuBuild (or of packaging/linux/ci-deps.sh) and rsync;
 # nothing is installed here.
 set -euo pipefail
+[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run --project stonekeep --config release -- bash "$0" "$@"
 source=$(cd -- "$(dirname -- "$0")/.." && pwd)
 clean=0 skip_build=0
 while (($#)); do
@@ -26,11 +27,11 @@ step() { printf '\n==> %s\n' "$*"; }
 die() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || die 'This needs Linux x86_64 (WSL2 on a 64-bit PC).'
-command -v rsync >/dev/null || die 'rsync is missing (packaging/linux/ci-deps.sh installs it).'
+command -v rsync >/dev/null || die 'rsync is missing. UbuntuBuild is provisioned once for all projects (ub-doctor checks it); on another Ubuntu 20.04 machine run packaging/linux/ci-deps.sh.'
 [[ -f $source/src/recomp/gen/recomp_dispatch.c ]] ||
     die 'src/recomp/gen is missing: generate it first (tools\build.ps1 or tools/build.sh --game <folder with SK.EXE>).'
 
-mirror=${STONEKEEP_WSL_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/stonekeep-recomp-build}
+mirror=${STONEKEEP_WSL_BUILD_DIR:-${UB_WORK:-${XDG_CACHE_HOME:-$HOME/.cache}/stonekeep-recomp-build}}
 mkdir -p "$mirror"
 mirror=$(cd -- "$mirror" && pwd)
 [[ $mirror != "$source" && $mirror != "$source"/* ]] || die "The build folder $mirror is inside the checkout."

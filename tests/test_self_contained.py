@@ -183,6 +183,7 @@ class StartFromAnotherCheckoutTests(unittest.TestCase):
         for key in ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME"):
             self.environment[key] = str(self.home)
         self.environment["DOTNET_CLI_HOME"] = str(self.home)
+        self.environment["UB_RUN_ID"] = "test"
 
     def tearDown(self):
         self.temp.cleanup()

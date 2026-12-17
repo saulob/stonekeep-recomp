@@ -1,5 +1,6 @@
-/* The game pointer's speed (Mouse Sensitivity): the OS pointer is absolute in frame pixels, so the setting scales its
- * moves, never its position. At 100% the game's pointer is the OS pointer, as before the setting existed. No Windows. */
+/* The game pointer and the OS pointer kept in step. The game pointer is the reference: the OS pointer is put on it when
+ * it comes over the picture and whenever the two part (Mouse Sensitivity, the pad, the game's own moves). No platform
+ * calls: the presenter moves the OS pointer. Client points are the window's pixels; frame points the game picture's. */
 #ifndef SK_POINTER_FOLLOW_H
 #define SK_POINTER_FOLLOW_H
 
@@ -7,21 +8,51 @@
 extern "C" {
 #endif
 
+/* The game's cursor state is read again this long after the last pointer the game was sent. */
+#define SK_POINTER_SETTLE_MS 100
+
 typedef struct {
-    int anchored;   /* the game pointer (x, y) is known */
-    int tracked;    /* the OS pointer's last point (ex, ey) is the one to measure the next move from */
-    double ex, ey;  /* the OS pointer, frame pixels */
-    double x, y;    /* the game pointer, frame pixels */
+    int left, top, right, bottom;      /* the picture, client pixels */
+    int w, h;                          /* the picture, frame pixels */
+    double min_x, min_y, max_x, max_y; /* where the game pointer may be, frame pixels */
+} sk_pointer_view_t;
+
+/* The game's own pointer and the limits it holds it to (inclusive), frame pixels. */
+typedef struct {
+    int x, y, min_x, max_x, min_y, max_y;
+} sk_game_pointer_t;
+
+enum { SK_EDGE_LEFT = 1, SK_EDGE_RIGHT = 2, SK_EDGE_TOP = 4, SK_EDGE_BOTTOM = 8 };
+
+typedef struct {
+    int anchored;  /* (x, y) is known */
+    int tracked;   /* in step: the next OS move is measured from (ex, ey) */
+    int released;  /* relative mode: the edges (SK_EDGE_*) the pointer was let out through */
+    double ex, ey; /* where the OS pointer was left, frame pixels, not held to the picture */
+    double x, y;   /* the game pointer, frame pixels */
 } sk_pointer_t;
 
-/* The OS pointer is at (ex, ey) in frame pixels held to the picture; `percent` of its moves reach the game pointer, which
- * stays in 0..w and 0..h. An OS pointer at an edge puts the game pointer on it, so the whole picture stays reachable. */
-void sk_pointer_follow(sk_pointer_t* p, double ex, double ey, int percent, int w, int h);
-/* The OS pointer moved while the game did not follow (a menu, another window): the next move is measured from where it is. */
+void sk_pointer_view(sk_pointer_view_t* v, int left, int top, int right, int bottom, int w, int h);
+/* Takes the game's limits into the view and its pointer when none is known yet or `settled`: it moves it itself too. */
+void sk_pointer_game(sk_pointer_t* p, sk_pointer_view_t* v, const sk_game_pointer_t* g, int settled);
+/* The OS pointer is at client (cx, cy); `percent` of its move reaches the game pointer. 1: put the OS pointer at
+ * (*wx, *wy). Coming over the picture moves the OS pointer, not the game pointer. */
+int sk_pointer_move(sk_pointer_t* p, const sk_pointer_view_t* v, int cx, int cy, int percent, int* wx, int* wy);
+/* A touch or pen point: the game pointer goes there. */
+void sk_pointer_absolute(sk_pointer_t* p, const sk_pointer_view_t* v, int cx, int cy);
+/* The OS pointer could not be moved and is still at (cx, cy). */
+void sk_pointer_anchor(sk_pointer_t* p, const sk_pointer_view_t* v, int cx, int cy);
+/* The client point of the game pointer. */
+void sk_pointer_client(const sk_pointer_t* p, const sk_pointer_view_t* v, int* cx, int* cy);
+/* The pad's move, frame pixels. */
+void sk_pointer_nudge(sk_pointer_t* p, const sk_pointer_view_t* v, double dx, double dy);
+/* Relative mode: 1 when the pointer at (cx, cy), which last moved (dx, dy), may be captured. */
+int sk_pointer_engage(sk_pointer_t* p, const sk_pointer_view_t* v, int cx, int cy, double dx, double dy);
+/* Relative mode: a captured move in client pixels. 1: it pushed past an edge, so let the OS pointer go. */
+int sk_pointer_relative(sk_pointer_t* p, const sk_pointer_view_t* v, double dx, double dy, int percent);
+/* The OS pointer left, or something else had it: the next move over the picture syncs again. */
 void sk_pointer_untrack(sk_pointer_t* p);
-/* The game pointer was put elsewhere (the pad's cursor). */
-void sk_pointer_put(sk_pointer_t* p, double x, double y);
-/* The picture changed size: the next move places the pointer from the OS pointer again. */
+/* The picture changed size. */
 void sk_pointer_reset(sk_pointer_t* p);
 
 #ifdef __cplusplus

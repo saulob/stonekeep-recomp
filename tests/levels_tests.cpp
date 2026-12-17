@@ -73,64 +73,196 @@ void TestMouseCurve() {
     Check(sk_mouse_percent(-2) == 50 && sk_mouse_percent(30) == 200, "held to 0..9");
 }
 
-void TestPointerPassesThroughAtTheNeutralSpeed() {
-    sk_pointer_t p{};
-    sk_pointer_follow(&p, 100.25, 50.5, 100, 320, 200);
-    Check(p.x == 100.25 && p.y == 50.5, "100%: the game pointer is the OS pointer");
-    sk_pointer_follow(&p, 319.9999, 0, 100, 320, 200);
-    Check(p.x < 320 && p.y == 0, "and stays inside the frame");
-    sk_pointer_follow(&p, 400, 300, 100, 320, 200);
-    Check(p.x < 320 && p.y < 200, "even when the point is past it");
+// A 320x200 picture at twice its size, at (100, 50) in the client area: frame (x, y) is client (100 + 2x, 50 + 2y).
+sk_pointer_view_t Screen() {
+    sk_pointer_view_t v;
+    sk_pointer_view(&v, 100, 50, 740, 450, 320, 200);
+    return v;
 }
 
-void TestPointerScalesMovesNotPositions() {
-    sk_pointer_t p{};
-    sk_pointer_follow(&p, 160, 100, 50, 320, 200); // the first point places it
-    Check(p.x == 160 && p.y == 100, "the first point places the pointer");
-    sk_pointer_follow(&p, 180, 110, 50, 320, 200);
-    Check(std::fabs(p.x - 170) < 1e-9 && std::fabs(p.y - 105) < 1e-9, "50%: 20 pixels of mouse are 10 of pointer");
-    sk_pointer_follow(&p, 180, 110, 50, 320, 200);
-    Check(std::fabs(p.x - 170) < 1e-9, "no move, no motion (a click does not drift)");
-    sk_pointer_follow(&p, 170, 110, 200, 320, 200);
-    Check(std::fabs(p.x - 150) < 1e-9, "200%: 10 pixels of mouse back are 20 of pointer");
-    sk_pointer_follow(&p, 171.5, 110, 100, 320, 200);
-    Check(p.x == 171.5, "back at 100% the pointer is the mouse again");
+struct Os {
+    int warp = 0, x = 0, y = 0;
+};
+
+Os Move(sk_pointer_t& p, const sk_pointer_view_t& v, int cx, int cy, int percent = 100) {
+    Os os{0, cx, cy};
+    int wx = 0, wy = 0;
+    os.warp = sk_pointer_move(&p, &v, cx, cy, percent, &wx, &wy);
+    if (os.warp) os.x = wx, os.y = wy;
+    return os;
 }
 
-void TestPointerReachesEveryEdge() {
+bool At(const sk_pointer_t& p, double x, double y) { return std::fabs(p.x - x) < 1e-6 && std::fabs(p.y - y) < 1e-6; }
+
+// The game pointer at (x, y) with the OS pointer synced on it.
+sk_pointer_t Synced(const sk_pointer_view_t& v, int x, int y) {
     sk_pointer_t p{};
-    sk_pointer_follow(&p, 160, 100, 50, 320, 200);
-    sk_pointer_follow(&p, 0, 0, 50, 320, 200);
-    Check(p.x == 0 && p.y == 0, "slow: the mouse at the top left corner puts the pointer there");
-    sk_pointer_follow(&p, 319.9999, 199.9999, 50, 320, 200);
-    Check(p.x > 319.99 && p.y > 199.99 && p.x < 320 && p.y < 200, "and at the bottom right");
-    sk_pointer_follow(&p, 300, 190, 200, 320, 200);
-    sk_pointer_follow(&p, 20, 10, 200, 320, 200);
-    Check(p.x == 0 && p.y == 0, "fast: it never leaves the frame");
+    Move(p, v, 100 + 2 * x, 50 + 2 * y);
+    return p;
 }
 
-void TestPointerKeepsItsPlaceAcrossThePad() {
+void TestEnteringMovesTheOsPointerNotTheGamePointer() {
+    sk_pointer_view_t v = Screen();
+    const sk_game_pointer_t game{303, 74, 0, 320, 0, 200};
     sk_pointer_t p{};
-    sk_pointer_follow(&p, 100, 100, 50, 320, 200);
-    sk_pointer_put(&p, 200, 150); // the controller's cursor moved it
-    sk_pointer_follow(&p, 110, 100, 50, 320, 200);
-    Check(std::fabs(p.x - 205) < 1e-9 && std::fabs(p.y - 150) < 1e-9, "the mouse's next move starts from where the pad left it");
+    sk_pointer_game(&p, &v, &game, 1);
+    const Os in = Move(p, v, 739, 250);
+    Check(in.warp && in.x == 706 && in.y == 198, "entering from the right puts the OS pointer on the game's cursor");
+    Check(At(p, 303, 74), "and the game pointer stays");
+    for (int i = 0; i < 3; ++i) Check(!Move(p, v, 706, 198).warp && At(p, 303, 74), "the warp's own events move nothing");
+    Check(!Move(p, v, 716, 198).warp && At(p, 308, 74), "then 100% follows the mouse without warping");
 }
 
-void TestPointerDoesNotJumpAfterTheMenuOrTheFocus() {
+void TestClientPointsBecomeFramePoints() {
+    sk_pointer_view_t v;
+    sk_pointer_view(&v, 240, 0, 1680, 1080, 320, 200); // 4:3 letterboxed on 1920x1080
     sk_pointer_t p{};
-    sk_pointer_follow(&p, 100, 100, 50, 320, 200);
-    sk_pointer_untrack(&p); // the menu or another window had the mouse
-    sk_pointer_follow(&p, 250, 40, 50, 320, 200);
-    Check(p.x == 100 && p.y == 100, "the first point after it only re-anchors");
-    sk_pointer_follow(&p, 260, 40, 50, 320, 200);
-    Check(std::fabs(p.x - 105) < 1e-9, "then the pointer follows again");
+    Check(!Move(p, v, 100, 540).warp && !p.anchored, "the bars are not the game's");
+    Move(p, v, 960, 540);
+    Check(At(p, 160, 100), "a window point in frame pixels");
+    Check(!Move(p, v, 1678, 1079).warp && p.x < 320 && p.y < 200, "held inside the frame");
+}
+
+void TestTheOsPointerSitsOnTheHotspot() {
+    const int sizes[][2] = {{640, 400}, {1152, 864}, {1440, 1080}, {1917, 1199}, {3840, 2160}};
+    for (const auto& size : sizes) {
+        sk_pointer_view_t v;
+        sk_pointer_view(&v, 7, 3, 7 + size[0], 3 + size[1], 320, 200);
+        for (int x = 0; x < 320; ++x) {
+            sk_pointer_t p{};
+            p.anchored = 1;
+            p.x = x;
+            p.y = x * 199 / 319;
+            int cx = 0, cy = 0;
+            sk_pointer_client(&p, &v, &cx, &cy);
+            sk_pointer_t back{};
+            sk_pointer_absolute(&back, &v, cx, cy);
+            Check(static_cast<int>(back.x) == x && static_cast<int>(back.y) == static_cast<int>(p.y),
+                  "the OS point reads back as the game's own pixel");
+        }
+    }
+}
+
+void TestSensitivityNeverPartsTheTwoPointers() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 160, 100);
+    Os os = Move(p, v, 460, 270, 50);
+    Check(At(p, 170, 105) && os.warp && os.x == 440 && os.y == 260, "50%: half the move, the OS pointer brought back");
+    Check(!Move(p, v, os.x, os.y, 50).warp && At(p, 170, 105), "the warp's event is not a move");
+    os = Move(p, v, 420, 260, 200);
+    Check(At(p, 150, 105) && os.warp && os.x == 400, "200%: twice the move");
+
+    p = Synced(v, 160, 100);
+    int x = 420;
+    for (int i = 0; i < 100; ++i) {
+        x = Move(p, v, x + 1, 250, 50).x;
+        int cx = 0, cy = 0;
+        sk_pointer_client(&p, &v, &cx, &cy);
+        Check(std::abs(cx - x) <= 2, "slow single pixels never open a gap");
+    }
+    Check(At(p, 185, 100), "and no fraction of them is lost");
+}
+
+void TestLeavingTheWindowTakesTheGamePointerToTheEdge() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 300, 100);
+    Check(!Move(p, v, 760, 250).warp && !p.tracked && p.x > 319.9, "out through the right edge");
+    Check(!Move(p, v, 800, 300).warp && At(p, 320 - 1e-3, 100), "outside, it stays");
+    const Os back = Move(p, v, 101, 60);
+    Check(back.warp && back.x >= 738 && At(p, 320 - 1e-3, 100), "coming back syncs again");
+
+    p = Synced(v, 300, 100);
+    const Os pulled = Move(p, v, 750, 250, 50);
+    Check(pulled.warp && pulled.x == 725 && At(p, 312.5, 100) && p.tracked, "slow: taken back until the cursor gets there");
+}
+
+void TestFastSpeedReachesTheEdgeBeforeTheMouseLeaves() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 300, 100);
+    Os os = Move(p, v, 730, 250, 200);
+    Check(os.warp && os.x == 739 && p.x > 319.9, "200%: the OS pointer arrives at the edge with the cursor");
+    os = Move(p, v, 739, 252, 100);
+    Check(!os.warp, "moving along the edge stays");
+    Check(!Move(p, v, 743, 252, 200).warp && !p.tracked, "and one more push leaves");
+}
+
+void TestTheGamesLimitsDoNotTrapTheMouse() {
+    sk_pointer_view_t v = Screen();
+    const sk_game_pointer_t game{100, 100, 0, 300, 0, 200};
+    sk_pointer_t p{};
+    sk_pointer_game(&p, &v, &game, 1);
+    Move(p, v, 400, 250);
+    Os os = Move(p, v, 720, 250);
+    Check(os.x == 701 && static_cast<int>(p.x) == 300, "the pointer stops at the game's limit, the OS pointer with it");
+    os = Move(p, v, 711, 250);
+    Check(!os.warp, "a further push is let through");
+    Check(!Move(p, v, 731, 250).warp && !Move(p, v, 745, 250).warp && !p.tracked, "and reaches the outside");
+
+    p = Synced(v, 160, 100);
+    sk_pointer_game(&p, &v, &game, 0);
+    Move(p, v, 720, 250);
+    Move(p, v, 730, 250);
+    os = Move(p, v, 710, 250);
+    Check(os.warp && os.x < 700 && p.x < 300, "turning back answers at once, still synced");
+}
+
+void TestThePadHandsOverWithoutAJump() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 100, 100);
+    sk_pointer_nudge(&p, &v, 50, 20);
+    const Os os = Move(p, v, 310, 250);
+    Check(At(p, 155, 120) && os.warp && os.x == 410 && os.y == 290, "the mouse goes on from where the pad left the cursor");
+    sk_pointer_nudge(&p, &v, 1000, 1000);
+    Check(p.x < 320 && p.y < 200, "the pad stays on the picture");
+}
+
+void TestFocusAndMenusSyncAgain() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 100, 100);
     sk_pointer_untrack(&p);
-    sk_pointer_follow(&p, 10, 10, 100, 320, 200);
-    Check(p.x == 10 && p.y == 10, "at 100% a re-anchor is the mouse's own place, as before the setting existed");
+    const Os os = Move(p, v, 600, 100, 50);
+    Check(os.warp && os.x == 300 && os.y == 250 && At(p, 100, 100), "no jump after the menu or another window");
     sk_pointer_reset(&p);
-    sk_pointer_follow(&p, 50, 60, 50, 640, 480);
-    Check(p.x == 50 && p.y == 60, "a new picture size places it from the mouse again");
+    const sk_game_pointer_t game{40, 30, 0, 320, 0, 200};
+    sk_pointer_view_t after = Screen();
+    sk_pointer_game(&p, &after, &game, 0);
+    Check(At(p, 40, 30), "a pointer not placed yet is the game's at once");
+    sk_pointer_reset(&p);
+    sk_pointer_view(&v, 0, 0, 640, 480, 640, 480);
+    Move(p, v, 50, 60, 50);
+    Check(At(p, 50, 60), "a new picture size places it from the mouse");
+}
+
+void TestTheGamesOwnMoveBecomesTheReference() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 100, 100);
+    const sk_game_pointer_t moved{200, 50, 0, 320, 0, 200};
+    sk_pointer_game(&p, &v, &moved, 0);
+    Check(At(p, 100, 100), "not while the game may still be behind the last move");
+    sk_pointer_game(&p, &v, &moved, 1);
+    Check(At(p, 200, 50), "once settled the game's position is the pointer");
+    const Os os = Move(p, v, 302, 250);
+    Check(At(p, 201, 50) && os.x == 502 && os.y == 150, "and the mouse goes on from there");
+}
+
+void TestATouchPointsWhereItTouched() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p = Synced(v, 100, 100);
+    sk_pointer_absolute(&p, &v, 500, 150);
+    Check(At(p, 200, 50) && !p.tracked, "a touch moves the game pointer to it");
+}
+
+void TestCapturedMotionLetsThePointerOutAtAnEdge() {
+    sk_pointer_view_t v = Screen();
+    sk_pointer_t p{};
+    Check(!sk_pointer_engage(&p, &v, 50, 250, 1, 0), "the bars are not captured");
+    Check(sk_pointer_engage(&p, &v, 420, 250, 1, 0) && At(p, 160, 100), "capture over the picture");
+    Check(!sk_pointer_relative(&p, &v, 40, 20, 50) && At(p, 170, 105), "captured moves at Mouse Sensitivity");
+    Check(sk_pointer_relative(&p, &v, 1000, 0, 100) && p.x > 319.9 && !p.tracked, "a push past the edge lets go");
+    Check(!sk_pointer_engage(&p, &v, 739, 260, 3, 0), "still pushing out: not captured again");
+    Check(sk_pointer_engage(&p, &v, 700, 260, -3, 0) && p.x > 319.9, "turning back captures without a jump");
+    sk_pointer_untrack(&p);
+    Check(!sk_pointer_relative(&p, &v, -10, 0, 100) && p.x > 319.9, "nothing moves once let go");
 }
 
 } // namespace
@@ -140,11 +272,18 @@ int main() {
     TestRamp();
     TestSoundFxCurves();
     TestMouseCurve();
-    TestPointerPassesThroughAtTheNeutralSpeed();
-    TestPointerScalesMovesNotPositions();
-    TestPointerReachesEveryEdge();
-    TestPointerKeepsItsPlaceAcrossThePad();
-    TestPointerDoesNotJumpAfterTheMenuOrTheFocus();
+    TestEnteringMovesTheOsPointerNotTheGamePointer();
+    TestClientPointsBecomeFramePoints();
+    TestTheOsPointerSitsOnTheHotspot();
+    TestSensitivityNeverPartsTheTwoPointers();
+    TestLeavingTheWindowTakesTheGamePointerToTheEdge();
+    TestFastSpeedReachesTheEdgeBeforeTheMouseLeaves();
+    TestTheGamesLimitsDoNotTrapTheMouse();
+    TestThePadHandsOverWithoutAJump();
+    TestFocusAndMenusSyncAgain();
+    TestTheGamesOwnMoveBecomesTheReference();
+    TestATouchPointsWhereItTouched();
+    TestCapturedMotionLetsThePointerOutAtAnEdge();
     if (g_failures == 0) std::printf("levels tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

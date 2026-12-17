@@ -12,7 +12,7 @@
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
   area and a report; the complete output is under build\logs\validation (latest\summary.txt, latest\validation.log).
 .PARAMETER SkipLinux
-  With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the DcpFocalBuild distribution).
+  With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
   A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer).
 .PARAMETER Groups
@@ -206,7 +206,7 @@ function New-LinuxStep([bool]$Sequential) {
     else {
         $distro = Find-LinuxDistro
         if ($distro) { $linuxRoot = (& wsl.exe -d $distro --exec wslpath -u $root | Select-Object -First 1).Trim() }
-        else { $skip = 'no WSL distribution has clang, CMake and Ninja' }
+        else { $skip = 'the WSL distribution UbuntuBuild is not registered' }
     }
     $option = if ($Sequential) { '--full-sequential' } else { '--full' }
     $workers = $Jobs

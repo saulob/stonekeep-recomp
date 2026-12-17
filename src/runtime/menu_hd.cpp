@@ -367,7 +367,8 @@ void dialogue_picture::prepare(gs_caption& source, const uint8_t* shown, const u
 
 void dialogue_picture::draw(ImDrawList* dl) const {
     if (!caption || area.area_w <= 0 || area.area_h <= 0) return;
-    const float sx = static_cast<float>(area.area_w) / GS_W, sy = static_cast<float>(area.area_h) / GS_H;
+    const float sx = static_cast<float>(area.area_w) / static_cast<float>(GS_W),
+                sy = static_cast<float>(area.area_h) / static_cast<float>(GS_H);
     const float left = static_cast<float>(area.area_x), top = static_cast<float>(area.area_y);
     const float weight = std::max(1.f, std::min(sx, sy) * 0.88f);
     dl->PushClipRect({left, top}, {left + area.area_w, top + area.area_h}, true);
@@ -390,7 +391,8 @@ void menu_picture::draw(ImDrawList* dl, const uint64_t* textures) const {
     if (!fade && page->size() >= 10 && (*page)[2].w == 232) fade = panel_fade((*page)[2], pixels);
     if (!fade) return;
     const Canvas canvas{dl, static_cast<float>(area.area_x), static_cast<float>(area.area_y),
-                        static_cast<float>(area.area_w) / GS_W, static_cast<float>(area.area_h) / GS_H};
+                        static_cast<float>(area.area_w) / static_cast<float>(GS_W),
+                        static_cast<float>(area.area_h) / static_cast<float>(GS_H)};
     dl->PushClipRect(canvas.at(0, 0), canvas.at(GS_W, GS_H), true);
     for (int y = 0; cursor.w && y < cursor.h; ++y) {
         for (int x = 0; x < cursor.w; ++x) {

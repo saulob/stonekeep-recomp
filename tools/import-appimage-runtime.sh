@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# Copies the reviewed AppImage runtime to TARGET from a WSL packaging cache that holds it: this project's, or the
-# sibling projects' that pin the same runtime. Only a file with SHA256 is copied.
+# Copies the reviewed AppImage runtime to TARGET from the shared runtime store of UbuntuBuild ($UB_RUNTIME_STORE/SHA256/) or
+# from a WSL packaging cache that holds it: this project's, or the sibling projects' that pin the same runtime. Only a file
+# with SHA256 is copied.
 # tools\package-release.ps1 runs this when cache\appimage-runtime\runtime-x86_64 is missing.
 #
 #   tools/import-appimage-runtime.sh SHA256 TARGET
 set -euo pipefail
+[[ -z ${UB_RUN_ID:-} && -x /opt/ubuntu-build/bin/ub-run ]] && exec /opt/ubuntu-build/bin/ub-run --project stonekeep --config release -- bash "$0" "$@"
 sha256=${1:?usage: tools/import-appimage-runtime.sh SHA256 TARGET}
 target=${2:?usage: tools/import-appimage-runtime.sh SHA256 TARGET}
 [[ $sha256 =~ ^[0-9a-f]{64}$ ]] || { echo "ERROR: not a SHA-256: $sha256" >&2; exit 2; }
 cache=${XDG_CACHE_HOME:-$HOME/.cache}
-for candidate in "$cache/stonekeep-recomp-build/build/appimage/runtime-x86_64" \
+store=${UB_RUNTIME_STORE:+$UB_RUNTIME_STORE/$sha256/runtime-x86_64}
+for candidate in ${store:+"$store"} "$cache/stonekeep-recomp-build/build/appimage/runtime-x86_64" \
                  "$cache/jurassic-park-trespasser-recomp-build/build/appimage/runtime-jpt-x86_64" \
                  "$cache/alienation-pc-build/build/appimage/runtime-aln-x86_64" \
                  "$cache/13-sentinels-aegis-rim-pc-build/build/appimage/runtime-x86_64" \

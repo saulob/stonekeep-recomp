@@ -96,7 +96,7 @@ below the table.
 | win-editions-voices | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (speech and sos_host on the real VOICES of each import)` |
 | win-editions-objectives | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (objectives_retail)` |
 | win-editions-unicorn | windows | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> (noclip, localization and campaign under Unicorn, research environment)` |
-| lin-build | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/build.sh --jobs 4 --skip-lift, and --release (DcpFocalBuild, Ubuntu 20.04, glibc 2.31; 0 warnings)` |
+| lin-build | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/build.sh --jobs 4 --skip-lift, and --release (Ubuntu 20.04 WSL distribution, glibc 2.31; 0 warnings)` |
 | lin-test | linux | 2026-12-11 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4` |
 | lin-ctest | linux | 2026-12-11 | edition-independent fixtures | PASS | `ctest --preset linux-clang-tests (34 suites)` |
 | lin-editions-import | linux | 2026-12-11 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> (discover, import, validate, SHA-256 manifest of 6 sources)` |
@@ -113,7 +113,7 @@ below the table.
 | win-review-editions | windows | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools\test.ps1 -EditionsRoot <folder> after the final review fixes (6/6 sources, 13 checks each, manifests unchanged, originals untouched)` |
 | lin-review-editions | linux | 2026-12-12 | edition data: gog-en, gog-fr, gog-de, gog-ptbr, retail-en | PASS | `tools/test.sh --editions <folder> after the final review fixes (6/6 sources, 13 checks each, manifests equal to Windows')` |
 | win-release-package | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1: Release build (0 warnings), staged-folder and ZIP checks, SHA-256` |
-| lin-release-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1 in DcpFocalBuild (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage` |
+| lin-release-appimage | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools\package-release.ps1 in an Ubuntu 20.04 WSL distribution (Release, 0 warnings) and packaging/linux/headless-test.sh on the release AppImage` |
 | win-review-suite | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 after the final review fixes (50/50 CTest, 277 Python with 42 skipped, Worker 13/13, 0 warnings)` |
 | lin-review-suite | linux | 2026-12-12 | edition-independent fixtures | PASS | `tools/test.sh --jobs 4 after the final review fixes (50/50 CTest, 277 Python with 67 skipped, Worker 13/13, 0 compiler warnings)` |
 | win-updater | windows | 2026-12-12 | edition-independent fixtures | PASS | `tools\test.ps1 -UpdaterOnly (update, update_network, update_helper, download, launcher, l10n; 0 warnings)` |

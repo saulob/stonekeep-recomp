@@ -96,6 +96,9 @@ XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck
 - The launcher's **Controls** page rebinds buttons (also Space, to skip speech and movies, and Enter, to pause speech)
   and sets cursor speed, stick deadzone and trigger threshold
 - The game's own keyboard and mouse controls keep working with a controller connected
+- The system pointer follows the game's cursor: coming into the picture, or back from the controller, a menu or another
+  window, continues from where the cursor is, and it leaves the window at the cursor's edge. On a native Wayland session
+  the pointer is captured while over the picture and released when the cursor is pushed past an edge
 
 | Key | Action |
 | --- | --- |

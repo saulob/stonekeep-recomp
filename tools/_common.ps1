@@ -85,15 +85,12 @@ function Stop-Tool([string]$Text) {
     exit 1
 }
 
-# The WSL distribution that builds and tests the Linux side: STONEKEEP_WSL_DISTRO, else DcpFocalBuild (Ubuntu 20.04, the release
-# environment), else the first one with clang and CMake. $null when there is none.
+# The WSL distribution that builds and tests the Linux side: STONEKEEP_WSL_DISTRO, else UbuntuBuild (Ubuntu 20.04, the release
+# environment, shared by all projects), when it is registered and nothing else. $null when it is not.
 function Find-LinuxDistro {
     if (-not (Get-Command wsl.exe -ErrorAction SilentlyContinue)) { return $null }
     $names = @(& wsl.exe -l -q 2>$null | ForEach-Object { ($_ -replace "`0", '').Trim() } | Where-Object { $_ })
-    $preferred = @($env:STONEKEEP_WSL_DISTRO, 'DcpFocalBuild') | Where-Object { $_ -and $names -contains $_ }
-    foreach ($name in @($preferred) + @($names | Where-Object { $preferred -notcontains $_ })) {
-        & wsl.exe -d $name --exec bash -c 'command -v clang >/dev/null && command -v cmake >/dev/null && command -v ninja >/dev/null' 2>$null
-        if ($LASTEXITCODE -eq 0) { return $name }
-    }
+    $wanted = if ($env:STONEKEEP_WSL_DISTRO) { $env:STONEKEEP_WSL_DISTRO } else { 'UbuntuBuild' }
+    if ($names -contains $wanted) { return $wanted }
     return $null
 }

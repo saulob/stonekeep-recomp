@@ -24,12 +24,12 @@ is writable and under `$XDG_DATA_HOME/stonekeep-recompiled` otherwise.
 | --- | --- |
 | `tools/package.ps1` | `dist/Stonekeep-Recompiled-v<version>-windows-x64.zip` and `.sha256` from `build/stage-release` |
 | `tools/package-linux.sh` | `dist/Stonekeep-Recompiled-v<version>-x86_64.AppImage` and `.sha256` (Ubuntu 20.04, glibc 2.31) |
-| `tools/package-release.ps1` | both, the AppImage through WSL (`tools/package-release-linux.sh`) |
+| `tools/package-release.ps1` | both, the AppImage through the WSL distribution `UbuntuBuild` (`tools/package-release-linux.sh`) |
 
 Both scripts check what they wrote against the table above (names, file types and the developer's paths) before the
 checksum is written; the AppImage check also rejects any ELF that needs a glibc newer than 2.31 and any bundled glibc part.
 Debug information goes to `dist/<name>-symbols`, which is never packaged. `packaging/linux/` holds the AppImage's `AppRun`,
-desktop entry, the Ubuntu 20.04 build environment (`ci-deps.sh`) and a manual smoke test; `patches/appimage-runtime/` pins
+desktop entry, the Ubuntu 20.04 build environment of a separate machine (`ci-deps.sh`; `UbuntuBuild` is provisioned centrally) and a manual smoke test; `patches/appimage-runtime/` pins
 the AppImage runtime (type2-runtime with the extract-and-run fallback when FUSE is missing). Names come from
 `config/release.json`, the version from `VERSION`. With `-SkipBuild` (`--skip-build`) the scripts ask Ninja for the Release build's
 pending work and refuse to package when there is any; on Windows the staged program must also be the Release build's. Nothing is uploaded or published by any of them; see docs/LINUX.md.

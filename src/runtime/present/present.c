@@ -43,17 +43,6 @@ void present_to_frame(const present_rect* dst, int frame_w, int frame_h, int x, 
     *fy = (int)(py < 0 ? 0 : py >= frame_h ? frame_h - 1 : py);
 }
 
-void present_to_frame_exact(const present_rect* dst, int frame_w, int frame_h, int x, int y, double* fx, double* fy) {
-    const int dw = dst->right - dst->left, dh = dst->bottom - dst->top;
-    double px = 0, py = 0;
-    if (dw > 0 && dh > 0) {
-        px = (double)(x - dst->left) * frame_w / dw;
-        py = (double)(y - dst->top) * frame_h / dh;
-    }
-    *fx = px < 0 ? 0 : px >= frame_w ? frame_w - 1e-3 : px;
-    *fy = py < 0 ? 0 : py >= frame_h ? frame_h - 1e-3 : py;
-}
-
 const uint32_t* present_xrgb(const present_frame* f) {
     static uint32_t* buf;
     static size_t cap;
