@@ -51,6 +51,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_FRAME_COUNTER: v->frame_counter ^= 1; return 1;
     case SM_SKIP_DIALOGUE: v->skip_dialogue ^= 1; return 1;
     case SM_VIDEO_SUBTITLES: v->video_subtitles ^= 1; return 1;
+    case SM_ORIGINAL_FM: v->original_fm ^= 1; return 1;
     case SM_COMPASS: v->compass ^= 1; return 1;
     case SM_MINIMAP: v->minimap ^= 1; return 1;
     case SM_REVEAL_MAP: v->reveal_map ^= 1; return 1;
@@ -131,6 +132,7 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
              SK_KEY_FRAME_COUNTER);
     item(s, rows, &n, max, SM_SKIP_DIALOGUE, "Skip Dialogue", k_off_on[v->skip_dialogue != 0], v->skip_dialogue != 0);
     item(s, rows, &n, max, SM_VIDEO_SUBTITLES, "Video Subtitles", k_off_on[v->video_subtitles != 0], v->video_subtitles != 0);
+    item(s, rows, &n, max, SM_ORIGINAL_FM, "Original FM (OPL3)", k_off_on[v->original_fm != 0], v->original_fm != 0);
     item(s, rows, &n, max, SM_COMPASS, "Enable Compass", k_off_on[v->compass != 0], v->compass != 0);
     item(s, rows, &n, max, SM_MINIMAP, "Enable Minimap", k_off_on[v->minimap != 0], v->minimap != 0);
     item(s, rows, &n, max, SM_REVEAL_MAP, "Reveal Full Map", k_off_on[v->reveal_map != 0], v->reveal_map != 0);

@@ -2,6 +2,7 @@
 
 #include "audio/audio_log.h"
 #include "audio/sk_mixer.h"
+#include "audio/sk_opl.h"
 #include "audio/sk_speech.h"
 #include "audio/sk_synth.h"
 #include "sk_audio_diag.h"
@@ -43,6 +44,13 @@ void sk_audio_shutdown(void) {
         sk_synth_counters(&frames, &peak);
         host_log("music", "synthesized %llu frames, at most %d voices at once", (unsigned long long)frames, peak);
     }
+    if (sk_opl_active()) {
+        uint64_t frames;
+        int peak;
+        sk_opl_counters(&frames, &peak);
+        host_log("music", "OPL3 synthesized %llu frames, at most %d of 9 voices at once", (unsigned long long)frames, peak);
+    }
+    sk_opl_free_banks();
     sk_synth_stop();
     sk_speech_stop_engine();
     audio_stop_all();

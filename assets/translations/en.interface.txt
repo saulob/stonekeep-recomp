@@ -122,6 +122,8 @@ Skip Dialogue	Skip Dialogue
 Press A or Space to advance dialogue pages or skip videos.	Press A or Space to advance dialogue pages or skip videos.
 Video Subtitles	Video Subtitles
 Shows subtitles in the chosen language over the movies, where people speak.	Shows subtitles in the chosen language over the movies, where people speak.
+Original FM (OPL3)	Original FM (OPL3)
+Classic Sound Blaster FM music synthesis.	Classic Sound Blaster FM music synthesis.
 Enable Compass	Enable Compass
 Shows a compass at the top of the game picture that turns with the party.	Shows a compass at the top of the game picture that turns with the party.
 Enable Minimap	Enable Minimap

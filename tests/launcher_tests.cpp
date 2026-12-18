@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "core/game_version.h"
+#include "core/ini.h"
 #include "core/paths.h"
 #include "core/settings.h"
 #include "core/text_language.h"
@@ -663,6 +664,42 @@ void TestGraphicsOffersTheRendererAndItsResolutions() {
           "the settings.ini keys");
 }
 
+// Original FM (OPL3) is On in a new settings file and when the key is missing; a choice the player saved is kept, and the
+// launcher, the F10 menu and the game read and write the same key with the same default.
+void TestOriginalFmIsOnByDefault() {
+    const std::string key = sk::settings::kOriginalFm;
+    Check(key == "music.original_fm", "Original FM's settings.ini key");
+    const std::string section = key.substr(0, key.find('.')), name = key.substr(key.find('.') + 1);
+    struct Case {
+        const char* text;
+        bool expected;
+        const char* what;
+    } cases[] = {{"", true, "a new settings file plays Original FM"},
+                 {"[music]\nsoundfont = custom.sf2\n", true, "a settings file without the key plays Original FM"},
+                 {"[music]\noriginal_fm = 0\n", false, "a saved Off stays Off"},
+                 {"[music]\noriginal_fm = 1\n", true, "a saved On stays On"}};
+    for (const Case& c : cases) {
+        sk::IniFile ini;
+        Check(ini.LoadText(c.text), "the settings text loads");
+        Check(ini.GetBool(section, name, true) == c.expected, c.what);
+    }
+    sk::IniFile saved;
+    saved.SetBool(section, name, false);
+    Check(saved.Has(section, name) && !saved.GetBool(section, name, true), "turning it off in the launcher is stored");
+    const std::string pages = ReadSource("src/launcher/launcher_pages.cpp");
+    const size_t gameplay = pages.find("void GameplayRows");
+    const std::string gameplay_rows = pages.substr(gameplay, pages.find("void CheatsRows") - gameplay);
+    Check(gameplay_rows.find("ui.Toggle(\"Original FM (OPL3)\", kOriginalFmHelp, keys::kOriginalFm, true, \"Off\", \"On\")") !=
+              std::string::npos,
+          "the launcher row is Off or On, On by default, Off on the left");
+    Check(gameplay_rows.find("\"Original FM (OPL3)\"") > gameplay_rows.find("\"Video Subtitles\""), "it follows Video Subtitles");
+    Check(pages.find("kOriginalFmHelp[] = \"Classic Sound Blaster FM music synthesis.\"") != std::string::npos, "its help text");
+    const std::string runtime = ReadSource("src/runtime/main.cpp");
+    Check(runtime.find("g_original_fm = SettingBool(keys::kOriginalFm, true);") != std::string::npos, "the game reads it with the same default");
+    Check(runtime.find("SetSetting(keys::kOriginalFm, g_original_fm ? \"1\" : \"0\");") != std::string::npos, "F10 stores the choice");
+    Check(runtime.find("std::atomic<bool> g_original_fm{true};") != std::string::npos, "the game starts from On");
+}
+
 // UTF-8 read as Windows-1252 and written out again turns a middle dot into "A-circumflex, middle dot": the launcher showed it
 // in the Ready to play card. No source may hold such a sequence.
 void TestGameplayPageFollowsTheAlienationOne() {
@@ -952,6 +989,7 @@ int main() {
     TestBugReportPageIsReachedByItsName();
     TestGraphicsOffersTheRendererAndItsResolutions();
     TestGameplayPageFollowsTheAlienationOne();
+    TestOriginalFmIsOnByDefault();
     TestGameFilePicker();
     TestChooserNeverPicksByItself();
     TestChooserKeyboardChoosesAReadyInstallation();

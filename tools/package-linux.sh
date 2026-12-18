@@ -228,7 +228,7 @@ sed "s/@VERSION@/$version/" packaging/README-linux.txt > "$appdir/usr/share/doc/
 licenses=$appdir/usr/share/licenses/StonekeepRecompiled
 install -m644 LICENSE "$licenses/LICENSE.txt"
 install -m644 NOTICE "$licenses/NOTICE.txt"
-for notice in THIRD-PARTY-NOTICES.txt FluidSynth-LGPL-2.1.txt SDL3-zlib.txt SDL3_mixer-zlib.txt FidelityFX-CAS-MIT.txt; do
+for notice in THIRD-PARTY-NOTICES.txt FluidSynth-LGPL-2.1.txt NukedOPL3-LGPL-2.1.txt SDL3-zlib.txt SDL3_mixer-zlib.txt FidelityFX-CAS-MIT.txt; do
     install -m644 "packaging/licenses/$notice" "$licenses/"
 done
 install -m644 third_party/soundfont/LICENSE-GeneralUser-GS.txt "$licenses/GeneralUser-GS-License.txt"
@@ -248,11 +248,12 @@ manifest=$licenses/SYSTEM-PACKAGES.txt
     echo "Libraries bundled in the AppImage, with the Ubuntu packages or sources they come from and their licence texts."
     echo "Libraries and drivers the player's system provides (glibc, Vulkan, X11/Wayland, audio) are not bundled."
     echo "libfluidsynth is built by this project from the pinned FluidSynth source (FluidSynth-LGPL-2.1.txt)."
+    echo "libnukedopl3 is built by this project from the pinned Nuked-OPL3 source (NukedOPL3-LGPL-2.1.txt)."
 } > "$manifest"
 for lib in $(cd "$appdir/usr/lib" && ls -- *.so* compat/*.so* 2>/dev/null | sed 's|.*/||' | sort -u); do
     path=${owners[$lib]:-}
     [[ -n $path ]] || continue
-    [[ $lib == libfluidsynth* ]] && continue
+    [[ $lib == libfluidsynth* || $lib == libnukedopl3* ]] && continue
     package=$(dpkg-query -S "$(readlink -f -- "$path")" "$path" 2>/dev/null | head -1 | cut -d: -f1 || true)
     if [[ -n $package ]]; then
         version_of=$(dpkg-query -W -f='${Version}' "$package")

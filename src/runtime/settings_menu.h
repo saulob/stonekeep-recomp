@@ -27,6 +27,7 @@ typedef enum {
     SM_FRAME_COUNTER,
     SM_SKIP_DIALOGUE,
     SM_VIDEO_SUBTITLES,
+    SM_ORIGINAL_FM,
     SM_COMPASS,
     SM_MINIMAP,
     SM_REVEAL_MAP,
@@ -47,7 +48,7 @@ typedef struct {
     int fullscreen, stretch, vsync;
     int renderer, render_resolution; /* indexes of sk_renderers and sk_render_resolutions */
     int filter, integer, vivid, video;
-    int fps_title, resolution_title, frame_counter, skip_dialogue, video_subtitles;
+    int fps_title, resolution_title, frame_counter, skip_dialogue, video_subtitles, original_fm;
     int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
     int unlock_doors, show_enemy_health, unarmed_damage, no_clip;
     int damage_multiplier; /* index of sk_damage_multipliers */

@@ -625,6 +625,25 @@ void TestSettingsMenu() {
     CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.video_subtitles == 0);
     v.video_subtitles = 1;
     {
+        // Original FM (OPL3) follows Video Subtitles, Off or On, and steps with a click, Enter and Left or Right alone.
+        v.original_fm = 1;
+        int count = sm_rows(&s, &v, rows, SM_ROWS_MAX), subtitles = -1, fm = -1;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].item == SM_VIDEO_SUBTITLES) subtitles = i;
+            if (rows[i].item == SM_ORIGINAL_FM) fm = i;
+        }
+        CHECK(subtitles >= 0 && fm == subtitles + 1 && std::strcmp(rows[fm].text, "Original FM (OPL3)") == 0 &&
+              std::strcmp(rows[fm].value, "On") == 0 && rows[fm].lit);
+        CHECK(sm_click(&s, &v, SM_ORIGINAL_FM) == SM_CHANGED && v.original_fm == 0 && v.video_subtitles == 1);
+        count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        CHECK(fm < count && std::strcmp(rows[fm].value, "Off") == 0 && !rows[fm].lit);
+        s.cursor = SM_ORIGINAL_FM;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.original_fm == 1);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.original_fm == 0);
+        CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.original_fm == 1 && v.skip_dialogue == 0);
+        v.original_fm = 0;
+    }
+    {
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         int gameplay = -1, skip = -1;
         for (int i = 0; i < count; ++i) {
@@ -733,6 +752,7 @@ void TestSettingsMenu() {
                          {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
                          {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
                          {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_VIDEO_SUBTITLES, "Video Subtitles"},
+                         {SM_ORIGINAL_FM, "Original FM (OPL3)"},
                          {SM_INFINITE_HEALTH, "Infinite Health"},
                          {SM_UNLOCK_DOORS, "Unlock All Doors"},              {SM_UNARMED_DAMAGE, "Unarmed Damage"},
                          {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},        {SM_NO_CLIP, "No Clip"},

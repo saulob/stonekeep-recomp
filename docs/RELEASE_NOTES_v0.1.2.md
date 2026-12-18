@@ -1,0 +1,86 @@
+# Stonekeep Recompiled v0.1.2
+
+A release of **Stonekeep Recompiled**, Interplay's 1995 dungeon crawler running natively on modern PCs, for Windows x64
+and, experimentally, for Linux x86_64 and Steam Deck. It adds the **Original FM (OPL3)** music. It is an unofficial fan
+project, not affiliated with or endorsed by Interplay or any rights holder.
+
+**The game is not included.** You need your own legally obtained copy of Stonekeep. The launcher imports it and never
+changes the original.
+
+## What's new
+
+- **Original FM (OPL3)**: the game's music synthesized as on a Sound Blaster, from the instrument banks of your own copy.
+  On by default; the launcher's Gameplay page and **F10 > Gameplay** switch it at any time, even during a song
+
+Everything else is as in v0.1.1: the same six editions, the same four text languages, the same save format, and the same
+minimum glibc (2.31) on Linux.
+
+## Original FM (OPL3)
+
+- **On**: the songs are played on an emulated OPL3 chip ([Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3)) by a
+  reproduction of Stonekeep's own HMI FM driver, with the game's MELODIC.BNK and DRUM.BNK read from your installation.
+  Only the parts the game writes for FM cards are played, as on DOS. The banks are not shipped or changed
+- **Off**: FluidSynth with the GeneralUser GS SoundFont, exactly as in v0.1.1
+- Settings from earlier versions have no value for it, so they start with it on; a saved choice is kept
+- If the banks are missing or damaged, the music plays through FluidSynth and the log says why
+- Switching keeps the song where it is. The notes sounding at that moment are released, and the next ones play in the
+  new voice. The music volume, fades, pause and resume apply to both
+- Voices, sound effects and movies are unchanged
+- The FM voice follows the original driver, including its stereo panning, which is reversed compared with General MIDI
+
+The log records the selected and effective music, the emulator, the banks and the sample rate.
+
+## Updating
+
+The launcher of an earlier version offers this release under **UPDATE NOW**. The package must match the release's size
+and SHA-256, a failed installation is rolled back, and your game, saves, settings and logs are not touched.
+
+## Downloads and installation
+
+| File | Platform |
+| --- | --- |
+| `Stonekeep-Recompiled-v0.1.2-windows-x64.zip` | Windows 10/11, 64-bit |
+| `Stonekeep-Recompiled-v0.1.2-x86_64.AppImage` | Linux x86_64 (glibc 2.31 or newer, Vulkan) and Steam Deck, **experimental** |
+
+Download only from this repository's Releases page and verify each file against its `.sha256`. Installation is as in
+the [v0.1.1 release notes](https://github.com/saulob/stonekeep-recomp/blob/v0.1.1/docs/RELEASE_NOTES_v0.1.1.md#downloads-and-installation)
+and the [README](https://github.com/saulob/stonekeep-recomp/blob/v0.1.2/README.md).
+
+## Known limitations
+
+- The Original FM music is an emulation of the chip and of the driver's arithmetic; it has not yet been compared by ear
+  or by recording with a real Sound Blaster
+- The game has not been played through from start to finish on this port; inventory and much of the interface still need
+  testing, and objective tracking has known gaps
+- Editions that import correctly have not all been played; a game imported from the CD alone and the Russian edition
+  have not been played through
+- The Save Editor does not edit inventory, quests or the exact position, and loading a converted 1.3 save has not been
+  tested in the running game
+- **Linux and Steam Deck are experimental**: the game has not been run on a Linux desktop or a Steam Deck, which includes
+  the Original FM music. Feature by feature:
+  [LINUX_PARITY.md](https://github.com/saulob/stonekeep-recomp/blob/v0.1.2/docs/LINUX_PARITY.md)
+- On Wayland the program cannot place its window; the monitor setting applies to Borderless Fullscreen
+- Linux writes no minidump
+- The Windows executables are not code-signed
+
+## Checksums
+
+SHA-256, also published in the `.sha256` file beside each download:
+
+| File | SHA-256 |
+| --- | --- |
+| `Stonekeep-Recompiled-v0.1.2-windows-x64.zip` | *published with the release* |
+| `Stonekeep-Recompiled-v0.1.2-x86_64.AppImage` | *published with the release* |
+
+## Credits
+
+Built on [pcrecomp](https://github.com/sp00nznet/pcrecomp), with the
+[TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, Nuked-OPL3,
+the HMI SOS tables of libADLMIDI and the GeneralUser GS SoundFont; the full list is in the
+[README credits](https://github.com/saulob/stonekeep-recomp/blob/v0.1.2/README.md#credits). To support the project:
+[GitHub Sponsors](https://github.com/sponsors/saulob).
+
+The releases contain no game data files, music, instrument banks, voices or movies. The programs do contain code
+translated from the original executable, its code and initial data image, and the game's text and fonts; that material
+remains the property of its owner, and the project does not claim any authorization from the rights holders to
+redistribute it.

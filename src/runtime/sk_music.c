@@ -9,7 +9,7 @@
 
 #include "midi_out.h"
 
-enum { MAX_SONGS = 8, HMP_TRACKS_OFFSET = 0x308, HMP2_TRACKS_OFFSET = 0x388 };
+enum { MAX_SONGS = 8, HMP_DEVICES_OFFSET = 0x80, HMP_TRACKS_OFFSET = 0x308, HMP2_TRACKS_OFFSET = 0x388 };
 
 static uint32_t read32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -21,7 +21,7 @@ static int compare_events(const void* a, const void* b) {
     return x->tick < y->tick ? -1 : x->tick > y->tick;
 }
 
-static int append(sk_music_song* song, int* capacity, uint32_t tick, uint32_t message) {
+static int append(sk_music_song* song, int* capacity, uint32_t tick, uint32_t message, uint8_t fm) {
     if (song->count == *capacity) {
         int grown = *capacity * 2;
         sk_music_event* events = realloc(song->events, (size_t)grown * sizeof *events);
@@ -31,8 +31,22 @@ static int append(sk_music_song* song, int* capacity, uint32_t tick, uint32_t me
     }
     song->events[song->count].tick = tick;
     song->events[song->count].message = message;
+    song->events[song->count].fm = fm;
     ++song->count;
     return 1;
+}
+
+int sk_music_track_plays_fm(const uint8_t* p, size_t size, uint32_t track) {
+    if (track >= 16) return 1;
+    if (HMP_DEVICES_OFFSET + (size_t)(track + 1) * 20 > size) return 1;
+    const uint8_t* devices = p + HMP_DEVICES_OFFSET + track * 20;
+    if (!read32(devices)) return 1;
+    for (int k = 0; k < 5; ++k) {
+        const uint32_t device = read32(devices + 4 * k);
+        if (!device) break;
+        if (device == 0xA002 || device == 0xA009) return 1;
+    }
+    return 0;
 }
 
 /* HMP: "HMIMIDIP", track count at +0x30, ticks per second at +0x38, tracks from +0x308
@@ -56,6 +70,7 @@ int sk_music_parse_hmp(const uint8_t* p, size_t size, sk_music_song* song) {
         const uint8_t* end = p + offset + chunk;
         uint32_t tick = 0;
         uint8_t status = 0;
+        const uint8_t fm = (uint8_t)sk_music_track_plays_fm(p, size, t);
         while (q < end) {
             uint32_t delta = 0;
             int shift = 0;
@@ -85,7 +100,7 @@ int sk_music_parse_hmp(const uint8_t* p, size_t size, sk_music_song* song) {
             if (!status || q + n > end) break;
             uint32_t message = status | (uint32_t)q[0] << 8 | (n == 2 ? (uint32_t)q[1] << 16 : 0);
             q += n;
-            if (!append(song, &capacity, tick, message)) return 0;
+            if (!append(song, &capacity, tick, message, fm)) return 0;
         }
         offset += chunk;
     }
@@ -112,13 +127,13 @@ typedef struct {
 
 static slot g_songs[MAX_SONGS];
 
-static void send_message(uint32_t message) {
+static void send_message(uint32_t message, int fm) {
     uint8_t bytes[3] = {(uint8_t)message, (uint8_t)(message >> 8), (uint8_t)(message >> 16)};
-    sk_midi_send(bytes, (size_t)sk_midi_message_length(bytes[0]));
+    sk_midi_send_track(bytes, (size_t)sk_midi_message_length(bytes[0]), fm);
 }
 
 static void all_notes_off(void) {
-    for (uint32_t channel = 0; channel < 16; ++channel) send_message(0xB0 | channel | (123u << 8));
+    for (uint32_t channel = 0; channel < 16; ++channel) send_message(0xB0 | channel | (123u << 8), 1);
 }
 
 static int SDLCALL song_thread(void* parameter) {
@@ -136,7 +151,7 @@ static int SDLCALL song_thread(void* parameter) {
             SDL_DelayNS(elapsed + 0.003 < at ? 2000000 : 0);
         }
         if (!s->playing) break;
-        send_message(s->song.events[i].message);
+        send_message(s->song.events[i].message, s->song.events[i].fm);
     }
     all_notes_off();
     s->playing = 0;

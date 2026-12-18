@@ -38,7 +38,7 @@ $stage = Join-Path $dist $name
 $zip = Join-Path $dist "$name.zip"
 $sha = "$zip.sha256"
 $symbols = Join-Path $dist "$name-symbols"
-$builtBinaries = $release.program, 'libfluidsynth-3.dll'
+$builtBinaries = $release.program, 'libfluidsynth-3.dll', 'libnukedopl3.dll'
 
 # Names and extensions that belong to the player, the game or the developer (packaging\README.md).
 $forbiddenNames = '^(game|user|logs|cache|build|prepared|savegame|config|staging|scene_capture_\d+|sk\.exe|voices|master|\.git|\.claude|__pycache__|research-venv)$'

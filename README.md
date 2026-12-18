@@ -14,11 +14,11 @@
 
 <img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
 
-> **Version 0.1.1**, for Windows (ZIP) and Linux (AppImage), adds HD game menus, dialogue subtitles and
-> save previews. Windows is the primary platform and the port is still being play-tested. **Linux and Steam Deck are
-> experimental**: the Linux build passes its headless tests, but the game has not been run on a Linux desktop or on
-> Steam Deck hardware. See the
-> [release notes](docs/RELEASE_NOTES_v0.1.1.md).
+> **Version 0.1.2**, for Windows (ZIP) and Linux (AppImage), adds the **Original FM (OPL3)** music: the
+> game's songs synthesized as on a Sound Blaster, from your own copy's instrument banks. Windows is the primary
+> platform and the port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes
+> its headless tests, but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
+> [release notes](docs/RELEASE_NOTES_v0.1.2.md).
 
 ## Highlights
 
@@ -32,7 +32,8 @@
 - **Controller support** with rebindable buttons, alongside the original keyboard and mouse controls
 - **Modern display options**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, scaling and
   filters
-- **Cleaner movies** with subtitles in four languages, and **modern audio** through SDL3 and FluidSynth
+- **Cleaner movies** with subtitles in four languages, and **modern audio** through SDL3, with the music as
+  **Original FM (OPL3)** or through FluidSynth
 - **Cheats** (all off by default), including **No Clip** and a **Damage Multiplier** up to 100x
 - **Save Editor** in the launcher, with a backup before every change
 - **Play the text in English, Português (Brasil), Français or Deutsch** and keep your edition's voices
@@ -84,9 +85,21 @@ drops. The style stays the original one: there are no replacement textures.
 the picture is smooth, the palette dithering is smoothed and the frame is scaled once with Catmull-Rom. **Video
 Subtitles** adds subtitles in the chosen language where people speak.
 
-Sound is mixed through **SDL3** with a peak limiter, spoken lines are played as whole, continuous tracks, and the
-game's own music is played by **FluidSynth** with the bundled GeneralUser GS SoundFont. The music and the effects are
-the game's; the original FM (OPL3) sound of a Sound Blaster is not reproduced.
+Sound is mixed through **SDL3** with a peak limiter, and spoken lines are played as whole, continuous tracks. The
+game's own music has two voices, chosen with **Original FM (OPL3)** on the launcher's Gameplay page or in **F10 >
+Gameplay**, and switched at once, even while a song plays:
+
+- **On** (the default): the classic Sound Blaster FM sound. The songs are played on an emulated OPL3 chip
+  ([Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3)) by a reproduction of Stonekeep's own HMI FM driver, with the
+  game's own instrument banks, MELODIC.BNK and DRUM.BNK, read from your installation. The banks are not shipped with
+  the port.
+- **Off**: **FluidSynth** with the bundled GeneralUser GS SoundFont, as in earlier versions.
+
+If the banks are missing or damaged, the music falls back to FluidSynth and the log says why. A switch keeps the song
+where it is; the notes sounding at that moment are released and the following ones play in the new voice. The FM music
+is an emulation: the chip and the driver's arithmetic are reproduced, but it has not been compared by ear or by
+recording with a real Sound Blaster. The FM voice follows the original driver, so its stereo panning is reversed, as in
+the game on DOS. Voices, sound effects and movies are not affected.
 
 ## Controller and controls
 
@@ -251,7 +264,7 @@ Reinstalling an edition keeps your saves and settings.
 
 ### Windows
 
-1. Download **Stonekeep-Recompiled-v0.1.1-windows-x64.zip** from the
+1. Download **Stonekeep-Recompiled-v0.1.2-windows-x64.zip** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
@@ -262,9 +275,9 @@ Reinstalling an edition keeps your saves and settings.
 
 **Experimental.** A native x86_64 program in one AppImage.
 
-1. Download **Stonekeep-Recompiled-v0.1.1-x86_64.AppImage** from the
+1. Download **Stonekeep-Recompiled-v0.1.2-x86_64.AppImage** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.1-x86_64.AppImage` (or Properties > Permissions) and start it.
+2. `chmod +x Stonekeep-Recompiled-v0.1.2-x86_64.AppImage` (or Properties > Permissions) and start it.
 3. Import your game from the **Play** page, as on Windows.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
@@ -279,7 +292,7 @@ in [docs/LINUX.md](docs/LINUX.md) and [docs/LINUX_PARITY.md](docs/LINUX_PARITY.m
 
 Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
 this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
-published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.1.md#checksums).
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.2.md#checksums).
 
 ## Saves and settings
 
@@ -350,7 +363,8 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 
 ## Known limitations
 
-- The original FM (OPL3) music is not implemented; the music is the game's own songs played by FluidSynth.
+- The Original FM (OPL3) music has not yet been compared with a real Sound Blaster, and it has not been heard on Linux or
+  the Steam Deck. Switching it during a song releases the notes sounding at that moment.
 - Inventory and much of the interface have not been played through end to end, and objective tracking has known gaps
   ([Campaign coverage](docs/reverse-engineering.md#campaign-coverage)).
 - The Save Editor does not edit inventory, quests or the exact position. Loading a converted 1.3 save or a retail CD
@@ -421,8 +435,8 @@ Stonekeep PC is maintained and developed in my free time. If you enjoy the proje
 - Built on [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp): the LE front end, the x86-32 lifter and the
   `dos32` runtime, and on [themepark-recomp](https://github.com/sp00nznet/themepark-recomp) for the music player and the
   sound driver boundary.
-- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, the
-  GeneralUser GS SoundFont by S. Christian Collins, AMD FidelityFX CAS, nanosvg and the other components listed in
+- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, Nuked-OPL3, the
+  HMI SOS tables of libADLMIDI, the GeneralUser GS SoundFont by S. Christian Collins, AMD FidelityFX CAS, nanosvg and the other components listed in
   [THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOTICES.txt); their licences are in the `licenses` folder
   of the Windows ZIP and inside the AppImage.
 - The Universal Game Editor by Jack Hartman, its Stonekeep module (created by David Melanson, preserved by Diego

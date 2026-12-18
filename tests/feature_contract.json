@@ -445,6 +445,55 @@
    }
   },
   {
+   "id": "original-fm",
+   "name": "Original FM (OPL3) music: Stonekeep's HMI fmmidi3 driver on Nuked-OPL3 with the player's own MELODIC.BNK and DRUM.BNK, switched live; FluidSynth when off or unavailable",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestDriverRegisters"
+    },
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestSwitchReplaysTheSongState"
+    },
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestStartNeedsValidBanks"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestOriginalFmIsOnByDefault"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/audio/hmi_opl.c",
+     "src/runtime/audio/sk_opl.c",
+     "src/runtime/midi_out.c",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "The opl suite and the launcher default check are in the tree, not yet compiled or run; no sound was played."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/audio/hmi_opl.c",
+     "src/runtime/audio/sk_opl.c",
+     "src/runtime/midi_out.c",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "The same shared code and tests; libnukedopl3.so is built from the pinned source and bundled in the AppImage. Not compiled, run or heard on Linux."
+   }
+  },
+  {
    "id": "cheats",
    "name": "Cheats: Infinite Health, damage multiplier, unlock doors, No Clip",
    "scope": "global",

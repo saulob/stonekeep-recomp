@@ -263,6 +263,24 @@ endforeach()
 set_target_properties(libfluidsynth PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
                                                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+# Nuked-OPL3 (LGPL-2.1+), the OPL3 emulator of the Original FM music, built from the pinned source as a DLL of its own
+# like FluidSynth. The pinned revision sends the chip's CHA output left and CHB right, as the hardware does.
+cmake_policy(SET CMP0097 NEW)
+set(STONEKEEP_NUKED_OPL3_COMMIT 267ec689abd2792469698a85bec1ebb4d57254ce CACHE STRING "Nuked-OPL3 1.8")
+FetchContent_Declare(nuked_opl3
+    GIT_REPOSITORY https://github.com/nukeykt/Nuked-OPL3.git
+    GIT_TAG ${STONEKEEP_NUKED_OPL3_COMMIT}
+    GIT_SHALLOW FALSE
+    GIT_SUBMODULES ""
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(nuked_opl3)
+add_library(nukedopl3 SHARED "${nuked_opl3_SOURCE_DIR}/opl3.c")
+target_include_directories(nukedopl3 PUBLIC "${nuked_opl3_SOURCE_DIR}")
+target_compile_options(nukedopl3 PRIVATE -w)
+set_target_properties(nukedopl3 PROPERTIES PREFIX "lib" C_VISIBILITY_PRESET default WINDOWS_EXPORT_ALL_SYMBOLS ON
+                                           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+                                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
 # SDL3_mixer (zlib), static, as a memory mixer for whole speech clips: raw PCM only, so every decoder and loader is off.
 set(STONEKEEP_SDL_MIXER_COMMIT 72a81869b45e249e8e67102db4e98dd2441f05a1 CACHE STRING "SDL_mixer release-3.2.4")
 foreach(option AIFF WAVE VOC AU FLAC GME MOD MP3 MIDI OPUS VORBIS_STB VORBIS_VORBISFILE WAVPACK TESTS EXAMPLES INSTALL)
@@ -287,9 +305,11 @@ add_library(stonekeep_audio STATIC
     src/runtime/audio/sdl_audio.c
     src/runtime/audio/sk_mixer.c
     src/runtime/audio/sk_synth.c
+    src/runtime/audio/hmi_opl.c
+    src/runtime/audio/sk_opl.c
     src/runtime/audio/sk_speech.c)
 target_include_directories(stonekeep_audio PUBLIC "${CMAKE_SOURCE_DIR}/src/runtime")
-target_link_libraries(stonekeep_audio PUBLIC SDL3::SDL3 SDL3_mixer::SDL3_mixer libfluidsynth)
+target_link_libraries(stonekeep_audio PUBLIC SDL3::SDL3 SDL3_mixer::SDL3_mixer libfluidsynth nukedopl3)
 if(NOT WIN32)
     target_link_libraries(stonekeep_audio PUBLIC Threads::Threads m)
 endif()
@@ -717,6 +737,15 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_synth_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_synth_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME synth COMMAND stonekeep_synth_tests)
+
+    add_executable(stonekeep_opl_tests tests/opl_tests.cpp src/runtime/midi_out.c src/runtime/sk_music.c)
+    target_include_directories(stonekeep_opl_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
+    target_link_libraries(stonekeep_opl_tests PRIVATE stonekeep_audio)
+    if(WIN32)
+        target_link_libraries(stonekeep_opl_tests PRIVATE winmm)
+    endif()
+    target_compile_options(stonekeep_opl_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME opl COMMAND stonekeep_opl_tests)
 
     add_executable(stonekeep_speech_wav tools/speech_wav.cpp)
     target_include_directories(stonekeep_speech_wav PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")

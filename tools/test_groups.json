@@ -109,6 +109,14 @@
       "test-validation-sh",
       "python-build-script",
       "python-linux-port"
+    ],
+    "music": [
+      "opl",
+      "synth",
+      "audio",
+      "sos_host",
+      "present",
+      "launcher"
     ]
   },
   "groups": [
@@ -455,6 +463,19 @@
       "lane": "b",
       "nominal": 3,
       "title": "FluidSynth with the pinned SoundFont"
+    },
+    {
+      "name": "opl",
+      "kind": "ctest",
+      "tests": [
+        "opl"
+      ],
+      "targets": [
+        "stonekeep_opl_tests"
+      ],
+      "lane": "b",
+      "nominal": 3,
+      "title": "Original FM: HMI fmmidi3 driver model and Nuked-OPL3 on synthetic banks"
     },
     {
       "name": "speech",

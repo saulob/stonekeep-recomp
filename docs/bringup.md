@@ -161,14 +161,31 @@ sounds from 2.09 s to 40.59 s.
 
 Music: sosMIDIInitSong (0x4B5901), StartSong (0x4B6126), StopSong (0x4B61B5),
 UnInitSong (0x4B60DC) and SongDone (0x4B5897) go to themepark-recomp's HMP parser and
-player (src/runtime/sk_music.c), which sends the notes to the Windows MIDI mapper.
+player (src/runtime/sk_music.c), which sends the notes to src/runtime/midi_out.c.
 The installer's HMP files use the version-1 layout (tracks from 0x308) Theme Park reads; the
 in-game songs in DATA/GROUP24 are the HMIMIDIP013195 revision, whose tracks start at 0x388.
 The MIDI driver loader (0x4B88D8) still selects the built-in callback driver so the game's
 own channel-volume messages reach the same output.
 
-Not implemented: OPL3 synthesis of melodic.bnk/drum.bnk; music therefore uses the system's
-General MIDI synth.
+midi_out.c routes the song to one synthesizer at a time, chosen by `music.original_fm` (default 1):
+
+- Original FM (OPL3): src/runtime/audio/hmi_opl.c reproduces Stonekeep's HMI fmmidi3 driver (CD/DATA/HMIMDRV.386):
+  9 voices written to both OPL3 register banks, voice allocation, the volume curve, pan by attenuating one bank (MIDI
+  pan 0 is the right side, as in the original), sustain queues, MSB-only pitch bend and the drum bank's note-indexed
+  records. Its tables are libADLMIDI's model_hmi_sos.c, identical to the driver's. src/runtime/audio/sk_opl.c runs it
+  on Nuked-OPL3 (pinned, libnukedopl3) as a generator of the SDL3 mixer. Only the tracks the game routes to an FM
+  device reach it: the SOS track table at HMP+0x80 is read as sosMIDIInitSong reads it (track 16 and up always, or a
+  first device of 0, or A002/A009 among the track's devices). The sequencer's own controllers (103, 104, 108-121)
+  are dropped, as SOS consumes them.
+- FluidSynth with GeneralUser GS (or the Windows MIDI mapper when it cannot start), unchanged, playing every track.
+
+The banks come from the player's installation (PATCH, then CD/DATA/GROUP24, then DATA/GROUP24), because the game
+itself loads them only when its CONFIG names a Sound Blaster, which the GOG.com Brazilian Portuguese release does not.
+Every supported release carries the same MELODIC.BNK and DRUM.BNK (5404 bytes, 128 instruments each). A bank that is
+missing or fails validation, or a drum bank laid out unlike the melodic one, falls back to FluidSynth with the reason
+in the log. A switch releases the sounding notes on the old synthesizer and replays the channel state (volume, pan,
+program, bend, and for FluidSynth the other controllers and RPNs) on the new one; the song position is kept. The
+original's quirks are kept, including the bend-down range read by voice instead of channel.
 
 ## Movie decoder and speech
 

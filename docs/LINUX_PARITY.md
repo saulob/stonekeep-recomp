@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-31 features. Windows: 20 HEADLESS PASS, 10 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 9 IMPLEMENTED, 3 PENDING.
+32 features. Windows: 20 HEADLESS PASS, 11 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 10 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -21,6 +21,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **enhanced-renderer** Enhanced renderer: sprites recomposed on the GPU at the render resolution, cursor, fades | HEADLESS PASS | HEADLESS PASS | `gfx_scene` | `gfx_scene` | Windows: gfx_scene runs 964 checks, including the GPU composition on a WARP device. Linux: All 964 gfx_scene checks pass on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used. |
 | **fmv** Movies: 576x320 picture, video enhancements (block-edge softening, smoothing), subtitles | HEADLESS PASS | HEADLESS PASS | `movie_clock`, `video_pass`, `present`, `test_movie_decoders` | `movie_clock`, `video_pass`, `test_movie_decoders` | Linux: Sampled frames of every movie decode byte for byte like SK.EXE's own code at both video speeds, sampled audio chunks are fed to the sound ring like the original, the subtitle cues fall inside each movie and the video pass runs on lavapipe. No movie was played: picture, sound, synchronisation and skipping on screen are not verified. |
 | **audio** Audio: SDL3 output and pacer, SDL3_mixer speech, FluidSynth with GeneralUser GS for the music | HEADLESS PASS | HEADLESS PASS | `audio_portable`, `synth`, `speech` | `audio_portable`, `synth`, `speech` | Windows: Mixer, limiter, pacer, synth, speech, Skip Dialogue and sos_host pass, and speech and sos_host pass on the real VOICES of every edition (the page tables of the French and German lines differ from the English ones). No sound was played. Linux: The same suites pass on Linux (a heap overflow in the limiter test, found on Windows, is fixed), and speech and sos_host pass on the real VOICES of every edition. FluidSynth and SDL3_mixer are built from the pinned sources; no sound was played and the SoundFont path was not run on a device. |
+| **original-fm** Original FM (OPL3) music: Stonekeep's HMI fmmidi3 driver on Nuked-OPL3 with the player's own MELODIC.BNK and DRUM.BNK, switched live; FluidSynth when off or unavailable | IMPLEMENTED | IMPLEMENTED | `opl`, `launcher` | `opl`, `launcher` | Windows: The opl suite and the launcher default check are in the tree, not yet compiled or run; no sound was played. Linux: The same shared code and tests; libnukedopl3.so is built from the pinned source and bundled in the AppImage. Not compiled, run or heard on Linux. |
 | **cheats** Cheats: Infinite Health, damage multiplier, unlock doors, No Clip | HEADLESS PASS | HEADLESS PASS | `infinite_health`, `damage_multiplier`, `door_unlock`, `noclip` | `infinite_health`, `damage_multiplier`, `door_unlock`, `noclip` | Linux: The cheat suites pass, and tests/test_noclip.py (SK.EXE bytes under Unicorn) now runs on Linux. |
 | **gps-objectives** Map & Objectives: compass, minimap, waypoints, routes, campaign objectives and gates | HEADLESS PASS | HEADLESS PASS | `navigation`, `waypoints`, `objectives`, `gates`, `navigation_overlay` | `navigation`, `waypoints`, `objectives`, `gates` | Linux: The navigation, waypoint, objective and gate suites pass, and on every edition's real floors the routes, the campaign replay and SK.EXE's party_has answers. |
 | **save-editor** Save Editor page: attributes, skills, floor, backups, 1.3 saves converted to 1.05, import from an original installation | HEADLESS PASS | HEADLESS PASS | `save_editor` | `save_editor` | Windows: No real 1.3 save exists, and no converted save has been loaded in the running game on either platform. |
@@ -62,6 +63,7 @@ below the table.
 | enhanced-renderer | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | fmv | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
 | audio | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
+| original-fm | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | cheats | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
 | gps-objectives | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
 | save-editor | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | IM |

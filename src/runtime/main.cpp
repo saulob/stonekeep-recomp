@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <string>
@@ -47,6 +48,7 @@ enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x
 #include "launcher/launcher_entry.h"
 extern "C" {
 #include "audio/sk_mixer.h"
+#include "audio/sk_opl.h"
 #include "audio/sk_speech.h"
 #include "audio/sk_synth.h"
 }
@@ -95,6 +97,8 @@ extern const uint32_t recomp_entry_va;
 extern const uint8_t recomp_image[];
 }
 
+void SwitchMusic();
+
 namespace {
 
 namespace keys = sk::settings;
@@ -134,6 +138,7 @@ fps_counter_t g_fps{};
 int64_t g_qpc_hz = 0;
 int g_frame_counter = 0;
 std::atomic<bool> g_video_subtitles{true};
+std::atomic<bool> g_original_fm{true};
 bool g_fps_title = false, g_resolution_title = false;
 int g_effective_width = 0, g_effective_height = 0;
 double g_last_tick = 0.0;
@@ -818,6 +823,7 @@ void LoadPresentSettings() {
     g_resolution_title = SettingBool(keys::kResolutionInTitle, false);
     sk_skip_set_enabled(SettingBool(keys::kSkipDialogue, false) ? 1 : 0);
     g_video_subtitles = SettingBool(keys::kVideoSubtitles, true);
+    g_original_fm = SettingBool(keys::kOriginalFm, true);
     cp_configure(SettingBool(keys::kCompass, false), SettingBool(keys::kMinimap, false), SettingBool(keys::kRevealMap, false));
     cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
@@ -862,6 +868,7 @@ void StorePresentSettings() {
     SetSetting(keys::kResolutionInTitle, g_resolution_title ? "1" : "0");
     SetSetting(keys::kSkipDialogue, sk_skip_enabled() ? "1" : "0");
     SetSetting(keys::kVideoSubtitles, g_video_subtitles ? "1" : "0");
+    SetSetting(keys::kOriginalFm, g_original_fm ? "1" : "0");
     SetSetting(keys::kCompass, cp_compass_enabled() ? "1" : "0");
     SetSetting(keys::kMinimap, cp_minimap_enabled() ? "1" : "0");
     SetSetting(keys::kRevealMap, cp_reveal_map() ? "1" : "0");
@@ -900,6 +907,7 @@ sm_values_t MenuValues() {
     v.frame_counter = g_frame_counter;
     v.skip_dialogue = sk_skip_enabled();
     v.video_subtitles = g_video_subtitles;
+    v.original_fm = g_original_fm;
     v.compass = cp_compass_enabled();
     v.minimap = cp_minimap_enabled();
     v.reveal_map = cp_reveal_map();
@@ -941,6 +949,11 @@ void ApplyMenuValues(const sm_values_t& v) {
     if ((v.video_subtitles != 0) != g_video_subtitles) {
         g_video_subtitles = v.video_subtitles != 0;
         sk::Log().Info(std::string("gameplay: Video Subtitles ") + (g_video_subtitles ? "on" : "off"));
+    }
+    if ((v.original_fm != 0) != g_original_fm) {
+        g_original_fm = v.original_fm != 0;
+        sk::Log().Info(std::string("music: Original FM (OPL3) ") + (g_original_fm ? "on" : "off") + " selected in F10");
+        SwitchMusic();
     }
     if ((v.compass != 0) != (cp_compass_enabled() != 0) || (v.minimap != 0) != (cp_minimap_enabled() != 0) ||
         (v.reveal_map != 0) != (cp_reveal_map() != 0)) {
@@ -1697,6 +1710,7 @@ const char* ItemHelp(int item) {
     case SM_FRAME_COUNTER: return "The presented frame rate in the corner.";
     case SM_SKIP_DIALOGUE: return "Press A or Space to advance dialogue pages or skip videos.";
     case SM_VIDEO_SUBTITLES: return "Shows subtitles in the chosen language over the movies, where people speak.";
+    case SM_ORIGINAL_FM: return "Classic Sound Blaster FM music synthesis.";
     case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
     case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
     case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
@@ -2422,7 +2436,7 @@ std::filesystem::path FindSoundFont() {
 
 // The song's MIDI goes to FluidSynth in the mixer. Only when that cannot start, and with the cause in the log, does
 // Windows' own MIDI device play it.
-void StartMusic(bool headless) {
+void StartGeneralMidi(bool headless) {
     const std::filesystem::path soundfont = FindSoundFont();
     std::error_code ec;
     if (!std::filesystem::is_regular_file(soundfont, ec))
@@ -2433,6 +2447,101 @@ void StartMusic(bool headless) {
         sk::Log().Error(std::string("music: the synthesizer could not start: ") + sk_synth_error());
     if (!headless && sk_midi_open_device()) sk::Log().Warn("music: playing on the system MIDI device instead");
     else sk::Log().Warn("music: no synthesizer, the songs are silent");
+}
+
+namespace {
+
+bool g_music_headless = false;
+bool g_general_midi_started = false;
+std::string g_fm_unavailable;
+
+bool ReadWholeFile(const std::filesystem::path& path, std::string* bytes) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return false;
+    bytes->assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    return !in.bad();
+}
+
+// The FM instrument banks of the player's own installation, found as the game opens them: a loose PATCH file first, then
+// the GROUP24 resource. They are read, never copied or changed.
+bool LoadFmBanks(const std::filesystem::path& game_dir) {
+    std::string banks[2], sources[2];
+    const char* names[2] = {"MELODIC.BNK", "DRUM.BNK"};
+    for (int i = 0; i < 2; ++i) {
+        std::error_code ec;
+        const std::filesystem::path loose = sk::ResolveNoCase(game_dir, std::string("PATCH/") + names[i]);
+        if (std::filesystem::is_regular_file(loose, ec) && ReadWholeFile(loose, &banks[i])) {
+            sources[i] = "PATCH";
+            continue;
+        }
+        std::string error = std::string(names[i]) + " is not in the installation";
+        for (const char* relative : {"CD/DATA/GROUP24", "DATA/GROUP24"}) {
+            const std::filesystem::path group = sk::ResolveNoCase(game_dir, relative);
+            if (!std::filesystem::is_regular_file(group, ec)) continue;
+            if (sk::ReadGroupResource(group, names[i], &banks[i], nullptr, &error)) {
+                sources[i] = relative;
+                break;
+            }
+        }
+        if (sources[i].empty()) {
+            g_fm_unavailable = error;
+            return false;
+        }
+    }
+    if (!sk_opl_load_banks(reinterpret_cast<const uint8_t*>(banks[0].data()), banks[0].size(),
+                           reinterpret_cast<const uint8_t*>(banks[1].data()), banks[1].size())) {
+        g_fm_unavailable = sk_opl_error();
+        return false;
+    }
+    sk::Log().Info("music: FM banks valid: MELODIC.BNK (" + std::to_string(banks[0].size()) + " bytes, " + sources[0] +
+                   ") and DRUM.BNK (" + std::to_string(banks[1].size()) + " bytes, " + sources[1] + ")");
+    return true;
+}
+
+void EnsureGeneralMidi() {
+    if (g_general_midi_started) return;
+    g_general_midi_started = true;
+    StartGeneralMidi(g_music_headless);
+}
+
+// Original FM falls back to FluidSynth with the reason in the log; the OPL3 is never reported while it does not play.
+bool StartFm() {
+    if (!sk_opl_banks_loaded()) {
+        sk::Log().Warn("music: selected Original FM (OPL3), effective FluidSynth (General MIDI): " + g_fm_unavailable);
+        return false;
+    }
+    if (!sk_opl_start()) {
+        sk::Log().Error(std::string("music: selected Original FM (OPL3), effective FluidSynth (General MIDI): the OPL3 could "
+                                    "not start: ") + sk_opl_error());
+        return false;
+    }
+    sk_midi_use_opl(1);
+    sk::Log().Info(std::string("music: selected Original FM (OPL3), effective Original FM (OPL3): ") + sk_opl_description());
+    return true;
+}
+
+} // namespace
+
+void StartMusic(bool headless, const std::filesystem::path& game_dir) {
+    g_music_headless = headless;
+    if (!LoadFmBanks(game_dir)) sk::Log().Warn("music: Original FM (OPL3) is unavailable: " + g_fm_unavailable);
+    if (g_original_fm && StartFm()) return;
+    if (!g_original_fm) sk::Log().Info("music: selected FluidSynth (General MIDI), Original FM (OPL3) off");
+    EnsureGeneralMidi();
+}
+
+// Live from F10: the song keeps its place, the old synthesizer releases its notes and the new one picks up the channels.
+void SwitchMusic() {
+    if (g_original_fm && sk_midi_using_opl()) return;
+    if (g_original_fm) {
+        if (StartFm()) return;
+        EnsureGeneralMidi();
+        return;
+    }
+    EnsureGeneralMidi();
+    sk_midi_use_opl(0);
+    sk_opl_release();
+    sk::Log().Info("music: selected FluidSynth (General MIDI), effective FluidSynth (General MIDI)");
 }
 
 // Character speeches are played whole by SDL3_mixer from the VOICES resource; without it the game's own stream is heard.
@@ -2724,7 +2833,7 @@ int main(int argc, char** argv) {
     int audio_live = sk_audio_start(headless ? 1 : 0, audio_wav_path.empty() ? nullptr : audio_wav_path.c_str());
     sk::Log().Info(std::string("audio: float mixer at ") + std::to_string(audio_rate()) + " Hz, " +
                    (audio_live ? "SDL3 output" : headless ? "headless (SDL3 dummy output)" : "no output device"));
-    StartMusic(headless);
+    StartMusic(headless, game_dir);
     StartSpeech(game_dir);
     StartAudioDiagnostics(audio_diag_dir, headless);
     ApplyAudioLevels();

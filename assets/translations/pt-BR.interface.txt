@@ -122,6 +122,8 @@ Skip Dialogue	Pular diálogos
 Press A or Space to advance dialogue pages or skip videos.	Pressione A ou Espaço para avançar as páginas de diálogo ou pular vídeos.
 Video Subtitles	Legendas dos vídeos
 Shows subtitles in the chosen language over the movies, where people speak.	Mostra legendas no idioma escolhido sobre os vídeos em que há fala.
+Original FM (OPL3)	FM original (OPL3)
+Classic Sound Blaster FM music synthesis.	Síntese musical FM clássica da Sound Blaster.
 Enable Compass	Ativar bússola
 Shows a compass at the top of the game picture that turns with the party.	Mostra no alto da imagem do jogo uma bússola que gira com o grupo.
 Enable Minimap	Ativar minimapa

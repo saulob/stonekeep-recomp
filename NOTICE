@@ -54,6 +54,14 @@ FluidSynth 2.6.3 (GNU LGPL 2.1 or later) plays the Enhanced music. It is built f
 (https://github.com/FluidSynth/fluidsynth, commit cd8b576ae6d33b805378356e5b33ec9f9c5b2e1b) as the dynamically linked
 libfluidsynth-3.dll, without GLib, readline, libsndfile or audio drivers.
 
+Nuked-OPL3 1.8 by Nuke.YKT (GNU LGPL 2.1 or later) is the OPL3 chip the Original FM music is synthesized on. It is built
+from the unmodified pinned upstream source (https://github.com/nukeykt/Nuked-OPL3, commit
+267ec689abd2792469698a85bec1ebb4d57254ce) as the dynamically linked libnukedopl3.dll (libnukedopl3.so on Linux).
+src/runtime/audio/hmi_opl.c reproduces Stonekeep's own HMI fmmidi3 driver; its frequency, pitch bend and volume tables are
+those of libADLMIDI's src/models/model_hmi_sos.c (https://github.com/Wohlstand/libADLMIDI, MIT, Copyright (c) 2025-2026
+Vitaly Novichkov). The instrument banks (MELODIC.BNK, DRUM.BNK) are read from the player's own installation and never
+shipped.
+
 SDL3_mixer 3.2.4 (zlib license) plays the character speeches whole. It is built statically from the pinned upstream source
 (https://github.com/libsdl-org/SDL_mixer, commit 72a81869b45e249e8e67102db4e98dd2441f05a1) with every decoder and optional
 dependency off, and its memory mixer feeds the project's float mixer.

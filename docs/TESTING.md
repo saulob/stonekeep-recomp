@@ -86,7 +86,7 @@ The only extra tools are those a developer needs to build the project anyway:
   project's own tools. The runner stops with that command when they are missing.
 * Node.js for the Worker (bug report) tests. Without it that group reports `SKIPPED` with its reason; it is never
   counted as passed.
-* The pinned SoundFont and FluidSynth are fetched by CMake at the first configure (network needed once).
+* The pinned SoundFont, FluidSynth and Nuked-OPL3 are fetched by CMake at the first configure (network needed once).
 
 ## What the fixtures are
 
@@ -169,6 +169,13 @@ before confirming. Check each character and backspace, then switch to Enhanced o
 the rows behind the message. Reopen Load and check that the new preview survives a restart. Move between
 Options, Save, Load and the main menu and watch for any frame of original artwork during the transition.
 The `gfx_scene` group checks the off-screen preview against a synthetic scene and a separate screen cursor.
+
+The `opl` group checks the Original FM music with synthetic banks, never the game's: bank validation, the HMI fmmidi3
+driver's register writes, allocation, bend, sustain and drums, the SOS track routing, rendering on Nuked-OPL3 (pitch,
+pan, volume, fades, no stuck notes) and a switch between FluidSynth and OPL3 that keeps the song state. `-Focus music`
+runs it with `synth`, `audio`, `sos_host`, `present` and `launcher`. By hand: start a game with Original FM on and off,
+switch it in F10 during a song, pause and resume, change the music volume, and check the log's `music:` lines for the
+selected and effective synthesizer.
 
 The game, the launcher, the renderers on real hardware, the sound, controllers and gameplay are tested by hand. The
 Linux build has been exercised by the headless tests only. Real-release compatibility is covered only by the optional

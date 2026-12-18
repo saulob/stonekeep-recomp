@@ -88,6 +88,7 @@ constexpr char kFrameCounterHelp[] =
 constexpr char kLanguageHelp[] = "Select the language used for game text and subtitles.";
 constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
 constexpr char kVideoSubtitlesHelp[] = "Shows subtitles in the chosen language over the movies, where people speak.";
+constexpr char kOriginalFmHelp[] = "Classic Sound Blaster FM music synthesis.";
 constexpr char kShowEnemyHealthHelp[] = "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
 constexpr char kUnarmedDamageHelp[] =
     "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
@@ -359,6 +360,7 @@ void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
     ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
     ui.Toggle("Video Subtitles", kVideoSubtitlesHelp, keys::kVideoSubtitles, true, "Off", "On");
+    ui.Toggle("Original FM (OPL3)", kOriginalFmHelp, keys::kOriginalFm, true, "Off", "On");
     ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
     ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
     ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");

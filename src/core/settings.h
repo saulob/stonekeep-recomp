@@ -28,6 +28,7 @@ inline constexpr char kRenderer[] = "graphics.renderer";
 inline constexpr char kRenderResolution[] = "graphics.render_resolution";
 inline constexpr char kFpsLimit[] = "graphics.fps_limit";
 inline constexpr char kMusicSoundFont[] = "music.soundfont";
+inline constexpr char kOriginalFm[] = "music.original_fm";
 inline constexpr char kFrameCounter[] = "gameplay.frame_counter";
 inline constexpr char kFpsInTitle[] = "gameplay.fps_in_title";
 inline constexpr char kResolutionInTitle[] = "gameplay.resolution_in_title";

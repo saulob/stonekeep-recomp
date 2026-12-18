@@ -98,7 +98,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|l10n|present|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|objectives|gates|exit_text|movie_clock|bug_report|platform|storage|discovery|media|retail|video_pass|codegen|crash_guard|infinite_health|door_unlock|noclip|levels|save_editor|update|update_network|update_helper|download)$"
+          "name": "^(core|l10n|present|sprite_code|gfx_scene|hmi_host|audio|synth|opl|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|navigation_overlay|damage_multiplier|waypoints|objectives|gates|exit_text|movie_clock|bug_report|platform|storage|discovery|media|retail|video_pass|codegen|crash_guard|infinite_health|door_unlock|noclip|levels|save_editor|update|update_network|update_helper|download)$"
         }
       }
     },
@@ -113,7 +113,7 @@
       },
       "filter": {
         "include": {
-          "name": "^(core|storage|discovery|media|retail|l10n|platform|sprite_code|gfx_scene|hmi_host|audio|synth|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|damage_multiplier|waypoints|objectives|gates|exit_text|movie_clock|bug_report|save_editor|infinite_health|door_unlock|noclip|levels|present|navigation_overlay|video_pass|codegen|crash_guard|update|update_network|download)$"
+          "name": "^(core|storage|discovery|media|retail|l10n|platform|sprite_code|gfx_scene|hmi_host|audio|synth|opl|speech|dialogue_skip|audio_pacer|audio_backend|audio_portable|sos_host|launcher|navigation|damage_multiplier|waypoints|objectives|gates|exit_text|movie_clock|bug_report|save_editor|infinite_health|door_unlock|noclip|levels|present|navigation_overlay|video_pass|codegen|crash_guard|update|update_network|download)$"
         }
       }
     }
