@@ -2,19 +2,24 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health): they read the original SK.EXE
+  of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
+  default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
+  ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
 
   .\tools\test.ps1                  the current focus (the importer and its test infrastructure) and the quick shared checks
   .\tools\test.ps1 -Full            every self-contained group, the lanes side by side, and the Linux tests through WSL
   .\tools\test.ps1 -FullSequential  the same groups one after another, for diagnosing a failure that may come from running together
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
+  .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
 .PARAMETER Verbose
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
   area and a report; the complete output is under build\logs\validation (latest\summary.txt, latest\validation.log).
 .PARAMETER SkipLinux
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
-  A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer).
+  A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
+  ally-health).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
@@ -146,11 +151,41 @@ function Select-Groups([string]$FocusName) {
         if ($unknown.Count) { Stop-Tool "unknown group: $($unknown -join ', ')" }
         return @($all | Where-Object { $Groups -contains $_.name })
     }
-    if ($Full -or $FullSequential) { return $all }
+    $selfContained = @($all | Where-Object { -not (Get-Option $_ 'real_data' $false) })
+    if ($Full -or $FullSequential) { return $selfContained }
     $wanted = Get-Option $manifest.focus $FocusName
     if (-not $wanted) { Stop-Tool "unknown focus '$FocusName'; known: $(@($manifest.focus.PSObject.Properties.Name) -join ', ')" }
-    $picked = @($all | Where-Object { @($wanted) -contains $_.name })
+    $pool = if ($FocusName -eq $manifest.default_focus) { $selfContained } else { $all }
+    $picked = @($pool | Where-Object { @($wanted) -contains $_.name })
     return @($picked + @($all | Where-Object { Get-Option $_ 'always' $false }))
+}
+
+# The Python that can load Unicorn and Capstone for the real-data groups: the research environment first.
+function Resolve-UnicornPython([string]$Fallback) {
+    $candidates = @((Join-Path $root 'build\research-venv\Scripts\python.exe'), $env:STONEKEEP_RESEARCH_PYTHON, $Fallback)
+    foreach ($candidate in $candidates) {
+        if (-not $candidate -or -not (Test-Path -LiteralPath $candidate)) { continue }
+        & $candidate -I -c 'import unicorn, capstone' 2>$null
+        if ($LASTEXITCODE -eq 0) { return $candidate }
+    }
+    return $null
+}
+
+# Why each selected real-data group cannot run here (name -> reason): decided before the build, so a missing generated
+# recompilation or Python package blocks the group instead of breaking the build of the others.
+function Get-UnmetRequirements($Selected, [string]$Python, [string]$UnicornPython) {
+    $unmet = @{}
+    foreach ($group in @($Selected | Where-Object { Get-Option $_ 'real_data' $false })) {
+        $interpreter = if ((Get-Option $group 'interpreter' '') -eq 'unicorn') { $UnicornPython } else { $Python }
+        if (-not $interpreter) {
+            $unmet[$group.name] = 'no Python with unicorn and capstone was found (tools\setup.ps1 -Research creates build\research-venv)'
+            continue
+        }
+        foreach ($line in @(& $interpreter -B (Join-Path $PSScriptRoot 'test_groups.py') needs --names $group.name 2>&1)) {
+            if ("$line" -match '^([^|]+)\|(.+)$') { $unmet[$Matches[1]] = $Matches[2] }
+        }
+    }
+    return $unmet
 }
 
 # The commands are closures over locals only: a step's command runs later, in the runner.
@@ -158,7 +193,12 @@ function New-GroupStep($Group, [string]$Python, [string]$BuildDir, [bool]$Parall
     $nominal = [int](Get-Option $Group 'nominal' 60)
     $timing = [bool](Get-Option $Group 'timing' $false)
     $lane = if ($Parallel -and -not $timing) { [string](Get-Option $Group 'lane' 'main') } else { 'main' }
-    $step = @{ Title = $Group.title; Key = $Group.name; Lane = $lane; Nominal = $nominal; Targets = @(Get-Option $Group 'targets' @()); Scrub = $script:ScrubbedEnvironment }
+    $real = [bool](Get-Option $Group 'real_data' $false)
+    $scrub = if ($real) { @($script:ScrubbedEnvironment | Where-Object { $_ -ne 'STONEKEEP_CODE_EXE' }) } else { $script:ScrubbedEnvironment }
+    $step = @{ Title = $Group.title; Key = $Group.name; Lane = $lane; Nominal = $nominal; Targets = @(Get-Option $Group 'targets' @()); Scrub = $scrub }
+    $interpreter = if ((Get-Option $Group 'interpreter' '') -eq 'unicorn' -and $script:UnicornPython) { $script:UnicornPython } else { $Python }
+    $requireAll = if ([bool](Get-Option $Group 'essential' $false)) { @('--require-all') } else { @() }
+    $reason = $script:Unmet[$Group.name]
     $repo = $root
     $shell = (Get-Process -Id $PID).Path
     switch ($Group.kind) {
@@ -167,8 +207,8 @@ function New-GroupStep($Group, [string]$Python, [string]$BuildDir, [bool]$Parall
             $command = { [pscustomobject]@{ Skip = ''; File = 'ctest'; Arguments = $arguments; WorkingDirectory = $repo } }.GetNewClosure()
         }
         'python' {
-            $arguments = @('-B', 'tools/test_groups.py', 'run-python') + @($Group.modules)
-            $command = { [pscustomobject]@{ Skip = ''; File = $Python; Arguments = $arguments; WorkingDirectory = $repo } }.GetNewClosure()
+            $arguments = @('-B', 'tools/test_groups.py', 'run-python') + $requireAll + @($Group.modules)
+            $command = { [pscustomobject]@{ Skip = ''; File = $interpreter; Arguments = $arguments; WorkingDirectory = $repo } }.GetNewClosure()
         }
         'command' {
             $words = @($Group.command | ForEach-Object { $_.Replace('{python}', $Python) })
@@ -191,6 +231,10 @@ function New-GroupStep($Group, [string]$Python, [string]$BuildDir, [bool]$Parall
             $command = { [pscustomobject]@{ Skip = ''; File = 'git'; Arguments = @('-C', $repo, 'diff', '--check'); WorkingDirectory = $repo } }.GetNewClosure()
         }
         default { Stop-Tool "group $($Group.name) has the unknown kind $($Group.kind)" }
+    }
+    if ($reason) {
+        $blocked = "blocked: essential group did not run: $reason"
+        $command = { [pscustomobject]@{ Code = 0; Skip = $blocked; Lines = @(); Blocked = $true } }.GetNewClosure()
     }
     return Test-Step @step -Timing:$timing -Command $command
 }
@@ -331,14 +375,20 @@ if ($EditionsRoot -or $ResearchGame) {
 }
 
 $python = Resolve-Python $true
-$needsPython = @($selected | Where-Object { $_.kind -in 'python', 'command' }).Count -gt 0
+$needsPython = @($selected | Where-Object { $_.kind -in 'python', 'command' -and -not (Get-Option $_ 'real_data' $false) }).Count -gt 0
 if ($needsPython -and -not $python) {
     Stop-Tool 'No Python with capstone and pefile was found. Install the development dependencies once: py -3 -m pip install -r tools\requirements.txt'
 }
 if (-not $python) { $python = Resolve-Python $false }
+if (-not $python) { $python = (Get-PythonCommand | Select-Object -First 1 | ForEach-Object { $_[0] }) }
+$script:UnicornPython = if (@($selected | Where-Object { Get-Option $_ 'real_data' $false }).Count) { Resolve-UnicornPython $python } else { $null }
+$script:Unmet = Get-UnmetRequirements $selected $python $script:UnicornPython
 
 $targets = @()
-foreach ($group in $selected) { foreach ($target in @(Get-Option $group 'targets' @())) { if ($targets -notcontains $target) { $targets += $target } } }
+foreach ($group in $selected) {
+    if ($script:Unmet.ContainsKey($group.name)) { continue }
+    foreach ($target in @(Get-Option $group 'targets' @())) { if ($targets -notcontains $target) { $targets += $target } }
+}
 if ($Full) { $targets = @() }
 
 $failed = New-Object System.Collections.Generic.List[string]
@@ -392,10 +442,23 @@ if ($BootGamePath) {
     & (Join-Path $PSScriptRoot 'boot_check.ps1') @bootArgs
     if ($LASTEXITCODE -ne 0) { $failed.Add('headless boot check') }
 }
-foreach ($name in $skipped.Keys) { Write-Host "SKIPPED: $name ($($skipped[$name]); a skipped group did not run and is not counted as PASS)" -ForegroundColor Yellow }
+foreach ($name in $skipped.Keys) {
+    if ($skipped[$name] -like 'blocked:*') { Write-Host "BLOCKED: $name ($($skipped[$name]); the group did not run and is not counted as PASS)" -ForegroundColor Red }
+    else { Write-Host "SKIPPED: $name ($($skipped[$name]); a skipped group did not run and is not counted as PASS)" -ForegroundColor Yellow }
+}
 if ($failed.Count) {
     Write-Host ('FAILED: ' + ($failed -join ', ')) -ForegroundColor Red
     exit 1
+}
+$essentialBlocked = @($skipped.Keys | Where-Object { $skipped[$_] -like 'blocked: essential*' })
+if ($essentialBlocked.Count) {
+    Write-Host ('INCOMPLETE: essential checks did not run (' + ($essentialBlocked -join ', ') + '); every group that ran passed, but the feature is NOT validated.') -ForegroundColor Red
+    exit 2
+}
+$realRan = @($selected | Where-Object { (Get-Option $_ 'real_data' $false) -and -not $script:Unmet.ContainsKey($_.name) })
+if ($realRan.Count) {
+    Write-Host "Tests passed ($mode). The real-data groups ($(@($realRan | ForEach-Object { $_.name }) -join ', ')) read the original executable, read only; the others read only synthetic data." -ForegroundColor Green
+    exit 0
 }
 Write-Host "Self-contained tests passed ($mode). Only synthetic data was read; real-data checks: .\tools\test.ps1 -EditionsRoot <folder> or -ResearchGame <folder>." -ForegroundColor Green
 exit 0

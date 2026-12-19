@@ -3,12 +3,15 @@
 
     test_groups.py groups --platform linux [--focus NAME]     one line per group, fields separated by |
     test_groups.py targets --platform linux --groups a,b      the build targets those groups need
+    test_groups.py needs --names a,b                          why a real-data group cannot run here: name|reason lines
     test_groups.py data-environment                           the variables that hand real game data to a test
     test_groups.py validate                                   every CTest test, test file and script is classified
     test_groups.py estimate|record --history FILE ...         the duration history shared with tools/test.ps1
 
-Nothing here runs a test or reads game data."""
+Nothing here runs a test or reads game data, except `needs`, which only looks for the files a real-data group reads."""
 import argparse
+import glob
+import importlib.util
 import json
 import os
 import re
@@ -31,9 +34,16 @@ def applies(group, platform):
     return platform in group.get("platforms", ("windows", "linux"))
 
 
+def real_data(group):
+    """A group that reads the original executable (read only): only a focus other than the default, or its name, selects it."""
+    return bool(group.get("real_data"))
+
+
 def select(manifest, platform, focus=None, names=None):
-    """The groups of one run, in manifest order: the whole suite, one focus, or the named groups."""
+    """The groups of one run, in manifest order: the self-contained suite, one focus, or the named groups."""
     groups = [group for group in manifest["groups"] if applies(group, platform)]
+    if not names and (not focus or focus == manifest["default_focus"]):
+        groups = [group for group in groups if not real_data(group)]
     if names:
         unknown = sorted(set(names) - {group["name"] for group in manifest["groups"]})
         if unknown:
@@ -56,9 +66,11 @@ def command_of(group, platform):
     return ""
 
 
-def targets_of(groups, extra=()):
+def targets_of(groups, extra=(), skip=()):
     found = []
     for group in groups:
+        if group["name"] in skip:
+            continue
         for target in group.get("targets", ()):
             if target not in found:
                 found.append(target)
@@ -66,6 +78,28 @@ def targets_of(groups, extra=()):
         if target not in found:
             found.append(target)
     return found
+
+
+def unmet(group):
+    """Why this real-data group cannot run with the interpreter that runs this script, or an empty list."""
+    reasons = []
+    for need in group.get("requires", ()):
+        if need == "lifted":
+            if not glob.glob(os.path.join(ROOT, "src", "recomp", "gen", "recomp_*.c")):
+                reasons.append("src/recomp/gen holds no generated recompilation (lift the original SK.EXE: tools/build.ps1 or tools/build.sh)")
+        elif need == "original_exe":
+            sys.path.insert(0, os.path.join(ROOT, "tools"))
+            import sk_maps
+
+            if not os.path.isfile(sk_maps.game_exe(sk_maps.default_game_dir())):
+                reasons.append("the original SK.EXE is not in game/prepared/<edition> (import an edition first) and STONEKEEP_CODE_EXE names none")
+        elif need == "unicorn":
+            missing = [name for name in ("unicorn", "capstone") if importlib.util.find_spec(name) is None]
+            if missing:
+                reasons.append("this Python lacks %s (tools/setup.ps1 -Research creates build/research-venv with them)" % " and ".join(missing))
+        else:
+            reasons.append("unknown requirement %s" % need)
+    return reasons
 
 
 def ctest_names_in_cmake(text=None):
@@ -106,6 +140,20 @@ def problems(manifest=None):
                 found.append("focus %s names the unknown group %s" % (focus, member))
     if manifest["default_focus"] not in manifest["focus"]:
         found.append("the default focus is not a focus")
+    by_name = {group["name"]: group for group in manifest["groups"]}
+    for member in manifest["focus"].get(manifest["default_focus"], ()):
+        if real_data(by_name.get(member, {})):
+            found.append("the default focus runs the real-data group %s" % member)
+    for group in manifest["groups"]:
+        if real_data(group):
+            if not group.get("requires"):
+                found.append("real-data group %s names no requirement" % group["name"])
+            if not group.get("essential"):
+                found.append("real-data group %s is not essential, so a skip would pass silently" % group["name"])
+            if not any(group["name"] in members for focus, members in manifest["focus"].items() if focus != manifest["default_focus"]):
+                found.append("real-data group %s is in no focus" % group["name"])
+        elif group.get("requires") or group.get("essential") or group.get("interpreter"):
+            found.append("group %s declares real-data fields but is not real_data" % group["name"])
     tests_dir = os.path.join(ROOT, "tests")
     modules = {module for group in manifest["groups"] if group["kind"] == "python" for module in group["modules"]}
     for module in sorted(modules):
@@ -123,21 +171,35 @@ def problems(manifest=None):
     return found
 
 
-def run_python(modules):
-    """The modules of one group in one process, the way `unittest discover -s tests` loads them. Skips are counted, never hidden."""
+def run_python(modules, require_all=False):
+    """The modules of one group in one process, the way `unittest discover -s tests` loads them. Skips are counted, never hidden;
+    with require_all (an essential group) a skip makes the run incomplete, exit code 3."""
     import unittest
 
     tests_dir = os.path.join(ROOT, "tests")
     sys.path.insert(0, tests_dir)
     os.chdir(ROOT)
-    result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.loadTestsFromNames(modules))
+    suite = unittest.TestSuite()
+    skipped = []
+    for module in modules:
+        try:
+            suite.addTests(unittest.defaultTestLoader.loadTestsFromName(module))
+        except unittest.SkipTest as skip:
+            skipped.append((module, str(skip)))
+    result = unittest.TextTestRunner(verbosity=1).run(suite)
+    skipped += [(str(test), reason) for test, reason in result.skipped]
     reasons = {}
-    for _test, reason in result.skipped:
+    for _test, reason in skipped:
         reasons[reason] = reasons.get(reason, 0) + 1
     for reason, count in sorted(reasons.items()):
         print("skipped %d: %s" % (count, reason))
-    print("python group: %d run, %d skipped, %d failed" % (result.testsRun, len(result.skipped), len(result.failures) + len(result.errors)))
-    return 0 if result.wasSuccessful() else 1
+    print("python group: %d run, %d skipped, %d failed" % (result.testsRun, len(skipped), len(result.failures) + len(result.errors)))
+    if not result.wasSuccessful():
+        return 1
+    if require_all and (skipped or not result.testsRun):
+        print("INCOMPLETE: %d essential check(s) did not run; the group is not a pass" % max(len(skipped), 1))
+        return 3
+    return 0
 
 
 def read_history(path):
@@ -206,9 +268,13 @@ def main(argv=None):
     targets.add_argument("--platform", required=True)
     targets.add_argument("--focus")
     targets.add_argument("--names", default="")
+    targets.add_argument("--exclude", default="")
+    need = sub.add_parser("needs")
+    need.add_argument("--names", required=True)
     sub.add_parser("data-environment")
     sub.add_parser("default-focus")
     python = sub.add_parser("run-python")
+    python.add_argument("--require-all", action="store_true")
     python.add_argument("modules", nargs="+")
     sub.add_parser("validate")
     est = sub.add_parser("estimate")
@@ -242,17 +308,25 @@ def main(argv=None):
         names = [name for name in args.names.split(",") if name]
         chosen = select(manifest, args.platform, args.focus, names)
         if args.command == "targets":
-            for target in targets_of(chosen):
+            for target in targets_of(chosen, skip={name for name in args.exclude.split(",") if name}):
                 print(target)
             return 0
         for group in chosen:
             print("|".join([group["name"], group["kind"], group.get("lane", "main"), "1" if group.get("timing") else "0",
                              str(group.get("nominal", 60)), ",".join(group.get("tests", ())), ",".join(group.get("targets", ())),
                              ",".join(group.get("modules", ())), group.get("directory", ""), command_of(group, args.platform),
-                             group["title"]]))
+                             "1" if real_data(group) else "0", "1" if group.get("essential") else "0",
+                             group.get("interpreter", ""), group["title"]]))
+        return 0
+    if args.command == "needs":
+        by_name = {group["name"]: group for group in manifest["groups"]}
+        for name in [name for name in args.names.split(",") if name]:
+            reasons = unmet(by_name[name])
+            if reasons:
+                print("%s|%s" % (name, "; ".join(reasons)))
         return 0
     if args.command == "run-python":
-        return run_python(args.modules)
+        return run_python(args.modules, args.require_all)
     if args.command == "default-focus":
         print(manifest["default_focus"])
         return 0

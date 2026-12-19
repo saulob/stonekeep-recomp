@@ -140,6 +140,8 @@ Show Enemy Health	Mostrar vida dos inimigos
 Shows the health of the enemies in reach as a bar. Display only: the game is not changed.	Mostra a vida dos inimigos ao alcance como uma barra. Apenas exibição: o jogo não é alterado.
 Infinite Health	Vida infinita
 Prevents the player from losing health or dying from damage.	Impede que o jogador perca vida ou morra por dano.
+Infinite Ally Health	Vida infinita dos aliados
+Prevents the companions in your party from losing health or dying from damage.	Impede que os companheiros do seu grupo percam vida ou morram por dano.
 Unlock All Doors	Destrancar todas as portas
 Allows locked doors to be opened without keys while preserving essential story events.	Permite abrir portas trancadas sem chaves, preservando os eventos essenciais da história.
 Unarmed Damage	Dano desarmado

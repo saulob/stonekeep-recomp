@@ -143,6 +143,7 @@ try {
     Start-Run $tests $false
     $script:StaleTargets = @()
     Check ($failed.Count -eq 0 -and $skipped['needs'] -like 'blocked: stonekeep_broken_tests did not build' -and (State 'independent') -eq 'PASS' -and -not $captured.ContainsKey('needs')) 'a failed target blocks only its groups, and they are not run'
+    Check ((State 'needs') -eq 'BLOCKED' -and (Get-SkipState (Skipped 'chose not to run')) -eq 'SKIPPED' -and (Get-SkipState ([pscustomobject]@{ Skip = 'x'; Blocked = $true })) -eq 'BLOCKED') 'a group that could not run is BLOCKED, one that chose not to is SKIPPED'
 
     # Limits: the default follows the expected duration; a group that gives no result is stopped, named and failed.
     Check ((Get-TestLimit (Test-Step 'x' -Nominal 10)) -eq 300 -and (Get-TestLimit (Test-Step 'x' -Nominal 400)) -eq 1600 -and (Get-TestLimit (Test-Step 'x' -Nominal 10 -Timeout 7)) -eq 7) 'the limit of a group'

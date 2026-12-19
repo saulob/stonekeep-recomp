@@ -1,4 +1,5 @@
 """tools/test_groups.json is the one list of automatic tests that tools/test.ps1 and tools/test.sh both run."""
+import copy
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -85,6 +87,82 @@ class ManifestTests(unittest.TestCase):
     def test_the_registered_names_follow_the_audio_foreach(self):
         text = "add_test(NAME a COMMAND x)\nforeach(t IN ITEMS b c)\n  add_test(NAME ${t} COMMAND y)\nendforeach()\n"
         self.assertTrue({"a"} <= helper.ctest_names_in_cmake(text))
+
+
+class RealDataGroupTests(unittest.TestCase):
+    """The groups that read the original executable are opt-in, essential, and never pass when they could not run."""
+
+    REAL = {"ally_flow", "python-ally-health"}
+
+    def names(self, *args, **options):
+        return {group["name"] for group in helper.select(MANIFEST, *args, **options)}
+
+    def test_they_are_never_part_of_the_default_focus_or_the_full_run(self):
+        for platform in ("windows", "linux"):
+            self.assertEqual(self.names(platform) & self.REAL, set())
+            self.assertEqual(self.names(platform, focus=MANIFEST["default_focus"]) & self.REAL, set())
+            self.assertEqual(self.names(platform, focus="importer") & self.REAL, set())
+
+    def test_the_ally_health_focus_and_the_named_groups_select_them(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="ally-health")
+            self.assertTrue(self.REAL <= focus)
+            self.assertTrue({"infinite_health", "core", "present", "launcher", "l10n", "python-contracts", "save_editor"} <= focus)
+            self.assertEqual(self.names(platform, names=["ally_flow"]), {"ally_flow"})
+
+    def test_a_group_that_cannot_run_names_its_reason(self):
+        self.assertEqual(helper.unmet({"requires": ["no-such-need"]}), ["unknown requirement no-such-need"])
+        with tempfile.TemporaryDirectory(prefix="Sem jogo ") as folder:
+            with mock.patch.object(helper, "ROOT", folder):
+                self.assertIn("generated recompilation", " ".join(helper.unmet({"requires": ["lifted"]})))
+            environment = {key: value for key, value in os.environ.items() if key != "STONEKEEP_CODE_EXE"}
+            environment["STONEKEEP_GAME_DIR"] = folder
+            with mock.patch.dict(os.environ, environment, clear=True):
+                self.assertIn("original SK.EXE", " ".join(helper.unmet({"requires": ["original_exe"]})))
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            self.assertIn("unicorn and capstone", " ".join(helper.unmet({"requires": ["unicorn"]})))
+
+    def test_the_validation_refuses_a_real_data_group_in_the_default_focus_or_without_a_requirement(self):
+        broken = copy.deepcopy(MANIFEST)
+        broken["focus"][broken["default_focus"]].append("ally_flow")
+        self.assertTrue(any("default focus runs the real-data group" in line for line in helper.problems(broken)))
+        broken = copy.deepcopy(MANIFEST)
+        next(group for group in broken["groups"] if group["name"] == "ally_flow").pop("requires")
+        self.assertTrue(any("names no requirement" in line for line in helper.problems(broken)))
+        broken = copy.deepcopy(MANIFEST)
+        next(group for group in broken["groups"] if group["name"] == "ally_flow").pop("essential")
+        self.assertTrue(any("not essential" in line for line in helper.problems(broken)))
+
+    def test_an_essential_python_group_that_skips_is_incomplete_not_a_pass(self):
+        with tempfile.TemporaryDirectory(prefix="módulo ") as folder:
+            Path(folder, "test_probe_essential.py").write_text(
+                "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+                "    def test_b(self):\n        self.skipTest('ESSENTIAL: nothing to read')\n", encoding="utf-8")
+            Path(folder, "test_probe_import.py").write_text(
+                "import unittest\nraise unittest.SkipTest('ESSENTIAL: Unicorn is missing')\n", encoding="utf-8")
+            code = ("import sys; sys.path.insert(0, %r); sys.path.insert(0, %r); import test_groups; "
+                    "sys.exit(test_groups.run_python([%r], %s))")
+            for module, require, expected in (("test_probe_essential", "False", 0), ("test_probe_essential", "True", 3),
+                                              ("test_probe_import", "False", 0), ("test_probe_import", "True", 3)):
+                done = subprocess.run([sys.executable, "-B", "-c", code % (folder, str(ROOT / "tools"), module, require)],
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, expected, module + require + done.stdout + done.stderr)
+                self.assertIn("skipped 1", done.stdout + done.stderr)
+                if expected == 3:
+                    self.assertIn("INCOMPLETE", done.stdout + done.stderr)
+
+    def test_the_runners_block_and_end_incomplete_instead_of_passing(self):
+        ps = (ROOT / "tools" / "test.ps1").read_text(encoding="utf-8")
+        runner = (ROOT / "tools" / "_test_runner.ps1").read_text(encoding="utf-8")
+        sh = (ROOT / "tools" / "test.sh").read_text(encoding="utf-8")
+        for text in (ps, sh):
+            self.assertIn("essential group did not run", text)
+            self.assertIn("INCOMPLETE", text)
+            self.assertRegex(text, r"exit 2")
+        self.assertIn("BLOCKED", runner)
+        self.assertIn("--require-all", ps)
+        self.assertIn("--require-all", sh)
+        self.assertIn("PASS, %d FAIL, %d SKIPPED, %d BLOCKED", sh)
 
 
 class HistoryTests(unittest.TestCase):

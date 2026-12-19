@@ -104,6 +104,7 @@ constexpr char kDamageMultiplierHelp[] =
     "Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.";
 constexpr char kNoClipHelp[] = "Walk through walls, closed doors and solid obstacles.";
 constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
+constexpr char kInfiniteAllyHealthHelp[] = "Prevents the companions in your party from losing health or dying from damage.";
 constexpr char kUnlockAllDoorsHelp[] = "Allows locked doors to be opened without keys while preserving essential story events.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
 constexpr char kMinimapHelp[] =
@@ -383,6 +384,7 @@ void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
 
 void CheatsRows(trg::Ui& ui) {
     ui.Toggle("Infinite Health", kInfiniteHealthHelp, keys::kInfiniteHealth, false, "Off", "On");
+    ui.Toggle("Infinite Ally Health", kInfiniteAllyHealthHelp, keys::kInfiniteAllyHealth, false, "Off", "On");
     ui.Toggle("Unlock All Doors", kUnlockAllDoorsHelp, keys::kUnlockAllDoors, false, "Off", "On");
     ui.Toggle("Unarmed Damage", kUnarmedDamageHelp, keys::kUnarmedDamage, false, "Off", "On");
     ui.Combo("Damage Multiplier", kDamageMultiplierHelp, keys::kDamageMultiplier, keys::kDefaultDamageMultiplier,

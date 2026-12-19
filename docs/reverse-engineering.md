@@ -307,7 +307,9 @@ SK.EXE 1.2.
 Infinite Health lends `0x4367A0` the damage (health + damage in the record), runs the game's own routine so every reaction
 still happens, and puts the health back; `tests/test_unicorn.py` (`DamageRoutineTests`) runs the original routine on an
 Alt+F8 capture with its callees recorded and checks that the borrowed hit calls exactly what an unprotected hit calls, that
-a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit.
+a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit. Infinite Ally Health lends the same way to a
+living companion in slots 1 to 3 (record id above 0 and not Drake's); the Unicorn tests also run slot 1 with Farli (8) through
+a lethal hit and check that the companion's death (`0x479397`) is not reached.
 
 Music follows `songvol[handle] * live / applied` where `applied` is the setting when the game last gave the song its
 volume, so the menu's half-volume fade is kept and a change in Options is heard at once, in steps of 8/127 per frame. Mouse

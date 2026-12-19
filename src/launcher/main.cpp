@@ -480,6 +480,7 @@ private:
         std::string cheats;
         const auto add_cheat = [&cheats](const char* name) { cheats += (cheats.empty() ? "" : ", ") + std::string(name); };
         if (settings_.GetBool(keys::kInfiniteHealth, false)) add_cheat("Infinite Health");
+        if (settings_.GetBool(keys::kInfiniteAllyHealth, false)) add_cheat("Infinite Ally Health");
         if (settings_.GetBool(keys::kUnlockAllDoors, false)) add_cheat("Unlock All Doors");
         if (settings_.GetBool(keys::kUnarmedDamage, false)) add_cheat("Unarmed Damage");
         if (settings_.GetBool(keys::kNoClip, false)) add_cheat("No Clip");

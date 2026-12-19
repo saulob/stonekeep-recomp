@@ -25,6 +25,9 @@ function Get-TestName($Test) { if ($Test.Key) { $Test.Key } elseif ($Test.Script
 
 function Skipped([string]$Reason) { [pscustomobject]@{ Code = 0; Skip = $Reason; Lines = @() } }
 
+# A group that did not run because something it needs is missing is BLOCKED; one that chose not to run is SKIPPED.
+function Get-SkipState($Run) { if ($Run.PSObject.Properties['Blocked'] -and $Run.Blocked) { 'BLOCKED' } else { 'SKIPPED' } }
+
 $quietLines = '^(LINUX-STEP\||LINUX-GATE\||FAIL|OK |FAILED|.*skipped|python group:|skipped \d+:|\d+% tests passed|Ran \d+ tests?|OK$|.*tests? passed|[0-9]+ passed|.*Total Test time)'
 
 function ConvertTo-ArgumentString([string[]]$Arguments) {
@@ -287,7 +290,7 @@ function Start-LaneNext($Lane) {
             Write-SkipResult $Lane.Test $command
             $skipped[$name] = $command.Skip
             Start-ProgressGroup $script:Progress $name $script:Clock.Elapsed.TotalSeconds -Background
-            Complete-ProgressGroup $script:Progress 'SKIPPED' $script:Clock.Elapsed.TotalSeconds $null $name
+            Complete-ProgressGroup $script:Progress (Get-SkipState $command) $script:Clock.Elapsed.TotalSeconds $null $name
             $script:FinishedRuns.Enqueue([pscustomobject]@{ Test = $Lane.Test; Run = $command })
             continue
         }
@@ -382,7 +385,11 @@ function Complete-Test($Test, $Run) {
 
 function Write-TestResult($Test, $Run, [bool]$Background) {
     Clear-ProgressLine $script:Progress
-    if ($Run.Skip) { Write-Host "    SKIPPED: $($Run.Skip)" -ForegroundColor Yellow; return }
+    if ($Run.Skip) {
+        if ((Get-SkipState $Run) -eq 'BLOCKED') { Write-Host "    BLOCKED: $($Run.Skip)" -ForegroundColor Red }
+        else { Write-Host "    SKIPPED: $($Run.Skip)" -ForegroundColor Yellow }
+        return
+    }
     $name = Get-TestName $Test
     if ($Background) { foreach ($line in $(if ($Run.Code -ne 0) { $Run.Lines } else { $Run.Shown })) { Write-Host $line } }
     elseif ($Run.Code -ne 0) { foreach ($line in $Run.Hidden) { Write-Host $line } }
@@ -411,7 +418,7 @@ function Invoke-Test($Test) {
     if ($run.Skip) {
         Write-SkipResult $Test $run
         $skipped[$name] = $run.Skip
-        Complete-ProgressGroup $script:Progress 'SKIPPED' $script:Clock.Elapsed.TotalSeconds $null $name
+        Complete-ProgressGroup $script:Progress (Get-SkipState $run) $script:Clock.Elapsed.TotalSeconds $null $name
     } else {
         Complete-Test $Test $run
     }
@@ -445,7 +452,7 @@ function Invoke-TestList($Tests, [bool]$Parallel) {
 function Write-RunReport([bool]$Finished) {
     $now = $script:Clock.Elapsed.TotalSeconds
     $runKey = $mode + $(if ($skipped.Count) { '|without ' + (@($skipped.Keys | Sort-Object) -join ', ') } else { '' })
-    $blocked = @($skipped.Values | Where-Object { $_ -like 'blocked:*' }).Count
+    $blocked = 0
     $previous = if ($Finished) { Get-PreviousRun $script:History $runKey } else { $null }
     foreach ($line in (Format-TimingReport $script:Progress $now $blocked $previous)) {
         if ($line -like 'WARNING:*') { Write-Host $line -ForegroundColor Yellow } else { Write-Host $line }

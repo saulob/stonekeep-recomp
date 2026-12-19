@@ -214,6 +214,7 @@ Set them on the launcher's **Cheats** page or in the F10 menu. Every cheat is op
 | Cheat | What it does |
 | --- | --- |
 | Infinite Health | Hits do not lower the party's health; the game still reacts to them |
+| Infinite Ally Health | The same for the companions in your party (Farli, Karzak and the others), independently of Infinite Health. Enemies and characters outside the party are not protected, and a companion who is already dead stays dead |
 | Unlock All Doors | Doors that only wait for a key open without it; keys, saves and essential story events are preserved |
 | Unarmed Damage | Drake's empty-handed punches hurt armored creatures, with the numbers of his starting weapon |
 | Damage Multiplier | 1x, 2x, 4x, 6x, 10x or 100x the damage Drake deals to hostile creatures. A hit that does no damage stays at zero; bosses, companions and story characters take normal damage |

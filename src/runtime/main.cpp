@@ -738,7 +738,8 @@ void LogCombatSummary() {
                    std::to_string(c.lethal) + " lethal, " + std::to_string(c.punches_benefited) + " punch(es) benefited from Unarmed Damage (" +
                    std::to_string(c.punch_minimum) + " raised to the minimum of 1), " + std::to_string(c.applied) + " creature(s) lost " +
                    std::to_string(c.applied_damage) + " HP to the game's tick, " + std::to_string(c.protected_hits) + " on creatures it leaves alone, " +
-                   std::to_string(sk_infinite_health_blocked()) + " hit(s) on Drake absorbed by Infinite Health");
+                   std::to_string(sk_infinite_health_blocked()) + " hit(s) on Drake absorbed by Infinite Health, " +
+                   std::to_string(sk_infinite_ally_health_blocked()) + " on companions by Infinite Ally Health");
 }
 
 void LogDoorSummary() {
@@ -891,6 +892,7 @@ void LoadPresentSettings() {
     cp_configure_waypoints(SettingBool(keys::kWaypoints, false), SettingBool(keys::kWaypointRoute, false));
     cp_configure_objective_text(SettingBool(keys::kObjectiveText, false));
     sk_infinite_health_set(SettingBool(keys::kInfiniteHealth, false) ? 1 : 0);
+    sk_infinite_ally_health_set(SettingBool(keys::kInfiniteAllyHealth, false) ? 1 : 0);
     door_unlock_set(SettingBool(keys::kUnlockAllDoors, false) ? 1 : 0);
     sk_unarmed_damage_set(SettingBool(keys::kUnarmedDamage, false) ? 1 : 0);
     nc_set(SettingBool(keys::kNoClip, false) ? 1 : 0);
@@ -942,6 +944,7 @@ void StorePresentSettings() {
     SetSetting(keys::kWaypointRoute, cp_route_enabled() ? "1" : "0");
     SetSetting(keys::kObjectiveText, cp_objective_text_enabled() ? "1" : "0");
     SetSetting(keys::kInfiniteHealth, sk_infinite_health_enabled() ? "1" : "0");
+    SetSetting(keys::kInfiniteAllyHealth, sk_infinite_ally_health_enabled() ? "1" : "0");
     SetSetting(keys::kUnlockAllDoors, door_unlock_enabled() ? "1" : "0");
     SetSetting(keys::kUnarmedDamage, sk_unarmed_damage_enabled() ? "1" : "0");
     SetSetting(keys::kNoClip, nc_enabled() ? "1" : "0");
@@ -983,6 +986,7 @@ sm_values_t MenuValues() {
     v.waypoint_route = cp_route_enabled();
     v.objective_text = cp_objective_text_enabled();
     v.infinite_health = sk_infinite_health_enabled();
+    v.infinite_ally_health = sk_infinite_ally_health_enabled();
     v.unlock_doors = door_unlock_enabled();
     v.show_enemy_health = sk_enemy_health_enabled();
     v.unarmed_damage = sk_unarmed_damage_enabled();
@@ -1044,6 +1048,11 @@ void ApplyMenuValues(const sm_values_t& v) {
         sk_infinite_health_set(v.infinite_health);
         sk::Log().Info(std::string("gameplay: Infinite Health ") + (v.infinite_health ? "on" : "off") + ", " +
                        std::to_string(sk_infinite_health_blocked()) + " hit(s) absorbed so far");
+    }
+    if ((v.infinite_ally_health != 0) != (sk_infinite_ally_health_enabled() != 0)) {
+        sk_infinite_ally_health_set(v.infinite_ally_health);
+        sk::Log().Info(std::string("gameplay: Infinite Ally Health ") + (v.infinite_ally_health ? "on" : "off") + ", " +
+                       std::to_string(sk_infinite_ally_health_blocked()) + " hit(s) absorbed so far");
     }
     if ((v.unlock_doors != 0) != (door_unlock_enabled() != 0)) {
         door_unlock_set(v.unlock_doors);
@@ -2352,6 +2361,7 @@ const char* ItemHelp(int item) {
     case SM_OBJECTIVE_TEXT: return "The current objective under the compass. F1 or View shows the Map & Objectives panel anytime.";
     case SM_SHOW_ENEMY_HEALTH: return "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
     case SM_INFINITE_HEALTH: return "Prevents the player from losing health or dying from damage.";
+    case SM_INFINITE_ALLY_HEALTH: return "Prevents the companions in your party from losing health or dying from damage.";
     case SM_UNLOCK_DOORS: return "Allows locked doors to be opened without keys while preserving essential story events.";
     case SM_UNARMED_DAMAGE: return "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
     case SM_DAMAGE_MULTIPLIER: return "Multiplies the damage Drake deals to enemies after armor. Zero damage stays zero. 1x is the original game.";
@@ -3480,7 +3490,8 @@ int main(int argc, char** argv) {
     wp_reset(&g_waypoint);
     ob_aim_reset(&g_ob_aim);
     sk::Log().Info(std::string("input: controller ") + (g_pad_config.enabled ? "on" : "off"));
-    sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off") + ", Unarmed Damage " +
+    sk::Log().Info(std::string("gameplay: Infinite Health ") + (sk_infinite_health_enabled() ? "on" : "off") +
+                   ", Infinite Ally Health " + (sk_infinite_ally_health_enabled() ? "on" : "off") + ", Unarmed Damage " +
                    (sk_unarmed_damage_enabled() ? "on" : "off") + ", Damage Multiplier " +
                    std::to_string(sk_damage_multiplier()) + "x, Show Enemy Health " + (sk_enemy_health_enabled() ? "on" : "off"));
     sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off") + ", " +
@@ -3591,6 +3602,8 @@ int main(int argc, char** argv) {
     if (g_movies_skipped) sk::Log().Info("movie: " + std::to_string(g_movies_skipped) + " skipped with A or Space");
     if (sk_infinite_health_blocked())
         sk::Log().Info("gameplay: Infinite Health absorbed " + std::to_string(sk_infinite_health_blocked()) + " hit(s)");
+    if (sk_infinite_ally_health_blocked())
+        sk::Log().Info("gameplay: Infinite Ally Health absorbed " + std::to_string(sk_infinite_ally_health_blocked()) + " hit(s)");
     LogDoorSummary();
     LogCombatSummary();
     if (nc_enabled()) sk::Log().Info("gameplay: No Clip " + NoClipTotals());

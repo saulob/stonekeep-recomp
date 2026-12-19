@@ -16,6 +16,7 @@ tests themselves.
 | What would run, without building or running | `-List` (with `-Full`, `-Focus` or `-Groups`) | `--list` |
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
+| Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 
@@ -134,6 +135,31 @@ on Linux). `melee_flow` needs the code generated from the original executable (`
 test as well. Editions whose files are identical (same manifest) are validated once and the other rows reuse the result;
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
+
+### Real-data groups (`ally-health`)
+
+A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
+`STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
+focus and `-Full` never run it, and every other variable that hands game data to a test is still removed. `ally-health` holds
+the Infinite Ally Health checks next to the groups that already cover its settings, launcher page, F10 menu and translations
+(`infinite_health`, `core`, `present`, `launcher`, `l10n`, `save_editor`, `python-contracts`):
+
+- `python-ally-health` (`tests/test_ally_health.py`, the Python with `unicorn` and `capstone`, 24 checks): the damage routine
+  `0x4367A0` of the original executable under Unicorn on the clean image, with its callees replaced by recording stubs. It
+  pins the callers of the routine and of the generic hit and party-damage routines, the stores to the party health word,
+  Farli, Karzak, Dombur, Skuz, Enigma, Sparkle and Wahooka in slots 1 to 3, normal and lethal hits, the limits of the 16-bit
+  health, an item that cancels the hit, a dead companion, empty slots, invalid records and slots outside the party. It also
+  regenerates `tests/ally_health_cases.txt` in memory and fails when the committed table differs
+  (`python -B tests/test_ally_health.py --write-cases` rewrites it).
+- `ally_flow` (`tests/ally_flow_tests.cpp`, CTest, needs the generated recompilation): `sub_004367A0_lifted` copied unchanged
+  by `tools/extract_lifted.py` runs with the real `sk_apply_damage` against every row of that table: health left, leaves reached
+  in order, every guest byte changed, the caller's registers and stack, and the counters of absorbed hits. The same table
+  drives consecutive hits, switching the cheats during play, recruiting and removing companions and a companion dead before
+  the cheat is switched on.
+
+A real-data group whose requirement is missing (no generated recompilation, no original `SK.EXE`, no Python with Unicorn) is
+`BLOCKED`, never `PASS` or `SKIPPED`, and the run ends `INCOMPLETE` with exit code 2; an essential Python group that skips any
+check ends with exit code 3 for the same reason. The report counts `PASS`, `FAIL`, `SKIPPED` and `BLOCKED` separately.
 
 A run with real files documents what the developer's files proved on that day. A synthetic run says nothing about them,
 and the other way round.

@@ -782,7 +782,8 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(std::string(sk::settings::kVideoSubtitles) == "gameplay.video_subtitles", "Video Subtitles' settings.ini key");
     Check(pages.find("\"Shows subtitles in the chosen language over the movies, where people speak.\"") != std::string::npos,
           "Video Subtitles' help text");
-    Check(gameplay_rows.find("Infinite Health") == std::string::npos && gameplay_rows.find("Unlock All Doors") == std::string::npos &&
+    Check(gameplay_rows.find("Infinite Health") == std::string::npos && gameplay_rows.find("Infinite Ally Health") == std::string::npos &&
+              gameplay_rows.find("Unlock All Doors") == std::string::npos &&
               gameplay_rows.find("Damage Multiplier") == std::string::npos && gameplay_rows.find("Unarmed Damage") == std::string::npos,
           "the cheats are not repeated in Gameplay");
     Check(gameplay_rows.find("keys::kShowEnemyHealth, false, \"Off\", \"On\"") != std::string::npos,
@@ -790,13 +791,21 @@ void TestGameplayPageFollowsTheAlienationOne() {
     Check(std::string(sk::settings::kShowEnemyHealth) == "gameplay.show_enemy_health", "Show Enemy Health's settings.ini key");
     const std::string cheats_rows = pages.substr(pages.find("void CheatsRows"), pages.find("void ControlsRows") - pages.find("void CheatsRows"));
     const size_t health_row = cheats_rows.find("ui.Toggle(\"Infinite Health\"");
+    const size_t allies_row = cheats_rows.find("ui.Toggle(\"Infinite Ally Health\"");
     const size_t doors_row = cheats_rows.find("ui.Toggle(\"Unlock All Doors\"");
     const size_t unarmed_row = cheats_rows.find("ui.Toggle(\"Unarmed Damage\"");
     const size_t multiplier_row = cheats_rows.find("ui.Combo(\"Damage Multiplier\"");
     const size_t no_clip_row = cheats_rows.find("ui.Toggle(\"No Clip\"");
-    Check(health_row != std::string::npos && doors_row > health_row && unarmed_row > doors_row && multiplier_row > unarmed_row &&
-              no_clip_row > multiplier_row,
-          "Cheats holds Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, in that order");
+    Check(health_row != std::string::npos && allies_row > health_row && doors_row > allies_row && unarmed_row > doors_row &&
+              multiplier_row > unarmed_row && no_clip_row > multiplier_row,
+          "Cheats holds Infinite Health, Infinite Ally Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip, in that order");
+    Check(cheats_rows.find("keys::kInfiniteAllyHealth, false, \"Off\", \"On\"") != std::string::npos,
+          "Infinite Ally Health is Off or On, Off by default");
+    Check(pages.find("\"Prevents the companions in your party from losing health or dying from damage.\"") != std::string::npos,
+          "Infinite Ally Health says what it does");
+    Check(std::string(sk::settings::kInfiniteAllyHealth) == "gameplay.infinite_ally_health",
+          "Infinite Ally Health's settings.ini key is its own, not Infinite Health's");
+    Check(std::string(sk::settings::kInfiniteAllyHealth) != std::string(sk::settings::kInfiniteHealth), "the two cheats keep separate keys");
     Check(cheats_rows.find("keys::kNoClip, false, \"Off\", \"On\"") != std::string::npos, "No Clip is Off or On, Off by default");
     Check(pages.find("\"Walk through walls, closed doors and solid obstacles.\"") != std::string::npos, "No Clip says what it does");
     Check(std::string(sk::settings::kNoClip) == "gameplay.no_clip", "No Clip's settings.ini key");

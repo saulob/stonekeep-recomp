@@ -62,6 +62,7 @@ int sm_step(sm_values_t* v, int item, int direction) {
     case SM_OBJECTIVE_TEXT: v->objective_text ^= 1; return 1;
     case SM_SHOW_ENEMY_HEALTH: v->show_enemy_health ^= 1; return 1;
     case SM_INFINITE_HEALTH: v->infinite_health ^= 1; return 1;
+    case SM_INFINITE_ALLY_HEALTH: v->infinite_ally_health ^= 1; return 1;
     case SM_UNLOCK_DOORS: v->unlock_doors ^= 1; return 1;
     case SM_UNARMED_DAMAGE: v->unarmed_damage ^= 1; return 1;
     case SM_NO_CLIP: v->no_clip ^= 1; return 1;
@@ -148,6 +149,8 @@ int sm_rows(const sm_state_t* s, const sm_values_t* v, sm_row_t* rows, int max) 
     section(rows, &n, max, "Cheats");
     item(s, rows, &n, max, SM_INFINITE_HEALTH, "Infinite Health", k_off_on[v->infinite_health != 0],
          v->infinite_health != 0);
+    item(s, rows, &n, max, SM_INFINITE_ALLY_HEALTH, "Infinite Ally Health", k_off_on[v->infinite_ally_health != 0],
+         v->infinite_ally_health != 0);
     item(s, rows, &n, max, SM_UNLOCK_DOORS, "Unlock All Doors", k_off_on[v->unlock_doors != 0], v->unlock_doors != 0);
     item(s, rows, &n, max, SM_UNARMED_DAMAGE, "Unarmed Damage", k_off_on[v->unarmed_damage != 0], v->unarmed_damage != 0);
     item(s, rows, &n, max, SM_DAMAGE_MULTIPLIER, "Damage Multiplier",

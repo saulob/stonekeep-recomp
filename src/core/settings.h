@@ -36,6 +36,7 @@ inline constexpr char kSkipDialogue[] = "gameplay.skip_dialogue";
 inline constexpr char kVideoSubtitles[] = "gameplay.video_subtitles";
 inline constexpr char kLanguage[] = "gameplay.language";
 inline constexpr char kInfiniteHealth[] = "gameplay.infinite_health";
+inline constexpr char kInfiniteAllyHealth[] = "gameplay.infinite_ally_health";
 inline constexpr char kUnlockAllDoors[] = "gameplay.unlock_all_doors";
 inline constexpr char kUnarmedDamage[] = "gameplay.unarmed_damage";
 inline constexpr char kDamageMultiplier[] = "gameplay.damage_multiplier";

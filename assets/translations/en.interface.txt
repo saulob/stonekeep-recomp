@@ -140,6 +140,8 @@ Show Enemy Health	Show Enemy Health
 Shows the health of the enemies in reach as a bar. Display only: the game is not changed.	Shows the health of the enemies in reach as a bar. Display only: the game is not changed.
 Infinite Health	Infinite Health
 Prevents the player from losing health or dying from damage.	Prevents the player from losing health or dying from damage.
+Infinite Ally Health	Infinite Ally Health
+Prevents the companions in your party from losing health or dying from damage.	Prevents the companions in your party from losing health or dying from damage.
 Unlock All Doors	Unlock All Doors
 Allows locked doors to be opened without keys while preserving essential story events.	Allows locked doors to be opened without keys while preserving essential story events.
 Unarmed Damage	Unarmed Damage

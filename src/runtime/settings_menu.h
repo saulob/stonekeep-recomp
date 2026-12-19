@@ -38,6 +38,7 @@ typedef enum {
     SM_OBJECTIVE_TEXT,
     SM_SHOW_ENEMY_HEALTH,
     SM_INFINITE_HEALTH,
+    SM_INFINITE_ALLY_HEALTH,
     SM_UNLOCK_DOORS,
     SM_UNARMED_DAMAGE,
     SM_DAMAGE_MULTIPLIER,
@@ -52,7 +53,7 @@ typedef struct {
     int filter, integer, vivid, video;
     int fps_title, resolution_title, frame_counter, skip_dialogue, video_subtitles, original_fm;
     int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
-    int unlock_doors, show_enemy_health, unarmed_damage, no_clip;
+    int infinite_ally_health, unlock_doors, show_enemy_health, unarmed_damage, no_clip;
     int modern_inventory, item_highlight;
     int damage_multiplier; /* index of sk_damage_multipliers */
 } sm_values_t;

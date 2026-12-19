@@ -124,6 +124,17 @@
       "sos_host",
       "present",
       "launcher"
+    ],
+    "ally-health": [
+      "infinite_health",
+      "ally_flow",
+      "python-ally-health",
+      "core",
+      "present",
+      "launcher",
+      "l10n",
+      "save_editor",
+      "python-contracts"
     ]
   },
   "groups": [
@@ -589,6 +600,41 @@
       "lane": "d",
       "nominal": 2,
       "title": "infinite health"
+    },
+    {
+      "name": "ally_flow",
+      "kind": "ctest",
+      "tests": [
+        "ally_flow"
+      ],
+      "targets": [
+        "stonekeep_ally_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "Infinite Ally Health: the recompiled damage routine 0x4367A0 and the real override against the original executable's rows (real data)"
+    },
+    {
+      "name": "python-ally-health",
+      "kind": "python",
+      "modules": [
+        "test_ally_health"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 30,
+      "title": "Infinite Ally Health: the original damage routine under Unicorn, callers of 0x4367A0 and the case table (real data)"
     },
     {
       "name": "damage_multiplier",

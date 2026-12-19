@@ -823,6 +823,23 @@ if(STONEKEEP_BUILD_TESTS)
     set_source_files_properties("${STONEKEEP_MELEE_LIFTED}" PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME melee_flow COMMAND stonekeep_melee_flow_tests)
+
+    # The damage routine 0x4367A0 itself, with the real override, against the rows the original executable gives under Unicorn
+    # (tests/test_ally_health.py writes tests/ally_health_cases.txt; tests/ally_flow_tests.cpp checks them).
+    set(STONEKEEP_ALLY_LIFTED "${CMAKE_BINARY_DIR}/ally_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_ALLY_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_ALLY_LIFTED}" 4367A0
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_ally_flow_tests tests/ally_flow_tests.cpp src/runtime/infinite_health.c "${STONEKEEP_ALLY_LIFTED}")
+    target_include_directories(stonekeep_ally_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_compile_options(stonekeep_ally_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_ally_flow_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    set_source_files_properties("${STONEKEEP_ALLY_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME ally_flow COMMAND stonekeep_ally_flow_tests)
     endif()
 
     add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
