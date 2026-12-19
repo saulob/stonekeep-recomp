@@ -90,6 +90,14 @@ constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages
 constexpr char kVideoSubtitlesHelp[] = "Shows subtitles in the chosen language over the movies, where people speak.";
 constexpr char kOriginalFmHelp[] = "Classic Sound Blaster FM music synthesis.";
 constexpr char kShowEnemyHealthHelp[] = "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
+constexpr char kModernInventoryHelp[] =
+    "Shows the backpack as a grid of the items' own pictures with categories, search, sorting and drag and drop when the "
+    "inventory opens. Every move is made by the game's own inventory; C switches to the original screen.";
+constexpr char kItemHighlightHelp[] =
+    "Outlines the items on the floor that the party can see, marks the ones seen on the minimap and names the one under "
+    "the cursor. Holding the highlight key "
+    "shows them while it is off. Display only: the game is not changed.";
+constexpr char kHighlightKeyHelp[] = "Hold it to show Item Highlight while the option is off. The game still receives the key.";
 constexpr char kUnarmedDamageHelp[] =
     "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
 constexpr char kDamageMultiplierHelp[] =
@@ -108,8 +116,8 @@ constexpr char kWaypointRouteHelp[] =
     "Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.";
 constexpr char kObjectiveTextHelp[] = "Shows the current objective under the compass, hidden while a character speaks.";
 constexpr char kControllerHelp[] =
-    "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
-    "disconnected at any time.";
+    "Xbox, PlayStation and other controllers work without setup, at the same time as the keyboard and mouse, and can be "
+    "connected or disconnected at any time.";
 constexpr char kCursorSpeedHelp[] = "How fast the right stick moves the mouse cursor, in percent of the default speed.";
 constexpr char kStickDeadzoneHelp[] =
     "How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.";
@@ -361,6 +369,8 @@ void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
     ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
     ui.Toggle("Video Subtitles", kVideoSubtitlesHelp, keys::kVideoSubtitles, true, "Off", "On");
     ui.Toggle("Original FM (OPL3)", kOriginalFmHelp, keys::kOriginalFm, true, "Off", "On");
+    ui.Toggle("Modern Inventory", kModernInventoryHelp, keys::kModernInventory, true, "Off", "On");
+    ui.Toggle("Item Highlight", kItemHighlightHelp, keys::kItemHighlight, false, "Off", "On");
     ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
     ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
     ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");
@@ -423,6 +433,8 @@ void ControlsRows(trg::Ui& ui, const ControlsPageView& view) {
     }
     if (ui.Section("Keyboard & Mouse", true)) {
         ui.Help(kKeyboardHelp);
+        ui.Combo("Highlight items (hold)", kHighlightKeyHelp, keys::kHighlightKey, keys::kDefaultHighlightKey,
+                 Options(sk_highlight_keys, SK_COUNT_OF(sk_highlight_keys)));
         ui.EndRows();
     }
     if (ui.Section("Port hotkeys", true)) {

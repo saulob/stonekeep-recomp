@@ -781,7 +781,8 @@ static void on_button(const SDL_MouseButtonEvent* b) {
     const int down = b->down ? 1 : 0;
     pixel_point(b->x, b->y, &x, &y);
     if (menu_open()) {
-        const int event = !down ? -1 : b->button == SDL_BUTTON_LEFT ? PRESENT_POINTER_LEFT : b->button == SDL_BUTTON_RIGHT ? PRESENT_POINTER_RIGHT : -1;
+        const int event = b->button == SDL_BUTTON_LEFT    ? (down ? PRESENT_POINTER_LEFT : PRESENT_POINTER_LEFT_UP)
+                          : b->button == SDL_BUTTON_RIGHT && down ? PRESENT_POINTER_RIGHT : -1;
         if (event >= 0 && present_title.overlay_pointer) present_title.overlay_pointer(event, x, y);
         return;
     }

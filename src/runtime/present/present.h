@@ -56,7 +56,8 @@ int present_frame_enhanced(const present_frame* f);
 /* Hotkeys the title acts on (hotkeys.h). */
 enum { PRESENT_ACTION_MENU = 1, PRESENT_ACTION_FRAME_COUNTER, PRESENT_ACTION_SCENE_CAPTURE, PRESENT_ACTION_MAP };
 /* What overlay_pointer reports. */
-enum { PRESENT_POINTER_MOVE, PRESENT_POINTER_LEFT, PRESENT_POINTER_RIGHT, PRESENT_POINTER_WHEEL_UP, PRESENT_POINTER_WHEEL_DOWN };
+enum { PRESENT_POINTER_MOVE, PRESENT_POINTER_LEFT, PRESENT_POINTER_RIGHT, PRESENT_POINTER_WHEEL_UP, PRESENT_POINTER_WHEEL_DOWN,
+       PRESENT_POINTER_LEFT_UP };
 
 /* What the title tells the presenter. A hook left NULL is not called. */
 typedef struct {
@@ -108,13 +109,14 @@ int present_synthetic_keys(void);
 /* The pad's keys go through the presenter so the focus loss lets them go. */
 void present_key(int sc, int down);
 
-/* The pad: an Xbox controller (XInput; SDL's gamepads on Linux). The first one connected, and only while the window is in front: otherwise 0.
- * Sticks -1..1 with y down, triggers 0..1, buttons in XInput's bits. */
+/* The pad: XInput beside SDL's other gamepads on Windows, the one last used; SDL's gamepads on Linux, the first one connected.
+ * Only while the window is in front: otherwise 0. Sticks -1..1 with y down, triggers 0..1, buttons in XInput's bits by
+ * position (south is A), `family` (sk_pad_family_t) whose names they carry. */
 enum { PRESENT_PAD_UP = 1, PRESENT_PAD_DOWN = 2, PRESENT_PAD_LEFT = 4, PRESENT_PAD_RIGHT = 8,
        PRESENT_PAD_START = 0x10, PRESENT_PAD_BACK = 0x20, PRESENT_PAD_LSTICK = 0x40, PRESENT_PAD_RSTICK = 0x80,
        PRESENT_PAD_LB = 0x100, PRESENT_PAD_RB = 0x200, PRESENT_PAD_A = 0x1000, PRESENT_PAD_B = 0x2000,
        PRESENT_PAD_X = 0x4000, PRESENT_PAD_Y = 0x8000 };
-typedef struct { float lx, ly, rx, ry, lt, rt; unsigned buttons; } present_pad;
+typedef struct { float lx, ly, rx, ry, lt, rt; unsigned buttons; int family; } present_pad;
 int present_pad_read(present_pad* p);
 
 #ifndef _WIN32

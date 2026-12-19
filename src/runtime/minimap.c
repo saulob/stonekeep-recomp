@@ -266,6 +266,18 @@ minimap_cell_look_t minimap_cell_look(const nav_snapshot_t* s, int x, int y, int
     return reveal && nav_cell_open(*c) ? MM_CELL_UNEXPLORED : MM_CELL_HIDDEN;
 }
 
+int minimap_item_marker(const minimap_frame_t* f, const nav_snapshot_t* s, int x, int y, minimap_point_t* at, float* radius) {
+    const nav_cell_t* c = nav_cell(s, x, y);
+    float wx, wy;
+    if (!c || (c->flags & NAV_CELL_VOID)) return 0;
+    minimap_cell_centre(x, y, &wx, &wy);
+    minimap_to_screen(f, wx, wy, &at->x, &at->y);
+    minimap_point_t b = *at;
+    if (!minimap_clip_segment(f, MM_ROUTE_INSET, at, &b)) return 0;
+    *radius = f->scale * MM_ITEM_K > MM_ITEM_MIN_PX ? f->scale * MM_ITEM_K : MM_ITEM_MIN_PX;
+    return 1;
+}
+
 int minimap_cell_shown(const nav_snapshot_t* s, int x, int y, int reveal) {
     return minimap_cell_look(s, x, y, reveal) != MM_CELL_HIDDEN;
 }

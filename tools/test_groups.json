@@ -46,6 +46,13 @@
       "objectives",
       "gates"
     ],
+    "inventory": [
+      "inventory",
+      "present",
+      "exit_text",
+      "launcher",
+      "core"
+    ],
     "localization": [
       "l10n",
       "exit_text",
@@ -359,6 +366,19 @@
       "lane": "main",
       "nominal": 2,
       "title": "gate planner on a floor shaped like level02"
+    },
+    {
+      "name": "inventory",
+      "kind": "ctest",
+      "tests": [
+        "inventory"
+      ],
+      "targets": [
+        "stonekeep_inventory_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "modern inventory and Item Highlight over a guest of their own"
     },
     {
       "name": "sprite_code",

@@ -73,6 +73,9 @@ extern "C" {
 #include "noclip.h"
 #include "noclip_policy.h"
 #include "infinite_health.h"
+#include "inventory.h"
+#include "inventory_hook.h"
+#include "item_picture.h"
 #include "host_calls.h"
 #include "midi_out.h"
 #include "navigation.h"
@@ -139,6 +142,9 @@ int64_t g_qpc_hz = 0;
 int g_frame_counter = 0;
 std::atomic<bool> g_video_subtitles{true};
 std::atomic<bool> g_original_fm{true};
+std::atomic<bool> g_modern_inventory{true};
+std::atomic<bool> g_item_highlight{false};
+std::atomic<int> g_highlight_key{0}; // index of sk_highlight_keys
 bool g_fps_title = false, g_resolution_title = false;
 int g_effective_width = 0, g_effective_height = 0;
 double g_last_tick = 0.0;
@@ -159,6 +165,7 @@ ob_lang_t g_ob_lang = OB_LANG_EN;
 std::string g_edition_language = SK_L10N_ENGLISH;  // the release's own text
 std::string g_text_language = SK_L10N_ENGLISH;     // the text this session shows
 sk::VirtualFileTable g_text_files;                 // the files the game reads in another language
+std::string g_composed_book;                       // its BOOKINT.ENC, when the text language composed one
 ob_view_t g_ob_view{};    // the presenter thread's copy
 ob_aim_t g_ob_aim{};      // where the current objective leads on this floor
 const ob_goal_t& g_ob_goal = g_ob_aim.goal;
@@ -289,6 +296,8 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
     std::map<std::string, std::string> game_files;
     if (ok && sk::HasEmbeddedGameText(language)) ok = ComposeGameText(game_dir, language, &game_files, &game_result, &error);
     const size_t game_file_count = game_files.size();
+    const auto book = game_files.find(sk::kBookResource);
+    std::string composed_book = book != game_files.end() ? book->second : std::string();
     for (auto& [resource, bytes] : game_files) {
         sk::ComposedFile loose;
         loose.AddBytes(std::move(bytes));
@@ -314,6 +323,7 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
     if (result.kept) sk::Log().Warn("text: " + std::to_string(result.kept) + " entries keep the release's own text");
     for (const std::string& name : result.unencodable) sk::Log().Warn("text: entry " + name + " holds a character its font lacks");
     g_text_files = std::move(files);
+    g_composed_book = std::move(composed_book);
     dos32_virtual = &kTextFiles;
     g_save_roots.voices_index = "voiceshd." + language;
     return true;
@@ -506,6 +516,11 @@ void ArmSceneCapture() {
 nav_source_t g_nav_source; // the guest thread's
 std::mutex g_enemy_lock;
 eh_view_t g_enemy_view; // read by the guest thread at a retrace, copied by the presenter
+std::mutex g_highlight_lock;
+ih_view_t g_highlight_view{}; // Item Highlight's floor items, the same way
+ih_map_t g_highlight_map{};   // and the cells of the floor items the party has seen
+ih_seen_t g_items_seen;       // the guest thread's
+std::atomic<bool> g_highlight_read{false}; // the presenter wants them
 
 // dos32's flat guest memory (DOS32_MEM, 64 MB) below its host vectors; the first page is never the game's.
 constexpr uint32_t kGuestFirst = 0x1000, kGuestEnd = 0x04000000u - 0x10000u;
@@ -622,6 +637,22 @@ void LogObjective(ob_why_t why) {
     sk::Log().Info(line);
 }
 
+uint16_t GuestWord(uint32_t va);
+
+std::atomic<bool> g_lesson_notice{false};
+
+// A lesson whose screen never came ends with the floor it started on.
+void LessonOnRetrace() {
+    static int level = -1;
+    const int now = g_nav_source.snap.valid ? g_nav_source.snap.level : -1;
+    if (now != level && now != INV_LESSON_LEVEL) sk_inventory_lesson_reset();
+    level = now;
+    if (sk_inventory_lesson_over()) {
+        g_lesson_notice = true;
+        sk::Log().Info("inventory: the first lesson is over, Modern Inventory is available");
+    }
+}
+
 // The navigation snapshot and the objectives read the game's state here, between two of its frames. The Map & Objectives
 // panel and the objectives work whatever the HUD settings are, so this always runs.
 void NavigationOnRetrace() {
@@ -642,10 +673,40 @@ void NavigationOnRetrace() {
         std::lock_guard<std::mutex> lock(g_enemy_lock);
         g_enemy_view = enemies;
     }
+    {
+        static bool seen_ready = false;
+        if (!seen_ready) {
+            ih_seen_reset(&g_items_seen);
+            seen_ready = true;
+        }
+        ih_view_t items{};
+        ih_map_t map{};
+        items.hovered = -1;
+        const nav_snapshot_t& nav = g_nav_source.snap;
+        const bool wanted = g_highlight_read.load();
+        if ((nav.valid || wanted) && !sk_inventory_screen_active(nullptr)) {
+            const bool cursor = GuestWord(SK_CURSOR_INSTALLED_VA) && GuestWord(SK_CURSOR_ENABLED_VA) && !GuestWord(SK_CURSOR_LOCKED_VA);
+            ih_read(&memory, cursor ? GuestWord(SK_CURSOR_X_VA) : -1, cursor ? GuestWord(SK_CURSOR_Y_VA) : -1, &items);
+            if (nav.valid) ih_seen_note(&g_items_seen, nav.level, &items);
+            if (wanted && nav.valid) {
+                ih_map_read(&memory, &g_items_seen, nav.level, &map);
+                static int logged_markers = -1;
+                if (map.count != logged_markers) {
+                    logged_markers = map.count;
+                    sk::Log().Info("highlight: " + std::to_string(map.count) + " item markers on the minimap");
+                }
+            }
+            if (!wanted) items = ih_view_t{0, {}, -1};
+        }
+        std::lock_guard<std::mutex> lock(g_highlight_lock);
+        g_highlight_view = items;
+        g_highlight_map = map;
+    }
     const ob_files_t files{SavedFloorExists, nullptr, ReadSavedFloor, ReadCreatureMms};
     ob_why_t why = OB_WHY_PLAY;
     const uint32_t live = g_ob_source.live_serial;
     const bool changed = ob_source_update(&g_ob_source, &g_nav_source.snap, &memory, &files, &why) != 0;
+    LessonOnRetrace();
     if (!changed && live == g_ob_source.live_serial) return;
     ob_view_t view;
     ob_view_from(&g_ob_source, &view);
@@ -658,6 +719,8 @@ void LogDoor(const char* line) { sk::Log().Info(line); }
 void LogCombat(const char* line) { sk::Log().Info(line); }
 
 void LogNoClip(const char* line) { sk::Log().Info(line); }
+
+void LogInventory(const char* line) { sk::Log().Info(line); }
 
 std::string NoClipTotals() {
     const nc_stats_t n = nc_stats();
@@ -833,6 +896,9 @@ void LoadPresentSettings() {
     nc_set(SettingBool(keys::kNoClip, false) ? 1 : 0);
     sk_damage_multiplier_set(sk_damage_multiplier_parse(Setting(keys::kDamageMultiplier, keys::kDefaultDamageMultiplier).c_str()));
     sk_enemy_health_set(SettingBool(keys::kShowEnemyHealth, false) ? 1 : 0);
+    g_modern_inventory = SettingBool(keys::kModernInventory, true);
+    g_item_highlight = SettingBool(keys::kItemHighlight, false);
+    g_highlight_key = keys::ChoiceIndex(keys::kHighlightKeys, Setting(keys::kHighlightKey, keys::kDefaultHighlightKey), keys::kDefaultHighlightKey);
 
     sk_pad_config_defaults(&g_pad_config);
     g_pad_config.enabled = SettingBool(keys::kController, true) ? 1 : 0;
@@ -881,6 +947,8 @@ void StorePresentSettings() {
     SetSetting(keys::kNoClip, nc_enabled() ? "1" : "0");
     SetSetting(keys::kDamageMultiplier, std::to_string(sk_damage_multiplier()));
     SetSetting(keys::kShowEnemyHealth, sk_enemy_health_enabled() ? "1" : "0");
+    SetSetting(keys::kModernInventory, g_modern_inventory ? "1" : "0");
+    SetSetting(keys::kItemHighlight, g_item_highlight ? "1" : "0");
     SetSetting(keys::kController, g_pad_config.enabled ? "1" : "0");
     if (g_present.place_w > 0 && g_present.place_h > 0) {
         char place[64];
@@ -919,6 +987,8 @@ sm_values_t MenuValues() {
     v.show_enemy_health = sk_enemy_health_enabled();
     v.unarmed_damage = sk_unarmed_damage_enabled();
     v.no_clip = nc_enabled();
+    v.modern_inventory = g_modern_inventory;
+    v.item_highlight = g_item_highlight;
     v.damage_multiplier = keys::ChoiceIndex(keys::kDamageMultipliers, std::to_string(sk_damage_multiplier()), keys::kDefaultDamageMultiplier);
     return v;
 }
@@ -999,6 +1069,14 @@ void ApplyMenuValues(const sm_values_t& v) {
     if ((v.show_enemy_health != 0) != (sk_enemy_health_enabled() != 0)) {
         sk_enemy_health_set(v.show_enemy_health);
         sk::Log().Info(std::string("gameplay: Show Enemy Health ") + (v.show_enemy_health ? "on" : "off"));
+    }
+    if ((v.modern_inventory != 0) != g_modern_inventory) {
+        g_modern_inventory = v.modern_inventory != 0;
+        sk::Log().Info(std::string("gameplay: Modern Inventory ") + (g_modern_inventory ? "on" : "off"));
+    }
+    if ((v.item_highlight != 0) != g_item_highlight) {
+        g_item_highlight = v.item_highlight != 0;
+        sk::Log().Info(std::string("gameplay: Item Highlight ") + (g_item_highlight ? "on" : "off"));
     }
     present_relayout();
     StorePresentSettings();
@@ -1390,12 +1468,19 @@ void MovieSkipTick() {
 
 sk_skip_button_t g_skip_key{}, g_skip_pad{};
 
+void HighlightKey(int scancode, int down);
+void NoteKeyboard();
+bool InventoryGameKey(int scancode, int down);
+
 void GameKey(int scancode, int down) {
     if (down) {
         char text[32];
         std::snprintf(text, sizeof text, "key 0x%X", static_cast<unsigned>(scancode));
         LogMovieInput(text);
     }
+    if (down) NoteKeyboard();
+    if (InventoryGameKey(scancode, down)) return;
+    HighlightKey(scancode, down);
     if (scancode == SK_SC_SPACE && SkipButton(g_skip_key, down != 0, SK_SKIP_KEYBOARD)) return;
     dos32_key(scancode, down);
     // The speech loop sleeps between its ticks; a key it reads (Space, Enter) must not wait for the mixer.
@@ -1403,6 +1488,7 @@ void GameKey(int scancode, int down) {
 }
 
 void GameMouse(int x, int y, int buttons) {
+    if (buttons & ~g_mouse_buttons) NoteKeyboard();
     if (buttons & ~g_mouse_buttons) LogMovieInput("mouse button " + std::to_string(buttons & ~g_mouse_buttons));
     g_mouse_buttons = buttons;
     dos32_mouse(x + g_view.x, y + g_view.y, buttons);
@@ -1426,6 +1512,522 @@ void LogHealth() {
     }
 }
 
+// ---- Modern Inventory and Item Highlight. The panel lives on the presenter's thread; the original inventory screen keeps
+// running on the game thread and makes every change itself (inventory_hook.h).
+
+std::unordered_map<std::string, std::string> g_item_names; // lowercase OBJTYPE code -> the book's item text, UTF-8
+bool g_item_names_loaded = false;
+
+std::string BookItemText(const std::vector<std::string>& pieces) {
+    std::string text;
+    for (const std::string& piece : pieces) text += piece;
+    std::string out;
+    int depth = 0;
+    for (char c : text) {
+        if (c == '[') ++depth;
+        else if (c == ']' && depth > 0) --depth;
+        else if (!depth) out += c;
+    }
+    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
+    while (!out.empty() && out.front() == ' ') out.erase(out.begin());
+    return out;
+}
+
+// A resource as the game finds it: a loose file in PATCH first, else group 24 of the CD or the install.
+bool ReadGameResource(const std::string& name, std::string* bytes, std::string* error) {
+    std::error_code ec;
+    const std::filesystem::path patch = sk::ResolveNoCase(g_save_roots.game, "PATCH/" + name);
+    if (std::filesystem::is_regular_file(patch, ec)) {
+        std::ifstream file(patch, std::ios::binary);
+        bytes->assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+        if (!bytes->empty()) return true;
+    }
+    for (const char* relative : {"CD/DATA/GROUP24", "DATA/GROUP24"}) {
+        const std::filesystem::path group = sk::ResolveNoCase(g_save_roots.game, relative);
+        if (std::filesystem::is_regular_file(group, ec) && sk::ReadGroupResource(group, name, bytes, nullptr, error)) return true;
+    }
+    return false;
+}
+
+bool ReadBook(std::string* bytes, std::string* error) {
+    if (!g_composed_book.empty()) {
+        *bytes = g_composed_book;
+        return true;
+    }
+    return ReadGameResource(sk::kBookResource, bytes, error);
+}
+
+// Each type's picture as the game's own inventory draws it, from the player's install; read when first shown.
+std::array<op_picture_t, INV_TYPES> g_item_pictures{};
+std::array<std::vector<uint16_t>, INV_TYPES> g_item_texels;
+std::array<bool, INV_TYPES> g_item_picture_tried{};
+uint32_t g_inventory_palette[256];
+bool g_inventory_palette_ok = false;
+
+void LoadItemPicture(const inv_thing_t& t) {
+    if (t.type < 0 || t.type >= INV_TYPES || g_item_picture_tried[static_cast<size_t>(t.type)]) return;
+    g_item_picture_tried[static_cast<size_t>(t.type)] = true;
+    std::string name(t.code), bytes, error;
+    if (name.empty() || t.picture < 0) return;
+    for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    name += ".POJ";
+    std::vector<uint16_t>& texels = g_item_texels[static_cast<size_t>(t.type)];
+    texels.assign(static_cast<size_t>(SK_PICTURE_MAX_SIDE) * SK_PICTURE_MAX_SIDE, 0);
+    int w = 0, h = 0;
+    if (!ReadGameResource(name, &bytes, &error) ||
+        !sk_poj_picture(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), t.picture, &w, &h, texels.data(), texels.size())) {
+        texels.clear();
+        if (g_detailed_log) sk::Log().Info("inventory: no picture for " + name + " frame " + std::to_string(t.picture));
+        return;
+    }
+    texels.resize(static_cast<size_t>(w) * h);
+    texels.shrink_to_fit();
+    g_item_pictures[static_cast<size_t>(t.type)] = op_picture_t{w, h, texels.data()};
+}
+
+void LoadInventoryPictures(const inv_snapshot_t& s) {
+    if (!s.valid) return;
+    for (int i = 0; i < s.count; ++i) LoadItemPicture(s.entry[i].thing);
+    if (s.hand.item >= 0) LoadItemPicture(s.hand);
+    for (int m = 0; m < INV_MEMBERS; ++m)
+        for (int k = 0; s.member[m].present && k < INV_SLOTS; ++k)
+            if (s.member[m].slot[k].item >= 0) LoadItemPicture(s.member[m].slot[k]);
+    static uint8_t indices[GS_PIXELS];
+    g_inventory_palette_ok = dos32_frame_indexed(indices, GS_W, GS_H, g_inventory_palette) != 0;
+}
+
+// The item names the game's own book gives (item_<code> { "A dwarf sword." }), in the text language it shows.
+void LoadItemNames() {
+    if (g_item_names_loaded) return;
+    g_item_names_loaded = true;
+    std::string bytes, error;
+    std::vector<sk::BookRecord> raw, text;
+    if (!ReadBook(&bytes, &error) || !sk::ParseBookScript(sk::BookCipher(bytes), &raw, &error)) {
+        sk::Log().Warn("inventory: no item names (" + (error.empty() ? std::string("no book text") : error) + "); codes are shown");
+        return;
+    }
+    const bool utf8 = sk::HasBookEncoding(g_text_language) && sk::BookToUtf8(g_text_language, raw, &text, &error);
+    for (const sk::BookRecord& r : utf8 ? text : raw) {
+        if (r.label.size() <= 5 || r.label.compare(0, 5, "item_") != 0) continue;
+        std::string name = BookItemText(r.pieces);
+        if (!utf8 && std::any_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) continue;
+        std::string code = r.label.substr(5);
+        for (char& c : code) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (!name.empty()) g_item_names[code] = name;
+    }
+    sk::Log().Info("inventory: " + std::to_string(g_item_names.size()) + " item names from the book (" + g_text_language + ")");
+}
+
+const char* ItemName(void*, int, const char* code) {
+    std::string key(code ? code : "");
+    for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const auto found = g_item_names.find(key);
+    return found != g_item_names.end() ? found->second.c_str() : code;
+}
+
+inv_ui_t g_inv_ui{};
+inv_snapshot_t g_inv_snap{};
+int g_inv_order[INV_MAX];
+int g_inv_shown = 0;
+uint32_t g_inv_visit = 0, g_inv_hidden_visit = 0;
+sk_input_device_t g_input_device{}; // whose keys or buttons the prompts name
+int g_pad_family = SK_PAD_FAMILY_XBOX;
+bool g_pad_sending = false; // the controller's keys and mouse buttons on their way to the game
+inv_switch_t g_inv_switch{};
+inv_notice_t g_inv_notice{};
+inv_offer_t g_inv_offers[INV_OFFERS_MAX];
+std::string g_inv_status;
+uint32_t g_inv_status_until = 0;
+std::atomic<int> g_highlight_keys{0}; // bits of the highlight key's sides held
+std::atomic<bool> g_highlight_pad{false};
+
+bool InventoryEngaged() { return g_inv_ui.open != 0; }
+
+bool InventoryLayout(inv_layout_t* l) {
+    const present_effective e = present_get_effective();
+    return e.area_w > 0 && e.area_h > 0 &&
+           inv_layout(static_cast<float>(e.area_x), static_cast<float>(e.area_y), static_cast<float>(e.area_w),
+                      static_cast<float>(e.area_h), static_cast<float>(present_dpi()) / 96.0f, l);
+}
+
+void InventoryStatus(const char* english) {
+    g_inv_status = sk::Tr(english);
+    g_inv_status_until = TickMs() + 2500;
+}
+
+// The panel is up while the original screen is, Modern Inventory is on, and the player has not asked for the classic screen;
+// never over the campaign's own lesson on the inventory or a message of the game.
+void InventoryUpdate() {
+    uint32_t visit = 0;
+    const bool active = sk_inventory_screen_active(&visit) != 0;
+    inv_layout_t layout;
+    const bool want = active && g_modern_inventory && !g_present.gdi && visit != g_inv_hidden_visit && !sk_inventory_lesson_screen() &&
+                      !sk_message_up() && InventoryLayout(&layout);
+    if (want && !g_inv_ui.open) {
+        LoadItemNames();
+        present_release_input();
+        inv_ui_open(&g_inv_ui);
+        g_inv_visit = visit;
+        g_inv_status.clear();
+        sk::Log().Info("inventory: Modern Inventory open");
+    } else if (!want && g_inv_ui.open) {
+        inv_ui_close(&g_inv_ui);
+        sk::Log().Info(active ? "inventory: classic screen" : "inventory: closed");
+    }
+    sk_inventory_engage(want ? 1 : 0);
+    if (!g_inv_ui.open) return;
+    if (!sk_inventory_acquire(&g_inv_snap)) g_inv_snap.valid = 0;
+    inv_filter_t filter{};
+    inv_ui_filter(&g_inv_ui, &filter);
+    g_inv_shown = g_inv_snap.valid ? inv_view_build(&g_inv_snap, &filter, ItemName, nullptr, g_inv_order, INV_MAX) : 0;
+    inv_ui_clamp(&g_inv_ui, g_inv_shown);
+    inv_ui_sync(&g_inv_ui, &g_inv_snap);
+    const int entry = g_inv_shown > 0 && g_inv_ui.slot < 0 ? g_inv_order[std::clamp(g_inv_ui.cursor, 0, g_inv_shown - 1)] : -1;
+    g_inv_ui.holding = g_inv_snap.valid && inv_hand_holding(&g_inv_snap);
+    inv_ui_actions(&g_inv_ui, inv_offers(&g_inv_snap, entry, g_inv_ui.member, g_inv_ui.slot, g_inv_offers), entry >= 0);
+    static const char* const kResults[] = {nullptr, nullptr, "The game refused that.",
+                                           "A spell is ready: cast it or put it away first.",
+                                           "The item went to the backpack.", "The exchange could not be finished."};
+    const int result = sk_inventory_result();
+    if (result > 0 && result < static_cast<int>(sizeof kResults / sizeof kResults[0]) && kResults[result]) InventoryStatus(kResults[result]);
+}
+
+// Why a thing cannot go into the slot, as the game's own hand and worn rules decide.
+const char* SlotRefusal(const inv_snapshot_t& s, int member, int slot, const inv_thing_t& t) {
+    if (s.spell_ready) return "A spell is ready: cast it or put it away first.";
+    if (!s.doll) return "The character view is not available now.";
+    if (slot < INV_SLOT_WORN0 && inv_can_hold(&s, member, &t) && inv_needs_both_hands(&s, member, slot, &t)) return "Two-handed: free the other hand first.";
+    return "That item does not go there.";
+}
+
+int SlotFor(const inv_thing_t& t, int slot) { return slot >= INV_SLOT_WORN0 && inv_wear_slot(t.cls) >= 0 ? inv_wear_slot(t.cls) : slot; }
+
+bool InventoryOffer(const inv_snapshot_t& s, int index, inv_queue_t* q, const char** refused) {
+    if (index < 0 || index >= g_inv_ui.offers) return false;
+    if (s.spell_ready) *refused = "A spell is ready: cast it or put it away first.";
+    else if (!s.doll) *refused = "The character view is not available now.";
+    const inv_offer_t& o = g_inv_offers[index];
+    if (o.kind == INV_OP_EQUIP && inv_hand_holding(&s)) {
+        if (s.selected != o.member) *refused = "Show that character first: put the item away and pick their name.";
+        return inv_queue_equip_held(q, &s, o.member, o.slot) != 0;
+    }
+    if (inv_hand_holding(&s)) *refused = "Put the item in hand away first.";
+    const int entry = g_inv_shown > 0 ? g_inv_order[std::clamp(g_inv_ui.cursor, 0, g_inv_shown - 1)] : -1;
+    switch (o.kind) {
+    case INV_OP_EQUIP: return inv_queue_equip(q, &s, entry, o.member, o.slot) != 0;
+    case INV_OP_USE: return inv_queue_use(q, &s, entry, o.member) != 0;
+    case INV_OP_UNEQUIP: return inv_queue_unequip(q, &s, o.member, o.slot) != 0;
+    case INV_OP_GIVE: return inv_queue_give(q, &s, o.member, o.slot, o.to_member) != 0;
+    default: return false;
+    }
+}
+
+void InventoryCommand(const inv_command_t& c) {
+    const inv_snapshot_t& s = g_inv_snap;
+    inv_queue_t q{};
+    if (c.cmd == INV_CMD_NONE) return;
+    if (sk_inventory_busy() && c.cmd != INV_CMD_CLOSE) {
+        InventoryStatus("Wait: the last move is still being made.");
+        return;
+    }
+    bool ok = false;
+    const char* refused = "The game does not allow that now.";
+    switch (c.cmd) {
+    case INV_CMD_PRIMARY:
+        ok = inv_hand_holding(&s) ? inv_queue_store(&q, &s, c.entry) : inv_queue_take(&q, &s, c.entry);
+        if (!ok && !inv_hand_holding(&s) && c.entry < 0) refused = "Select an item first.";
+        break;
+    case INV_CMD_STORE_END:
+        ok = inv_queue_store(&q, &s, -1);
+        if (!ok) refused = "Nothing is in hand.";
+        break;
+    case INV_CMD_DROP: ok = inv_queue_drop(&q, &s, inv_hand_holding(&s) ? -1 : c.entry); break;
+    case INV_CMD_MOVE:
+        ok = inv_queue_move(&q, &s, c.entry, c.target);
+        if (!ok && inv_hand_holding(&s)) refused = "Put the item in hand away first.";
+        break;
+    case INV_CMD_CLOSE: ok = inv_queue_close(&q) != 0; break;
+    case INV_CMD_OFFER: ok = InventoryOffer(s, c.entry, &q, &refused); break;
+    case INV_CMD_EQUIP_TO:
+    case INV_CMD_EQUIP_HELD: {
+        const bool held = c.cmd == INV_CMD_EQUIP_HELD;
+        const int member = c.target / INV_SLOTS;
+        if (c.target < 0 || member >= INV_MEMBERS || !s.valid || (!held && (c.entry < 0 || c.entry >= s.count))) break;
+        const inv_thing_t& t = held ? s.hand : s.entry[c.entry].thing;
+        const int slot = SlotFor(t, c.target % INV_SLOTS);
+        if (held && s.selected != member) refused = "Show that character first: put the item away and pick their name.";
+        else refused = !held && inv_hand_holding(&s) ? "Put the item in hand away first." : SlotRefusal(s, member, slot, t);
+        ok = held ? inv_queue_equip_held(&q, &s, member, slot) != 0 : inv_queue_equip(&q, &s, c.entry, member, slot) != 0;
+        break;
+    }
+    default: return;
+    }
+    if (!ok) {
+        InventoryStatus(refused);
+        if (g_detailed_log) sk::Log().Info("inventory: command " + std::to_string(c.cmd) + " refused");
+        return;
+    }
+    g_inv_status.clear();
+    sk_inventory_submit(&q);
+}
+
+void InventoryResult(int result, const inv_command_t& c) {
+    if (result & INV_UI_HIDE) {
+        if (sk_inventory_busy()) {
+            InventoryStatus("Wait: the last move is still being made.");
+            return;
+        }
+        g_inv_hidden_visit = g_inv_visit;
+        InventoryUpdate();
+        return;
+    }
+    if (result & INV_UI_COMMAND) InventoryCommand(c);
+    if (result & (INV_UI_CHANGED | INV_UI_COMMAND)) InventoryUpdate();
+}
+
+void InventoryKey(unsigned vk, int down, int repeat) {
+    inv_command_t c{};
+    if ((vk & 0xFFu) == 'C' && !inv_switch_key(&g_inv_switch, down, repeat) && !g_inv_ui.searching) return;
+    InventoryResult(inv_ui_key(&g_inv_ui, g_inv_shown, g_inv_order, vk, down, repeat, &c), c);
+}
+
+// C on the classic screen the player asked for goes back to the modern one; the classic screen has no use for the key.
+bool InventoryGameKey(int scancode, int down) {
+    constexpr int kScanC = 0x2E;
+    uint32_t visit = 0;
+    if (scancode != kScanC) return false;
+    const bool classic = sk_inventory_screen_active(&visit) && visit == g_inv_hidden_visit && g_modern_inventory && !sk_inventory_lesson_screen() &&
+                         !sk_message_up();
+    const bool press = inv_switch_key(&g_inv_switch, down, 0) != 0;
+    if (!classic) return false;
+    if (press) g_inv_hidden_visit = 0;
+    return true;
+}
+
+void InventoryPointer(int event, float x, float y) {
+    static const struct {
+        int present, inventory;
+    } kEvents[] = {{PRESENT_POINTER_MOVE, INV_POINTER_MOVE},         {PRESENT_POINTER_LEFT, INV_POINTER_PRESS},
+                   {PRESENT_POINTER_LEFT_UP, INV_POINTER_RELEASE},   {PRESENT_POINTER_WHEEL_UP, INV_POINTER_WHEEL_UP},
+                   {PRESENT_POINTER_WHEEL_DOWN, INV_POINTER_WHEEL_DOWN}};
+    for (const auto& e : kEvents) {
+        if (e.present != event) continue;
+        inv_command_t c{};
+        InventoryResult(inv_ui_pointer(&g_inv_ui, op_inventory_hits(), g_inv_shown, g_inv_order, e.inventory, x, y, &c), c);
+        return;
+    }
+}
+
+// The pad on the panel: the d-pad or the left stick move (repeating while held), the rest acts once per press.
+void PadInventory(const present_pad& pad, double seconds) {
+    static double held_for = 0.0;
+    unsigned held = pad.buttons;
+    if (pad.ly < -0.6f) held |= PRESENT_PAD_UP;
+    if (pad.ly > 0.6f) held |= PRESENT_PAD_DOWN;
+    if (pad.lx < -0.6f) held |= PRESENT_PAD_LEFT;
+    if (pad.lx > 0.6f) held |= PRESENT_PAD_RIGHT;
+    unsigned pressed = held & ~g_pad_menu_buttons;
+    g_pad_menu_buttons = held;
+    const unsigned moves = held & (PRESENT_PAD_UP | PRESENT_PAD_DOWN | PRESENT_PAD_LEFT | PRESENT_PAD_RIGHT);
+    if (!moves || (pressed & moves)) {
+        held_for = 0.0;
+    } else if ((held_for += seconds) >= 0.4) {
+        held_for -= 0.09;
+        pressed |= moves;
+    }
+    if (!pressed) return;
+    inv_command_t c{};
+    InventoryResult(inv_ui_pad(&g_inv_ui, g_inv_shown, g_inv_order, pressed, &c), c);
+}
+
+const char* const kCategoryNames[INV_CAT_COUNT] = {"All", "Weapons", "Armor", "Consumables", "Keys", "Magic", "Misc."};
+const char* const kSortNames[INV_SORT_COUNT] = {"Sort: Category", "Sort: Name", "Sort: Original"};
+const char* const kSlotNames[INV_SLOTS] = {"Hand 1", "Hand 2", "Head", "Neck", "Torso", "Legs"};
+
+struct InventoryTexts {
+    std::string members[INV_MEMBERS];
+    std::string offers[INV_OFFERS_MAX];
+    std::string classic;
+};
+
+std::string MemberName(int member) { return std::string(sk::Tr("Character")) + " " + std::to_string(member + 1); }
+
+void BuildParty(op_inventory_t& v, InventoryTexts& texts) {
+    const inv_snapshot_t& s = g_inv_snap;
+    for (int k = 0; k < INV_SLOTS; ++k) v.slot_names[k] = sk::Tr(kSlotNames[k]);
+    for (int m = 0; m < INV_MEMBERS; ++m) {
+        if (!s.valid || !s.member[m].present) continue;
+        texts.members[m] = MemberName(m);
+        v.members[m] = texts.members[m].c_str();
+        for (int k = 0; k < INV_SLOTS; ++k) {
+            const inv_thing_t& t = s.member[m].slot[k];
+            if (t.item >= 0) v.equipped[m][k] = ItemName(nullptr, t.type, t.code);
+        }
+    }
+    v.offers = g_inv_ui.offers;
+    for (int i = 0; i < v.offers; ++i) {
+        const inv_offer_t& o = g_inv_offers[i];
+        std::string& text = texts.offers[i];
+        switch (o.kind) {
+        case INV_OP_EQUIP:
+            text = o.slot == INV_SLOT_HAND0   ? sk::Tr("Hold in hand 1")
+                   : o.slot == INV_SLOT_HAND1 ? sk::Tr("Hold in hand 2")
+                                              : sk::Tr("Wear");
+            break;
+        case INV_OP_USE: text = sk::Tr("Use"); break;
+        case INV_OP_UNEQUIP: text = sk::Tr("Put in the backpack"); break;
+        case INV_OP_GIVE: text = std::string(sk::Tr("Give to")) + " " + MemberName(o.to_member); break;
+        default: break;
+        }
+        if (!g_input_device.pad) text = std::to_string(i + 1) + "  " + text;
+        v.offer[i] = text.c_str();
+    }
+    v.can_offer = s.valid && s.consistent && s.doll && !s.spell_ready && !sk_inventory_busy() &&
+                  (inv_hand_free(&s) || (g_inv_ui.slot < 0 && inv_hand_holding(&s)));
+}
+
+// A button's text with its key while the keyboard is in use; the footer names the controller's buttons.
+std::string WithKey(const char* english, const char* key) {
+    std::string text = sk::Tr(english);
+    if (!g_input_device.pad && key) text += std::string(" (") + key + ")";
+    return text;
+}
+
+void BuildPrompts(op_inventory_t& v) {
+    inv_prompt_t list[INV_PROMPTS_MAX];
+    v.prompts = inv_prompts(&g_inv_ui, g_input_device.pad, list);
+    const auto name = [](int control) { return control == INV_PAD_DPAD ? "D-pad" : sk_pad_button_name(g_pad_family, control); };
+    for (int i = 0; i < v.prompts; ++i) {
+        const inv_prompt_t& p = list[i];
+        std::string key = sk::Tr(p.key ? p.key : name(p.control));
+        if (!p.key && p.control2) key += std::string("/") + sk::Tr(name(p.control2));
+        std::snprintf(v.prompt[i].key, sizeof v.prompt[i].key, "%s", key.c_str());
+        v.prompt[i].action = sk::Tr(p.action);
+    }
+}
+
+bool BuildInventory(op_inventory_t& v, std::vector<const char*>& names, std::string& search, std::string& hand,
+                    InventoryTexts& texts) {
+    if (!g_inv_ui.open || !InventoryLayout(&v.layout)) return false;
+    g_inv_ui.columns = v.layout.columns;
+    g_inv_ui.rows = v.layout.rows;
+    inv_ui_clamp(&g_inv_ui, g_inv_shown);
+    const inv_snapshot_t& s = g_inv_snap;
+    names.assign(static_cast<size_t>(std::max(s.valid ? s.count : 0, 1)), nullptr);
+    for (int i = 0; s.valid && i < s.count; ++i) names[static_cast<size_t>(i)] = ItemName(nullptr, s.entry[i].thing.type, s.entry[i].thing.code);
+    v.snap = &s;
+    v.ui = &g_inv_ui;
+    v.order = g_inv_order;
+    v.shown = g_inv_shown;
+    v.names = names.data();
+    v.title = sk::Tr("Inventory");
+    for (int i = 0; i < INV_CAT_COUNT; ++i) v.tabs[i] = sk::Tr(kCategoryNames[i]);
+    search = g_inv_ui.searching ? std::string(g_inv_ui.search) + "_" :
+             g_inv_ui.search[0] ? std::string(g_inv_ui.search) : WithKey("Search", "F");
+    v.search = search.c_str();
+    v.sort = sk::Tr(kSortNames[std::clamp(g_inv_ui.sort, 0, INV_SORT_COUNT - 1)]);
+    texts.classic = WithKey("Classic screen", "C");
+    v.classic = texts.classic.c_str();
+    const bool holding = inv_hand_holding(&s) != 0, empty_hand = inv_hand_free(&s) != 0;
+    const int selected = g_inv_shown > 0 ? g_inv_order[std::clamp(g_inv_ui.cursor, 0, g_inv_shown - 1)] : -1;
+    const bool usable = s.valid && s.consistent && !sk_inventory_busy();
+    v.primary = sk::Tr(holding ? "Put here" : "Take");
+    v.store_end = sk::Tr("Put at the end");
+    v.drop = sk::Tr("Drop");
+    v.can_primary = usable && (holding || (empty_hand && selected >= 0));
+    v.can_store_end = usable && holding;
+    v.can_drop = usable && (holding || (empty_hand && selected >= 0));
+    hand = std::string(sk::Tr("Cursor item:")) + "\n" + (holding ? ItemName(nullptr, s.hand.type, s.hand.code) : sk::Tr("none"));
+    v.hand = hand.c_str();
+    v.empty = sk::Tr(s.valid ? "No item matches." : "Reading the inventory...");
+    BuildPrompts(v);
+    BuildParty(v, texts);
+    LoadInventoryPictures(s);
+    v.pictures = g_item_pictures.data();
+    v.palette = g_inventory_palette_ok ? g_inventory_palette : nullptr;
+    v.chosen = sk::Tr("(selected)");
+    v.status = g_inv_status.empty() || static_cast<int>(g_inv_status_until - TickMs()) <= 0 ? nullptr : g_inv_status.c_str();
+    const int member = g_inv_ui.member, slot = g_inv_ui.slot;
+    if (s.valid && member >= 0 && member < INV_MEMBERS && slot >= 0 && slot < INV_SLOTS && s.member[member].slot[slot].item >= 0) {
+        const inv_thing_t& t = s.member[member].slot[slot];
+        std::snprintf(v.detail_title, sizeof v.detail_title, "%s", ItemName(nullptr, t.type, t.code));
+        std::snprintf(v.detail, sizeof v.detail, "%s %s, %s\n%s %s", sk::Tr("Equipped:"), MemberName(member).c_str(), sk::Tr(kSlotNames[slot]),
+                      sk::Tr("Category:"), sk::Tr(kCategoryNames[std::clamp(t.category, 0, INV_CAT_COUNT - 1)]));
+    } else if (selected >= 0) {
+        const inv_entry_t& e = s.entry[selected];
+        std::snprintf(v.detail_title, sizeof v.detail_title, "%s", names[static_cast<size_t>(selected)]);
+        std::string detail = std::string(sk::Tr("Category:")) + " " + sk::Tr(kCategoryNames[std::clamp(e.thing.category, 0, INV_CAT_COUNT - 1)]);
+        if (e.count > 1) detail += "\n" + std::string(sk::Tr("Quantity:")) + " " + std::to_string(e.count);
+        const int slot_bits = e.thing.cls & (INV_CLASS_WORN | INV_CLASS_WEAPON | INV_CLASS_MISSILE);
+        std::string equipped;
+        for (int m = 0; slot_bits && m < INV_MEMBERS; ++m) {
+            if (!s.member[m].present) continue;
+            for (int k = 0; k < INV_SLOTS; ++k) {
+                const inv_thing_t& t = s.member[m].slot[k];
+                if (t.item < 0 || !(t.cls & slot_bits)) continue;
+                char line[160];
+                std::snprintf(line, sizeof line, "\n%s %d: %s", sk::Tr("Character"), m + 1, ItemName(nullptr, t.type, t.code));
+                equipped += line;
+            }
+        }
+        if (!equipped.empty()) detail += "\n\n" + std::string(sk::Tr("Equipped now:")) + equipped;
+        std::snprintf(v.detail, sizeof v.detail, "%s", detail.c_str());
+    }
+    return true;
+}
+
+// Item Highlight while the option is on or its key or button is held.
+bool HighlightWanted() { return g_item_highlight || g_highlight_keys.load() != 0 || g_highlight_pad.load(); }
+
+void HighlightKey(int scancode, int down) {
+    static const int kScancodes[][2] = {{0x38, 0xE038}, {0x1D, 0xE01D}, {0x2A, 0x36}};
+    const int choice = g_highlight_key;
+    if (choice < 0 || choice >= 3) return;
+    for (int side = 0; side < 2; ++side)
+        if (scancode == kScancodes[choice][side]) {
+            if (down) g_highlight_keys.fetch_or(1 << side);
+            else g_highlight_keys.fetch_and(~(1 << side));
+        }
+}
+
+// The outline comes from the newest recorded frame: which sprite drew each pixel, in either renderer.
+void HighlightHud(op_hud_t& hud) {
+    static ih_map_t map;
+    static gs_frame frame;
+    static io_scene_t scene;
+    static io_outline_t outline;
+    static bool have_scene = false;
+    static unsigned unmatched_logged = 0;
+    static int last_unmatched = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_highlight_lock);
+        hud.items = g_highlight_view;
+        map = g_highlight_map;
+    }
+    hud.highlight = 1;
+    hud.map_items = &map;
+    if (!hud.items.count) return;
+    LoadItemNames();
+    if (gs_acquire(&frame, have_scene ? scene.serial : 0)) {
+        io_scene_from(&frame, &scene);
+        gs_release(&frame);
+        have_scene = true;
+    }
+    if (!have_scene) return;
+    io_outline(&scene, &hud.items, &outline);
+    hud.outline = &outline;
+    if (g_detailed_log && outline.unmatched != last_unmatched && unmatched_logged < 16) {
+        ++unmatched_logged;
+        sk::Log().Info("highlight: " + std::to_string(outline.unmatched) + " of " + std::to_string(hud.items.count) +
+                       " floor items have no sprite in the recorded frame; no outline is drawn for them");
+    }
+    last_unmatched = outline.unmatched;
+    if (hud.items.hovered >= 0) {
+        const ih_item_t& it = hud.items.item[hud.items.hovered];
+        std::snprintf(hud.item_name, sizeof hud.item_name, "%s", ItemName(nullptr, it.type, it.code));
+    }
+}
+
 // ---- the Map & Objectives panel: opened over dungeon gameplay whatever the HUD settings are; while open, keys, clicks and
 // buttons are its
 
@@ -1436,7 +2038,7 @@ void CloseMap(const char* why) {
 }
 
 bool OpenMap(const char* via) {
-    if (g_map.open || g_menu.open || g_present.gdi || !g_map_allowed || !g_nav_view.valid) return false;
+    if (g_map.open || g_menu.open || InventoryEngaged() || g_present.gdi || !g_map_allowed || !g_nav_view.valid) return false;
     present_release_input();
     wp_map_open(&g_map, &g_nav_view);
     sk::Log().Info(std::string("map: open (") + via + "), level " + std::to_string(g_nav_view.level) + ", party at " +
@@ -1518,17 +2120,45 @@ bool PadMenuChord(bool live, const present_pad& pad) {
     return true;
 }
 
+// The last device used, for the prompts; a controller unplugged leaves the keyboard's.
+void NoteController(bool live, const present_pad& pad) {
+    if (!live) {
+        if (g_input_device.pad) sk_input_keyboard(&g_input_device);
+        g_input_device.buttons = 0;
+        return;
+    }
+    const int family = g_pad_family;
+    g_pad_family = pad.family;
+    const sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, pad.buttons, 0};
+    const bool changed = g_pad_config.enabled && sk_input_pad(&g_input_device, &in, &g_pad_config);
+    if (changed || (g_input_device.pad && family != g_pad_family))
+        sk::Log().Info(std::string("input: prompts for the controller (") + sk_pad_family_name(g_pad_family) + ")");
+}
+
+struct PadSending {
+    PadSending() { g_pad_sending = true; }
+    ~PadSending() { g_pad_sending = false; }
+};
+
+void NoteKeyboard() {
+    if (!g_pad_sending && sk_input_keyboard(&g_input_device)) sk::Log().Info("input: prompts for the keyboard and mouse");
+}
+
 void PadTick(double seconds) {
     present_pad pad;
     const bool live = present_pad_read(&pad) != 0;
+    NoteController(live, pad);
     if (PadMenuChord(live, pad)) return;
-    if (g_menu.open || g_map.open) {
+    const PadSending sending;
+    if (g_menu.open || g_map.open || InventoryEngaged()) {
         sk_pad_output_t out;
         sk_pad_update(&g_pad, &g_pad_config, nullptr, 0.0, g_view.w, &out); // the game's pad keys let go
         for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
         present_pad_buttons(0);
+        g_highlight_pad = false;
         if (live && g_menu.open) PadMenu(pad);
-        else if (live && g_pad_config.enabled) PadMap(pad, seconds);
+        else if (live && g_pad_config.enabled && g_map.open) PadMap(pad, seconds);
+        else if (live && g_pad_config.enabled) PadInventory(pad, seconds);
         g_pad_held_from_menu = live ? pad.buttons : 0;
         SkipButton(g_skip_pad, false, SK_SKIP_CONTROLLER);
         return;
@@ -1545,6 +2175,7 @@ void PadTick(double seconds) {
     sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open()};
     sk_pad_output_t out;
     sk_pad_update(&g_pad, &g_pad_config, live ? &in : nullptr, seconds, g_view.w, &out);
+    g_highlight_pad = ((g_pad.actions >> SK_PAD_ACT_HIGHLIGHT) & 1) != 0;
     for (int i = 0; i < out.key_count; ++i) present_key(out.key[i].scancode, out.key[i].down);
     if (out.dx != 0.0 || out.dy != 0.0) present_pad_pointer(out.dx, out.dy);
     present_pad_buttons(out.mouse_buttons);
@@ -1711,6 +2342,8 @@ const char* ItemHelp(int item) {
     case SM_SKIP_DIALOGUE: return "Press A or Space to advance dialogue pages or skip videos.";
     case SM_VIDEO_SUBTITLES: return "Shows subtitles in the chosen language over the movies, where people speak.";
     case SM_ORIGINAL_FM: return "Classic Sound Blaster FM music synthesis.";
+    case SM_MODERN_INVENTORY: return "The backpack as a grid with categories, search and drag and drop. C shows the original screen.";
+    case SM_ITEM_HIGHLIGHT: return "Outlines the items on the floor in view, marks the ones seen on the minimap and names the one under the cursor. Display only.";
     case SM_COMPASS: return "A compass at the top of the game picture that turns with the party.";
     case SM_MINIMAP: return "A minimap of the explored dungeon in the bottom left corner, turning with the party.";
     case SM_REVEAL_MAP: return "Reveals unexplored areas on the minimap without changing your save or in-game exploration progress.";
@@ -1927,6 +2560,24 @@ void ObjectiveNotice(op_hud_t& hud) {
     hud.notice_alpha = left < 400 ? static_cast<float>(left) / 400.0f : 1.0f;
 }
 
+// Once the first lesson is over: the modern inventory is on from here. It waits for the objectives' own notices.
+void InventoryNotice(op_hud_t& hud, bool visible) {
+    if (g_lesson_notice.exchange(false) && g_modern_inventory && !g_present.gdi) inv_notice_offer(&g_inv_notice);
+    const bool dismiss = g_menu.open || sk_inventory_screen_active(nullptr);
+    const int left = inv_notice_step(&g_inv_notice, TickMs(), g_modern_inventory && !g_present.gdi, visible && !hud.notice[0], dismiss);
+    static bool shown = false;
+    if (left <= 0) {
+        shown = false;
+        return;
+    }
+    if (!shown) {
+        shown = true;
+        sk::Log().Info("inventory: Modern Inventory is on, its notice is shown");
+    }
+    std::snprintf(hud.notice, sizeof hud.notice, "%s", sk::Tr("Modern Inventory enabled"));
+    hud.notice_alpha = left < 400 ? static_cast<float>(left) / 400.0f : 1.0f;
+}
+
 void WaypointHud(op_hud_t& hud) {
     const bool waypoints = cp_waypoints_enabled() != 0, text = cp_objective_text_enabled() != 0;
     if (waypoints) {
@@ -2130,8 +2781,12 @@ bool BuildHud(op_hud_t& hud) {
     g_map_allowed = cp_hud_allowed(&scene) && e.area_w > 0 && e.area_h > 0;
     if (!g_map_allowed) CloseMap("not over dungeon gameplay");
     if (g_map_allowed) WaypointHud(hud);
+    InventoryNotice(hud, g_map_allowed && !g_map.open);
     if (g_map_allowed && sk_enemy_health_enabled() && !g_map.open && !g_menu.open) EnemiesHud(hud);
-    if ((!hud.compass && !hud.minimap && !hud.waypoint && !hud.notice[0] && !hud.objective[0] && !hud.enemy_count) ||
+    const bool highlight = g_map_allowed && !g_map.open && !g_menu.open && !InventoryEngaged() && HighlightWanted();
+    g_highlight_read = highlight;
+    if (highlight) HighlightHud(hud);
+    if ((!hud.compass && !hud.minimap && !hud.waypoint && !hud.notice[0] && !hud.objective[0] && !hud.enemy_count && !hud.highlight) ||
         e.area_w <= 0 || e.area_h <= 0)
         return false;
     hud.reveal = cp_reveal_map();
@@ -2204,6 +2859,11 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     op_hud_t hud{};
     op_map_t map{};
     op_subtitle_t subtitle{};
+    op_inventory_t inventory{};
+    std::vector<const char*> inventory_names;
+    std::string inventory_search, inventory_hand;
+    InventoryTexts inventory_texts;
+    InventoryUpdate();
     if (g_dialogue.caption && g_present.renderer && !g_present.gdi) {
         g_dialogue.area = present_get_effective();
         if (g_dialogue.area.scene_w > 0) f.dialogue = &g_dialogue;
@@ -2215,6 +2875,7 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
     if (BuildHud(hud)) f.hud = &hud;
     if (BuildSubtitle(subtitle)) f.subtitle = &subtitle;
     if (BuildMap(map)) f.map = &map;
+    if (BuildInventory(inventory, inventory_names, inventory_search, inventory_hand, inventory_texts)) f.inventory = &inventory;
     f.view_w = static_cast<float>(width);
     f.view_h = static_cast<float>(height);
     f.dpi_scale = static_cast<float>(present_dpi()) / 96.0f;
@@ -2258,11 +2919,17 @@ void GameOverlay(void* device, void* context, void* target, int width, int heigh
 
 void GameOverlayRelease() { op_release(); }
 
-int GameOverlayOpen() { return g_menu.open || g_map.open; }
+int GameOverlayOpen() { return g_menu.open || g_map.open || InventoryEngaged(); }
 
 void GameOverlayKey(unsigned vk, int down, int repeat) {
+    if (down) NoteKeyboard();
+    if (!down && (vk & 0xFFu) == 'C' && !InventoryEngaged()) inv_switch_key(&g_inv_switch, 0, 0);
     if (g_map.open) {
         MapResult(wp_map_key(&g_map, &g_nav_view, vk, down, repeat));
+        return;
+    }
+    if (!g_menu.open && InventoryEngaged()) {
+        InventoryKey(vk, down, repeat);
         return;
     }
     sm_values_t v = MenuValues();
@@ -2273,9 +2940,16 @@ void GameOverlayPointer(int event, int x, int y) {
     g_pointer = 1;
     g_pointer_x = static_cast<float>(x);
     g_pointer_y = static_cast<float>(y);
+    if (event != PRESENT_POINTER_MOVE) NoteKeyboard();
+    else if (InventoryEngaged() && !g_pad_sending && sk_input_mouse_move(&g_input_device, x, y, TickMs()))
+        sk::Log().Info("input: prompts for the keyboard and mouse");
     if (g_map.open) {
         wp_map_layout_t l;
         if (MapLayout(&l)) MapResult(wp_map_pointer(&g_map, &g_nav_view, &l, event, g_pointer_x, g_pointer_y));
+        return;
+    }
+    if (!g_menu.open && InventoryEngaged()) {
+        InventoryPointer(event, g_pointer_x, g_pointer_y);
         return;
     }
     if (event != PRESENT_POINTER_LEFT) return;
@@ -2812,6 +3486,10 @@ int main(int argc, char** argv) {
     sk::Log().Info(std::string("gameplay: Unlock All Doors ") + (door_unlock_enabled() ? "on" : "off") + ", " +
                    std::to_string(door_lock_code_count()) + " lock scripts proven");
     sk::Log().Info(std::string("gameplay: No Clip ") + (nc_enabled() ? "on" : "off"));
+    sk::Log().Info(std::string("gameplay: Modern Inventory ") + (g_modern_inventory ? "on" : "off") + ", Item Highlight " +
+                   (g_item_highlight ? "on" : "off") + ", highlight key " + keys::kHighlightKeys[g_highlight_key].key);
+    sk_inventory_set_log(LogInventory);
+    sk_message_set_log(LogInventory);
     sk_noclip_reset();
     sk_noclip_set_log(LogNoClip, g_detailed_log ? 1 : 0);
     if (g_detailed_log) sk_door_set_log(LogDoor);

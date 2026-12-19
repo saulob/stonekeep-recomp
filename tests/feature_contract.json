@@ -773,6 +773,141 @@
    }
   },
   {
+   "id": "modern-inventory",
+   "name": "Modern Inventory: the backpack as a grid with categories, search, sorting, drag and drop, and equipping, using and giving to the party, driven through the original inventory screen",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_queue"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_exchange_refusals"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_hand_rules"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_ui_pad_party"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_picture_decode"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_prompts"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_repeated_classic_key"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_lesson"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_item_markers"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_markers_follow_the_floor"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_notice"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestModernInventoryAndItemHighlightSettings"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_picture.c",
+     "src/runtime/inventory_hook.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_picture.c",
+     "src/runtime/inventory_hook.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   }
+  },
+  {
+   "id": "item-highlight",
+   "name": "Item Highlight: silhouette outlines of the floor items the frame drew, seen items on the minimap, the hovered item's name, hold key and controller button",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_highlight"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_outline"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_seen_on_map"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_outline.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_outline.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   }
+  },
+  {
    "id": "keyboard-mouse",
    "name": "Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow",
    "scope": "global",
@@ -859,13 +994,23 @@
   },
   {
    "id": "gamepad",
-   "name": "Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu",
+   "name": "Controller: XInput and SDL3 gamepads on Windows, SDL3 gamepads on Linux, the same bindings and button names; View + Menu opens the F10 menu",
    "scope": "global",
    "shared": [
     {
      "suite": "platform",
      "file": "tests/platform_tests.cpp",
      "pattern": "TestPadChordOpensTheMenuOnce"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_pad_names"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_input_device"
     }
    ],
    "windows": {
@@ -873,6 +1018,7 @@
     "evidence": [],
     "implementation": [
      "src/runtime/present/present_pad.c",
+     "src/runtime/present/present_pad_sdl.c",
      "src/runtime/gamepad.c"
     ],
     "run": [

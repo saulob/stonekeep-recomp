@@ -1,5 +1,7 @@
 #include "exit_text.h"
 
+#include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "dos32.h"
@@ -11,6 +13,12 @@ static const uint32_t k_ending_lines[SK_EXIT_LINE_COUNT] = {0x4E13D0u, 0x4E1403u
 
 static sk_exit_text_translate_fn g_console;
 static sk_exit_text_translate_fn g_dialog;
+static atomic_int g_message_up;
+static void (*g_message_log)(const char* line);
+
+int sk_message_up(void) { return atomic_load(&g_message_up); }
+
+void sk_message_set_log(void (*log)(const char* line)) { g_message_log = log; }
 
 typedef struct {
     char english[FORMAT_KEY_BYTES];
@@ -83,14 +91,21 @@ static uint32_t translated_format(const char* english) {
 static void run_with_translated_format(void (*lifted)(void), uint32_t argument_offset) {
     const uint32_t slot = g_esp + argument_offset;
     const uint32_t original = guest_dword(slot);
+    atomic_fetch_add(&g_message_up, 1);
+    if (g_message_log) {
+        char line[FORMAT_BYTES];
+        snprintf(line, sizeof line, "game message: %.200s", (const char*)dos32_mem(original));
+        g_message_log(line);
+    }
     const uint32_t guest = translated_format((const char*)dos32_mem(original));
     if (!guest) {
         lifted();
-        return;
+    } else {
+        set_guest_dword(slot, guest);
+        lifted();
+        set_guest_dword(slot, original);
     }
-    set_guest_dword(slot, guest);
-    lifted();
-    set_guest_dword(slot, original);
+    atomic_fetch_sub(&g_message_up, 1);
 }
 
 void sk_message_error(void (*lifted)(void)) { run_with_translated_format(lifted, SK_EXIT_FORMAT_ERROR_ARG); }

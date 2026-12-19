@@ -700,6 +700,54 @@ void TestOriginalFmIsOnByDefault() {
     Check(runtime.find("std::atomic<bool> g_original_fm{true};") != std::string::npos, "the game starts from On");
 }
 
+// Modern Inventory is On and Item Highlight Off in a new settings file; the launcher, the F10 menu and the game share the keys
+// and defaults, a saved choice is kept, and the highlight key is a launcher choice of its own with Alt by default.
+void TestModernInventoryAndItemHighlightSettings() {
+    Check(std::string(sk::settings::kModernInventory) == "gameplay.modern_inventory" &&
+              std::string(sk::settings::kItemHighlight) == "gameplay.item_highlight" &&
+              std::string(sk::settings::kHighlightKey) == "input.highlight_key",
+          "the settings.ini keys");
+    struct Case {
+        const char* text;
+        bool modern, highlight;
+        const char* what;
+    } cases[] = {{"", true, false, "a new settings file: Modern Inventory On, Item Highlight Off"},
+                 {"[gameplay]\nshow_enemy_health = 1\n", true, false, "a file from before keeps the defaults"},
+                 {"[gameplay]\nmodern_inventory = 0\nitem_highlight = 1\n", false, true, "saved choices stay"}};
+    for (const Case& c : cases) {
+        sk::IniFile ini;
+        Check(ini.LoadText(c.text), "the settings text loads");
+        Check(ini.GetBool("gameplay", "modern_inventory", true) == c.modern && ini.GetBool("gameplay", "item_highlight", false) == c.highlight,
+              c.what);
+    }
+    Check(sk::settings::ChoiceIndex(sk::settings::kHighlightKeys, "", sk::settings::kDefaultHighlightKey) == 0 &&
+              std::string(sk_highlight_keys[0].key) == "alt",
+          "Alt is the default highlight key");
+    Check(sk::settings::ChoiceIndex(sk::settings::kHighlightKeys, "none", sk::settings::kDefaultHighlightKey) ==
+              SK_COUNT_OF(sk_highlight_keys) - 1,
+          "the highlight key can be unbound");
+    const std::string pages = ReadSource("src/launcher/launcher_pages.cpp");
+    const size_t gameplay = pages.find("void GameplayRows");
+    const std::string gameplay_rows = pages.substr(gameplay, pages.find("void CheatsRows") - gameplay);
+    Check(gameplay_rows.find("ui.Toggle(\"Modern Inventory\", kModernInventoryHelp, keys::kModernInventory, true, \"Off\", \"On\")") !=
+              std::string::npos,
+          "the launcher's Modern Inventory row: Off or On, On by default");
+    Check(gameplay_rows.find("ui.Toggle(\"Item Highlight\", kItemHighlightHelp, keys::kItemHighlight, false, \"Off\", \"On\")") !=
+              std::string::npos,
+          "the launcher's Item Highlight row: Off or On, Off by default");
+    Check(pages.find("keys::kHighlightKey, keys::kDefaultHighlightKey") != std::string::npos, "the Controls page chooses the highlight key");
+    const std::string runtime = ReadSource("src/runtime/main.cpp");
+    Check(runtime.find("g_modern_inventory = SettingBool(keys::kModernInventory, true);") != std::string::npos &&
+              runtime.find("g_item_highlight = SettingBool(keys::kItemHighlight, false);") != std::string::npos,
+          "the game reads them with the same defaults");
+    Check(runtime.find("SetSetting(keys::kModernInventory, g_modern_inventory ? \"1\" : \"0\");") != std::string::npos &&
+              runtime.find("SetSetting(keys::kItemHighlight, g_item_highlight ? \"1\" : \"0\");") != std::string::npos,
+          "F10 stores the choices");
+    Check(std::string(sk_pad_actions[SK_PAD_ACT_HIGHLIGHT].key) == "pad_highlight" && sk_pad_actions[SK_PAD_ACT_HIGHLIGHT].mouse_button == 0 &&
+              sk_pad_actions[SK_PAD_ACT_HIGHLIGHT].scancode == 0 && sk_pad_actions[SK_PAD_ACT_HIGHLIGHT].default_control == SK_PAD_NONE,
+          "the controller's highlight button is unbound by default and never reaches the game");
+}
+
 // UTF-8 read as Windows-1252 and written out again turns a middle dot into "A-circumflex, middle dot": the launcher showed it
 // in the Ready to play card. No source may hold such a sequence.
 void TestGameplayPageFollowsTheAlienationOne() {
@@ -990,6 +1038,7 @@ int main() {
     TestGraphicsOffersTheRendererAndItsResolutions();
     TestGameplayPageFollowsTheAlienationOne();
     TestOriginalFmIsOnByDefault();
+    TestModernInventoryAndItemHighlightSettings();
     TestGameFilePicker();
     TestChooserNeverPicksByItself();
     TestChooserKeyboardChoosesAReadyInstallation();

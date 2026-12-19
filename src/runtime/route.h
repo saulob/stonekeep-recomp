@@ -92,6 +92,10 @@ typedef struct {
  * the explored ones whatever Reveal Full Map says: drawing decides what is shown. `doors` may be NULL. Never allocates. */
 int route_find_goals(const nav_snapshot_t* s, int fx, int fy, const route_goals_t* goals, const route_doors_t* doors,
                      route_scratch_t* scratch, route_t* out);
+/* route_find_goals follows a way the game itself shows (a guide) instead of the shortest when it costs at most this many
+ * more steps, crosses no door that may be locked and never walks back over itself. */
+#define ROUTE_GUIDE_SLACK 2
+int route_guide_count(void);
 /* One goal, reached only through known cells (explored, or every cell with `reveal`). */
 int route_find(const nav_snapshot_t* s, int fx, int fy, int tx, int ty, int reveal, const route_doors_t* doors,
                route_scratch_t* scratch, route_t* out);

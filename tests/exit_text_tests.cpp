@@ -231,12 +231,17 @@ void TestEndingLines() {
 uint32_t g_seen_format;
 std::string g_seen_text;
 
+int g_up_inside;
+std::string g_logged;
+
 void RecordFormat() {
+    g_up_inside = sk_message_up();
     g_seen_format = *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG);
     g_seen_text = ReadString(g_seen_format);
 }
 
 void RecordPromptFormat() {
+    g_up_inside = sk_message_up();
     g_seen_format = *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG);
     g_seen_text = ReadString(g_seen_format);
 }
@@ -255,6 +260,7 @@ void TestMessageFormats() {
             const bool kept = KeepsEnglish(language, english);
             sk_message_error(RecordFormat);
             CHECK((g_seen_format == kFormat) == kept && (g_seen_text == english) == kept);
+            CHECK(g_up_inside && !sk_message_up());
             CHECK(sk::FormatConversions(g_seen_text) == sk::FormatConversions(english));
             CHECK((kept || g_seen_format >= 0x600000) && g_seen_text.size() < 255);
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) == kFormat);
@@ -296,11 +302,15 @@ void TestMessageFormats() {
     sk_message_error(RecordFormat);
     CHECK(g_seen_format == kFormat);
 
+    sk_message_set_log([](const char* line) { g_logged = line; });
+    g_up_inside = 0;
     sk_exit_text_set_translators(nullptr, nullptr);
     g_language = "fr";
     *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) = kFormat;
     sk_message_error(RecordFormat);
     CHECK(g_seen_format == kFormat);
+    CHECK(g_up_inside && !sk_message_up() && g_logged == std::string("game message: ") + kMessages[1]);
+    sk_message_set_log(nullptr);
 }
 
 void TestCoverage() {

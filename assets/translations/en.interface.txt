@@ -149,7 +149,7 @@ Multiplies the damage Drake deals to enemies after armor. Hits that deal no dama
 No Clip	No Clip
 Walk through walls, closed doors and solid obstacles.	Walk through walls, closed doors and solid obstacles.
 Gamepad	Gamepad
-Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.
+Xbox, PlayStation and other controllers work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Xbox, PlayStation and other controllers work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.
 Connected controller	Connected controller
 Controller	Controller
 None connected	None connected
@@ -850,3 +850,88 @@ Phrase:: is missing or damaged. Keep it next to	 is missing or damaged. Keep it 
 Phrase:: is missing or damaged.	 is missing or damaged.
 Phrase::The installer holds several versions of	The installer holds several versions of
 Phrase:: and cannot be imported.	 and cannot be imported.
+Modern Inventory	Modern Inventory
+Item Highlight	Item Highlight
+The backpack as a grid with categories, search and drag and drop. C shows the original screen.	The backpack as a grid with categories, search and drag and drop. C shows the original screen.
+Outlines the items on the floor in view, marks the ones seen on the minimap and names the one under the cursor. Display only.	Outlines the items on the floor in view, marks the ones seen on the minimap and names the one under the cursor. Display only.
+Shows the backpack as a grid of the items' own pictures with categories, search, sorting and drag and drop when the inventory opens. Every move is made by the game's own inventory; C switches to the original screen.	Shows the backpack as a grid of the items' own pictures with categories, search, sorting and drag and drop when the inventory opens. Every move is made by the game's own inventory; C switches to the original screen.
+Outlines the items on the floor that the party can see, marks the ones seen on the minimap and names the one under the cursor. Holding the highlight key shows them while it is off. Display only: the game is not changed.	Outlines the items on the floor that the party can see, marks the ones seen on the minimap and names the one under the cursor. Holding the highlight key shows them while it is off. Display only: the game is not changed.
+Hold it to show Item Highlight while the option is off. The game still receives the key.	Hold it to show Item Highlight while the option is off. The game still receives the key.
+Highlight items (hold)	Highlight items (hold)
+Alt	Alt
+Ctrl	Ctrl
+Shift	Shift
+Inventory	Inventory
+All	All
+Weapons	Weapons
+Armor	Armor
+Consumables	Consumables
+Keys	Keys
+Magic	Magic
+Misc.	Misc.
+Search	Search
+Classic screen	Classic screen
+Arrows	Arrows
+Select	Select
+Action	Action
+Actions	Actions
+Category	Category
+Sort	Sort
+Equipment	Equipment
+Backpack	Backpack
+Equip	Equip
+Move	Move
+Choose	Choose
+Confirm	Confirm
+Back	Back
+Erase	Erase
+Enter	Enter
+Tab	Tab
+Esc	Esc
+Backspace	Backspace
+Cross	Cross
+Circle	Circle
+Square	Square
+Triangle	Triangle
+Modern Inventory enabled	Modern Inventory enabled
+Sort: Category	Sort: Category
+Sort: Name	Sort: Name
+Sort: Original	Sort: Original
+Put here	Put here
+Take	Take
+Put at the end	Put at the end
+Drop	Drop
+Cursor item:	Cursor item:
+none	none
+(selected)	(selected)
+Equipped:	Equipped:
+No item matches.	No item matches.
+Reading the inventory...	Reading the inventory...
+Two-handed: free the other hand first.	Two-handed: free the other hand first.
+That item does not go there.	That item does not go there.
+Show that character first: put the item away and pick their name.	Show that character first: put the item away and pick their name.
+Category:	Category:
+Quantity:	Quantity:
+Equipped now:	Equipped now:
+Wait: the last move is still being made.	Wait: the last move is still being made.
+The game does not allow that now.	The game does not allow that now.
+Select an item first.	Select an item first.
+Nothing is in hand.	Nothing is in hand.
+Put the item in hand away first.	Put the item in hand away first.
+Hand 1	Hand 1
+Hand 2	Hand 2
+Head	Head
+Neck	Neck
+Torso	Torso
+Legs	Legs
+Hold in hand 1	Hold in hand 1
+Hold in hand 2	Hold in hand 2
+Wear	Wear
+Use	Use
+Put in the backpack	Put in the backpack
+Give to	Give to
+The game refused that.	The game refused that.
+A spell is ready: cast it or put it away first.	A spell is ready: cast it or put it away first.
+The item went to the backpack.	The item went to the backpack.
+The exchange could not be finished.	The exchange could not be finished.
+The character view is not available now.	The character view is not available now.

@@ -835,6 +835,84 @@ static void test_real_captures(void) {
            found - other, other, routes, shortest, revealed);
 }
 
+/* level01a's first stairway as the MAZ and its saved grid hold it: the walls of the ring round the stairs (3, 22), the cell
+ * scripts at (3, 16), (5, 20), (5, 22) and (3, 23). The light was seen to take the ring's east side. */
+static void entrance_floor(nav_snapshot_t* s, int level) {
+    static const struct {
+        int8_t x, y;
+        uint8_t walls;
+        int16_t code;
+    } cells[] = {
+        { 2, 16, 0x0a, 0 },   { 3, 16, 0x09, 410 }, { 2, 17, 0x02, 0 },  { 3, 17, 0x05, 0 },  { 2, 18, 0x47, 0 },
+        { 2, 19, 0x8b, 0 },   { 1, 20, 0x0a, 0 },   { 2, 20, 0x04, 0 },  { 3, 20, 0x0c, 0 },  { 4, 20, 0x0c, 0 },
+        { 5, 20, 0x09, 23 },  { 1, 21, 0x03, 0 },   { 5, 21, 0x02, 0 },  { 6, 21, 0x1d, 0 },  { 7, 21, 0x2e, 0 },
+        { 8, 21, 0x08, 0 },   { 9, 21, 0x09, 42 },  { 1, 22, 0x03, 0 },  { 3, 22, 0x4f, 85 }, { 5, 22, 0x03, 416 },
+        { 8, 22, 0x06, 0 },   { 9, 22, 0x05, 0 },   { 1, 23, 0x03, 0 },  { 3, 23, 0x8b, 415 }, { 5, 23, 0x03, 0 },
+        { 1, 24, 0x06, 0 },   { 2, 24, 0x0c, 0 },   { 3, 24, 0x04, 0 },  { 4, 24, 0x0c, 0 },  { 5, 24, 0x05, 0 },
+    };
+    blank(s, 29, 26, level);
+    for (size_t i = 0; i < sizeof cells / sizeof cells[0]; i++) {
+        nav_cell_t* c = at(s, cells[i].x, cells[i].y);
+        c->flags = 0;
+        c->walls = cells[i].walls;
+        c->code = cells[i].code;
+    }
+    place(s, 3, 16, NAV_SOUTH);
+}
+
+static int route_through(const route_t* r, int x, int y) {
+    for (int i = 0; i < r->count; i++)
+        if (r->x[i] == x && r->y[i] == y) return 1;
+    return 0;
+}
+
+static void test_entrance_guide(void) {
+    static nav_snapshot_t s;
+    entrance_floor(&s, 15);
+    route_goals_t g = one_goal(&s, 3, 23, NAV_NORTH);
+    CHECK(route_guide_count() == 1, "one guide");
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && route_legal(&s, &g_route) && g_route.steps == 15 &&
+              route_through(&g_route, 5, 22) && route_through(&g_route, 3, 20) && !route_through(&g_route, 1, 22),
+          "from the new game's cell: down the east side as the light shows, 15 steps not the west side's 13 (%d)", g_route.steps);
+    CHECK(g_route.x[g_route.count - 1] == 3 && g_route.y[g_route.count - 1] == 23 && g_route.goal == 0 && g_route.tier == 4 &&
+              g_route.doors == 1 && g_route.unexplored == g_route.steps,
+          "it ends before the stairs, through the one door, every step new (tier %d, %d doors)", g_route.tier, g_route.doors);
+    for (int i = 1; i < g_route.count; i++)
+        for (int j = 0; j < i; j++) CHECK(g_route.x[i] != g_route.x[j] || g_route.y[i] != g_route.y[j], "no cell twice (%d)", i);
+    place(&s, 3, 20, NAV_EAST);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && g_route.steps == 9 && g_route.x[1] == 4 &&
+              route_through(&g_route, 5, 22),
+          "an even choice at the ring's top: the light's side, not the first direction in order");
+    for (int i = 0; i < s.width * s.height; i++)
+        if (!(s.cells[i].flags & NAV_CELL_VOID)) s.cells[i].flags |= NAV_CELL_VISITED;
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && g_route.steps == 9 && g_route.x[1] == 4 &&
+              g_route.tier == 2 && route_through(&g_route, 5, 22),
+          "the ring already explored: still the light's side (tier %d)", g_route.tier);
+    entrance_floor(&s, 15);
+    place(&s, 3, 20, NAV_EAST);
+    edge(&s, 3, 20, NAV_EAST, 1);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && route_legal(&s, &g_route) && g_route.steps == 9 &&
+              g_route.x[1] == 2 && route_through(&g_route, 1, 22),
+          "the light's side shut at the ring's top: the other side (%d)", g_route.steps);
+    entrance_floor(&s, 15);
+    place(&s, 5, 23, NAV_SOUTH);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && g_route.steps == 4 && g_route.x[1] == 5 &&
+              g_route.y[1] == 24,
+          "past the light's cell: on to the stairs, never back to it");
+    place(&s, 1, 21, NAV_SOUTH);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && g_route.steps == 6 && !route_through(&g_route, 5, 22),
+          "already on the west side: the short way, no detour");
+    place(&s, 3, 16, NAV_SOUTH);
+    edge(&s, 5, 21, NAV_SOUTH, 1);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && route_legal(&s, &g_route) && g_route.steps == 13 &&
+              route_through(&g_route, 1, 22),
+          "the east side walled: the west side, still a route (%d)", g_route.steps);
+    entrance_floor(&s, 4);
+    g = one_goal(&s, 3, 23, NAV_NORTH);
+    CHECK(route_find_goals(&s, s.x, s.y, &g, NULL, &g_scratch, &g_route) && g_route.steps == 13 && route_through(&g_route, 1, 22),
+          "the same walls on another floor: no guide, the shortest");
+}
+
 /* No Clip never reaches the waypoints: the route starts where the party really stands and keeps to the game's own edges, whatever the
  * party crossed to get there, and a party on a cell outside the maze or in a pocket the walls close has no route, not a wrong one. */
 static void test_party_through_walls(void) {
@@ -879,6 +957,7 @@ int main(void) {
     test_scripted();
     test_fog();
     test_goals();
+    test_entrance_guide();
     test_waypoint_state();
     test_party_through_walls();
     test_floors();

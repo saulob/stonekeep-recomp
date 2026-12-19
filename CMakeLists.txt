@@ -174,6 +174,9 @@ add_library(stonekeep_present STATIC
     src/runtime/gates.c
     src/runtime/objective_policy.c
     src/runtime/objectives.c
+    src/runtime/inventory.c
+    src/runtime/item_picture.c
+    src/runtime/item_outline.c
     src/runtime/overlay_panel.cpp
     src/runtime/settings_menu.c)
 target_include_directories(stonekeep_present PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime")
@@ -183,13 +186,15 @@ if(WIN32)
     target_sources(stonekeep_present PRIVATE
         src/runtime/present/present_d3d.c
         src/runtime/present/present_pad.c
+        src/runtime/present/present_pad_sdl.c
         src/runtime/present/present_video.c
         src/runtime/present/present_win.c
         src/runtime/present/scene_gpu_d3d11.c
         third_party/imgui/backends/imgui_impl_dx11.cpp)
-    target_link_libraries(stonekeep_present PUBLIC user32 gdi32 d3d11 dxgi dxguid d3dcompiler)
+    target_link_libraries(stonekeep_present PUBLIC user32 gdi32 d3d11 dxgi dxguid d3dcompiler SDL3::SDL3)
     set(STONEKEEP_PRESENT_BACKEND
-        src/runtime/present/present_d3d.c src/runtime/present/present_pad.c src/runtime/present/present_video.c
+        src/runtime/present/present_d3d.c src/runtime/present/present_pad.c src/runtime/present/present_pad_sdl.c
+        src/runtime/present/present_video.c
         src/runtime/present/present_win.c src/runtime/present/scene_gpu_d3d11.c)
 else()
     # GLSL ports of the HLSL passes, compiled to SPIR-V and embedded as C arrays (k_<name>).
@@ -231,7 +236,7 @@ set_source_files_properties(
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
     src/runtime/enemy_health.c src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c
-    src/runtime/gates.c
+    src/runtime/gates.c src/runtime/inventory.c src/runtime/item_picture.c src/runtime/item_outline.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -335,6 +340,7 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/door_unlock.c
         src/runtime/noclip.c
         src/runtime/noclip_policy.c
+        src/runtime/inventory_hook.c
         src/runtime/exit_text.c
         src/runtime/movie_clock.c
         src/runtime/sprite_code.c
@@ -668,6 +674,12 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_gates_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_gates_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME gates COMMAND stonekeep_gates_tests)
+
+    # The modern inventory and Item Highlight over a guest of their own: reading, views, plans, layout, input.
+    add_executable(stonekeep_inventory_tests tests/inventory_tests.c)
+    target_link_libraries(stonekeep_inventory_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_inventory_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME inventory COMMAND stonekeep_inventory_tests)
     find_package(Python3 COMPONENTS Interpreter QUIET)
 
     # The compass and the minimap drawn by the real overlay on a device with no window: over a capture, or checked

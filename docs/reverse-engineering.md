@@ -259,6 +259,11 @@ goal is never kept past one of them. The log names the reason when there is no g
 
 The route (`src/runtime/route.c`) is a breadth-first search over the snapshot, to the nearest of the objective's goal
 cells. A step needs both cells walkable and no wall on either side of the edge (walls are not always mirrored).
+Where two ways round a ring meet again, `k_guides` names the side to take: on level01a, to (3, 23) through (5, 22), 15 steps
+where the other side is 13. That is the way the floor's blue light was seen to take in play; the code that moves the light was
+not found. The guided way is searched tier by tier, because a narrow tier may reach the guide's cell only by the other side.
+It is used only if it crosses no door that may be locked, visits no cell twice and takes at most two more steps; otherwise the
+shortest route stands.
 
 A closed door is used in the second tier when either of these holds:
 - the party saw it open since the floor loaded;
@@ -665,6 +670,65 @@ completes the move after `0x4039CB` / `0x403646`. The forward step's slide anima
 `0x40338B` to be 1 or more (or -1); No Clip stores the -1 state before it, and the forward key's door gate (`0x421770`) is
 hooked so a door ahead is crossed. Details, limits and the proving test: `docs/combat-and-cheats.md`,
 `tests/test_noclip.py`.
+
+## Inventory
+
+What Modern Inventory and Item Highlight read and click (`src/runtime/inventory.c`, `inventory_hook.c`), read from the
+lifted SK.EXE:
+
+- Items: 2000 records of `0x2F` bytes at `0x67E2E0`: word 0 the type, `+6`/`+8` the floor cell (y, x), `+0x18` the next
+  item of a list, `+0x1A` the stack's count, `+0x23`..`+0x29` the left, right, top and bottom of the rectangle the last
+  frame drew it in, widened by 5 pixels on every side (`0x41EABD`). Types: OBJTYPE.DEF (GROUP24) at the pointer `0x69A170`, 56 bytes each, word 0 the slot class bits,
+  the code at `+6`; keys are types 153-175 (175 the keyring). Item names are the book's `item_<code>` records.
+- Backpack: head `0x69C69C` (ends with -4), count `0x69C678`, first row shown `0x69C682`, visible rows `0x69C506`. The hand:
+  item `0x69C6A8` (-5 none), state `0x69C6B4` (-7 free, -5 holding). Party: `0x69A1E0` + n × `0x4CF`, word 0 the
+  character (-1 when absent), hands `+0x63`/`+0x65` (-100 empty), worn `+0x33`..`+0x39` (head, neck, torso, legs: the
+  masks `0x40`, `0x200`, `0x80`, `0x100` at `0x4EFAD5`), each hand's opening `+0xD1`/`+0xD3` (0 to 2), finger rings at
+  `+0xD5`, `+0x145` non-zero when the character can wear.
+- `0x4380E3` is the original inventory screen, modal (the world waits). Each loop calls `0x43A4B0` (the click code at
+  `0x69C5E6`) and `0x469B13` (the mouse buttons, at `0x438356`), then dispatches at `0x438385`: 1 to rows take
+  (`0x43AF32`, splits one off a stack) or store (`0x43AF9D`, merging stacks), 0 and 8 store first or last while holding,
+  100 drops the held item in front of the party (`0x43AD52`), 53 closes, 102-126 the portraits, the doll and the party.
+  The port overrides the screen and hooks `0x438356`: with Modern Inventory up it writes one code and the row to show,
+  and the screen runs it with its own rules.
+- The doll (the character shown, `0x69C61E`, -1 none; answered only while `0x69C618` is set): after each code
+  `0x478189` runs. 116-119 show character 0-3 (both hands of the one shown close a step first; the switch waits until
+  they are closed). 110/111 open hand 0/1 a step (`0x47B14F`, not while region 0 `0x69BB12` is 1); at 2 the code takes
+  the hand's item (`0x47B574`) or gives it the held one (`0x47B32A`, below). 112-115 (worn slots 3, 0, 2, 1): empty-handed they take that slot (`0x47BA07`);
+  holding, `0x47BF3A` picks the slot from the class and `0x47B7FE` wears it (a full slot swaps, `0x47BAA9`) or, with no
+  slot, gives it to the character: class `0x20` eats (-0x1C) and `0x2000` drinks (-0x1D) through the type's handler.
+  With region 0 set and the caster's spell slot (`0x69C893` + `0x91` × `[0x4EB9A4 + 2 × [0x69C47E]]`) not -1, `0x47C7F5`
+  takes those and the portraits' clicks for the spell. 108/109 are the ring slots of the open hand (`0x47BBF7`,
+  `0x47BD42`).
+- What `0x47B32A` takes in hand: class bits `0x17`; nothing for characters 12-14; Drake (7) any type, the others only the
+  types `0x42F363` lists (Farli and Karzak 8-9: `0x2B`-`0x32`, `0x34`, `0x45`-`0x47`, `0x49`, `0x4A`, `0xBC`; Dombur 10:
+  `0x2B`-`0x32`, `0x34`, `0x3E`-`0x41`, `0xBC`; Skuz 11: `0x3B`-`0x41`, `0x4D`, `0x4F`, `0x50`, `0x58`). The types of
+  `0x47B2CF` (`0x30`, `0x49`, `0x4A`, `0x4D`, `0x4F`, `0x50`, `0x54`, `0x58`, `0xBC`, `0xBD`) need the other hand empty and allow
+  nothing beside them. Ammunition (class `0x02`) and type `0x7D` are refused, except ammunition whose bag is in that hand
+  (`0x4178B3`): it joins the bag's count and its record is freed. An occupied hand swaps (`0x47B648`) only for class
+  `0x15` in slot 0, `0x05` in the others. Any refusal leaves the item on the cursor.
+- Modern Inventory's exchanges (equip, put back, use, give) are those clicks, one per loop, each chosen from the state
+  the last one left, within 32 clicks; a refused item is stored back on its stack or where it was.
+- Floor items drawn: count `0x69C47C`, item indexes at `0x699E64`; `0x46E140` is the game's hit test (last to first,
+  inclusive, no rectangle starts below row 189). The cell grid is at the pointer `0x4ECD0D`, 21 bytes per cell,
+  the first item at `+0x0D`; map width `0x69C4F4`, height `0x69C4F2`. Item Highlight keeps a drawn item only while it is
+  still in its cell's list, and outlines the pixels its sprite still shows in the recorded frame; the minimap marks only
+  items that were drawn at least once, per floor, while they are still on a cell.
+- The cursor's item needs its picture: `0x42DC7A(item)` loads it (`0x46E030`) and sets the hand, then `0x439880` draws
+  it. With the hand set and no picture loaded, `0x439880` copies an empty handle (`0x69C778`) that `0x499A20` refuses:
+  the fatal message of `0x41AF20`, which waits for a key and ends the program. Letting go is `0x439880` with the hand
+  free, then `0x439BC9`.
+- The inventory's lesson: cell script code 410 (table `0x4EF16A`, `0x43F862`) at level01a's start (level 15, cell 3,16)
+  plays Thera's speech once and posts the event that opens the inventory. Its one-time mark is the cell field read by
+  `0x42C14D(4, 0x10, 3)`, set by `0x42C231`; the override of `0x43F862` takes the screen opened after the mark went from
+  clear to set as the lesson's and keeps it classic, every other opening is Modern Inventory's.
+- Item pictures: `0x41A9A6` draws the cursor's item with `0x46DFB0(type, frame)`, the frame being OBJTYPE `+0x0F`
+  (property 5, jump table `0x46EDE8`) and the file `<code>.POJ` (OBJTYPE `+6`), in group 24 of the CD. A POJ starts with
+  `0x8000 | count`, then `count` × {u32 offset, u16 size}; each frame is {u16 1, w, h, ax, ay, 0x140, u32 unpacked size
+  (bit 31: stored as it is), u32 packed size} and the data. `0x4A0F20` unpacks it (the generic tail at `0x4A5DF0`: flag
+  bits LSB first, 0 a literal byte, 1 a u16 `w` copying `(w & 15) + 3` bytes from `w >> 4` back) into the blitter's run
+  stream. Frame 1 is usually the small inventory picture and frame 0 the one drawn in the world; four types (SPHERE,
+  RVMIRROR, SCROLL, BOULDER) name a frame their file does not have.
 
 ## Tests
 

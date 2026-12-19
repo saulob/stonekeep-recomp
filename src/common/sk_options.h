@@ -28,5 +28,8 @@ static const sk_choice_t sk_fps_limits[] = { { "unlimited", "Unlimited" }, { "30
 /* Drake's damage to enemies: the factor, as the key reads it. */
 static const sk_choice_t sk_damage_multipliers[] = { { "1", "1x" },  { "2", "2x" },   { "4", "4x" },
                                                      { "6", "6x" },  { "10", "10x" }, { "100", "100x" } };
+/* The key held to show Item Highlight; it still reaches the game. */
+static const sk_choice_t sk_highlight_keys[] = { { "alt", "Alt" }, { "ctrl", "Ctrl" }, { "shift", "Shift" },
+                                                 { "none", "Not bound" } };
 
 #endif

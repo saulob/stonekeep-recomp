@@ -103,7 +103,8 @@ the game on DOS. Voices, sound effects and movies are not affected.
 
 ## Controller and controls
 
-XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck.
+Xbox controllers (XInput), PlayStation controllers and the other ones SDL3 knows on Windows; every SDL3 gamepad on Linux
+and the Steam Deck. With an Xbox and another controller connected on Windows, the last one used plays.
 
 - Left stick and d-pad move and turn; the right stick moves the cursor; **X** and **A** are the left and right mouse
   buttons; **Menu** opens the game's menu and **View** shows Map & Objectives
@@ -145,6 +146,61 @@ It only guides: it gives no items and completes nothing. The options are off by 
 played through with it from start to finish, so some steps may still be missing or wrong; what has been checked is in
 [Campaign coverage](docs/reverse-engineering.md#campaign-coverage).
 
+## Modern Inventory
+
+**Gameplay > Modern Inventory** (on by default) shows the backpack as a grid over the game's own inventory screen, opened
+with the game's usual key or button:
+
+- Categories **All, Weapons, Armor, Consumables, Keys, Magic** and **Misc.**, search by name, and sorting by category,
+  name or the game's own order. Sorting and filtering only change what the panel shows: the backpack, its order and the
+  saves stay as the game keeps them
+- Square cells with each item's own picture, read from the player's install and drawn with the game's palette, the
+  stack's quantity in the corner and a glowing border on the selected cell; the picture follows the pointer while
+  dragging. The item's name from the game text of the chosen language, its category and what each character has
+  equipped in the same kind of slot are in the details panel (no statistics are shown: the game does not expose ones
+  the port could read reliably). **Cursor item** names what the game's cursor is holding, apart from the characters'
+  hands
+- **Take**, **Put here** (onto a stack of the same kind, or before an item), **Put at the end**, **Drop**, and drag and
+  drop with the mouse: a click only selects an item, dragging it onto an equipment slot equips it there, and while the
+  cursor holds an item a click on a slot of the character shown puts it in. Every move is a click the original screen makes itself, with its own rules, so nothing is
+  duplicated or lost
+- The party under the grid: each character's **Hand 1**, **Hand 2**, **Head**, **Neck**, **Torso** and **Legs** with
+  the pictures of what is equipped, and the character the game has selected marked. For the selected item, **Hold in hand
+  1/2**, **Wear** and **Use** (food and drink) for the chosen character, offered only where the game's own rules allow it
+  (what each character can hold, two-handed weapons, ammunition only into its own bag); for an equipped slot, **Put in the backpack** and
+  **Give to** another character. These are also clicks on the original screen's character picture, made one at a time
+  and checked against the game after each one: whatever the game refuses goes back where it was, and an item replaced
+  in a slot goes to the end of the backpack. A spell ready to cast stops them, since the game would cast it on the click
+- The footer and the buttons show the controls of the device last used: the keyboard's keys, or the controller's buttons
+  by their own names (**A**, **LB** on an Xbox one, **Cross**, **L1** on a PlayStation one, **L1** on the Steam Deck).
+  A key, a mouse button, a real move of the mouse or a controller's button or stick changes them; a drifting stick does
+  not. Other brands get the Xbox names, by position
+- Keyboard (arrows, Enter, E, D, Tab, F, S, **Q/W** character, **G** equipment, **1-4** actions, Esc), mouse and
+  controller: the d-pad or left stick moves over the grid and, past its last row, the equipment slots (**X** goes
+  straight there and back); **A** opens the actions of the selected item or slot, up and down choose one, **A** runs it
+  and **B** goes back; **B** on the grid closes the inventory. **LB/RB** change the category and **Y** the order
+- **C** or the **Classic screen** button switches to the original screen, and **C** there comes back to the modern one; the
+  item on the cursor stays on it. No controller button is set aside for it. Rings on the fingers,
+  scrolls and spells, and taking more than one item of a stack at a time are done there, as in the original game. The
+  game stays paused while the inventory is open, as it always did
+- The start of a new campaign opens the inventory by itself to teach it, and that one opening stays on the original
+  screen, whatever the option says. As soon as it is closed the modern inventory is available, on any later opening
+  and in the same room, and **Modern Inventory enabled** shows for 5 seconds (or until the inventory or F10 is opened).
+  It shows once, not with the option off, and saves are never held back by it
+
+## Item Highlight
+
+**Gameplay > Item Highlight** (off by default) draws a yellow line around the visible part of each item on the
+floor that the game drew in the current view, following the shape of its picture in both renderers, and names the one
+under the cursor. An item whose picture cannot be told apart in the frame gets no line. Whatever is drawn in front of an item cuts its outline; items behind walls, picked up or out of sight
+are not outlined, and the outline updates as soon as an item is taken or the party moves. With the minimap on, the
+items the party has seen on the current floor are small yellow dots on the minimap, one for each cell with such an item, gone as soon
+as an item is taken and moved when one is dropped or moved. Holding **Alt** (chosen on
+the launcher's **Controls** page; the game still receives the key) or a controller button bound to **Highlight items
+(hold)** shows them while the option is off. It is display only and the game is not changed. Chests, levers and other
+wall objects are not outlined yet: the game keeps no record of where it drew them, and outlining them from the map
+could show switches and passages the player has not found.
+
 ## Minimap
 
 **Gameplay > Enable Minimap** shows the explored dungeon in the bottom left corner of the game picture, turning with the
@@ -172,6 +228,7 @@ ahead). Details in [docs/combat-and-cheats.md](docs/combat-and-cheats.md).
 - **F10** settings menu inside the game
 - **Skip Dialogue**: A or Space advances dialogue pages and skips movies
 - **Show Enemy Health**: health bars for the enemies in reach
+- **Modern Inventory** and **Item Highlight** (see above)
 - Frame counter, hotkeys for the display options, and a note in the launcher after a crash
 - **Portable**: the imported game, saves, settings and logs stay beside the program
 - **Automatic updates** and **Bug Report** in the launcher

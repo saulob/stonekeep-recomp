@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-32 features. Windows: 20 HEADLESS PASS, 11 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 10 IMPLEMENTED, 3 PENDING.
+34 features. Windows: 20 HEADLESS PASS, 13 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 19 HEADLESS PASS, 12 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -28,9 +28,11 @@ feature of the other platform only. Steam Deck is never called validated without
 | **launcher** Launcher pages, installation chooser, settings, About (platform name per platform) | HEADLESS PASS | HEADLESS PASS | `launcher` | `launcher` | Linux: The launcher suite passes on Linux; the window was not opened. |
 | **file-picker** Choosing the installation folder: the desktop dialog, or the launcher's own picker under Gamescope or without zenity/kdialog (STONEKEEP_FILE_CHOOSER) | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The built-in picker is selected under Gamescope and walks real folders in the platform suite; it was not drawn on screen. |
 | **f10-menu** F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys | IMPLEMENTED | PENDING | `launcher` | `launcher` | Windows: The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings. Linux: Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux. |
+| **modern-inventory** Modern Inventory: the backpack as a grid with categories, search, sorting, drag and drop, and equipping, using and giving to the party, driven through the original inventory screen | IMPLEMENTED | IMPLEMENTED | `inventory`, `launcher` | `inventory`, `launcher` | Windows: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. Linux: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. |
+| **item-highlight** Item Highlight: silhouette outlines of the floor items the frame drew, seen items on the minimap, the hovered item's name, hold key and controller button | IMPLEMENTED | IMPLEMENTED | `inventory` | `inventory` | Windows: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. Linux: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. |
 | **keyboard-mouse** Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The SDL key tables match the Windows codes; no real keyboard or mouse input was tried. |
 | **hd-interface** HD game menus, dialogue subtitles and save previews drawn at the window's resolution | IMPLEMENTED | IMPLEMENTED | `present`, `storage` | `present`, `storage` | Windows: The tests are in the tree; checked by hand on Windows. Linux: The same shared drawing code on the SDL GPU backend; it has not been drawn or used on Linux. |
-| **gamepad** Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected. |
+| **gamepad** Controller: XInput and SDL3 gamepads on Windows, SDL3 gamepads on Linux, the same bindings and button names; View + Menu opens the F10 menu | HEADLESS PASS | HEADLESS PASS | `platform`, `inventory` | `platform`, `inventory` | Linux: The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected. |
 | **localization** Interface and game text in English, Brazilian Portuguese, French and German | IMPLEMENTED | IMPLEMENTED | `l10n` | `l10n` | Windows: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. Linux: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. |
 | **bug-report** Bug Report: the same Worker, privacy filter, crash summary, My reports (no real sends in tests) | HEADLESS PASS | HEADLESS PASS | `bug_report` | `bug_report` | Linux: The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server. |
 | **crash-report** Crash report: report block in the log and stonekeep_NNN.crash.txt; a minidump on Windows only | HEADLESS PASS | HEADLESS PASS | `bug_report` | `bug_report`, `crash_guard` | Linux: crash_guard runs a real fault, abort and stop in child processes and reads the report (15 checks). Linux has no minidump and none is faked. |
@@ -70,6 +72,8 @@ below the table.
 | launcher | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP | HP† | HP† |
 | file-picker | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
+| modern-inventory | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| item-highlight | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | keyboard-mouse | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | hd-interface | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | gamepad | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |

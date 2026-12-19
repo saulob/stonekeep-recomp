@@ -36,6 +36,10 @@ void sk_exit_text_set_translators(sk_exit_text_translate_fn console, sk_exit_tex
  * Returns the new length, or 0 when the line stays as it is. */
 size_t sk_exit_text_line(sk_exit_text_translate_fn translate, const char* line, char* out, size_t capacity);
 
+/* One of the game's own messages is up and waits for a key: the port's panels must leave the screen and the keys to it. */
+int sk_message_up(void);
+void sk_message_set_log(void (*log)(const char* line));
+
 /* tools/run_lift.py OVERRIDES: the lifted routine runs after the format argument was replaced. */
 void sk_message_error(void (*lifted)(void));
 void sk_message_prompt(void (*lifted)(void));

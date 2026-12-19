@@ -6,6 +6,8 @@
 #define SK_OVERLAY_PANEL_H
 
 #include "enemy_health.h"
+#include "inventory.h"
+#include "item_outline.h"
 #include "menu_layout.h"
 #include "navigation.h"
 #include "route.h"
@@ -43,6 +45,11 @@ typedef struct {
     float waypoint_alpha, notice_alpha;
     int enemy_count;        /* Show Enemy Health: the hostile creatures in reach, nearest first */
     eh_enemy_t enemy[EH_MAX];
+    int highlight;          /* Item Highlight: the outline of the floor items the frame drew, the hovered one's name */
+    ih_view_t items;
+    const io_outline_t* outline; /* NULL when the frame's sprites are not known */
+    const ih_map_t* map_items;   /* the seen items' cells on the minimap; NULL for none */
+    char item_name[INV_NAME_MAX];
 } op_hud_t;
 
 /* The Map & Objectives panel: the floor, the party, the objective's marker and route, and its texts. */
@@ -61,6 +68,54 @@ typedef struct {
     char pending[256];   /* objectives still needed from floors already left */
     const char* help;
 } op_map_t;
+
+/* An item's picture: palette indices | SK_TEXEL_OPAQUE, w*h of them; w 0 for none. */
+typedef struct {
+    int w, h;
+    const uint16_t* texels;
+} op_picture_t;
+
+/* One key or button of the footer and what it does. */
+typedef struct {
+    char key[40];
+    const char* action;
+} op_prompt_t;
+
+/* The modern inventory over the picture: the caller resolves every text, the panel draws and records its hits. */
+#define OP_INV_DETAIL 768
+typedef struct {
+    inv_layout_t layout;
+    const inv_snapshot_t* snap;
+    const inv_ui_t* ui;
+    const int* order;
+    int shown;
+    const char* const* names; /* one per snap->entry */
+    const char* title;
+    const char* tabs[INV_CAT_COUNT];
+    const char* search;       /* the typed text, or the hint */
+    const char* sort;
+    const char* classic;
+    const char* primary;
+    const char* store_end;
+    const char* drop;
+    int can_primary, can_store_end, can_drop;
+    const char* hand;
+    const char* empty;        /* shown with no entry */
+    op_prompt_t prompt[INV_PROMPTS_MAX];
+    int prompts;
+    const char* status;       /* the last refused or pending command, in the prompts' place; NULL for none */
+    const char* members[INV_MEMBERS];                /* NULL for an absent member */
+    const char* slot_names[INV_SLOTS];
+    const char* equipped[INV_MEMBERS][INV_SLOTS];    /* NULL for an empty slot */
+    int offers;
+    const char* offer[INV_OFFERS_MAX];
+    int can_offer;
+    const op_picture_t* pictures; /* INV_TYPES of them, by type; NULL for none */
+    const uint32_t* palette;      /* 256 entries, 0x00RRGGBB */
+    const char* chosen;           /* the mark of the character the game has selected */
+    char detail_title[INV_NAME_MAX];
+    char detail[OP_INV_DETAIL];
+} op_inventory_t;
 
 typedef struct {
     unsigned frames;
@@ -89,6 +144,7 @@ typedef struct {
     const char* counter;      /* the frame counter's text; NULL for none */
     const op_hud_t* hud;      /* NULL for none */
     const op_map_t* map;      /* NULL unless the map panel is open */
+    const op_inventory_t* inventory; /* NULL unless the modern inventory is open */
     const op_subtitle_t* subtitle; /* NULL for none */
     const struct menu_picture* game_menu;
     const struct dialogue_picture* dialogue;
@@ -114,6 +170,8 @@ typedef const char* (*op_translate_fn)(const char* english);
 void op_set_translate(op_translate_fn translate);
 /* Where the last drawn menu can be clicked; not valid when no menu was drawn. */
 const dml_hits_t* op_hits(void);
+/* Where the last drawn inventory can be clicked; count 0 when none was drawn. */
+const inv_hits_t* op_inventory_hits(void);
 int op_imgui_errors(void);
 op_hud_stats_t op_hud_stats(void);
 /* How many times a movie subtitle was put in the overlay's draw list (a new call is a new presented frame). */

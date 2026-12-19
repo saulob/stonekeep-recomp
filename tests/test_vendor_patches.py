@@ -43,10 +43,14 @@ class Dos32PatchTests(unittest.TestCase):
         self.assertIn('g_settings.SetInt("session", "last_exit", -1);', body)
         self.assertIn('g_settings.Remove("session", "last_exit");', body)
 
-    def test_debug_instrumentation_is_gone(self):
-        for path in (("src", "runtime", "main.cpp"),
-                     ("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")):
-            self.assertNotIn("DEBUG_SAULO", read(*path))
+    def test_no_debug_instrumentation_is_left(self):
+        self.assertNotIn("DEBUG_SAULO", read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c"))
+        self.assertNotIn("DEBUG_SAULO", read("CMakeLists.txt"))
+        for folder in (("src", "runtime"), ("src", "launcher"), ("assets", "translations")):
+            for directory, _, names in os.walk(os.path.join(ROOT, *folder)):
+                for name in names:
+                    with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as handle:
+                        self.assertNotIn("DEBUG_SAULO", handle.read(), os.path.join(directory, name))
 
 
 class LiftEntryTests(unittest.TestCase):
@@ -71,11 +75,11 @@ class LiftEntryTests(unittest.TestCase):
     def test_overrides_match_the_host_functions(self):
         lift, hooks = read("tools", "run_lift.py").split("\nCALL_HOOKS = {", 1)
         hooks = hooks[:hooks.index("\n}")]
-        hosts = read("src", "runtime", "menu_state.c") + read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "noclip.c")
+        hosts = read("src", "runtime", "menu_state.c") + read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "inventory_hook.c")
         for name in re.findall(r'0x[0-9A-F]{6}: "(\w+)"', hooks):
             self.assertIn("void %s(void) {" % name, hosts, name)
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "inventory_hook.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

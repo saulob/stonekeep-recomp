@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 #define SM_TEXT_MAX 64
-#define SM_ROWS_MAX 32
+#define SM_ROWS_MAX 40
 
 typedef enum {
     SM_DISPLAY_MODE,
@@ -28,6 +28,8 @@ typedef enum {
     SM_SKIP_DIALOGUE,
     SM_VIDEO_SUBTITLES,
     SM_ORIGINAL_FM,
+    SM_MODERN_INVENTORY,
+    SM_ITEM_HIGHLIGHT,
     SM_COMPASS,
     SM_MINIMAP,
     SM_REVEAL_MAP,
@@ -51,6 +53,7 @@ typedef struct {
     int fps_title, resolution_title, frame_counter, skip_dialogue, video_subtitles, original_fm;
     int compass, minimap, reveal_map, waypoints, waypoint_route, objective_text, infinite_health;
     int unlock_doors, show_enemy_health, unarmed_damage, no_clip;
+    int modern_inventory, item_highlight;
     int damage_multiplier; /* index of sk_damage_multipliers */
 } sm_values_t;
 

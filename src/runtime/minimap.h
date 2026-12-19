@@ -125,6 +125,12 @@ minimap_cell_look_t minimap_cell_look(const nav_snapshot_t* s, int x, int y, int
 int minimap_cell_shown(const nav_snapshot_t* s, int x, int y, int reveal);
 nav_edge_t minimap_side(const nav_snapshot_t* s, int x, int y, int direction, int reveal);
 
+/* A seen floor item's dot: the cell's centre on screen and the dot's radius. A seen item is known whether or not the party has
+ * stepped on its cell, so only a cell outside the maze or beyond the circle gets none. */
+#define MM_ITEM_K 0.34f
+#define MM_ITEM_MIN_PX 3.0f
+int minimap_item_marker(const minimap_frame_t* f, const nav_snapshot_t* s, int x, int y, minimap_point_t* at, float* radius);
+
 #ifdef __cplusplus
 }
 #endif

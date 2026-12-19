@@ -149,7 +149,7 @@ Multiplies the damage Drake deals to enemies after armor. Hits that deal no dama
 No Clip	No Clip
 Walk through walls, closed doors and solid obstacles.	Atravesse paredes, portas fechadas e obstáculos sólidos.
 Gamepad	Controle
-Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Controles Xbox (XInput) funcionam sem configuração, ao mesmo tempo que o teclado e o mouse, e podem ser conectados ou desconectados a qualquer momento.
+Xbox, PlayStation and other controllers work without setup, at the same time as the keyboard and mouse, and can be connected or disconnected at any time.	Controles Xbox, PlayStation e outros funcionam sem configuração, ao mesmo tempo que o teclado e o mouse, e podem ser conectados ou desconectados a qualquer momento.
 Connected controller	Controle conectado
 Controller	Controle
 None connected	Nenhum conectado
@@ -850,3 +850,88 @@ Phrase:: is missing or damaged. Keep it next to	 está ausente ou danificado. Ma
 Phrase:: is missing or damaged.	 está ausente ou danificado.
 Phrase::The installer holds several versions of	O instalador contém várias versões de
 Phrase:: and cannot be imported.	 e não pode ser importado.
+Modern Inventory	Inventário moderno
+Item Highlight	Destaque de itens
+The backpack as a grid with categories, search and drag and drop. C shows the original screen.	A mochila em grade com categorias, busca e arrastar e soltar. C mostra a tela original.
+Outlines the items on the floor in view, marks the ones seen on the minimap and names the one under the cursor. Display only.	Contorna os itens visíveis no chão, marca no minimapa os já vistos e mostra o nome do que está sob o cursor. Apenas exibição.
+Shows the backpack as a grid of the items' own pictures with categories, search, sorting and drag and drop when the inventory opens. Every move is made by the game's own inventory; C switches to the original screen.	Mostra a mochila em grade com as imagens dos próprios itens, categorias, busca, ordenação e arrastar e soltar quando o inventário abre. Cada movimento é feito pelo próprio inventário do jogo; C muda para a tela original.
+Outlines the items on the floor that the party can see, marks the ones seen on the minimap and names the one under the cursor. Holding the highlight key shows them while it is off. Display only: the game is not changed.	Contorna os itens no chão que o grupo consegue ver, marca no minimapa os já vistos e mostra o nome do que está sob o cursor. Segurar a tecla de destaque os mostra mesmo com a opção desativada. Apenas exibição: o jogo não é alterado.
+Hold it to show Item Highlight while the option is off. The game still receives the key.	Segure-a para mostrar o destaque de itens com a opção desativada. O jogo continua recebendo a tecla.
+Highlight items (hold)	Destacar itens (segurar)
+Alt	Alt
+Ctrl	Ctrl
+Shift	Shift
+Inventory	Inventário
+All	Todos
+Weapons	Armas
+Armor	Armaduras
+Consumables	Consumíveis
+Keys	Chaves
+Magic	Magia
+Misc.	Diversos
+Search	Buscar
+Classic screen	Tela clássica
+Arrows	Setas
+Select	Selecionar
+Action	Ação
+Actions	Ações
+Category	Categoria
+Sort	Ordenar
+Equipment	Equipamento
+Backpack	Mochila
+Equip	Equipar
+Move	Mover
+Choose	Escolher
+Confirm	Confirmar
+Back	Voltar
+Erase	Apagar
+Enter	Enter
+Tab	Tab
+Esc	Esc
+Backspace	Backspace
+Cross	Xis
+Circle	Círculo
+Square	Quadrado
+Triangle	Triângulo
+Modern Inventory enabled	Inventário moderno ativado
+Sort: Category	Ordem: categoria
+Sort: Name	Ordem: nome
+Sort: Original	Ordem: original
+Put here	Colocar aqui
+Take	Pegar
+Put at the end	Colocar no fim
+Drop	Largar
+Cursor item:	Item no cursor:
+none	nenhum
+(selected)	(selecionado)
+Equipped:	Equipado:
+No item matches.	Nenhum item corresponde.
+Reading the inventory...	Lendo o inventário...
+Two-handed: free the other hand first.	Duas mãos: libere a outra mão primeiro.
+That item does not go there.	Esse item não vai aí.
+Show that character first: put the item away and pick their name.	Mostre esse personagem primeiro: guarde o item e escolha o nome dele.
+Category:	Categoria:
+Quantity:	Quantidade:
+Equipped now:	Equipado agora:
+Wait: the last move is still being made.	Aguarde: o último movimento ainda está sendo feito.
+The game does not allow that now.	O jogo não permite isso agora.
+Select an item first.	Selecione um item primeiro.
+Nothing is in hand.	Não há nada na mão.
+Put the item in hand away first.	Guarde primeiro o item que está na mão.
+Hand 1	Mão 1
+Hand 2	Mão 2
+Head	Cabeça
+Neck	Pescoço
+Torso	Tronco
+Legs	Pernas
+Hold in hand 1	Segurar na mão 1
+Hold in hand 2	Segurar na mão 2
+Wear	Vestir
+Use	Usar
+Put in the backpack	Guardar na mochila
+Give to	Dar para
+The game refused that.	O jogo recusou isso.
+A spell is ready: cast it or put it away first.	Há um feitiço pronto: lance-o ou guarde-o primeiro.
+The item went to the backpack.	O item foi para a mochila.
+The exchange could not be finished.	A troca não pôde ser concluída.
+The character view is not available now.	A visão do personagem não está disponível agora.

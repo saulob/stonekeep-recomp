@@ -457,7 +457,8 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
     case WM_MBUTTONUP: {
         const int down = m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN || m == WM_MBUTTONDOWN;
         if (menu_open()) {
-            const int event = m == WM_LBUTTONDOWN ? PRESENT_POINTER_LEFT : m == WM_RBUTTONDOWN ? PRESENT_POINTER_RIGHT : -1;
+            const int event = m == WM_LBUTTONDOWN ? PRESENT_POINTER_LEFT : m == WM_RBUTTONDOWN ? PRESENT_POINTER_RIGHT
+                            : m == WM_LBUTTONUP   ? PRESENT_POINTER_LEFT_UP : -1;
             if (event >= 0 && present_title.overlay_pointer) present_title.overlay_pointer(event, GET_X_LPARAM(lp), GET_Y_LPARAM(lp));
             return 0;
         }
