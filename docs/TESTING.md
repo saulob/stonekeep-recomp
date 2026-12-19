@@ -17,6 +17,7 @@ tests themselves.
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
+| The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 
@@ -136,7 +137,7 @@ test as well. Editions whose files are identical (same manifest) are validated o
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
 
-### Real-data groups (`ally-health`)
+### Real-data groups (`ally-health`, `save-crash`)
 
 A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
 `STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
@@ -156,6 +157,36 @@ the Infinite Ally Health checks next to the groups that already cover its settin
   in order, every guest byte changed, the caller's registers and stack, and the counters of absorbed hits. The same table
   drives consecutive hits, switching the cheats during play, recruiting and removing companions and a companion dead before
   the cheat is switched on.
+
+`save-crash` holds the checks of the crash while saving (issue 4) next to `save_click`, `dos32_files`, `storage`,
+`save_editor`, `present`, `crash_guard` and `python-contracts`. The focus generates `src/recomp/gen` again by itself when
+`tools/run_lift.py` or the lifter is newer than it (`python tools/test_groups.py lift`, read only on the original `SK.EXE`), then
+builds the test targets, so no separate build is needed. The checks, by what they run:
+
+- `python-save-crash` (`tests/test_save_crash.py`, the Python with `unicorn` and `capstone`, 18 checks), the original executable
+  under Unicorn: one pass of the Save screen (`0x40A080`). Enter and a click on a row in the same pass end with the registers of
+  the report; the same pass with the port's answer ends like a click outside the rows. The game's own save routine (`0x408CEE`)
+  writes real files in a temporary folder: names in the code pages of the English and German releases, slots, repeated saves, a full
+  disk and a folder that cannot be written. With the game's own C library on int 21h, a file cut short at its close is still taken
+  for a save, and every such fault is counted. The game's own slot reader (`0x408EFF`) then reads back the names and thumbnails of
+  what the game saved, across consecutive saves and overwrites, without touching another slot. This is a model of the game's file
+  calls (int 21h answered by Python), not `dos32.c`. `test_unicorn.SeparationTests` runs here too: Unicorn stays out of the game's build files.
+- `save_click_flow` (`tests/save_click_tests.cpp`, CTest, needs the generated recompilation): the recompiled `0x408219` with the
+  real override from `menu_state.c`, against the routine without it.
+- `save_click` (the same file without the recompilation): the real `sk_menu_save_slot` around the real `save_guard.cpp` and
+  real files, with the game's routine replaced by a stand-in that writes the files the game writes: a new save, replaced and
+  consecutive saves, a write the host counted as failed, the game's own failure, a slot that cannot be swapped, and the files read
+  back; another slot and another edition stay as they were.
+- `storage` (`tests/storage_tests.cpp`, the real `save_guard.cpp`): the swap with a fault at every step, once and as if the program
+  had ended there; every pair of faults in one save (a swap and the rollback that follows it); a recovery interrupted at every
+  step from every state a save leaves, run again and again; incomplete files; slots, editions and case-different folders.
+- `dos32_files` (`dos32.c` itself, CTest): int 21h on real files with a write or a close of the host that fails, a short write and
+  a full disk, each counted.
+
+What no check runs: the game's own load of a saved party (`gameinfo.sav`) and the engine around the Save screen. Loading is
+checked through the game's slot reader and the port's own size and header checks; whether a saved game plays on is for the
+player. The German release plays the same recompiled `SK.EXE` as the others (one fingerprint), so its saves differ from the
+English ones only in their text and in the case of its folders, which the checks above cover; no German folder is used.
 
 A real-data group whose requirement is missing (no generated recompilation, no original `SK.EXE`, no Python with Unicorn) is
 `BLOCKED`, never `PASS` or `SKIPPED`, and the run ends `INCOMPLETE` with exit code 2; an essential Python group that skips any

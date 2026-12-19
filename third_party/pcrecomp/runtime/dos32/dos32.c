@@ -930,6 +930,9 @@ static int fh[NFILES];        /* host fd, -1 = closed; 0-4 are the DOS std handl
 static char cwd[260];
 static uint32_t dta = 0x180;  /* default DTA: PSP:80h */
 
+static unsigned file_errors;
+unsigned dos32_file_errors(void) { return file_errors; }
+
 static int path_on_cd(const char* dos) {
     return dos[0] && dos[1] == ':' && (dos[0] == 'D' || dos[0] == 'd');
 }
@@ -974,7 +977,7 @@ static int copy_file(const char* from, const char* to) {
         if (_write(out, block, (unsigned)got) != got) { rc = -1; break; }
     if (got < 0) rc = -1;
     _close(in);
-    _close(out);
+    if (_close(out)) rc = -1;
     if (rc) _unlink(to);
     return rc;
 }
@@ -1020,10 +1023,12 @@ static int alloc_virtual(void* file, uint64_t size) {
     return -1;
 }
 
-static void close_handle(int h) {
+static int close_handle(int h) {
+    int rc = 0;
     if (fh[h] == VIRTUAL_FD) { dos32_virtual->close(vfile[h]); vfile[h] = NULL; }
-    else _close(fh[h]);
+    else rc = _close(fh[h]);
     fh[h] = -1;
+    return rc;
 }
 
 /* ---- registers for int handlers ---------------------------------------- */
@@ -1160,12 +1165,12 @@ static void int21(regs_t* r) {
         }
         if (fd < 0) fd = _open(use, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
         LOG("dos32: open %s -> %d\n", use, fd);
-        if (fd < 0) { FAIL(r, errno == ENOENT ? 2 : 5); break; }
+        if (fd < 0) { const int why = errno; if (fl != _O_RDONLY) file_errors++; FAIL(r, why == ENOENT ? 2 : 5); break; }
         int h = alloc_handle(fd);
         if (h < 0) { FAIL(r, 4); break; }
         SET16(r->eax, h); OK(r); break; }
     case 0x3E: { int h = BX(r);
-        if (h < NFILES && fh[h] >= 0 && h > 4) close_handle(h);
+        if (h < NFILES && fh[h] >= 0 && h > 4 && close_handle(h)) { file_errors++; FAIL(r, 5); break; }
         OK(r); break; }
     case 0x3F: { int h = BX(r);
         uint32_t n = r->rm ? CX(r) : r->ecx, p = dsdx(r);
@@ -1179,7 +1184,7 @@ static void int21(regs_t* r) {
         } else {
             got = _read(fh[h], LIN(p), n);
         }
-        if (got < 0) { FAIL(r, 5); break; }
+        if (got < 0) { file_errors++; FAIL(r, 5); break; }
         if (mod_n) module_loaded(p, (uint32_t)got);
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)got : (uint32_t)got; OK(r); break; }
     case 0x40: { int h = BX(r);
@@ -1188,7 +1193,8 @@ static void int21(regs_t* r) {
         if (h == 3 || h == 4) { r->eax = n; OK(r); break; }   /* aux, prn: nowhere */
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
         if (fh[h] == VIRTUAL_FD) { FAIL(r, 5); break; }
-        int put = n ? _write(fh[h], LIN(p), n) : (_chsize(fh[h], _lseek(fh[h], 0, SEEK_CUR)), 0);
+        int put = n ? _write(fh[h], LIN(p), n) : _chsize(fh[h], _lseek(fh[h], 0, SEEK_CUR));
+        if (put < 0 || (uint32_t)put != n) file_errors++;
         if (put < 0) { FAIL(r, 5); break; }
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)put : (uint32_t)put; OK(r); break; }
     case 0x41: guest_str(dsdx(r), name, sizeof name);
@@ -1321,7 +1327,7 @@ static void int21(regs_t* r) {
           const char* from = mapped(path, DOS32_PATH_RENAME_FROM, mb, sizeof mb);
           const char* to = mapped(p2, DOS32_PATH_CREATE, mb2, sizeof mb2);
           /* a host may keep the two on different volumes, where rename fails: copy, then remove */
-          if (rename(from, to) && (copy_file(from, to) || _unlink(from))) FAIL(r, 5); else OK(r); }
+          if (rename(from, to) && (copy_file(from, to) || _unlink(from))) { file_errors++; FAIL(r, 5); } else OK(r); }
         break; }
     case 0x57: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }

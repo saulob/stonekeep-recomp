@@ -135,6 +135,17 @@
       "l10n",
       "save_editor",
       "python-contracts"
+    ],
+    "save-crash": [
+      "save_click",
+      "dos32_files",
+      "save_click_flow",
+      "python-save-crash",
+      "storage",
+      "save_editor",
+      "present",
+      "crash_guard",
+      "python-contracts"
     ]
   },
   "groups": [
@@ -161,7 +172,7 @@
         "stonekeep_storage_tests"
       ],
       "lane": "main",
-      "nominal": 2,
+      "nominal": 6,
       "title": "portable layout, save redirect, migration, crash guard folders"
     },
     {
@@ -635,6 +646,68 @@
       "lane": "main",
       "nominal": 30,
       "title": "Infinite Ally Health: the original damage routine under Unicorn, callers of 0x4367A0 and the case table (real data)"
+    },
+    {
+      "name": "save_click",
+      "kind": "ctest",
+      "tests": [
+        "save_click"
+      ],
+      "targets": [
+        "stonekeep_save_click_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "the Save screen: a click after the save, and a save that is confirmed or reported"
+    },
+    {
+      "name": "dos32_files",
+      "kind": "ctest",
+      "tests": [
+        "dos32_files"
+      ],
+      "targets": [
+        "stonekeep_dos32_files_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "int 21h on real files with writes and closes that fail"
+    },
+    {
+      "name": "save_click_flow",
+      "kind": "ctest",
+      "tests": [
+        "save_click_flow"
+      ],
+      "targets": [
+        "stonekeep_save_click_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "the recompiled click routine 0x408219 with the real override, before and after the fix (real data)"
+    },
+    {
+      "name": "python-save-crash",
+      "kind": "python",
+      "modules": [
+        "test_save_crash",
+        "test_unicorn.SeparationTests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 50,
+      "title": "the save crash of issue 4 in the original executable under Unicorn, with real files in a temporary folder (real data)"
     },
     {
       "name": "damage_multiplier",

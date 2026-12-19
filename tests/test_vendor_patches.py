@@ -22,6 +22,14 @@ class Dos32PatchTests(unittest.TestCase):
         body = source[source.index("recomp_func_t recomp_lookup_manual"):]
         self.assertLess(body.index("dos32_resolve_hook"), body.index("module_lookup(va)"))
 
+    def test_every_failed_file_operation_is_counted(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("static void int21(regs_t* r)"):source.index("static void int10(regs_t* r)")]
+        self.assertEqual(body.count("file_errors++"), 5)
+        self.assertIn("close_handle(h)) { file_errors++; FAIL(r, 5);", body)
+        self.assertIn("if (put < 0 || (uint32_t)put != n) file_errors++;", body)
+        self.assertIn("dos32_file_errors", read("third_party", "pcrecomp", "PATCHES.md"))
+
     def test_patches_are_documented(self):
         notes = read("third_party", "pcrecomp", "PATCHES.md")
         self.assertIn("irq()", notes)

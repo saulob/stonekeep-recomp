@@ -371,6 +371,9 @@ On Linux, when the AppImage's folder is read-only, they go to `$XDG_DATA_HOME/st
 (`~/.local/share/stonekeep-recompiled`). `STONEKEEP_PORTABLE_DIR` chooses another folder on both systems. Details in
 [docs/storage-and-diagnostics.md](docs/storage-and-diagnostics.md).
 
+A save takes its slot only when it is completely written. When it fails, for example because the disk is full, the game says so
+and the slot keeps its earlier save.
+
 ## Automatic updates
 
 The launcher checks this repository's latest release each time it opens; **About > Updates** shows the installed version

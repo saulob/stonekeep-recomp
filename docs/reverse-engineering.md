@@ -404,6 +404,19 @@ others) use the first stairway listed in `objective_policy.c`. Changing the floo
 way without a fault on every floor, the entrances of the floors the in-game test did not reach, and the floors whose first-visit scripts (the Ankh on level13a, the palace's mirrors) expect
 the party to have come by their own stairs.
 
+### The Save screen
+
+- `0x40A080` is one pass of the book's pages; page 7 (`0x69C64C`) is Save and Load. State `0x6388C6`: 10 save, 11 load, 0x10
+  and 0x11 closing after each. `0x5CA418` is the name field being edited (0 for none).
+- `0x409D44` reads the mouse click and the key of the pass. Enter saves (`0x409FCB`, `0x408CEE`), sets state 0x10 and clears
+  `0x5CA418`; the click of the same pass then reaches `0x408219`, which outside states 10 and 11 hands that field to `0x4080C0`
+  without a check (`0x4082D9`). `0x40CD10` reads the text pointer at `[NULL+0x10]`, where the DOS environment holds `UIET` of
+  `DOS4G=QUIET`, and `repne scasb` at `0x40CD61` reads `0x54454955`. `sk_menu_slot_click` answers "no field hit" there.
+- `0x408C57` deletes the files of the slot at `0x4E4344`. `0x408CEE` calls it before it writes, `0x40A014` after a save that
+  failed and `0x426303` at exit. `sk_menu_save_slot` has the save written beside the slot (`src/core/save_guard.cpp`).
+- `0x430B5E` (fopen) and `0x430B84` (fwrite) show "Unable to save game." (`0x4E11E6`, prompt `0x41B000`) when they fail. The
+  callers of `0x418354` (fclose) drop its answer, so a last buffer that does not reach the disk goes unnoticed.
+
 ## Doors
 
 | What | Where |

@@ -2,7 +2,7 @@
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
 # tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
-# focus that names real-data groups (ally-health): they read the original SK.EXE of game/prepared (read only, never started), run
+# focus that names real-data groups (ally-health, save-crash): they read the original SK.EXE of game/prepared (read only, never started), run
 # only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
 # or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
@@ -12,7 +12,8 @@
 #   bash tools/test.sh --full-sequential    the same groups one after another, for diagnosing a failure
 #   bash tools/test.sh --list               the groups of the selection, without building or running anything
 #   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
-#                                           ally-health (Infinite Ally Health against the original executable; real data, read only)
+#                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
+#                                           save-crash (the save crash of issue 4; real data, read only)
 #   bash tools/test.sh --groups a,b         exactly these groups
 #   bash tools/test.sh --platform | --localization | --navigation | --bug-report | --save-editor | --noclip | --updater
 #                                           the focus of that name (the earlier spelling of --focus)
@@ -273,6 +274,9 @@ for candidate in "$research_python" "$python"; do
     [[ -n $candidate && -x $candidate ]] || continue
     if "$candidate" -I -c 'import unicorn, capstone' 2>/dev/null; then unicorn_python=$candidate; break; fi
 done
+real_names=
+for ((i = 0; i < total; i++)); do [[ ${g_real[i]} == 1 ]] && real_names+=${real_names:+,}${g_name[i]}; done
+[[ -z $real_names ]] || "$python" -B "$root/tools/test_groups.py" lift --names "$real_names"
 declare -A unmet=()
 unmet_names=
 for ((i = 0; i < total; i++)); do

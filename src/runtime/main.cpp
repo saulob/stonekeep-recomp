@@ -39,6 +39,7 @@ enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x
 #include "core/log.h"
 #include "core/log_c.h"
 #include "core/paths.h"
+#include "core/save_guard.h"
 #include "core/save_vfs.h"
 #include "core/settings.h"
 #include "core/text_language.h"
@@ -3075,12 +3076,42 @@ void FinishLog(int exit_code) {
     sk::Log().Finish(exit_code == 0);
 }
 
+void SettleSaves() {
+    for (const sk::GameVersion& version : sk::KnownVersions()) {
+        std::string error;
+        const int slots = sk::RecoverSaves(sk::SavesDirFor(version.id), &error);
+        if (slots) sk::Log().Warn("saves: settled " + std::to_string(slots) + " slot(s) of " + version.id + " that a session left during a save");
+        if (!error.empty()) sk::Log().Error("saves: " + version.id + ": " + error);
+    }
+}
+
+// Guest thread only, as MapSavePath.
+sk::SlotSave g_slot_save;
+
+int BeginSlot(int slot) {
+    std::string error;
+    if (sk::BeginSlotSave(g_save_roots.saves_dir, slot, dos32_file_errors(), &g_slot_save, &error)) return 1;
+    sk::Log().Error("saves: slot " + std::to_string(slot) + " was not written, its earlier save would not be safe: " + error);
+    return 0;
+}
+
+int FinishSlot(int slot, int written) {
+    std::string error;
+    const bool saved = sk::FinishSlotSave(g_save_roots.saves_dir, slot, &g_slot_save, written != 0, dos32_file_errors(), &error);
+    const std::string where = "saves: slot " + std::to_string(slot);
+    if (!saved) sk::Log().Error(where + " was not saved (" + std::to_string(g_slot_save.failures) + " failed file operations), the earlier save is kept: " + error);
+    else if (!error.empty()) sk::Log().Warn(where + ": " + error);
+    return saved;
+}
+
 // What dos32 uses for the game's paths: the player's files are kept outside the game folder (save_vfs.h).
 extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf, size_t size) {
     std::string mapped, error;
     static std::atomic<int> unclassified{0};
     if (op == DOS32_PATH_READ) NoteMovieOpen(path);
-    const bool redirected = sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
+    const bool redirected =
+        (g_slot_save.slot >= 0 && sk::MapPendingSave(g_save_roots.saves_dir, g_slot_save.slot, sk::RelativeToGame(g_save_roots.game, path), &mapped)) ||
+        sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
     if (!error.empty()) sk::Log().Warn("files: " + error);
     if (!redirected) {
         if (op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
@@ -3374,6 +3405,7 @@ int main(int argc, char** argv) {
         FinishLog(0);
         return 0;
     }
+    if (!headless && !sk::GameRunning()) SettleSaves();
 
     if (!headless && !skip_launcher && game_arg.empty()) {
         const sk::LauncherResult chosen = sk::RunLauncher();
@@ -3428,6 +3460,7 @@ int main(int argc, char** argv) {
         sk::Log().Info(g_layout_summary);
     }
     dos32_map_path = MapSavePath;
+    sk_menu_set_slot_guard(BeginSlot, FinishSlot);
     SetUpTextLanguage(check, game_dir);
     sk_exit_text_set_translators(ConsoleText, DialogText);
     sm_set_translate([](const char* english) { return sk::Tr(english); });

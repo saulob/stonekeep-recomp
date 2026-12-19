@@ -26,6 +26,7 @@ both systems. The Linux layout is covered by the storage tests; it has not yet b
     stonekeep.ini            the port's settings (launcher, game and F10 menu share it); controller.ini
     config\<edition>\CONFIG  the game's own configuration, kept apart so the prepared folder stays original
     saves\<edition>\savegame\gameNN\...   the save slots
+    saves\<edition>\pending\...           a save being written, until it takes its slot's place
     saves\<edition>\previews\gameNN.skp   optional Enhanced previews
     backups\saves\<edition>\gameNN\<date-time>\   the Save Editor's whole-slot backups, never deleted automatically
     cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
@@ -61,6 +62,23 @@ tools (a folder with `SK.EXE`).
 A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
 Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so
 incompatible saves are never mixed.
+
+## Writing a save
+
+The game empties a slot before it writes to it, and ignores what closing a file answers: a file cut short at that point counts
+as saved. So the port writes beside the slot and swaps (`src/core/save_guard.cpp`, the pattern of a committed save folder):
+
+1. The game's files for the slot go to `pending\gameNN`. The slot keeps its earlier save.
+2. The save is whole when the game reports success, no open, read, write or close failed (`dos32_file_errors`), `gameinfo.dat`
+   has its fixed size, `gameinfo.sav` holds at least the party, and every file was flushed to the disk.
+3. `pending\gameNN.complete` confirms it. The slot moves to `pending\gameNN.old`, the new save takes its place, the mark goes
+   and then the old files.
+
+Anything that fails before the mark, or while the slot is being moved, leaves or puts back the earlier save, and the game shows
+its own "Unable to save game.". A save that could not be swapped in (a folder that cannot be written, a slot that holds a folder
+or a link) is refused before anything is written. The next start settles what an ended session left, for every edition and
+before the launcher opens: with the mark the new save is put in place, without it the earlier one stays. It can be interrupted
+and repeated. The files keep the original format.
 
 ## Enhanced save previews
 

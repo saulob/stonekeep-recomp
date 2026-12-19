@@ -94,6 +94,7 @@ add_library(stonekeep_core STATIC
     src/core/official_patch.cpp
     src/core/paths.cpp
     src/core/process.cpp
+    src/core/save_guard.cpp
     src/core/save_vfs.cpp
     src/core/save_preview.cpp
     src/core/script_fixes.cpp
@@ -824,7 +825,7 @@ if(STONEKEEP_BUILD_TESTS)
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME melee_flow COMMAND stonekeep_melee_flow_tests)
 
-    # The damage routine 0x4367A0 itself, with the real override, against the rows the original executable gives under Unicorn
+    # The damage routine 0x4367A0 itself, with the real override, against the rows the original executable gives
     # (tests/test_ally_health.py writes tests/ally_health_cases.txt; tests/ally_flow_tests.cpp checks them).
     set(STONEKEEP_ALLY_LIFTED "${CMAKE_BINARY_DIR}/ally_lifted.c")
     add_custom_command(OUTPUT "${STONEKEEP_ALLY_LIFTED}"
@@ -840,7 +841,42 @@ if(STONEKEEP_BUILD_TESTS)
     set_source_files_properties("${STONEKEEP_ALLY_LIFTED}" PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME ally_flow COMMAND stonekeep_ally_flow_tests)
+
+    set(STONEKEEP_SAVE_CLICK_LIFTED "${CMAKE_BINARY_DIR}/save_click_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_SAVE_CLICK_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_SAVE_CLICK_LIFTED}" 408219 407F6A 4048EE
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_save_click_flow_tests tests/save_click_tests.cpp src/runtime/menu_state.c "${STONEKEEP_SAVE_CLICK_LIFTED}")
+    target_include_directories(stonekeep_save_click_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_save_click_flow_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_save_click_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_save_click_flow_tests PRIVATE STONEKEEP_SAVE_CLICK_LIFTED)
+    set_source_files_properties("${STONEKEEP_SAVE_CLICK_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME save_click_flow COMMAND stonekeep_save_click_flow_tests)
     endif()
+
+    add_executable(stonekeep_save_click_tests tests/save_click_tests.cpp src/runtime/menu_state.c)
+    target_include_directories(stonekeep_save_click_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_save_click_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_save_click_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME save_click COMMAND stonekeep_save_click_tests)
+
+    add_executable(stonekeep_dos32_files_tests tests/dos32_files_tests.c)
+    target_include_directories(stonekeep_dos32_files_tests PRIVATE "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_compile_definitions(stonekeep_dos32_files_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(stonekeep_dos32_files_tests PRIVATE -w)
+    if(WIN32)
+        target_link_libraries(stonekeep_dos32_files_tests PRIVATE winmm)
+    else()
+        target_link_libraries(stonekeep_dos32_files_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/dos32_files")
+    add_test(NAME dos32_files COMMAND stonekeep_dos32_files_tests "${CMAKE_BINARY_DIR}/dos32_files")
 
     add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
                    src/runtime/door_policy.c)

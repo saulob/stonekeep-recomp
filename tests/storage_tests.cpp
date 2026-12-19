@@ -13,6 +13,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -23,6 +24,7 @@
 #include "core/ini.h"
 #include "core/log.h"
 #include "core/paths.h"
+#include "core/save_guard.h"
 #include "core/save_vfs.h"
 #include "core/save_preview.h"
 #include "core/sha256.h"
@@ -549,6 +551,273 @@ void TestSavePreviews() {
     CHECK(!sk::ReadSavePreview(saves, 19));
 }
 
+constexpr size_t kNameFileSize = 4300, kPartyFileSize = 5000;
+
+void WriteSaveFiles(const fs::path& folder, char text) {
+    Write(folder / "gameinfo.dat", std::string(kNameFileSize, text));
+    Write(folder / "gameinfo.sav", std::string("\1\0" "1.05", 6) + std::string(kPartyFileSize - 6, text));
+    Write(folder / "level01a.SAV", std::string(500, text));
+}
+
+using Files = std::vector<std::pair<std::string, std::string>>;
+
+struct SavedEdition {
+    TempRoot temp;
+    fs::path saves = temp.path() / sk::PathFromUtf8("S\xC3\xA4ve Gr\xC3\xB6\xC3\x9F" "e") / "gog-de";
+    fs::path other_edition = temp.path() / "gog-en";
+    sk::SaveGuardOptions options;
+    Files earlier, later, neighbour, elsewhere;
+
+    SavedEdition() {
+        options.attempts = 2;
+        options.pause_ms = 0;
+        WriteSaveFiles(temp.path() / "later", 'n');
+        later = Snapshot(temp.path() / "later");
+        WriteSaveFiles(Slot(3), 'e');
+        WriteSaveFiles(Slot(4), 'x');
+        WriteSaveFiles(other_edition / "savegame" / "game03", 'y');
+        earlier = Snapshot(Slot(3));
+        neighbour = Snapshot(Slot(4));
+        elsewhere = Snapshot(other_edition);
+    }
+    fs::path Slot(int slot) const { return saves / "savegame" / ("game0" + std::to_string(slot)); }
+    bool Settled() const { return !fs::exists(saves / "pending") || fs::is_empty(saves / "pending"); }
+    void CheckOthers() const { CHECK(Snapshot(Slot(4)) == neighbour && Snapshot(other_edition) == elsewhere); }
+    bool Save(bool written, std::string* error) {
+        if (!sk::BeginSave(saves, 3, error, options)) return false;
+        WriteSaveFiles(sk::PendingSave(saves, 3), 'n');
+        return sk::FinishSave(saves, 3, written, error, options);
+    }
+};
+
+void TestSaveGuardCommits() {
+    SavedEdition edition;
+    std::string error;
+    CHECK(sk::BeginSave(edition.saves, 3, &error, edition.options));
+    CHECK(Snapshot(edition.Slot(3)) == edition.earlier && fs::is_empty(sk::PendingSave(edition.saves, 3)));
+    WriteSaveFiles(sk::PendingSave(edition.saves, 3), 'n');
+    CHECK(Snapshot(edition.Slot(3)) == edition.earlier);
+    CHECK(sk::FinishSave(edition.saves, 3, true, &error, edition.options) && error.empty());
+    CHECK(Snapshot(edition.Slot(3)) == edition.later && edition.Settled());
+    CHECK(edition.Save(true, &error) && Snapshot(edition.Slot(3)) == edition.later);
+
+    // A first save to a slot, and the first one of an edition.
+    for (const fs::path& saves : {edition.saves, edition.temp.path() / "gog-fr"}) {
+        CHECK(sk::BeginSave(saves, 19, &error, edition.options) && !fs::exists(saves / "savegame" / "game19"));
+        WriteSaveFiles(sk::PendingSave(saves, 19), 'n');
+        CHECK(sk::FinishSave(saves, 19, true, &error, edition.options) && Snapshot(saves / "savegame" / "game19") == edition.later);
+    }
+    edition.CheckOthers();
+    CHECK(error.empty());
+}
+
+void TestSaveGuardRefusesAnIncompleteSave() {
+    SavedEdition edition;
+    const auto cut = [&](const char* name, uintmax_t size) {
+        return [&edition, name, size] { fs::resize_file(sk::PendingSave(edition.saves, 3) / name, size); };
+    };
+    const std::vector<std::function<void()>> damages = {
+        cut("gameinfo.dat", 0), cut("gameinfo.dat", kNameFileSize - 1), cut("gameinfo.sav", 0), cut("gameinfo.sav", 4096),
+        [&] { fs::remove(sk::PendingSave(edition.saves, 3) / "gameinfo.dat"); },
+        [&] { fs::remove(sk::PendingSave(edition.saves, 3) / "gameinfo.sav"); },
+        [&] { Write(sk::PendingSave(edition.saves, 3) / "gameinfo.sav", std::string(kPartyFileSize, '\0')); },
+    };
+    for (const auto& damage : damages) {
+        std::string error;
+        CHECK(sk::BeginSave(edition.saves, 3, &error, edition.options));
+        WriteSaveFiles(sk::PendingSave(edition.saves, 3), 'n');
+        damage();
+        CHECK(!sk::FinishSave(edition.saves, 3, true, &error, edition.options) && !error.empty());
+        CHECK(Snapshot(edition.Slot(3)) == edition.earlier && edition.Settled());
+    }
+    // Whole to look at, but a write or a close of the game failed.
+    std::string error;
+    CHECK(!edition.Save(false, &error) && !error.empty());
+    CHECK(Snapshot(edition.Slot(3)) == edition.earlier && edition.Settled());
+    edition.CheckOthers();
+    error.clear();
+    CHECK(edition.Save(true, &error) && error.empty() && Snapshot(edition.Slot(3)) == edition.later);
+}
+
+void TestSaveGuardRefusesToBegin() {
+    SavedEdition edition;
+    std::string error;
+    CHECK(!sk::BeginSave({}, 3, &error) && !sk::BeginSave("saves", 3, &error) && !sk::BeginSave(".", 3, &error) && !sk::BeginSave("..", 3, &error));
+    CHECK(!sk::BeginSave(edition.saves, -1, &error) && !sk::BeginSave(edition.saves, 20, &error));
+    CHECK(sk::RecoverSaves({}, &error) == 0 && !fs::exists(edition.saves / "pending"));
+
+    edition.options.fault = [](const char* operation, const fs::path&) {
+        return std::string(operation) == "create" ? std::make_error_code(std::errc::no_space_on_device) : std::error_code();
+    };
+    error.clear();
+    CHECK(!sk::BeginSave(edition.saves, 3, &error, edition.options) && !error.empty());
+    edition.options.fault = nullptr;
+
+    fs::create_directories(edition.Slot(3) / "notes");
+    CHECK(!sk::BeginSave(edition.saves, 3, &error, edition.options));
+    fs::remove(edition.Slot(3) / "notes");
+    std::error_code ec;
+    fs::create_directory_symlink(edition.Slot(4), edition.Slot(5), ec);
+    if (!ec) CHECK(!sk::BeginSave(edition.saves, 5, &error, edition.options) && fs::is_symlink(edition.Slot(5)));
+    CHECK(Snapshot(edition.Slot(3)) == edition.earlier);
+    edition.CheckOthers();
+}
+
+// Every step of a save fails in turn: once (the program goes on) or from then on (the program ended there).
+void TestSaveGuardFaultAtEveryStep() {
+    for (const bool ends : {false, true}) {
+        for (const bool written : {true, false}) {
+            bool reached = true;
+            for (int step = 0; reached; ++step) {
+                SavedEdition edition;
+                int count = 0;
+                reached = false;
+                edition.options.attempts = 1;
+                edition.options.fault = [&](const char*, const fs::path&) {
+                    const int now = count++;
+                    if (now < step || (!ends && now > step)) return std::error_code();
+                    reached = true;
+                    return std::make_error_code(std::errc::io_error);
+                };
+                std::string error;
+                const bool saved = edition.Save(written, &error);
+                CHECK(written || !saved);
+                CHECK(!reached || !error.empty());
+                if (fs::exists(edition.Slot(3))) {
+                    const Files now = Snapshot(edition.Slot(3));
+                    CHECK(now == edition.earlier || now == edition.later);
+                }
+                edition.CheckOthers();
+
+                edition.options.fault = nullptr;
+                error.clear();
+                sk::RecoverSaves(edition.saves, &error, edition.options);
+                const Files settled = Snapshot(edition.Slot(3));
+                CHECK(error.empty() && edition.Settled());
+                CHECK(settled == edition.later || (!saved && settled == edition.earlier));
+                CHECK(written || settled == edition.earlier);
+                CHECK(sk::RecoverSaves(edition.saves, &error, edition.options) == 0 && Snapshot(edition.Slot(3)) == settled);
+                CHECK(edition.Save(true, &error) && error.empty() && Snapshot(edition.Slot(3)) == edition.later && edition.Settled());
+                edition.CheckOthers();
+            }
+        }
+    }
+}
+
+// A recovery that is itself interrupted at every step, from every state a save can leave.
+void TestSaveGuardInterruptedRecovery() {
+    for (int state = 0; state < 5; ++state) {
+        bool reached = true;
+        for (int step = 0; reached; ++step) {
+            SavedEdition edition;
+            const fs::path pending = edition.saves / "pending", slot = edition.Slot(3);
+            fs::create_directories(pending);
+            const bool complete = state >= 1 && state <= 3;
+            if (state != 3 && state != 4) WriteSaveFiles(pending / "game03", 'n');
+            if (state == 0) fs::resize_file(pending / "game03" / "gameinfo.sav", 10);
+            if (complete) Write(pending / "game03.complete", "");
+            if (state >= 2) fs::rename(slot, pending / "game03.old");
+            if (state == 3) WriteSaveFiles(slot, 'n');
+            const Files expected = complete ? edition.later : edition.earlier;
+
+            int count = 0;
+            reached = false;
+            edition.options.attempts = 1;
+            edition.options.fault = [&](const char*, const fs::path&) {
+                if (count++ < step) return std::error_code();
+                reached = true;
+                return std::make_error_code(std::errc::io_error);
+            };
+            std::string error;
+            sk::RecoverSaves(edition.saves, &error, edition.options);
+            edition.options.fault = nullptr;
+            error.clear();
+            sk::RecoverSaves(edition.saves, &error, edition.options);
+            CHECK(error.empty() && Snapshot(slot) == expected && edition.Settled());
+            edition.CheckOthers();
+        }
+    }
+}
+
+// Two faults in one save wherever they fall: a swap that fails and the rollback that fails after it, or the other way round.
+void TestSaveGuardTwoFaults() {
+    int steps = 0;
+    {
+        SavedEdition edition;
+        edition.options.fault = [&](const char*, const fs::path&) {
+            ++steps;
+            return std::error_code();
+        };
+        std::string error;
+        CHECK(edition.Save(true, &error) && error.empty());
+    }
+    CHECK(steps >= 12);
+    int scenarios = 0;
+    for (int first = 0; first < steps; ++first) {
+        for (int second = first + 1; second < steps; ++second, ++scenarios) {
+            SavedEdition edition;
+            int count = 0;
+            edition.options.attempts = 1;
+            edition.options.fault = [&](const char*, const fs::path&) {
+                const int now = count++;
+                return now == first || now == second ? std::make_error_code(std::errc::io_error) : std::error_code();
+            };
+            std::string error;
+            const bool saved = edition.Save(true, &error);
+            CHECK(saved || !error.empty());
+            if (fs::exists(edition.Slot(3))) {
+                const Files now = Snapshot(edition.Slot(3));
+                CHECK(now == edition.earlier || now == edition.later);
+            }
+            edition.CheckOthers();
+
+            edition.options.fault = nullptr;
+            error.clear();
+            sk::RecoverSaves(edition.saves, &error, edition.options);
+            const Files settled = Snapshot(edition.Slot(3));
+            CHECK(error.empty() && edition.Settled());
+            CHECK(settled == edition.later || (!saved && settled == edition.earlier));
+            CHECK(!saved || settled == edition.later);
+            CHECK(sk::RecoverSaves(edition.saves, &error, edition.options) == 0 && Snapshot(edition.Slot(3)) == settled);
+            CHECK(edition.Save(true, &error) && error.empty() && Snapshot(edition.Slot(3)) == edition.later && edition.Settled());
+            edition.CheckOthers();
+        }
+    }
+    CHECK(scenarios == steps * (steps - 1) / 2);
+}
+
+// An earlier install may keep the slot's folders and files in another case (the German GOG tree is lower case); Linux tells them apart.
+void TestSaveGuardKeepsTheCaseOfTheGamesFiles() {
+    SavedEdition edition;
+    const fs::path folder = edition.saves / "SaveGame";
+    fs::rename(edition.saves / "savegame", folder);
+    fs::rename(folder / "game03", folder / "GAME03");
+    const fs::path mixed = folder / "GAME03";
+    CHECK(Snapshot(mixed) == edition.earlier);
+    std::string error;
+    CHECK(sk::BeginSave(edition.saves, 3, &error, edition.options));
+    const fs::path work = sk::PendingSave(edition.saves, 3);
+    Write(work / "GAMEINFO.DAT", std::string(kNameFileSize, 'n'));
+    Write(work / "GAMEINFO.SAV", std::string("\1\0" "1.05", 6) + std::string(kPartyFileSize - 6, 'n'));
+    Write(work / "LEVEL01A.SAV", std::string(500, 'n'));
+    const Files written = Snapshot(work);
+    CHECK(Snapshot(mixed) == edition.earlier);
+    CHECK(sk::FinishSave(edition.saves, 3, true, &error, edition.options) && error.empty());
+    CHECK(Snapshot(mixed) == written && edition.Settled());
+    CHECK(Snapshot(folder / "game04") == edition.neighbour && Snapshot(edition.other_edition) == edition.elsewhere);
+}
+
+void TestPendingSavePaths() {
+    const fs::path saves = fs::path(TEST_ROOT "/work/saves/gog-de");
+    std::string out;
+    CHECK(sk::MapPendingSave(saves, 7, "savegame\\game07\\gameinfo.sav", &out) && out == sk::PathToUtf8(saves / "pending" / "game07" / "gameinfo.sav"));
+    CHECK(sk::MapPendingSave(saves, 7, "SAVEGAME/GAME07/*.*", &out) && out == sk::PathToUtf8(saves / "pending" / "game07" / "*.*"));
+    CHECK(sk::MapPendingSave(saves, 7, "savegame\\game07", &out) && out == sk::PathToUtf8(saves / "pending" / "game07"));
+    for (const char* other : {"", "CONFIG", "savegame\\runes.dat", "savegame\\game08\\gameinfo.sav", "savegame\\game070\\a", "savegame\\game07\\..",
+                              "savegame\\game07\\..\\game08\\a"})
+        CHECK(!sk::MapPendingSave(saves, 7, other, &out));
+}
+
 void TestUtf8PathsRoundTrip() {
     const std::string name = "Jo\xC3\xA3o \xE6\x97\xA5\xE6\x9C\xAC/S\xC3\xA9rie 1";
     const fs::path path = sk::PathFromUtf8(name);
@@ -572,6 +841,14 @@ int main() {
     TestRelativeToGame();
     TestSaveRedirect();
     TestSavePreviews();
+    TestSaveGuardCommits();
+    TestSaveGuardRefusesAnIncompleteSave();
+    TestSaveGuardRefusesToBegin();
+    TestSaveGuardFaultAtEveryStep();
+    TestSaveGuardInterruptedRecovery();
+    TestSaveGuardTwoFaults();
+    TestSaveGuardKeepsTheCaseOfTheGamesFiles();
+    TestPendingSavePaths();
     TestGameConfigOutsideTheGameFolder();
     TestReinstallKeepsPlayerData();
     TestLogNumbering();

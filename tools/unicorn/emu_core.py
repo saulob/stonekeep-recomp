@@ -127,6 +127,7 @@ class Machine:
         self.uc = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_32)
         self.disassembler = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
         self.regions, self.authorised, self.stubs = [], {}, {}
+        self.interrupts = {}  # number: handler(machine), the host side of a software interrupt
         self.mapped = 0
         self._result = None
         self.map("return-trampoline", self.RETURN, PAGE, "rx", b"\xF4" * PAGE)
@@ -367,6 +368,13 @@ class Machine:
             return False
 
         def on_interrupt(_, number, __):
+            service = self.interrupts.get(number)
+            if service:
+                try:
+                    service(self)
+                except Exception as error:  # as a stub that cannot honour its contract
+                    self._finish("stub_error", "interrupt 0x%02X: %s" % (number, error))
+                return
             self._finish("unknown_external", "interrupt 0x%02X at 0x%08X" % (number, self.reg("eip")))
 
         def on_port(_, port, *__):

@@ -4,11 +4,14 @@
     test_groups.py groups --platform linux [--focus NAME]     one line per group, fields separated by |
     test_groups.py targets --platform linux --groups a,b      the build targets those groups need
     test_groups.py needs --names a,b                          why a real-data group cannot run here: name|reason lines
+    test_groups.py lift [--check] [--names a,b]               generate src/recomp/gen again when the lifter or run_lift.py is newer
+                                                              (with --names, only when one of those groups compiles it)
     test_groups.py data-environment                           the variables that hand real game data to a test
     test_groups.py validate                                   every CTest test, test file and script is classified
     test_groups.py estimate|record --history FILE ...         the duration history shared with tools/test.ps1
 
-Nothing here runs a test or reads game data, except `needs`, which only looks for the files a real-data group reads."""
+Nothing here runs a test or reads game data, except `needs`, which only looks for the files a real-data group reads, and `lift`,
+which reads the original executable (read only) to regenerate the recompilation that the real-data groups compile."""
 import argparse
 import glob
 import importlib.util
@@ -16,6 +19,7 @@ import json
 import os
 import re
 import statistics
+import subprocess
 import sys
 import time
 
@@ -80,13 +84,87 @@ def targets_of(groups, extra=(), skip=()):
     return found
 
 
+LIFT_FOLDERS = (("third_party", "pcrecomp", "tools", "le"), ("third_party", "pcrecomp", "tools", "disasm"),
+                ("third_party", "pcrecomp", "tools", "lift"), ("tools", "stonekeep"))
+LIFT_FILES = (("third_party", "pcrecomp", "UPSTREAM_COMMIT"), ("tools", "run_lift.py"))
+LIFT_TIMEOUT_SECONDS = 1200
+
+
+def lift_inputs():
+    """The files the generated recompilation is made from, as tools/build.ps1 fingerprints them (the executable aside)."""
+    found = [os.path.join(ROOT, *parts) for parts in LIFT_FILES]
+    for parts in LIFT_FOLDERS:
+        for folder, names, files in os.walk(os.path.join(ROOT, *parts)):
+            names[:] = [name for name in names if name != "__pycache__"]
+            found += [os.path.join(folder, name) for name in files]
+    return [path for path in found if os.path.isfile(path)]
+
+
+def generated_files():
+    names = glob.glob(os.path.join(ROOT, "src", "recomp", "gen", "recomp_*.c")) + [os.path.join(ROOT, "src", "recomp", "gen", "image_data.c")]
+    return [path for path in names if os.path.isfile(path)]
+
+
+def lift_staleness():
+    """Why src/recomp/gen is not what the lifter makes now, or an empty string. Newer inputs than outputs mean it is not."""
+    generated = generated_files()
+    if not any(os.path.basename(path).startswith("recomp_0") for path in generated) or not os.path.isfile(
+            os.path.join(ROOT, "src", "recomp", "gen", "recomp_dispatch.c")):
+        return "src/recomp/gen holds no generated recompilation"
+    inputs = lift_inputs()
+    changed = max(inputs, key=os.path.getmtime)
+    if os.path.getmtime(changed) > min(os.path.getmtime(path) for path in generated):
+        return "src/recomp/gen is older than %s" % os.path.relpath(changed, ROOT).replace(os.sep, "/")
+    return ""
+
+
+def refresh_lift(check_only=False):
+    """0 when the recompilation is current or was generated again, 1 when it is stale and could not be (or check_only)."""
+    reason = lift_staleness()
+    if not reason:
+        print("the generated recompilation is current")
+        return 0
+    print("the generated recompilation is stale: %s" % reason)
+    if check_only:
+        return 1
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import sk_maps
+
+    exe = sk_maps.game_exe(sk_maps.default_game_dir())
+    missing = [name for name in ("capstone", "pefile") if importlib.util.find_spec(name) is None]
+    if not os.path.isfile(exe) or missing:
+        print("cannot generate it again: %s" % ("this Python lacks %s" % " and ".join(missing) if missing else "no original SK.EXE in game/prepared"))
+        return 1
+    command = [sys.executable, "-B", os.path.join(ROOT, "tools", "run_lift.py"), "--exe", exe]
+    catalog = os.path.join(ROOT, "build", "analysis", "sk_funcs.json")
+    catalog_inputs = [os.path.join(ROOT, *LIFT_FILES[0])] + [path for path in lift_inputs() if os.sep + "tools" + os.sep + "le" + os.sep in path
+                                                           or os.sep + "tools" + os.sep + "disasm" + os.sep in path]
+    if not os.path.isfile(catalog) or max(map(os.path.getmtime, catalog_inputs)) > os.path.getmtime(catalog):
+        command.append("--force")
+    print("generating the recompilation from %s (read only), at most %d s" % (exe, LIFT_TIMEOUT_SECONDS))
+    try:
+        done = subprocess.run(command, cwd=ROOT, timeout=LIFT_TIMEOUT_SECONDS, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    except subprocess.TimeoutExpired:
+        print("run_lift.py did not finish in %d s and was stopped" % LIFT_TIMEOUT_SECONDS)
+        return 1
+    if done.returncode:
+        print("run_lift.py failed (exit %d)" % done.returncode)
+        return 1
+    reason = lift_staleness()
+    if reason:
+        print("still stale after run_lift.py: %s" % reason)
+        return 1
+    return 0
+
+
 def unmet(group):
     """Why this real-data group cannot run with the interpreter that runs this script, or an empty list."""
     reasons = []
     for need in group.get("requires", ()):
         if need == "lifted":
-            if not glob.glob(os.path.join(ROOT, "src", "recomp", "gen", "recomp_*.c")):
-                reasons.append("src/recomp/gen holds no generated recompilation (lift the original SK.EXE: tools/build.ps1 or tools/build.sh)")
+            stale = lift_staleness()
+            if stale:
+                reasons.append("%s (python tools/test_groups.py lift generates it again from the original SK.EXE)" % stale)
         elif need == "original_exe":
             sys.path.insert(0, os.path.join(ROOT, "tools"))
             import sk_maps
@@ -155,7 +233,7 @@ def problems(manifest=None):
         elif group.get("requires") or group.get("essential") or group.get("interpreter"):
             found.append("group %s declares real-data fields but is not real_data" % group["name"])
     tests_dir = os.path.join(ROOT, "tests")
-    modules = {module for group in manifest["groups"] if group["kind"] == "python" for module in group["modules"]}
+    modules = {module.split(".")[0] for group in manifest["groups"] if group["kind"] == "python" for module in group["modules"]}
     for module in sorted(modules):
         if not os.path.isfile(os.path.join(tests_dir, module + ".py")):
             found.append("group module tests/%s.py does not exist" % module)
@@ -271,6 +349,9 @@ def main(argv=None):
     targets.add_argument("--exclude", default="")
     need = sub.add_parser("needs")
     need.add_argument("--names", required=True)
+    lift = sub.add_parser("lift")
+    lift.add_argument("--check", action="store_true")
+    lift.add_argument("--names", default="")
     sub.add_parser("data-environment")
     sub.add_parser("default-focus")
     python = sub.add_parser("run-python")
@@ -325,6 +406,12 @@ def main(argv=None):
             if reasons:
                 print("%s|%s" % (name, "; ".join(reasons)))
         return 0
+    if args.command == "lift":
+        by_name = {group["name"]: group for group in manifest["groups"]}
+        wanted = [name for name in args.names.split(",") if name]
+        if wanted and not any("lifted" in by_name[name].get("requires", ()) for name in wanted):
+            return 0
+        return refresh_lift(args.check)
     if args.command == "run-python":
         return run_python(args.modules, args.require_all)
     if args.command == "default-focus":

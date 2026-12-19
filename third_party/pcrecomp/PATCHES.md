@@ -47,6 +47,10 @@ generic so they can be proposed upstream:
   (`*`, `*.*` and 8.3 wildcards; a file on disk of the same name is not listed twice). Stonekeep serves VOICES and GROUP24
   with another language's dialogue text and caption font this way, and the book script, book fonts and sprites as loose
   PATCH files (src/core/text_language.h, src/core/game_text.h), leaving the files untouched.
+- `dos32_file_errors`: counts the program's file operations the host could not do whole (an open for writing, a read, a short
+  or failed write, a close, a copy), and int 21h 3Eh and the zero-byte write now report a failed close or truncation instead
+  of success. Stonekeep ignores what fclose returns, so the port checks the counter around a save
+  (`src/core/save_guard.cpp`).
 - The POSIX directory-search shim declares `_fsize_t`, which the Windows CRT provides and the shim's `_finddata_t` uses.
 - `dos32_on_fault`: called with a fatal fault before dos32 reports it (EXCEPTION_POINTERS on Windows, a
   `dos32_posix_fault` with the signal, siginfo and ucontext on Linux), so the host's crash reporter

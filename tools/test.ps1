@@ -2,7 +2,7 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health): they read the original SK.EXE
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash): they read the original SK.EXE
   of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
   default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
@@ -12,6 +12,7 @@
   .\tools\test.ps1 -FullSequential  the same groups one after another, for diagnosing a failure that may come from running together
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
   .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
+  .\tools\test.ps1 -Focus save-crash -Jobs 4    the save crash of issue 4 and the saves a failed write keeps (real data, read only)
 .PARAMETER Verbose
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
   area and a report; the complete output is under build\logs\validation (latest\summary.txt, latest\validation.log).
@@ -19,7 +20,7 @@
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
   A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
-  ally-health).
+  ally-health, save-crash).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
@@ -382,6 +383,11 @@ if ($needsPython -and -not $python) {
 if (-not $python) { $python = Resolve-Python $false }
 if (-not $python) { $python = (Get-PythonCommand | Select-Object -First 1 | ForEach-Object { $_[0] }) }
 $script:UnicornPython = if (@($selected | Where-Object { Get-Option $_ 'real_data' $false }).Count) { Resolve-UnicornPython $python } else { $null }
+# The recompilation the real-data groups compile is generated again here when the lifter changed, so no separate build is needed.
+$realNames = @($selected | Where-Object { Get-Option $_ 'real_data' $false } | ForEach-Object { $_.name })
+if ($python -and $realNames.Count) {
+    & $python -B (Join-Path $PSScriptRoot 'test_groups.py') lift --names ($realNames -join ',')
+}
 $script:Unmet = Get-UnmetRequirements $selected $python $script:UnicornPython
 
 $targets = @()
