@@ -54,6 +54,14 @@ int sk_pointer_relative(sk_pointer_t* p, const sk_pointer_view_t* v, double dx, 
 void sk_pointer_untrack(sk_pointer_t* p);
 /* The picture changed size. */
 void sk_pointer_reset(sk_pointer_t* p);
+/* 1 when client point (cx, cy) is on a bar, off the picture. */
+int sk_pointer_on_bars(const sk_pointer_view_t* v, int cx, int cy);
+/* 1 when a button press at (cx, cy) is the game's: not a first press on a bar. A drag already held, or a captured pointer,
+ * goes on wherever it is. */
+int sk_pointer_press_accepted(const sk_pointer_view_t* v, int cx, int cy, int buttons_held, int captured);
+/* 1 when the system's own pointer shows: over the title's menus, or while another window has the focus. A focused
+ * game draws its own pointer, over the bars as over the picture. */
+int sk_pointer_system_cursor(int focused, int menu_open);
 
 #ifdef __cplusplus
 }

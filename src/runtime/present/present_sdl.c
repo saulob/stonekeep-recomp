@@ -87,8 +87,10 @@ static sk_pointer_view_t pointer_view(void) {
 
 static int pointer_percent(void) { return present_title.pointer_percent ? present_title.pointer_percent() : 100; }
 
-static int on_bars(int x, int y) {
-    return x < s_dst.left || x >= s_dst.right || y < s_dst.top || y >= s_dst.bottom;
+static int press_accepted(int x, int y) {
+    sk_pointer_view_t v;
+    sk_pointer_view(&v, s_dst.left, s_dst.top, s_dst.right, s_dst.bottom, s_frame.w, s_frame.h);
+    return sk_pointer_press_accepted(&v, x, y, s_buttons, s_relative);
 }
 
 static void send_mouse(void) {
@@ -674,8 +676,8 @@ static void pixel_point(float x, float y, int* px, int* py) {
 
 static int focused(void) { return s_wnd && (SDL_GetWindowFlags(s_wnd) & SDL_WINDOW_INPUT_FOCUS) != 0; }
 
-static void cursor_for(int x, int y) {
-    const int system = menu_open() || on_bars(x, y) || !focused();
+static void update_cursor(void) {
+    const int system = sk_pointer_system_cursor(focused(), menu_open());
     if (system && !SDL_CursorVisible()) SDL_ShowCursor();
     else if (!system && SDL_CursorVisible()) SDL_HideCursor();
 }
@@ -737,7 +739,7 @@ static void captured_motion(const SDL_MouseMotionEvent* m, int x, int y) {
 static void on_motion(const SDL_MouseMotionEvent* m) {
     int x, y;
     pixel_point(m->x, m->y, &x, &y);
-    if (!s_relative) cursor_for(x, y);
+    if (!s_relative) update_cursor();
     if (menu_open()) {
         sk_pointer_untrack(&s_pointer);
         if (present_title.overlay_pointer) present_title.overlay_pointer(PRESENT_POINTER_MOVE, x, y);
@@ -788,7 +790,7 @@ static void on_button(const SDL_MouseButtonEvent* b) {
     }
     const int bit = button_bit(b->button);
     if (!bit) return;
-    if (down && !s_buttons && !s_relative && on_bars(x, y)) return;
+    if (down && !press_accepted(x, y)) return;
     const int next = down ? s_buttons | bit : s_buttons & ~bit;
     if (next && !s_buttons) capture(1);
     else if (!next) capture(0);

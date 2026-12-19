@@ -139,9 +139,10 @@ static void watch_leave(HWND h) {
     if (!s_watching_leave) s_watching_leave = TrackMouseEvent(&t) != 0;
 }
 
-static int on_bars(POINT p) {
-    RECT d = { s_dst.left, s_dst.top, s_dst.right, s_dst.bottom };
-    return !PtInRect(&d, p);
+static int press_accepted(POINT p) {
+    sk_pointer_view_t v;
+    sk_pointer_view(&v, s_dst.left, s_dst.top, s_dst.right, s_dst.bottom, s_frame.w, s_frame.h);
+    return sk_pointer_press_accepted(&v, p.x, p.y, s_buttons, 0);
 }
 
 static void send_mouse(void) {
@@ -464,7 +465,7 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
         }
         const int b = (wp & MK_LBUTTON ? 1 : 0) | (wp & MK_RBUTTON ? 2 : 0) | (wp & MK_MBUTTON ? 4 : 0);
         const POINT pressed = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
-        if (down && !s_buttons && on_bars(pressed)) return 0; /* a press on the bars is not the game's */
+        if (down && !press_accepted(pressed)) return 0; /* a press on the bars is not the game's */
         if (b && !s_buttons) SetCapture(h);              /* held while a button is, so a drag */
         else if (!b) ReleaseCapture();                   /* that leaves the picture still ends */
         s_buttons = b;
@@ -483,12 +484,9 @@ static LRESULT CALLBACK own_proc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
             return 0;
         }
         break;
-    case WM_SETCURSOR: /* over the focused picture the game draws its own; elsewhere Windows' */
+    case WM_SETCURSOR: /* the focused game draws its own pointer, bars included */
         if (LOWORD(lp) == HTCLIENT) {
-            POINT p;
-            GetCursorPos(&p);
-            ScreenToClient(h, &p);
-            SetCursor(menu_open() || on_bars(p) || GetForegroundWindow() != h ? LoadCursor(NULL, IDC_ARROW) : NULL);
+            SetCursor(sk_pointer_system_cursor(GetForegroundWindow() == h, menu_open()) ? LoadCursor(NULL, IDC_ARROW) : NULL);
             return TRUE;
         }
         break;

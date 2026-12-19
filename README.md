@@ -115,6 +115,8 @@ and the Steam Deck. With an Xbox and another controller connected on Windows, th
 - The system pointer follows the game's cursor: coming into the picture, or back from the controller, a menu or another
   window, continues from where the cursor is, and it leaves the window at the cursor's edge. On a native Wayland session
   the pointer is captured while over the picture and released when the cursor is pushed past an edge
+  Over the black bars of a letterboxed window the system pointer stays hidden while the game has the focus, the cursor
+  waits at the edge it left by, and a click there is ignored. The F10 menu and other windows show the system pointer
 
 | Key | Action |
 | --- | --- |

@@ -1013,6 +1013,24 @@ void TestPresenterHasNoWin32MenuOrIniEditor() {
     CHECK(runtime.find("sk_audio_default_settings") != std::string::npos);
 }
 
+// Over the bars the focused game keeps its own pointer on both presenters: neither chooses the system pointer by position.
+void TestPresentersKeepTheGamePointerOverTheBars() {
+    for (const char* path : {"src/runtime/present/present_win.c", "src/runtime/present/present_sdl.c"}) {
+        const std::string source = ReadSource(path);
+        CHECK(source.find("sk_pointer_system_cursor(") != std::string::npos);
+        CHECK(source.find("sk_pointer_press_accepted(") != std::string::npos);
+        CHECK(source.find("on_bars(") == std::string::npos);
+        CHECK(source.find("ClipCursor") == std::string::npos);
+    }
+    const std::string win = ReadSource("src/runtime/present/present_win.c");
+    const size_t set = win.find("case WM_SETCURSOR");
+    const size_t end = win.find("case WM_CLOSE");
+    CHECK(set != std::string::npos && end != std::string::npos && set < end);
+    const std::string handler = win.substr(set, end - set);
+    CHECK(handler.find("sk_pointer_system_cursor(GetForegroundWindow() == h, menu_open())") != std::string::npos);
+    CHECK(handler.find("GetCursorPos") == std::string::npos);
+}
+
 // The overlay is drawn after the movie's last picture and before the swap chain presents it; the subtitle itself is part of
 // that overlay. The runtime must key it to the movie the game opened, not to the player run that starts after the open.
 void TestMovieSubtitlesAreDrawnOverTheFinalPicture() {
@@ -1064,6 +1082,7 @@ int main() {
     TestPadLetsGoOnFocusLossAndDisconnect();
     TestPadCursorSpeedIsTimeBased();
     TestPresenterHasNoWin32MenuOrIniEditor();
+    TestPresentersKeepTheGamePointerOverTheBars();
     TestMovieSubtitlesAreDrawnOverTheFinalPicture();
     std::printf("present tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
