@@ -65,11 +65,16 @@ void AccentText(trg::Ui& ui, const char* text) {
 
 void LogStatusLine(trg::Ui& ui, const GameLog& log) {
     const char* role = LogRoleText(log.role);
-    if (!role && !log.Crashed()) return;
+    const char* edition = EditionLogText(log);
+    if (!role && !edition && !log.Crashed()) return;
     ImGui::PushFont(nullptr, trg::layout::kTextHelp);
     if (role) AccentText(ui, role);
-    if (log.Crashed()) {
+    if (edition) {
         if (role) ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
+        AccentText(ui, edition);
+    }
+    if (log.Crashed()) {
+        if (role || edition) ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
         ImGui::TextUnformatted(Tr("Crash detected"));
         ImGui::PopStyleColor();
@@ -213,6 +218,13 @@ void BugReportPage::StartLogScan() {
         scan->logs = FindGameLogs(folder, running_log, kMostGameLogs, wanted);
         scan->done = true;
     }).detach();
+}
+
+void BugReportPage::ShowRefusal() {
+    wanted_log_ = places_.running_log;
+    scan_.reset();
+    logs_found_ = false;
+    ForgetPreview();
 }
 
 void BugReportPage::CollectLogScan() {

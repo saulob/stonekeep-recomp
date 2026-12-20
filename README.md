@@ -404,13 +404,24 @@ and passwords are removed from the log. On Windows a crashed session also writes
 report**; it can contain process memory and is not filtered, so untick it if you prefer. Linux writes a text crash
 report only. Details in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
 
+**An edition the launcher does not know.** If the launcher cannot import what you select (a retail CD in another
+language, a CD image, an installer or a folder whose `SK.EXE` is not one of the catalogued releases), it reads the files
+without running anything and writes a technical description into the session's log: each executable with its size and
+SHA-256, the same for the files that tell editions apart, what is missing or different, and the closest known editions.
+No game has to be installed. Open **Bug Report** (the Play page offers **Report this edition**), where the log is
+already selected, read the preview and press **Send report**; the preview shows exactly what goes out, and nothing is
+sent without that press. This is how a missing edition, such as the 1995 French retail CD
+([#6](https://github.com/saulob/stonekeep-recomp/issues/6)), can be added. The same description is available from a
+terminal with `stonekeep_validate --discover <file or folder> --diagnose`.
+
 ## Reporting problems
 
 You can also open an [issue](https://github.com/saulob/stonekeep-recomp/issues) with the newest log from `logs`. For
 Linux add your distribution, GPU and driver, and on a Steam Deck whether you used Desktop or Gaming Mode.
 
 - **The launcher refuses my installation**: it names the reason. The retail CD needs the installed copy and its CD (the
-  ISO or BIN/CUE image, or a copy of the CD's files) in the same folder tree, or the CD alone.
+  ISO or BIN/CUE image, or a copy of the CD's files) in the same folder tree, or the CD alone. If it says the version
+  or executable is unknown, send the diagnostics through **Bug Report** (see above); that is what is needed to support it.
 - **The picture is black or the game says it uses WARP or GDI**: update the graphics driver, or choose another card in
   Graphics. The log in `logs` says which presenter started and why.
 - **The AppImage does not start**: run it from a terminal. Without FUSE it extracts itself; `APPIMAGE_EXTRACT_AND_RUN=1`

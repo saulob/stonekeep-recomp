@@ -6,8 +6,10 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <set>
 #include <system_error>
 
+#include "core/edition_diagnostics.h"
 #include "core/paths.h"
 #include "core/ui_text.h"
 #include "json_lite.h"
@@ -127,7 +129,7 @@ std::time_t SystemTimeOf(fs::file_time_type written) {
     return std::chrono::system_clock::to_time_t(system);
 }
 
-struct Candidate {
+struct LogCandidate {
     fs::path path;
     std::string name;
     fs::file_time_type written;
@@ -140,8 +142,8 @@ bool IsRunningLog(const fs::path& file, const fs::path& running_log) {
     return !running_log.empty() && (file == running_log || fs::equivalent(file, running_log, ec));
 }
 
-std::vector<Candidate> LogCandidates(const fs::path& folder, const fs::path& running_log) {
-    std::vector<Candidate> found;
+std::vector<LogCandidate> LogCandidates(const fs::path& folder, const fs::path& running_log) {
+    std::vector<LogCandidate> found;
     std::error_code ec;
     for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
         std::error_code entry;
@@ -153,7 +155,7 @@ std::vector<Candidate> LogCandidates(const fs::path& folder, const fs::path& run
         if (entry || (bytes == 0 && !running)) continue;
         found.push_back({it->path(), name, written, bytes, running});
     }
-    std::sort(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
+    std::sort(found.begin(), found.end(), [](const LogCandidate& a, const LogCandidate& b) {
         if (a.running != b.running) return a.running;
         return a.written != b.written ? a.written > b.written : a.name > b.name;
     });
@@ -239,17 +241,98 @@ std::string LinuxDistributionText() {
 }
 #endif
 
+
+// "2026-12-20 10:11:12 [info] message" without the part the log adds.
+std::string_view StripLogPrefix(std::string_view line) {
+    if (line.size() > 22 && line[4] == '-' && line[7] == '-' && line[10] == ' ' && line[13] == ':' && line[16] == ':' &&
+        line[19] == ' ' && line[20] == '[') {
+        const size_t close = line.find(']', 20);
+        if (close != std::string_view::npos) {
+            size_t at = close + 1;
+            if (at < line.size() && line[at] == ' ') ++at;
+            return line.substr(at);
+        }
+    }
+    return line;
+}
+
+std::string_view TrimLeft(std::string_view text) {
+    const size_t first = text.find_first_not_of(' ');
+    return first == std::string_view::npos ? std::string_view() : text.substr(first);
+}
+
+int AttemptNumber(std::string_view begin_line) {
+    const size_t at = begin_line.find("attempt ");
+    if (at == std::string_view::npos) return 1;
+    int number = 0;
+    for (size_t i = at + 8; i < begin_line.size() && begin_line[i] >= '0' && begin_line[i] <= '9' && number < 100000; ++i)
+        number = number * 10 + (begin_line[i] - '0');
+    return number > 0 ? number : 1;
+}
+
+bool IsSha256Text(std::string_view text) {
+    return text.size() == 64 && std::all_of(text.begin(), text.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
+}
+
+constexpr size_t kMostBlockBytes = 256 * 1024;
+constexpr std::string_view kBlockOmitted = "[edition diagnostics: shown in full at the top of this log text]";
+
+// `text` without the diagnostics blocks, each replaced by one line saying where they went.
+std::string WithoutEditionBlocks(std::string_view text) {
+    std::string out;
+    bool inside = false;
+    size_t start = 0;
+    while (start <= text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) end = text.size();
+        const std::string_view line = text.substr(start, end - start);
+        const std::string_view message = StripLogPrefix(line);
+        if (message.starts_with(kEditionDiagnosticsBegin)) {
+            out += kBlockOmitted;
+            out += '\n';
+            inside = true;
+        } else if (message.starts_with(kEditionDiagnosticsEnd)) {
+            if (!inside) {
+                out.assign(kBlockOmitted);
+                out += '\n';
+            }
+            inside = false;
+        } else if (!inside) {
+            out.append(line);
+            if (end < text.size()) out += '\n';
+        }
+        if (end == text.size()) break;
+        start = end + 1;
+    }
+    return out;
+}
+
+// At most `most` bytes of whole lines, the end line kept.
+std::string ClipBlock(const std::string& block, size_t most) {
+    if (block.size() <= most) return block;
+    const size_t last_line = block.rfind('\n');
+    const std::string end_line = last_line == std::string::npos ? std::string() : block.substr(last_line);
+    const size_t room = most > end_line.size() + 80 ? most - end_line.size() - 80 : 0;
+    size_t cut = block.rfind('\n', room);
+    if (cut == std::string::npos) cut = 0;
+    return block.substr(0, cut) + "\n[edition diagnostics shortened to fit the report: later lines omitted]" + end_line;
+}
+
 }  // namespace
 
 std::vector<GameLog> FindGameLogs(const fs::path& folder, const fs::path& running_log, size_t most, const fs::path& wanted) {
     std::vector<GameLog> logs;
-    std::vector<Candidate> candidates = LogCandidates(folder, running_log);
+    std::vector<LogCandidate> candidates = LogCandidates(folder, running_log);
     if (candidates.size() > kLogsLookedAt) candidates.resize(kLogsLookedAt);
-    for (const Candidate& candidate : candidates) {
+    for (const LogCandidate& candidate : candidates) {
         const bool asked = !wanted.empty() && candidate.path.lexically_normal() == wanted.lexically_normal();
         if (logs.size() >= most && !asked) continue;
         const Session session = ReadSession(candidate.path);
-        if (session.closed_in_launcher && !candidate.running && !asked) continue;
+        EditionAttempt attempt;
+        if (session.closed_in_launcher && !candidate.running && !asked) {
+            attempt = ReadEditionAttempt(candidate.path);
+            if (attempt.attempt == 0) continue;
+        }
         LogRole role = LogRole::kNone;
         if (candidate.running) {
             role = session.activity == LogActivity::kGameplay ? LogRole::kCurrentGameplay : LogRole::kCurrentLauncher;
@@ -257,6 +340,9 @@ std::vector<GameLog> FindGameLogs(const fs::path& folder, const fs::path& runnin
         GameLog log{candidate.path, candidate.name, SystemTimeOf(candidate.written), candidate.bytes, session.activity, role,
                     std::nullopt, DumpProblem::kMissing};
         NoteCrash(log);
+        if (attempt.attempt == 0) attempt = ReadEditionAttempt(candidate.path);
+        log.edition_attempt = attempt.attempt;
+        log.edition_resolved = attempt.resolved;
         logs.push_back(std::move(log));
     }
     MarkLastGameplay(logs);
@@ -292,6 +378,8 @@ size_t DefaultGameLog(const std::vector<GameLog>& logs) {
     const auto crashed = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.Crashed(); });
     if (crashed != logs.end()) return size_t(crashed - logs.begin());
     const auto started = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.activity != LogActivity::kLauncher; });
+    const auto refused = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.HasEditionDiagnostics() && !log.edition_resolved; });
+    if (refused != logs.end() && (started == logs.end() || refused < started)) return size_t(refused - logs.begin());
     if (started != logs.end()) return size_t(started - logs.begin());
     const auto earlier = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) {
         return log.role != LogRole::kCurrentLauncher && log.role != LogRole::kCurrentGameplay;
@@ -316,6 +404,79 @@ const char* LogRoleText(LogRole role) {
     case LogRole::kNone: break;
     }
     return nullptr;
+}
+
+const char* EditionLogText(const GameLog& log) {
+    if (!log.HasEditionDiagnostics()) return nullptr;
+    return log.edition_resolved ? "Unknown edition diagnostics \xC2\xB7 imported later" : "Unknown edition diagnostics";
+}
+
+EditionAttempt FindEditionAttempt(std::string_view text) {
+    EditionAttempt found;
+    int blocks = 0;
+    bool inside = false;
+    std::string block;
+    int number = 0, candidates = 0;
+    std::set<std::string> hashes;
+    std::string state;
+    size_t start = 0;
+    while (start <= text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) end = text.size();
+        std::string_view line = text.substr(start, end - start);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        const std::string_view message = StripLogPrefix(line);
+        if (!inside) {
+            if (message.starts_with(kEditionDiagnosticsBegin)) {
+                inside = true;
+                block.assign(message);
+                number = AttemptNumber(message);
+                candidates = 0;
+                hashes.clear();
+                state.clear();
+            } else if (found.attempt > 0 && message.starts_with("game imported: ")) {
+                found.resolved = true;
+            }
+        } else {
+            block += '\n';
+            block.append(message);
+            const std::string_view trimmed = TrimLeft(message);
+            if (trimmed.starts_with(kEditionSummary)) {
+                ++candidates;
+                const std::string hash = SummaryValue(message, "exe_sha256");
+                if (IsSha256Text(hash)) hashes.insert(hash);
+                if (state.empty()) {
+                    state = SummaryValue(message, "state");
+                    std::replace(state.begin(), state.end(), '_', ' ');
+                }
+            }
+            if (message.starts_with(kEditionDiagnosticsEnd)) {
+                inside = false;
+                ++blocks;
+                found.attempt = number;
+                found.block = std::move(block);
+                found.exe_sha256 = hashes.size() == 1 ? *hashes.begin() : std::string();
+                found.state = state;
+                found.candidates = candidates;
+                found.resolved = false;
+                block.clear();
+            } else if (block.size() > kMostBlockBytes) {
+                inside = false;
+                block.clear();
+            }
+        }
+        if (end == text.size()) break;
+        start = end + 1;
+    }
+    found.earlier_attempts = blocks > 1 ? blocks - 1 : 0;
+    return found;
+}
+
+EditionAttempt ReadEditionAttempt(const fs::path& log) {
+    std::error_code ec;
+    const uintmax_t size = fs::file_size(log, ec);
+    if (ec || size == 0) return {};
+    return FindEditionAttempt(ReadPart(log, 0, size_t(std::min<uintmax_t>(size, kEditionScanBytes))));
 }
 
 const char* PreviewButtonText(bool preview_open) { return preview_open ? "Close preview" : "Open preview"; }
@@ -412,6 +573,20 @@ std::string LastBytes(std::string_view text, size_t most) {
     return std::string(tail);
 }
 
+ReportFacts FactsForAttempt(const ReportFacts& facts, const EditionAttempt& attempt) {
+    ReportFacts out = facts;
+    const bool installed = !facts.game_build.empty() && facts.game_build != "Not installed";
+    std::string build = "Unrecognised edition, not imported";
+    if (installed) build += " (installed: " + facts.game_build + ")";
+    out.game_build = build.substr(0, BytesOfCharacters(build, 96));
+    out.game_version.clear();
+    out.game_edition.clear();
+    out.original_language.clear();
+    out.voice_language.clear();
+    out.exe_sha256 = attempt.exe_sha256;
+    return out;
+}
+
 static std::string AudioSummary(std::string_view text, std::string base) {
     const size_t at = text.rfind("config: music_vol=");
     if (at == std::string_view::npos) return base;
@@ -432,10 +607,22 @@ std::optional<IncidentPackage> BuildIncidentPackage(std::string_view description
         const size_t line = raw.find('\n');
         if (line != std::string::npos) raw.erase(0, line + 1);
     }
+    const EditionAttempt attempt = ReadEditionAttempt(log.path);
+    std::string head;
+    bool head_clipped = false;
+    if (attempt.attempt > 0) {
+        const std::string clipped_block = ClipBlock(attempt.block, kMostEditionBytes);
+        head_clipped = clipped_block.size() < attempt.block.size();
+        head = "Unknown edition diagnostics of attempt " + std::to_string(attempt.attempt) + " in this session" +
+               (attempt.earlier_attempts ? "; " + std::to_string(attempt.earlier_attempts) + " earlier attempt(s) left out" : std::string()) +
+               "\n" + ScrubText(clipped_block, private_facts) + "\n--- end of the session log, newest lines last ---\n";
+        raw = WithoutEditionBlocks(raw);
+    }
     const std::string scrubbed = ScrubText(raw, private_facts);
-    std::string text = LastBytes(scrubbed, kMostLogBytes);
+    std::string text = head + LastBytes(scrubbed, kMostLogBytes - head.size());
     if (text.find_first_not_of(" \t\n") == std::string::npos) return std::nullopt;
-    const bool clipped = offset > 0 || text.size() < scrubbed.size();
+    const bool clipped = offset > 0 || head_clipped || text.size() < head.size() + scrubbed.size();
+    const ReportFacts effective = attempt.attempt > 0 && !attempt.resolved ? FactsForAttempt(facts, attempt) : facts;
 
     std::string summary = ScrubText(TrimmedDescription(description), private_facts);
     summary.resize(BytesOfCharacters(summary, kMostDescriptionCharacters));
@@ -443,11 +630,11 @@ std::optional<IncidentPackage> BuildIncidentPackage(std::string_view description
 
     const std::string stem = log.name.substr(0, log.name.size() - kLogSuffix.size());
     std::string values[] = {
-        std::move(summary), facts.project, facts.launcher_version, facts.build, facts.game_build, facts.game_version,
-        facts.game_edition, facts.original_language, facts.text_language, facts.voice_language, facts.exe_sha256,
-        facts.operating_system, facts.cpu, facts.gpu, facts.gpu_driver, facts.ram, facts.resolution, facts.dpi,
-        facts.renderer, facts.render_resolution, facts.filter, AudioSummary(scrubbed, facts.audio), facts.gameplay, facts.cheats,
-        facts.navigation, facts.video_subtitles, facts.skip_dialogue, facts.controller, stem,
+        std::move(summary), effective.project, effective.launcher_version, effective.build, effective.game_build, effective.game_version,
+        effective.game_edition, effective.original_language, effective.text_language, effective.voice_language, effective.exe_sha256,
+        effective.operating_system, effective.cpu, effective.gpu, effective.gpu_driver, effective.ram, effective.resolution, effective.dpi,
+        effective.renderer, effective.render_resolution, effective.filter, AudioSummary(scrubbed, effective.audio), effective.gameplay,
+        effective.cheats, effective.navigation, effective.video_subtitles, effective.skip_dialogue, effective.controller, stem,
         CrashSummary(log, private_facts), log.name, clipped ? "yes" : "no", std::move(text),
     };
     static_assert(std::size(values) == std::size(kFieldNames), "one value per field");

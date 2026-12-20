@@ -81,6 +81,7 @@ add_library(stonekeep_core STATIC
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
+    src/core/edition_diagnostics.cpp
     src/core/file_lock.cpp
     src/core/import_media.cpp
     src/core/game_config.cpp
@@ -962,6 +963,14 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_bug_report_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_bug_report_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME bug_report COMMAND stonekeep_bug_report_tests)
+
+    # The diagnostics of an edition the catalog does not know: what is fingerprinted and logged for every kind of source, the
+    # Bug Report page's use of it without an installed game, and the privacy filter, on synthetic media.
+    add_executable(stonekeep_edition_diagnostics_tests tests/edition_diagnostics_tests.cpp)
+    target_link_libraries(stonekeep_edition_diagnostics_tests PRIVATE stonekeep_launcher_pages stonekeep_miniz)
+    target_compile_definitions(stonekeep_edition_diagnostics_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_edition_diagnostics_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME edition_diagnostics COMMAND stonekeep_edition_diagnostics_tests)
 
     # The Save Editor's format, slot discovery, edits, backups and restores on synthetic saves in private temporary folders.
     add_executable(stonekeep_save_editor_tests tests/save_editor_tests.cpp)

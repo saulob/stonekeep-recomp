@@ -937,3 +937,10 @@ A spell is ready: cast it or put it away first.	Há um feitiço pronto: lance-o 
 The item went to the backpack.	O item foi para a mochila.
 The exchange could not be finished.	A troca não pôde ser concluída.
 The character view is not available now.	A visão do personagem não está disponível agora.
+Unknown edition diagnostics	Diagnóstico de edição desconhecida
+Unknown edition diagnostics · imported later	Diagnóstico de edição desconhecida · importada depois
+Report this edition	Relatar esta edição
+Sends the technical details of this selection to the developer, after a privacy filter. Nothing is sent without your confirmation.	Envia ao desenvolvedor os detalhes técnicos desta seleção, após um filtro de privacidade. Nada é enviado sem a sua confirmação.
+Phrase::The technical details of this selection were saved in the log. Open the Bug Report page to review and send them; nothing is sent automatically.	Os detalhes técnicos desta seleção foram salvos no log. Abra a página Relatar problema para revisá-los e enviá-los; nada é enviado automaticamente.
+Phrase::the executable 	o executável\s
+Phrase:: belongs to a known release, but the game data matches none of them	 pertence a uma versão conhecida, mas os dados do jogo não correspondem a nenhuma delas

@@ -16,6 +16,7 @@
 #include "common/sk_l10n.h"
 #include "common/sk_monitors.h"
 #include "core/discovery.h"
+#include "core/edition_diagnostics.h"
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/instance.h"
@@ -55,6 +56,8 @@ const ImVec4 kAccent(0.93f, 0.55f, 0.20f, 1.0f);
 const ImVec4 kActionEdge(0.62f, 0.33f, 0.10f, 1.0f);
 const ImVec4 kActionLink(0.98f, 0.78f, 0.55f, 1.0f);
 constexpr double kPlayFeedbackSeconds = 0.4;
+constexpr const char* kEditionReportAdvice =
+    "The technical details of this selection were saved in the log. Open the Bug Report page to review and send them; nothing is sent automatically.";
 
 using sk::PathFromUtf8;
 using sk::PathToUtf8;
@@ -353,6 +356,7 @@ private:
         view.source = settings_.Get(keys::kGameSource);
         view.failure_title = failure_title_;
         view.failure_text = failure_text_;
+        view.failure_reportable = failure_reportable_;
         view.notice_title = notice_title_;
         view.notice_text = notice_text_;
         const int last_exit = settings_.GetInt(keys::kLastExit, 0);
@@ -645,6 +649,7 @@ private:
     }
 
     void Refuse(const std::string& title, const std::string& text, const std::string& selected = {}) {
+        failure_reportable_ = false;
         failure_title_ = title;
         failure_text_ = selected.empty() ? text : sk::TrFormat("Selected: %s", selected.c_str()) + "\n" + text;
         notice_title_.clear();
@@ -685,6 +690,7 @@ private:
         search_source_ = source;
         const bool started = task_.Start(sk::Tr("Searching for Stonekeep installations..."), [source, found](trg::Task& task) -> std::string {
             sk::DiscoveryOptions options;
+            options.diagnostics = true;
             options.cancel = [&task] { return task.cancelled(); };
             options.progress = [&task](const sk::DiscoveryProgress& progress) {
                 task.Progress(progress.done, progress.total);
@@ -702,6 +708,15 @@ private:
         else phase_ = Phase::kNone;
     }
 
+    bool LogEditionDiagnostics(const sk::DiscoveryResult& result) {
+        const std::vector<std::string> block = sk::EditionDiagnosticsBlock(result, edition_attempts_ + 1, STONEKEEP_VERSION);
+        if (block.empty()) return false;
+        ++edition_attempts_;
+        for (const std::string& line : block) sk::Log().Info(line);
+        sk::Log().Retain();
+        return true;
+    }
+
     void FinishSearch() {
         const sk::DiscoveryResult& result = *found_;
         sk::Log().Info("search: " + std::to_string(result.folders) + " folders, " + std::to_string(result.candidates.size()) +
@@ -709,13 +724,20 @@ private:
         for (const sk::Candidate& candidate : result.candidates)
             sk::Log().Info("  " + std::string(sk::StateLabel(candidate.state)) + ": " + PathToUtf8(candidate.root) + " (" +
                            sk::CandidateTitle(candidate) + (candidate.reason.empty() ? "" : "; " + candidate.reason) + ")");
+        const bool diagnosed = LogEditionDiagnostics(result);
         const std::vector<const sk::Candidate*> ready = sk::ReadyCandidates(result);
         if (ready.size() == 1) {
             StartImport(*ready.front());
             return;
         }
         if (ready.empty()) {
-            Refuse(RefusalTitle(result), sk::DescribeNoInstallation(result), search_source_);
+            std::string text = sk::DescribeNoInstallation(result);
+            if (diagnosed) text += "\n" + std::string(kEditionReportAdvice);
+            Refuse(RefusalTitle(result), text, search_source_);
+            if (diagnosed) {
+                failure_reportable_ = true;
+                if (bug_report_) bug_report_->ShowRefusal();
+            }
             return;
         }
         offered_.clear();
@@ -869,6 +891,8 @@ private:
     PickerUse picker_use_ = PickerUse::kFolder;
     std::string importing_;
     std::string failure_title_, failure_text_;
+    bool failure_reportable_ = false;
+    int edition_attempts_ = 0;
     std::string notice_title_, notice_text_;
     bool reinstalling_ = false;
     SDL_Renderer* renderer_ = nullptr;

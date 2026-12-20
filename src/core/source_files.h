@@ -50,11 +50,14 @@ public:
     bool Exists(const std::string& relative) const;
     // Every file under the folder `relative` ("CD/DATA"), each addressed from the prepared layout's root.
     bool List(const std::string& relative, std::vector<SourceEntry>* out, std::string* error) const;
-    // The hash of a file, computed once per set.
-    std::string Hash(const std::string& relative);
+    // The hash of a file, computed once per set. `progress` gets the bytes read so far and stops the read by returning
+    // false: nothing is kept then and the result is empty.
+    std::string Hash(const std::string& relative, const std::function<bool(uint64_t)>& progress = {});
     bool FromImage(const std::string& relative) const;
     bool FromPatch(const std::string& relative) const;
     const InstallRoots& roots() const { return roots_; }
+    const std::shared_ptr<const DiscImage>& disc() const { return disc_; }
+    bool has_patch() const { return patch_ != nullptr; }
 
 private:
     std::filesystem::path Real(const std::string& relative) const;

@@ -112,7 +112,7 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "config/game_versions.ini",
@@ -122,13 +122,10 @@
      "src/core/source_files.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "win-compat-suite",
-     "win-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "config/game_versions.ini",
@@ -138,10 +135,7 @@
      "src/core/source_files.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "lin-compat-editions"
-    ],
-    "reason": "The full Linux suite has not been run since the importer changed."
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    }
   },
   {
@@ -161,28 +155,22 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/core/paths.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "win-compat-suite",
-     "win-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/core/paths.cpp",
      "src/runtime/main.cpp"
     ],
-    "run": [
-     "lin-update-suite",
-     "lin-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    }
   },
   {
@@ -1107,30 +1095,59 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/launcher/http_post.cpp"
     ],
-    "run": [
-     "win-test",
-     "win-ctest",
-     "win-editions-full",
-     "win-final-suite"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the bug_report and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server.",
     "implementation": [
      "src/launcher/http_post.cpp"
     ],
-    "run": [
-     "lin-ctest",
-     "lin-final-suite",
-     "lin-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the bug_report and edition_diagnostics tests await compilation."
+   }
+  },
+  {
+   "id": "edition-diagnostics",
+   "name": "Unknown edition diagnostics: size and SHA-256 of every executable and catalog file of a selection no release matches (folder, CD, ISO, BIN/CUE, ZIP, installer), written to the log and sent only through the Bug Report page",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "edition_diagnostics",
+     "file": "tests/edition_diagnostics_tests.cpp",
+     "pattern": "TestIsoAndBinCue"
+    },
+    {
+     "suite": "edition_diagnostics",
+     "file": "tests/edition_diagnostics_tests.cpp",
+     "pattern": "TestBugReportWithoutAGame"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/edition_diagnostics.cpp",
+     "src/core/discovery.cpp",
+     "src/core/game_version.cpp",
+     "src/launcher/bug_report.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The optical-drive check uses GetDriveTypeW. Nothing was tried with a real CD."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/edition_diagnostics.cpp",
+     "src/core/discovery.cpp",
+     "src/core/game_version.cpp",
+     "src/launcher/bug_report.cpp"
+    ],
+    "reason": "The same shared code and tests, not compiled or run. A CD drive is told apart by /proc/self/mounts (iso9660, udf). Nothing was tried with a real CD."
    }
   },
   {

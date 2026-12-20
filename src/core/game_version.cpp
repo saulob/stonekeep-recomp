@@ -6,6 +6,7 @@
 #include <cstring>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <system_error>
 
@@ -211,6 +212,13 @@ FileReport CheckFiles(const GameVersion& version, SourceSet* sources) {
     return report;
 }
 
+bool IsKnownExecutable(long long size, const std::string& sha256) {
+    for (const auto& version : KnownVersions())
+        for (const KeyFile& known : version.executables)
+            if (known.size == size && known.sha256 == sha256) return true;
+    return false;
+}
+
 std::vector<std::string> Common(const std::vector<std::string>& a, const std::vector<std::string>& b) {
     std::vector<std::string> out;
     for (const std::string& item : a)
@@ -263,7 +271,7 @@ InstallRoots RootsOf(const std::filesystem::path& game_dir) { return {game_dir, 
 // files every candidate lacks or differs in are the problem, and the edition is named only when one candidate matches
 // more of its key files than the others. Every release plays the recompiled 1.2 code, and its prepared folder must hold
 // the 1.2 scripts: they are in the release's groups, in PATCH, or made from the release's own older scripts.
-InstallCheck ValidateRoots(const InstallRoots& roots) {
+InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
     InstallCheck check;
     std::error_code ec;
     const bool cd_present = roots.cd_only && (!roots.disc.empty() || std::filesystem::is_directory(roots.cd, ec));
@@ -271,7 +279,9 @@ InstallCheck ValidateRoots(const InstallRoots& roots) {
         check.error = "the selected folder does not exist";
         return check;
     }
-    SourceSet sources(roots);
+    std::unique_ptr<SourceSet> own;
+    if (!shared) own = std::make_unique<SourceSet>(roots);
+    SourceSet& sources = shared ? *shared : *own;
     const auto applies = [&](const GameVersion& version) {
         for (const auto& variant : KnownVersions()) {
             if (variant.variant_of.empty() || (variant.variant_of != version.id && variant.id != version.id)) continue;
@@ -398,19 +408,39 @@ InstallCheck ValidateRoots(const InstallRoots& roots) {
         return check;
     }
     std::vector<std::string> seen;
+    std::string known_elsewhere;
     for (const auto& version : KnownVersions()) {
         for (const KeyFile& known : version.executables) {
             const std::string& path = known.relative_path;
-            if (std::find(seen.begin(), seen.end(), Lower(path)) != seen.end() || HasPrefixNoCase(path, "cd/")) continue;
+            if (std::find(seen.begin(), seen.end(), Lower(path)) != seen.end()) continue;
             seen.push_back(Lower(path));
             const SourceFile exe = sources.Find(path);
-            if (!exe.found || !exe.OnDisk()) continue;
-            check.exe_state = ExeState::kUnknown;
-            check.exe_path = exe.path;
-            check.exe_sha256 = sources.Hash(path);
-            check.error = "unsupported Stonekeep executable (SHA-256 " + check.exe_sha256 + ", " + std::to_string(exe.size) + " bytes)";
-            return check;
+            if (!exe.found) continue;
+            const std::string hash = sources.Hash(path);
+            if (IsKnownExecutable(exe.size, hash)) {
+                if (known_elsewhere.empty()) known_elsewhere = path;
+                continue;
+            }
+            check.unknown_exes.push_back({path, exe.size, hash});
         }
+    }
+    if (!check.unknown_exes.empty()) {
+        const KeyFile& first = check.unknown_exes.front();
+        const SourceFile exe = sources.Find(first.relative_path);
+        check.exe_state = ExeState::kUnknown;
+        if (exe.OnDisk()) check.exe_path = exe.path;
+        check.exe = first.relative_path;
+        check.exe_sha256 = first.sha256;
+        check.cd_from_image = exe.disc_entry != nullptr;
+        check.error = "unsupported Stonekeep executable (SHA-256 " + first.sha256 + ", " + std::to_string(first.size) + " bytes)";
+        return check;
+    }
+    if (!known_elsewhere.empty()) {
+        check.exe_state = ExeState::kUnknown;
+        check.exe = known_elsewhere;
+        check.exe_sha256 = sources.Hash(known_elsewhere);
+        check.error = "the executable " + known_elsewhere + " belongs to a known release, but the game data matches none of them";
+        return check;
     }
     check.error = "no Stonekeep executable (SK.EXE, CD\\DATA\\SK.EXE or PATCH\\SK_V12.EXE) in " +
                   PathToUtf8(!roots.cd_only ? roots.game : roots.disc.empty() ? roots.cd : roots.disc);

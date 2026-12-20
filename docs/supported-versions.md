@@ -21,11 +21,28 @@ The full hashes are in the catalog. GOG.com English's `SK.EXE` is byte for byte 
 folders also hold the patch's three files in `PATCH`, which their menu's "1.2" option starts; the port no longer needs that
 folder, and a folder prepared by an earlier version, which kept it, stays valid.
 
-Not available to this project, so nothing is claimed about them: a retail CD in another language, the 1.0 and 1.1
-executables of the patch notes as separate releases, and any other commercial edition. Of the files at hand, the English
+Not available to this project, so nothing is claimed about them: a retail CD in another language (the 1995 French retail
+CD of [issue #6](https://github.com/saulob/stonekeep-recomp/issues/6) among them), the 1.0 and 1.1 executables of the
+patch notes as separate releases, and any other commercial edition. Of the files at hand, the English
 CD's executable calls itself 1.05, the German release's README says 1.1 while its executable marks saves 1.3 like the
 French and Brazilian Portuguese ones, and no executable identifies itself as 1.0 or 1.1. The demos and the interactive
 preview are recognised as demos and never imported.
+
+## An edition that is not in the table
+
+An executable, CD or installer that matches no row is never accepted because it has the same language or size as one.
+The launcher refuses it and writes what it found into the session's log: every Stonekeep executable and every catalog
+file with relative path, origin (installation, CD folder, disc image, patch archive), exact size and SHA-256, the
+executable's DOS header, version strings and message-language marker, what is missing or different, and the closest known
+editions. What was read from the files, what is only inferred and what cannot be known are listed apart. The
+**Bug Report** page sends it, with the player's confirmation ([BUG_REPORTS.md](BUG_REPORTS.md)). A new row needs, from
+that report, the executable's SHA-256 and size, the `MASTER`, `GROUP01`, `GROUP02`, `GROUP24`, `HMIDRV.386`, `HMIMDRV.386`,
+`VOICES` and identifying movie fingerprints, the states of `WAHOOKA.S02` and `DOMBUR.S10`, and evidence of the text and
+voice languages; then a check that the 1.2 code plays the edition's data. Nothing is added from a name, a language or a
+size alone.
+
+**The 1995 French retail CD** is such an edition: no copy was available, so it is not catalogued and nothing is claimed
+about it. Only GOG.com French is. The first step is its diagnostics, taken by the player who has the CD.
 
 ## Russian
 

@@ -11,9 +11,10 @@
 #   bash tools/test.sh --full               every self-contained group, the lanes side by side
 #   bash tools/test.sh --full-sequential    the same groups one after another, for diagnosing a failure
 #   bash tools/test.sh --list               the groups of the selection, without building or running anything
-#   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
+#   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, edition-diagnostics, save-editor, noclip, updater, platform, renderer,
 #                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
 #                                           save-crash (the save crash of issue 4; real data, read only),
+#                                           edition-diagnostics (the diagnostics of an unknown edition; synthetic media only),
 #                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
 #                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds
 #                                           the original German release; real data, read only)

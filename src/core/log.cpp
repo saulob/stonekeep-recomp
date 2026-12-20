@@ -99,7 +99,7 @@ bool SessionHasArtifacts(const fs::path& directory, const std::string& name) {
         const std::string file = PathToUtf8(entry.path().filename());
         if (file == name + ".log" || file.rfind(name, 0) != 0) continue;
         const std::string rest = file.substr(name.size());
-        if (rest.empty() || rest == ".crash.txt" || rest == ".dmp" || (rest[0] == '_' && rest.size() > 4 && rest.compare(rest.size() - 4, 4, ".dmp") == 0))
+        if (rest.empty() || rest == ".crash.txt" || rest == ".dmp" || rest == ".edition" || (rest[0] == '_' && rest.size() > 4 && rest.compare(rest.size() - 4, 4, ".dmp") == 0))
             return true;
     }
     return false;
@@ -178,6 +178,12 @@ void Logger::Finish(bool clean_exit) {
     if (!session_.empty()) captures = fs::is_directory(directory_ / session_, ec);
     Close();
     if (discard && !captures && IsSafeRemovalTarget(path_, directory_)) fs::remove(path_, ec);
+}
+
+void Logger::Retain() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (session_.empty()) return;
+    if (std::FILE* marker = OpenExclusive(directory_ / (session_ + ".edition"))) std::fclose(marker);
 }
 
 void Logger::Write(const char* level, const std::string& message) {

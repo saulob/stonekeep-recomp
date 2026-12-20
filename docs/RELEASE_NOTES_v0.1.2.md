@@ -16,6 +16,11 @@ changes the original.
 - **Creatures in the Enhanced renderer** look where they walk: ants, Shargas and the others no longer seem to move
   backwards when they turn to one side
 
+- **Unknown editions can be diagnosed**: when the launcher cannot import a selection, it records, without running
+  anything, each executable and key file with its size and SHA-256, and the **Bug Report** page can send that (after you
+  read the preview) so the edition can be added, as asked in
+  [#6](https://github.com/saulob/stonekeep-recomp/issues/6) for the 1995 French retail CD. Nothing is sent automatically
+
 Otherwise it is as v0.1.1: the same six editions, the same four text languages, the same save format, and the same
 minimum glibc (2.31) on Linux.
 
@@ -59,6 +64,23 @@ the mark the game sets for creatures, so half of their sideways steps showed the
   not have it
 - Creatures that back away on purpose still do. Their behavior, speed, animations and attacks do not change
 - There is no setting, and saves and game files are not touched
+
+## Unknown editions
+
+A CD image, folder, ZIP or installer whose `SK.EXE` is not one of the catalogued releases is still refused, but the
+launcher now says why and writes a technical description into the session's log: the sources, every executable and the
+files that tell editions apart with their size and full SHA-256, what is missing or different, and the closest known
+editions, with what was read from the files told apart from what is only inferred. It works without an installed game,
+from a physical CD, a folder, an ISO, a BIN/CUE, a ZIP or a GOG.com installer, and uses only the readers the importer
+already has: nothing is executed or extracted by hand. A CD executable inside a disc image that earlier versions
+reported as "no executable" is now reported as unrecognised, with its hash.
+
+To send it, open **Bug Report** (the Play page offers **Report this edition**): the session's log is selected and marked
+**Unknown edition diagnostics**, the preview shows exactly what goes out (hashes and sizes are kept, folders, names and
+addresses are removed) and the report is sent only when you press **Send report**. The report describes the refused
+edition, not the one installed, if any. No edition is accepted because of its language or size, and the 1995 French
+retail CD is still not supported: it needs a copy to be diagnosed first. `stonekeep_validate --discover <file or
+folder> --diagnose` prints the same description from a terminal.
 
 ## Updating
 

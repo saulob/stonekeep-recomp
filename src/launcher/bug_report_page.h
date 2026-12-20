@@ -31,6 +31,7 @@ public:
     void CheckReports() { my_reports_.Refresh(); }
     bool HasReportUpdates() { return my_reports_.HasUpdates(); }
     bool Loading() const { return !logs_found_; }
+    void ShowRefusal();
 
 private:
     struct Delivery {

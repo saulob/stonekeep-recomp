@@ -26,6 +26,44 @@ A normal exit removes the previous session's failure mark. After a crash, the Pl
 offers **Report this problem**, which opens the Bug Report page with the crashed session
 selected. Nothing is sent automatically.
 
+## Reporting an edition the launcher does not recognise
+
+When a search cannot import anything (an edition that is not in the catalog, such as a retail CD in another language, a
+known executable with different game data, or a CD image whose executable no release uses), the launcher still reads
+the files it can reach and writes a technical description into that session's log, between the lines
+`edition diagnostics begin: attempt N` and `edition diagnostics end: attempt N`. The refusal message says so and the Play
+page offers **Report this edition**, which opens this page. No game has to be installed for that, and nothing is sent
+until **Send report** is pressed.
+
+The block lists, for each candidate that cannot be imported:
+
+- the source (folder, CD folder or drive, ISO, BIN/CUE, ZIP or an installer inside one), by file name only, never by folder;
+- every Stonekeep executable found (`SK.EXE`, `CD\DATA\SK.EXE`, `PATCH\SK_V12.EXE` and any other `.EXE` at those places):
+  relative path, origin, exact size and full SHA-256, and for a DOS4GW executable its MZ and LE header fields, the
+  runtime strings, the two adjacent version strings (`1.3`, `1.05`) and the message-language marker it contains;
+- every file the catalog uses to tell editions apart (`MASTER`, `VOICES`, `GROUP01`, `GROUP02`, `GROUP24`, `HMIDRV.386`,
+  `HMIMDRV.386`, `CONFIG`, the identifying movie, the 1.2 scripts and the official patch files): presence, size,
+  SHA-256 and where it was read (installation, CD folder, disc image, patch archive);
+- the exact rejection reason, the files that are missing or differ, the closest known editions with what matches (same
+  size with another hash is reported as a difference) and the 1.2 script state;
+- a separation of what was **confirmed** from the files, what is **likely** (inferred, not proven) and what is **unknown**.
+
+Nothing is executed, copied or sent by this step, files over 1 GiB are not hashed, and a result never makes an edition
+supported. The hashes already computed while validating are reused, large reads report progress and honour the search's
+cancel button.
+
+The page marks such a log **Unknown edition diagnostics** (and **imported later** once a game was imported after it),
+selects it first when it is this launcher's own session, and the report then describes the refused edition: its
+`SK.EXE` SHA-256 field is the refused executable's, and the game build says `Unrecognised edition, not imported`
+(followed by the installed game, if there is one, so the two are never confused). The block goes to the head of the log
+text (at most 40 KiB of it) so the 64 KiB limit never drops it, the privacy filter keeps the hashes and sizes while it
+replaces folders, user and computer names, and the preview shows exactly this text. Only the newest attempt of a session
+is sent; earlier ones are counted. The session keeps its log even with **Detailed logging** off
+(`stonekeep_NNN.edition` marks it) and it is not pruned.
+
+From a terminal the same description is available without the launcher:
+`stonekeep_validate --discover <file or folder> --diagnose`.
+
 ## Logs and crash reports
 
 The game and the launcher share one numbered log per run:
@@ -66,7 +104,8 @@ The player sees the values in the preview. The schema is:
 - controller and the connected controller name;
 - session name (`stonekeep_NNN`);
 - crash summary, when the session crashed;
-- the selected log's name, whether it was clipped, and the filtered log;
+- the selected log's name, whether it was clipped, and the filtered log (for an unrecognised edition, its diagnostics
+  block first);
 - the crash dump, only when attached.
 
 No account, name, address, token, save, game data, executable, `VOICES`, movie or disc
@@ -111,7 +150,11 @@ touches production storage.
 
 ```powershell
 .\tools\test.ps1 -BugReportOnly
+.\tools\test.ps1 -Focus edition-diagnostics -Jobs 4
 ```
+
+The second line runs the unknown-edition diagnostics on synthetic folders, CD folders, ISO, BIN/CUE and ZIP media (see
+[TESTING.md](TESTING.md)).
 
 runs the headless launcher and report checks, validates `wrangler.toml` with
 `tools\worker.ps1 -Check`, and runs the Worker tests against an in-memory database. The

@@ -16,6 +16,7 @@ tests themselves.
 | What would run, without building or running | `-List` (with `-Full`, `-Focus` or `-Groups`) | `--list` |
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
+| Diagnostics of an unknown edition (log block, fingerprints, Bug Report without a game) | `-Focus edition-diagnostics -Jobs 4` | `--focus edition-diagnostics --jobs 4` |
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
@@ -110,6 +111,13 @@ Nothing in the automatic suite reads a file of the game. The importer tests buil
   that the lock and an interrupted import are settled by the next one;
 * folders with upper- and lower-case names, incomplete installs, corrupt and truncated files, unknown executables and
   archives, which must be refused with the right message.
+
+* `edition_diagnostics` (`tests/edition_diagnostics_tests.cpp`, `-Focus edition-diagnostics`): an executable no release
+  uses in a folder, a CD folder, an ISO, a BIN/CUE and a ZIP (also an ISO inside one), a known executable with a
+  different or missing `MASTER`/`GROUP24` and the same size with another hash, several executables and editions in one
+  selection, truncated or foreign executable headers, cancellation, nothing in the source changed, the log's retention,
+  and the Bug Report page's side: no game installed or another edition installed, the selected attempt, the privacy
+  filter keeping the hashes and removing folders and names, the 64 KiB limit, nothing sent without the Send button.
 
 The synthetic tests prove the importer's rules, the parsers and the refusals through the production code. They do **not**
 prove that a real GOG.com, retail or repack release is accepted: the hashes of the real releases are in

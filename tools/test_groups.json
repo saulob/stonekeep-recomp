@@ -65,8 +65,18 @@
     ],
     "bug-report": [
       "bug_report",
+      "edition_diagnostics",
       "launcher",
       "worker"
+    ],
+    "edition-diagnostics": [
+      "edition_diagnostics",
+      "discovery",
+      "media",
+      "core",
+      "bug_report",
+      "launcher",
+      "l10n"
     ],
     "save-editor": [
       "save_editor",
@@ -917,6 +927,19 @@
       "lane": "main",
       "nominal": 2,
       "title": "Bug Report client, privacy filter and crash dump rules"
+    },
+    {
+      "name": "edition_diagnostics",
+      "kind": "ctest",
+      "tests": [
+        "edition_diagnostics"
+      ],
+      "targets": [
+        "stonekeep_edition_diagnostics_tests"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "diagnostics of unknown editions: fingerprints, log block and Bug Report on synthetic media"
     },
     {
       "name": "save_editor",

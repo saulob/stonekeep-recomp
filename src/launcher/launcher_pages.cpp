@@ -254,6 +254,11 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
         ImGui::PopStyleColor();
         ui.Help((TrMessage(view.failure_text) + "\n" + Tr("The installed game was not changed.")).c_str());
         ui.Spacer(4);
+        if (view.failure_reportable &&
+            ui.ButtonRow("Bug Report", "Sends the technical details of this selection to the developer, after a privacy filter. Nothing is sent without your confirmation.",
+                         "Report this edition") &&
+            actions.report)
+            actions.report();
     } else if (!view.notice_title.empty()) {
         ui.Spacer(4);
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().good_dot);

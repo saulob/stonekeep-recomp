@@ -7,6 +7,8 @@
 
 namespace sk {
 
+class SourceSet;
+
 struct KeyFile {
     std::string relative_path;
     long long size = 0;
@@ -83,6 +85,9 @@ struct InstallCheck {
     std::vector<std::string> missing;
     std::string exe_sha256;
     std::string code_sha256;
+    // Every executable at a place the catalog names whose bytes no release uses, wherever it is: the installation, the
+    // CD folder, the disc image or the patch archive. `exe*` describe the first.
+    std::vector<KeyFile> unknown_exes;
 };
 
 // The built-in catalog, followed by STONEKEEP_VERSIONS_FILE when it is set (tests): a script.* section of the same name
@@ -95,7 +100,8 @@ const GameVersion* IdentifyExecutable(const std::filesystem::path& executable, s
 // `relative` under `base`, each component matched without regard to case; `base/relative` when nothing matches.
 std::filesystem::path ResolveNoCase(const std::filesystem::path& base, const std::string& relative);
 InstallRoots RootsOf(const std::filesystem::path& game_dir);
-InstallCheck ValidateRoots(const InstallRoots& roots);
+// `sources` is the set of files to read when the caller keeps it for later (its hashes are reused); null makes one.
+InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* sources = nullptr);
 InstallCheck ValidateSource(const std::filesystem::path& source);
 // "GOG.com English v1.2"
 std::string VersionLabel(const GameVersion& version);

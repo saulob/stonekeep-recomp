@@ -10,7 +10,7 @@ namespace sk {
 
 // One numbered log per session (stonekeep_007.log, launcher_012.log): created exclusively, so a session never overwrites
 // another's. What belongs to a session carries its name: stonekeep_007.crash.txt, stonekeep_007.dmp,
-// stonekeep_007\scene_capture_1. A session that has anything besides its log is never pruned.
+// stonekeep_007\scene_capture_1, stonekeep_007.edition. A session that has anything besides its log is never pruned.
 class Logger {
 public:
     Logger() = default;
@@ -37,6 +37,9 @@ public:
     void SetDetailed(bool detailed) { detailed_ = detailed; }
     // Closes the log, and removes it when Detailed logging is off and the exit was clean.
     void Finish(bool clean_exit);
+    // Keeps this session's log whatever Detailed logging says, and out of the pruning: a log that holds the diagnostics
+    // of an edition the port does not know is what the player sends in a bug report (stonekeep_007.edition marks it).
+    void Retain();
 
 private:
     std::mutex mutex_;
