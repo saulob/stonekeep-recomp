@@ -2,7 +2,7 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text): they read the original SK.EXE
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text, npc-animation): they read the original SK.EXE
   of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
   default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
@@ -13,6 +13,7 @@
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
   .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
   .\tools\test.ps1 -Focus save-crash -Jobs 4    the save crash of issue 4 and the saves a failed write keeps (real data, read only)
+  .\tools\test.ps1 -Focus npc-animation -Jobs 4 which way creatures look while they walk, issue 5 (real data, read only)
   .\tools\test.ps1 -Focus german-text -Jobs 4   the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original
                                     German release (real data, read only)
 .PARAMETER Verbose
@@ -22,7 +23,7 @@
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
   A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
-  ally-health, save-crash, german-text).
+  ally-health, save-crash, german-text, npc-animation).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly

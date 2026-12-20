@@ -285,12 +285,22 @@
      "suite": "gfx_scene",
      "file": "tests/gfx_scene_tests.cpp",
      "pattern": "TestGpuComposesSpritesAtTheRenderResolution"
+    },
+    {
+     "suite": "gfx_scene",
+     "file": "tests/gfx_scene_tests.cpp",
+     "pattern": "TestGpuMirrorsSprites"
+    },
+    {
+     "suite": "npc_animation",
+     "file": "tests/npc_animation_tests.cpp",
+     "pattern": "TestEveryRowInBothRenderers"
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "gfx_scene runs 964 checks, including the GPU composition on a WARP device.",
+    "reason": "Changed after the recorded runs (the mirror of creatures): gfx_scene and npc_animation await compilation; the Python checks pass against the original executable. Before it, gfx_scene ran 964 checks, including the GPU composition on a WARP device.",
     "implementation": [
      "src/runtime/present/scene_gpu_d3d11.c",
      "src/runtime/present/present_scene.c"
@@ -302,9 +312,9 @@
     ]
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "All 964 gfx_scene checks pass on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used.",
+    "reason": "Changed after the recorded runs (the mirror of creatures): gfx_scene and npc_animation await compilation. Before it, all 964 gfx_scene checks passed on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used.",
     "implementation": [
      "src/runtime/present/scene_gpu_sdl.c",
      "src/runtime/present/shaders/scene.frag"

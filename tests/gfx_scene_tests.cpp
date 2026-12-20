@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -102,16 +103,17 @@ void Draw(Surface& surface, const Sprite& sprite, int x, int y, int dw, int dh, 
     if (!visible_h) visible_h = sprite.h;
     const gs_blit blit = {visible_w, visible_h, dw, dh, mirror ? 1 : 0, x, y, lut, surface.px.data(), mask};
     const int followed = gs_blit_begin(&blit);
-    uint16_t texels[GS_PIXELS];
-    sk_sprite_decode(sprite.stream.data(), sprite.stream.size(), sprite.w, sprite.h, texels);
+    std::vector<uint16_t> texels(GS_PIXELS);
+    sk_sprite_decode(sprite.stream.data(), sprite.stream.size(), sprite.w, sprite.h, texels.data());
     for (int j = 0; j < dh; ++j)
         for (int i = 0; i < dw; ++i) {
             const int64_t sx_step = ((static_cast<int64_t>(visible_w) << 16) / dw) + 1;
             const int64_t sy_step = ((static_cast<int64_t>(visible_h) << 16) / dh) + 1;
-            int sx = std::min<int>(static_cast<int>((i * sx_step) >> 16), visible_w - 1);
-            const int sy = skip_y + std::min<int>(static_cast<int>((j * sy_step) >> 16), visible_h - 1);
-            if (mirror) sx = visible_w - 1 - sx;
+            const bool shrunk = dw < visible_w;
+            int sx = std::min<int>(static_cast<int>(((mirror && shrunk ? dw - 1 - i : i) * sx_step) >> 16), visible_w - 1);
+            if (mirror && !shrunk) sx = visible_w - 1 - sx;
             sx += skip_x;
+            const int sy = skip_y + std::min<int>(static_cast<int>((j * sy_step) >> 16), visible_h - 1);
             const uint16_t t = texels[sy * sprite.w + sx];
             if (!(t & SK_TEXEL_OPAQUE)) continue;
             const uint8_t value = lut[(t & 0xFF) & (mask ? mask : 0xFF)];
@@ -462,6 +464,36 @@ void TestGpuComposesSpritesAtTheRenderResolution() {
     CHECK(!present_scene_render(scene, nullptr)); // no frame, no picture
     gs_release(&frame);
     gs_reset();
+    present_scene_destroy(scene);
+}
+
+void TestGpuMirrorsSprites() {
+    Gpu gpu;
+    present_scene_t* scene = gpu.Scene();
+    if (!scene) return;
+    uint32_t palette[256];
+    for (int i = 0; i < 256; ++i) palette[i] = PaletteColor(i);
+    std::vector<int> halves;
+    for (int i = 0; i < 8 * 4; ++i) halves.push_back(i % 8 < 4 ? 40 : 60);
+    const Sprite sprite = MakeSprite(8, 4, halves);
+    for (const int width : {4, 8, 16})
+        for (const bool mirror : {false, true}) {
+            gs_reset();
+            Surface surface;
+            std::fill(surface.px.begin(), surface.px.end(), 5);
+            Draw(surface, sprite, 20, 20, width, 4, mirror, IdentityLut);
+            gs_present(surface.px.data());
+            const auto frame = std::make_unique<gs_frame>();
+            CHECK(gs_acquire(frame.get(), 0));
+            present_scene_input input = {frame.get(), palette, 800, 600, 0, nullptr, nullptr, nullptr};
+            CHECK(present_scene_render(scene, &input) != nullptr);
+            std::vector<uint32_t> rt(800 * 600);
+            CHECK(ReadBack(scene, rt.data()));
+            auto at = [&](double lx) { return Rgb(rt[size_t{22} * 3 * 800 + static_cast<size_t>(lx * 2.5)]); };
+            CHECK(at(20.5 + width * 0.25) == PaletteColor(mirror ? 60 : 40));
+            CHECK(at(20.5 + width * 0.75) == PaletteColor(mirror ? 40 : 60));
+            gs_release(frame.get());
+        }
     present_scene_destroy(scene);
 }
 
@@ -1126,6 +1158,7 @@ int main() {
     TestRecorderRefusesWhatItCannotFollow();
     TestFlipFromAnotherSurfaceIsNotFollowedAndRecovers();
     TestGpuComposesSpritesAtTheRenderResolution();
+    TestGpuMirrorsSprites();
     TestEnhancedSpritesAreCachedAndFollowPaletteShadingAndFrames();
     TestTheThreeFiltersRenderDifferently();
     TestCursorIsDrawnFromTheGamesOwnCanvas();

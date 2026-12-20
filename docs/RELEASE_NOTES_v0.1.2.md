@@ -13,6 +13,8 @@ changes the original.
   On by default; the launcher's Gameplay page and **F10 > Gameplay** switch it at any time, even during a song
 - **German text**: menus, books, scrolls and character pages of the German release are readable again, with no setting and
   no new import
+- **Creatures in the Enhanced renderer** look where they walk: ants, Shargas and the others no longer seem to move
+  backwards when they turn to one side
 
 Otherwise it is as v0.1.1: the same six editions, the same four text languages, the same save format, and the same
 minimum glibc (2.31) on Linux.
@@ -46,6 +48,17 @@ program this port runs has no such step, so y and z were swapped ("yu", "nutye",
 - Mistakes of the release itself are repaired with its own words: "exyellent", the incomplete agility words of Karzak and
   Dombur, the missing last word of the fighting skill, and one scroll that stopped in the middle of a sentence
 - If PATCH already holds a BOOKINT.ENC, MENUFONT.MMP or BOOKFONT.MMP of yours, it is used as it is
+
+## Creatures walking backwards
+
+Most creatures have pictures for one side only, and the game mirrors them for the other. The Enhanced renderer missed
+the mark the game sets for creatures, so half of their sideways steps showed the wrong side.
+([#5](https://github.com/saulob/stonekeep-recomp/issues/5), thanks to Moonslade.)
+
+- The fault was in this port, in every edition and on both platforms. The original game and the Original renderer do
+  not have it
+- Creatures that back away on purpose still do. Their behavior, speed, animations and attacks do not change
+- There is no setting, and saves and game files are not touched
 
 ## Updating
 

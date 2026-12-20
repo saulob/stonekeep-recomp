@@ -2,7 +2,7 @@
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
 # tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
-# focus that names real-data groups (ally-health, save-crash, german-text): they read the original SK.EXE of game/prepared (read only, never started), run
+# focus that names real-data groups (ally-health, save-crash, german-text, npc-animation): they read the original SK.EXE of game/prepared (read only, never started), run
 # only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
 # or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
@@ -14,6 +14,7 @@
 #   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
 #                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
 #                                           save-crash (the save crash of issue 4; real data, read only),
+#                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
 #                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds
 #                                           the original German release; real data, read only)
 #   bash tools/test.sh --groups a,b         exactly these groups

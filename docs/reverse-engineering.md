@@ -105,6 +105,14 @@ what the recompiled build recorded. `SKBLIT04` keeps only the clipped `width * h
 shorter than the run-length stream. Blits are therefore counted separately when the captured input is complete, and
 only those decide the exit code.
 
+Descriptor word `+0x2C` is the mirror, and the blitter (`0x418EA0`, `0x418C40`, through `0x60A100`) only tests it against zero.
+Creatures pass `0xFFFF8000`: the frame choice `0x4200C0` gives bit `0x8000`, which `0x4201E0` sign-extends. The other wrappers
+pass 1. A sprite drawn narrower than its source is mirrored by its screen columns, any other by its source columns.
+
+A creature's side is its facing minus the view, modulo 4 (0 away, 1 moving left, 2 toward, 3 moving right). Most types have
+art for the left only and mirror it for 3; some have a single view or rows of their own. `tests/test_npc_animation.py` runs
+the whole chain.
+
 ## Navigation and maps
 
 ```powershell

@@ -106,6 +106,7 @@
     ],
     "renderer": [
       "gfx_scene",
+      "npc_animation",
       "video_pass"
     ],
     "test-infra": [
@@ -144,6 +145,15 @@
       "present",
       "core",
       "storage",
+      "inventory",
+      "python-contracts"
+    ],
+    "npc-animation": [
+      "npc_animation",
+      "npc_animation_flow",
+      "python-npc-animation",
+      "gfx_scene",
+      "sprite_code",
       "inventory",
       "python-contracts"
     ],
@@ -642,6 +652,54 @@
       "title": "Infinite Ally Health: the recompiled damage routine 0x4367A0 and the real override against the original executable's rows (real data)"
     },
     {
+      "name": "npc_animation",
+      "kind": "ctest",
+      "tests": [
+        "npc_animation"
+      ],
+      "targets": [
+        "stonekeep_npc_animation_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "which way a creature looks: the recorder and the composition against the original's pictures of a made-up creature"
+    },
+    {
+      "name": "npc_animation_flow",
+      "kind": "ctest",
+      "tests": [
+        "npc_animation_flow"
+      ],
+      "targets": [
+        "stonekeep_npc_animation_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "which way a creature looks: the recompiled drawing in both renderers against the original's pictures (real data)"
+    },
+    {
+      "name": "python-npc-animation",
+      "kind": "python",
+      "modules": [
+        "test_npc_animation"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 60,
+      "title": "which way creatures look in the original executable under Unicorn: steps, poses, frames, mirror and blits (real data)"
+    },
+    {
       "name": "python-ally-health",
       "kind": "python",
       "modules": [
@@ -960,6 +1018,7 @@
         "test_music_packaging",
         "test_dynamic_modrm",
         "test_lift_ranges",
+        "test_extract_lifted",
         "test_identity"
       ],
       "needs_python_packages": [

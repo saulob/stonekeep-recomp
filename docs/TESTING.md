@@ -19,6 +19,7 @@ tests themselves.
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
+| Which way creatures look while they walk (issue 5) | `-Focus npc-animation -Jobs 4` | `--focus npc-animation --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 
@@ -138,7 +139,7 @@ test as well. Editions whose files are identical (same manifest) are validated o
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
 
-### Real-data groups (`ally-health`, `save-crash`, `german-text`)
+### Real-data groups (`ally-health`, `save-crash`, `npc-animation`, `german-text`)
 
 A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
 `STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
@@ -159,6 +160,24 @@ the Infinite Ally Health checks next to the groups that already cover its settin
   in order, every guest byte changed, the caller's registers and stack, and the counters of absorbed hits. The same table
   drives consecutive hits, switching the cheats during play, recruiting and removing companions and a companion dead before
   the cheat is switched on.
+
+`npc-animation` holds the checks of the side creatures look to (issue 5) next to `gfx_scene`, `sprite_code`, `inventory` and
+`python-contracts`:
+
+- `python-npc-animation` (`tests/test_npc_animation.py`, the Python with `unicorn` and `capstone`, 13 checks): the original step
+  (`0x465AE0`), pose (`0x465770`), frame choice (`0x4200C0`), drawing (`0x4201E0`) and blitter (`0x419DB0`) under Unicorn, with a
+  made-up creature and with the frame tables and sprites of the installed game (ants, Shargas and the other types that have them;
+  read only, nothing is copied). It also regenerates `tests/npc_animation_cases.txt` in memory and fails when the committed table
+  differs (`python -B tests/test_npc_animation.py --write-cases` rewrites it). The table holds the made-up creature only.
+- `npc_animation_flow` (`tests/npc_animation_tests.cpp`, CTest, needs the generated recompilation): the recompiled drawing, from
+  the creature's record to the generated blit code, with the real `gfx_trace.c`. For every row of the table the Original
+  framebuffer and the Enhanced composition (on the CPU, `gs_raster`) are the original executable's picture. The copied
+  routines are closed over every indirect call, tail jump and jump table (`extract_lifted.py --close`, `tests/test_extract_lifted.py`),
+  resolved by a binary search like the game's dispatch, and a target nothing resolves ends the test at once with its address. `tests/test_extract_lifted.py` also runs every `extract_lifted.py` command of
+  `CMakeLists.txt` in a temporary folder and checks that each writes the output its `add_custom_command` declares.
+- `npc_animation` (the same file without the recompilation, part of the self-contained suite): the same comparison of the
+  Enhanced composition with a stand-in for the blitter. Both also check walks, retreats, turns, every view, and pictures shown
+  many times or skipped.
 
 `save-crash` holds the checks of the crash while saving (issue 4) next to `save_click`, `dos32_files`, `storage`,
 `save_editor`, `present`, `crash_guard` and `python-contracts`. The focus generates `src/recomp/gen` again by itself when

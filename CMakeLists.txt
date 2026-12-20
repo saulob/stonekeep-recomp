@@ -719,6 +719,14 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_gfx_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME gfx_scene COMMAND stonekeep_gfx_tests)
 
+    add_executable(stonekeep_npc_animation_tests tests/npc_animation_tests.cpp src/runtime/gfx_trace.c)
+    target_include_directories(stonekeep_npc_animation_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_npc_animation_tests PRIVATE stonekeep_present)
+    target_compile_definitions(stonekeep_npc_animation_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_npc_animation_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME npc_animation COMMAND stonekeep_npc_animation_tests)
+
     add_executable(stonekeep_video_pass_tests tests/video_pass_tests.cpp)
     target_link_libraries(stonekeep_video_pass_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_video_pass_tests PRIVATE ${STONEKEEP_WARNINGS})
@@ -849,6 +857,28 @@ if(STONEKEEP_BUILD_TESTS)
     set_source_files_properties("${STONEKEEP_ALLY_LIFTED}" PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME ally_flow COMMAND stonekeep_ally_flow_tests)
+
+    # A creature's drawing, from its record to the generated blit code, with the real gfx_trace.c (tests/npc_animation_tests.cpp).
+    set(STONEKEEP_NPC_LIFTED "${CMAKE_BINARY_DIR}/npc_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_NPC_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_NPC_LIFTED}" --close --lookup npc_lifted_lookup
+                4201E0 4200C0 41EDC0 41EE40 4670F0 496C10 496B90 41F0A0 416930 416950 416970 416980 416990 4169A0 417510 417520
+                416B90 416510 416486 419DB0 418EA0 419190 418700 418750 418A30 418DD0 418C40 419340 419420 419670 419820 4199E0
+                419BB0 4190D0
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES} "${STONEKEEP_RECOMP_DIR}/image_data.c"
+        VERBATIM)
+    add_executable(stonekeep_npc_animation_flow_tests tests/npc_animation_tests.cpp src/runtime/gfx_trace.c src/runtime/sprite_code.c
+                   src/runtime/sprite_host.c "${STONEKEEP_RECOMP_DIR}/image_data.c" "${STONEKEEP_NPC_LIFTED}")
+    target_include_directories(stonekeep_npc_animation_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_npc_animation_flow_tests PRIVATE stonekeep_present)
+    target_compile_definitions(stonekeep_npc_animation_flow_tests PRIVATE STONEKEEP_NPC_LIFTED _CRT_SECURE_NO_WARNINGS
+                               "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_npc_animation_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties("${STONEKEEP_NPC_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME npc_animation_flow COMMAND stonekeep_npc_animation_flow_tests)
 
     set(STONEKEEP_SAVE_CLICK_LIFTED "${CMAKE_BINARY_DIR}/save_click_lifted.c")
     add_custom_command(OUTPUT "${STONEKEEP_SAVE_CLICK_LIFTED}"

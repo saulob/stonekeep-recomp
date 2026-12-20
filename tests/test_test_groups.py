@@ -95,7 +95,8 @@ class RealDataGroupTests(unittest.TestCase):
     ALLY_HEALTH = {"ally_flow", "python-ally-health"}
     SAVE_CRASH = {"save_click_flow", "python-save-crash"}
     GERMAN_TEXT = {"german_text_release", "python-german-text"}
-    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT
+    NPC_ANIMATION = {"npc_animation_flow", "python-npc-animation"}
+    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT | NPC_ANIMATION
 
     def names(self, *args, **options):
         return {group["name"] for group in helper.select(MANIFEST, *args, **options)}
@@ -124,6 +125,12 @@ class RealDataGroupTests(unittest.TestCase):
             focus = self.names(platform, focus="german-text")
             self.assertEqual(focus & self.REAL, self.GERMAN_TEXT)
             self.assertTrue({"german_text", "l10n", "present", "core", "storage", "inventory", "python-contracts"} <= focus)
+
+    def test_the_npc_animation_focus_selects_its_real_data_and_the_renderer_groups(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="npc-animation")
+            self.assertEqual(focus & self.REAL, self.NPC_ANIMATION)
+            self.assertTrue({"npc_animation", "gfx_scene", "sprite_code", "inventory", "python-contracts"} <= focus)
 
     def test_a_group_that_cannot_run_names_its_reason(self):
         self.assertEqual(helper.unmet({"requires": ["no-such-need"]}), ["unknown requirement no-such-need"])
@@ -238,7 +245,7 @@ class LiftTests(unittest.TestCase):
 
     def test_a_group_that_compiles_the_lift_asks_for_it_in_both_runners(self):
         compiled = {group["name"] for group in MANIFEST["groups"] if "lifted" in group.get("requires", ())}
-        self.assertTrue({"ally_flow", "save_click_flow"} <= compiled)
+        self.assertTrue({"ally_flow", "save_click_flow", "npc_animation_flow"} <= compiled)
         self.assertIn("test_groups.py') lift --names", (ROOT / "tools" / "test.ps1").read_text(encoding="utf-8"))
         self.assertIn("test_groups.py\" lift --names", (ROOT / "tools" / "test.sh").read_text(encoding="utf-8"))
 

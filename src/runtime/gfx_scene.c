@@ -601,6 +601,12 @@ static int source_index(int dest, int source_size, int dest_size) {
     return at < source_size ? (int)at : source_size - 1;
 }
 
+/* A shrunk sprite is mirrored by its columns on the screen, any other by its own. */
+static int mirrored_index(int dest, int source_size, int dest_size) {
+    return dest_size < source_size ? source_index(dest_size - 1 - dest, source_size, dest_size)
+                                   : source_size - 1 - source_index(dest, source_size, dest_size);
+}
+
 void gs_raster(const gs_frame* frame, uint8_t* out) {
     memcpy(out, frame->base, GS_PIXELS);
     for (int k = 0; k < frame->count; ++k) {
@@ -613,9 +619,7 @@ void gs_raster(const gs_frame* frame, uint8_t* out) {
             for (int x = c->clip_l; x < c->clip_r; ++x) {
                 const int lx = x - c->x;
                 if (lx < 0 || lx >= c->dw) continue;
-                int sx = source_index(lx, c->win_w, c->dw);
-                if (c->mirror) sx = c->win_w - 1 - sx;
-                sx += c->win_x;
+                const int sx = c->win_x + (c->mirror ? mirrored_index(lx, c->win_w, c->dw) : source_index(lx, c->win_w, c->dw));
                 const uint16_t texel = t->texels[sy * t->w + sx];
                 if (texel & SK_TEXEL_OPAQUE) out[y * GS_W + x] = c->lut[texel & 0xFF];
             }
