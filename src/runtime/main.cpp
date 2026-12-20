@@ -34,6 +34,7 @@ enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x
 #include "core/game_config.h"
 #include "core/game_text.h"
 #include "core/game_version.h"
+#include "core/german_text.h"
 #include "core/ini.h"
 #include "core/instance.h"
 #include "core/log.h"
@@ -277,6 +278,31 @@ bool ComposeGameText(const std::filesystem::path& game_dir, const std::string& l
     return sk::ComposeGameFiles(language, text, installed, files, result, error);
 }
 
+void AddPatchFiles(const std::filesystem::path& game_dir, std::map<std::string, std::string>* contents, sk::VirtualFileTable* files) {
+    for (auto& [resource, bytes] : *contents) {
+        sk::ComposedFile loose;
+        loose.AddBytes(std::move(bytes));
+        files->Add(sk::PathToUtf8(game_dir / "PATCH" / resource), std::move(loose));
+    }
+}
+
+// The German release's own book text as the 1.2 code can draw it, in place of the files on disk, which stay as they are.
+void ServeCorrectedGermanText(const std::filesystem::path& game_dir) {
+    std::map<std::string, std::string> contents;
+    sk::GermanTextResult result;
+    std::string error;
+    if (!sk::ReadCorrectedGermanText(game_dir, &contents, &result, &error)) {
+        sk::Log().Warn("text: the German book text is not corrected (" + error + "); the installed files are used as they are");
+        return;
+    }
+    sk::VirtualFileTable files;
+    AddPatchFiles(game_dir, &contents, &files);
+    g_text_files = std::move(files);
+    dos32_virtual = &kTextFiles;
+    sk::Log().Info("text: German book text corrected, " + std::to_string(result.records) + " records, " +
+                   std::to_string(result.characters) + " characters, " + std::to_string(result.words) + " words");
+}
+
 // The text and caption font of the chosen language, given to the game in place of the release's own: the files on disk
 // stay as they are, and the voices, the lip-sync and the videos remain the release's. Every piece is checked before
 // anything is changed, so a failure leaves the release's own text.
@@ -299,11 +325,9 @@ bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& 
     const size_t game_file_count = game_files.size();
     const auto book = game_files.find(sk::kBookResource);
     std::string composed_book = book != game_files.end() ? book->second : std::string();
-    for (auto& [resource, bytes] : game_files) {
-        sk::ComposedFile loose;
-        loose.AddBytes(std::move(bytes));
-        files.Add(sk::PathToUtf8(game_dir / "PATCH" / resource), std::move(loose));
-    }
+    sk::GermanTextResult german;
+    if (ok && language == "de" && game_file_count) ok = sk::CorrectGermanFiles(&game_files, &german, &error);
+    AddPatchFiles(game_dir, &game_files, &files);
     for (const char* relative : {"DATA/GROUP24", "CD/DATA/GROUP24"}) {
         const std::filesystem::path group = sk::ResolveNoCase(game_dir, relative);
         std::error_code ec;
@@ -365,11 +389,16 @@ void SetUpTextLanguage(const sk::InstallCheck& check, const std::filesystem::pat
     if (!chosen.empty() && chosen != sk::kOriginalLanguage && !sk::HasEmbeddedText(chosen))
         sk::Log().Warn("text: " + chosen + " is not available; the release's own text is shown");
     if (g_text_language != g_edition_language && !ComposeTextFiles(game_dir, g_text_language)) g_text_language = g_edition_language;
-    if (g_text_language == g_edition_language) sk::Log().Info(std::string("text: ") + LanguageName(g_text_language) + ", the release's own");
+    if (g_text_language == g_edition_language) {
+        sk::Log().Info(std::string("text: ") + LanguageName(g_text_language) + ", the release's own");
+        if (g_text_language == "de") ServeCorrectedGermanText(game_dir);
+    }
     std::string book, error;
     std::vector<sk::BookRecord> records;
-    if (sk::EmbeddedTranslation(g_text_language + ".book.txt", &book) && sk::ParseBookPack(book, &records, &error))
+    if (sk::EmbeddedTranslation(g_text_language + ".book.txt", &book) && sk::ParseBookPack(book, &records, &error)) {
+        if (g_text_language == "de") sk::CorrectGermanWords(&records);
         g_menu_pages = menu_hd::layouts(records);
+    }
     if (g_menu_pages.empty()) sk::Log().Warn("video: no vector menu labels for " + g_text_language + " " + error);
     for (int i = 0; i < 256; ++i)
         g_caption_chars[i] = sk_l10n_decode(g_text_language.c_str(), static_cast<unsigned char>(i));

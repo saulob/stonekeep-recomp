@@ -18,6 +18,7 @@ tests themselves.
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
+| The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 
@@ -137,11 +138,12 @@ test as well. Editions whose files are identical (same manifest) are validated o
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
 
-### Real-data groups (`ally-health`, `save-crash`)
+### Real-data groups (`ally-health`, `save-crash`, `german-text`)
 
 A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
 `STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
-focus and `-Full` never run it, and every other variable that hands game data to a test is still removed. `ally-health` holds
+focus and `-Full` never run it, and every variable that hands game data to a test is still removed but that one and
+`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text`. `ally-health` holds
 the Infinite Ally Health checks next to the groups that already cover its settings, launcher page, F10 menu and translations
 (`infinite_health`, `core`, `present`, `launcher`, `l10n`, `save_editor`, `python-contracts`):
 
@@ -188,7 +190,24 @@ checked through the game's slot reader and the port's own size and header checks
 player. The German release plays the same recompiled `SK.EXE` as the others (one fingerprint), so its saves differ from the
 English ones only in their text and in the case of its folders, which the checks above cover; no German folder is used.
 
-A real-data group whose requirement is missing (no generated recompilation, no original `SK.EXE`, no Python with Unicorn) is
+`german-text` holds the checks of the German book text (issue 1) next to `l10n`, `present`, `core`, `storage`, `inventory`
+and `python-contracts`. Set `STONEKEEP_EDITIONS` to a folder with the original German release (its `CD/DATA/GROUP24` and
+`CD/DATA/SK.EXE`, read only):
+
+- `german_text` (`tests/german_text_tests.cpp`, CTest, no game data): the real `german_text.cpp` on a script and fonts made by the
+  test: every character, one conversion each, commands, names and pictures, both fonts, damaged and already converted files, and an
+  edition imported before, whose files and saves stay byte for byte the same.
+- `python-german-text` (`tests/test_german_text.py`, the Python with `unicorn` and `capstone`, 14 checks): the font loader, script reader and
+  glyph placement of the 1.2 executable on the release's resources, with the German 1.1 executable as the reference. "Zur" and
+  the stray "n" appear before the correction; after it every menu and text leaves the same pixels in the same places as
+  the German program, the texts that program drew wrong being checked by their words. The correction here is a second
+  implementation in `tools/german_text.py`.
+- `german_text_release` (the same test program as `german_text`, CTest): what `german_text.cpp` makes of the release has the SHA-256 of the
+  files proved by `python-german-text`, also when German is composed over an installation.
+
+`present` checks "Zurück" in the HD menus. The running game is started by none of them.
+
+A real-data group whose requirement is missing (no generated recompilation, no original `SK.EXE`, no German release, no Python with Unicorn) is
 `BLOCKED`, never `PASS` or `SKIPPED`, and the run ends `INCOMPLETE` with exit code 2; an essential Python group that skips any
 check ends with exit code 3 for the same reason. The report counts `PASS`, `FAIL`, `SKIPPED` and `BLOCKED` separately.
 

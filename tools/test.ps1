@@ -2,7 +2,7 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash): they read the original SK.EXE
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text): they read the original SK.EXE
   of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
   default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
@@ -13,6 +13,8 @@
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
   .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
   .\tools\test.ps1 -Focus save-crash -Jobs 4    the save crash of issue 4 and the saves a failed write keeps (real data, read only)
+  .\tools\test.ps1 -Focus german-text -Jobs 4   the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original
+                                    German release (real data, read only)
 .PARAMETER Verbose
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
   area and a report; the complete output is under build\logs\validation (latest\summary.txt, latest\validation.log).
@@ -20,7 +22,7 @@
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
   A named selection of groups (importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer,
-  ally-health, save-crash).
+  ally-health, save-crash, german-text).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
@@ -195,7 +197,7 @@ function New-GroupStep($Group, [string]$Python, [string]$BuildDir, [bool]$Parall
     $timing = [bool](Get-Option $Group 'timing' $false)
     $lane = if ($Parallel -and -not $timing) { [string](Get-Option $Group 'lane' 'main') } else { 'main' }
     $real = [bool](Get-Option $Group 'real_data' $false)
-    $scrub = if ($real) { @($script:ScrubbedEnvironment | Where-Object { $_ -ne 'STONEKEEP_CODE_EXE' }) } else { $script:ScrubbedEnvironment }
+    $scrub = if ($real) { @($script:ScrubbedEnvironment | Where-Object { $_ -notin 'STONEKEEP_CODE_EXE', 'STONEKEEP_EDITIONS' }) } else { $script:ScrubbedEnvironment }
     $step = @{ Title = $Group.title; Key = $Group.name; Lane = $lane; Nominal = $nominal; Targets = @(Get-Option $Group 'targets' @()); Scrub = $scrub }
     $interpreter = if ((Get-Option $Group 'interpreter' '') -eq 'unicorn' -and $script:UnicornPython) { $script:UnicornPython } else { $Python }
     $requireAll = if ([bool](Get-Option $Group 'essential' $false)) { @('--require-all') } else { @() }

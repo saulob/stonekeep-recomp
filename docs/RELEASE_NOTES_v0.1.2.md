@@ -11,8 +11,10 @@ changes the original.
 
 - **Original FM (OPL3)**: the game's music synthesized as on a Sound Blaster, from the instrument banks of your own copy.
   On by default; the launcher's Gameplay page and **F10 > Gameplay** switch it at any time, even during a song
+- **German text**: menus, books, scrolls and character pages of the German release are readable again, with no setting and
+  no new import
 
-Everything else is as in v0.1.1: the same six editions, the same four text languages, the same save format, and the same
+Otherwise it is as v0.1.1: the same six editions, the same four text languages, the same save format, and the same
 minimum glibc (2.31) on Linux.
 
 ## Original FM (OPL3)
@@ -29,6 +31,21 @@ minimum glibc (2.31) on Linux.
 - The FM voice follows the original driver, including its stereo panning, which is reversed compared with General MIDI
 
 The log records the selected and effective music, the emulator, the banks and the sample rate.
+
+## German text
+
+The German release's fonts and book text rely on a conversion that its own 1.1 program made while reading them. The 1.2
+program this port runs has no such step, so y and z were swapped ("yu", "nutye", "Beyahlung"), umlauts and ß disappeared
+("f r"), and the menu button "Zurück" became "Zur" with a stray "n" beside "Optionen".
+([#1](https://github.com/saulob/stonekeep-recomp/issues/1), thanks to Moonslade for the character table.)
+
+- The text and the two fonts are corrected in memory when the game starts, with the German edition or with **Deutsch**
+  chosen for another one. Copies imported by earlier versions need no new import; game files, saves and the original stay
+  as they are, and the other languages do not change
+- "Zurück" is also correct in the HD menus
+- Mistakes of the release itself are repaired with its own words: "exyellent", the incomplete agility words of Karzak and
+  Dombur, the missing last word of the fighting skill, and one scroll that stopped in the middle of a sentence
+- If PATCH already holds a BOOKINT.ENC, MENUFONT.MMP or BOOKFONT.MMP of yours, it is used as it is
 
 ## Updating
 

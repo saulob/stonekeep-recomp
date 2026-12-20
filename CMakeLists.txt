@@ -103,6 +103,7 @@ add_library(stonekeep_core STATIC
     src/core/source_files.cpp
     src/core/text_language.cpp
     src/core/game_text.cpp
+    src/core/german_text.cpp
     src/core/ui_text.cpp
     src/core/video_text.cpp
     src/core/zip_reader.cpp)
@@ -578,6 +579,13 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_l10n_tests PRIVATE stonekeep_core)
     target_compile_options(stonekeep_l10n_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME l10n COMMAND stonekeep_l10n_tests)
+
+    add_executable(stonekeep_german_text_tests tests/german_text_tests.cpp)
+    target_link_libraries(stonekeep_german_text_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_german_text_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME german_text COMMAND stonekeep_german_text_tests)
+    # The German release itself, found under STONEKEEP_EDITIONS (read only).
+    add_test(NAME german_text_release COMMAND stonekeep_german_text_tests --release)
 
     # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (each system's presenter
     # included) and tested headless; nothing opens a window, a device or a controller.

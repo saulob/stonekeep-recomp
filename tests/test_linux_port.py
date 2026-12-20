@@ -76,14 +76,19 @@ class BuildTests(unittest.TestCase):
         # The update helper is a Windows program; Linux replaces the AppImage itself.
         windows_only = {"update_helper", "stonekeep_update_helper_tests"}
         # melee_flow runs the code lifted from the original executable: a research test, outside the self-contained presets.
-        research = set(json.loads(read("tools", "test_groups.json"))["research"]["melee_flow"]["tests"])
+        manifest = json.loads(read("tools", "test_groups.json"))
+        research = set(manifest["research"]["melee_flow"]["tests"])
+        # The real-data groups run only when their focus or name is asked for.
+        research.update(test for group in manifest["groups"] if group.get("real_data") for test in group.get("tests", ()))
         names = [name for name in names if name not in research]
         for preset in json.loads(read("CMakePresets.json"))["testPresets"]:
             pattern = re.compile(preset["filter"]["include"]["name"])
             skipped = windows_only if preset["name"].startswith("linux") else set()
             self.assertEqual([], [name for name in names if not pattern.search(name) and name not in skipped], preset["name"])
         programs = re.findall(r"add_executable\((stonekeep_\w+_tests)\b", CMAKE) + ["stonekeep_nav_evidence"]
-        programs = [program for program in programs if "$" not in program]
+        self_contained = {target for group in manifest["groups"] if not group.get("real_data") for target in group.get("targets", ())}
+        opt_in = {target for group in manifest["groups"] if group.get("real_data") for target in group.get("targets", ())} - self_contained
+        programs = [program for program in programs if "$" not in program and program not in opt_in]
         for preset in json.loads(read("CMakePresets.json"))["buildPresets"]:
             if preset["name"].endswith("-tests"):
                 skipped = windows_only if preset["name"].startswith("linux") else set()

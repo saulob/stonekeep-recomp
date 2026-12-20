@@ -171,6 +171,12 @@ def unmet(group):
 
             if not os.path.isfile(sk_maps.game_exe(sk_maps.default_game_dir())):
                 reasons.append("the original SK.EXE is not in game/prepared/<edition> (import an edition first) and STONEKEEP_CODE_EXE names none")
+        elif need == "german_release":
+            sys.path.insert(0, os.path.join(ROOT, "tools"))
+            import german_text
+
+            if not german_text.release_folder():
+                reasons.append("STONEKEEP_EDITIONS names no folder that holds the original German release (CD/DATA with its GROUP24 and SK.EXE)")
         elif need == "unicorn":
             missing = [name for name in ("unicorn", "capstone") if importlib.util.find_spec(name) is None]
             if missing:

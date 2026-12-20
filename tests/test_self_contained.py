@@ -84,7 +84,7 @@ class GroupTests(unittest.TestCase):
             self.assertEqual(set(group.get("modules", ())) & research, set(), group["name"])
             self.assertTrue(any(group["name"] in members for focus, members in MANIFEST["focus"].items() if focus != MANIFEST["default_focus"]))
         ps = read("tools", "test.ps1")
-        self.assertIn("-ne 'STONEKEEP_CODE_EXE'", ps)
+        self.assertIn("-notin 'STONEKEEP_CODE_EXE', 'STONEKEEP_EDITIONS'", ps)
         self.assertIn("scrub_real", read("tools", "test.sh"))
 
     def test_a_self_contained_python_module_never_looks_for_game_data(self):

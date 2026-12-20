@@ -136,6 +136,17 @@
       "save_editor",
       "python-contracts"
     ],
+    "german-text": [
+      "german_text",
+      "german_text_release",
+      "python-german-text",
+      "l10n",
+      "present",
+      "core",
+      "storage",
+      "inventory",
+      "python-contracts"
+    ],
     "save-crash": [
       "save_click",
       "dos32_files",
@@ -690,6 +701,55 @@
       "lane": "d",
       "nominal": 5,
       "title": "the recompiled click routine 0x408219 with the real override, before and after the fix (real data)"
+    },
+    {
+      "name": "german_text",
+      "kind": "ctest",
+      "tests": [
+        "german_text"
+      ],
+      "targets": [
+        "stonekeep_german_text_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the German book text corrected: every character, commands, names, fonts, damaged files, an installed edition"
+    },
+    {
+      "name": "german_text_release",
+      "kind": "ctest",
+      "tests": [
+        "german_text_release"
+      ],
+      "targets": [
+        "stonekeep_german_text_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "german_release"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the German release corrected, byte for byte what the original executables proved (real data)"
+    },
+    {
+      "name": "python-german-text",
+      "kind": "python",
+      "modules": [
+        "test_german_text"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "german_release",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 75,
+      "title": "the German text of issue 1 in the 1.2 and German 1.1 executables under Unicorn, before and after (real data)"
     },
     {
       "name": "python-save-crash",

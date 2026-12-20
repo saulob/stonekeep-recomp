@@ -271,7 +271,9 @@ The game text (dialogue, menus, items, spells, journal, books, fonts and word pi
 commercial release; nothing was machine-translated for this port. French and Portuguese movie subtitles also come from
 those releases; the English and German ones are the project's transcriptions of those releases' own audio. Where a
 release has no text of its own, a few error messages and one item description appear in English. The Russian edition
-has English text with Russian voices. Spanish, Italian and Russian text are not available. Details in
+has English text with Russian voices. The German release's own text needs a conversion that only its 1.1 program made;
+the port makes it by itself, also for a copy imported by an earlier version, without changing any game file (menus,
+books, scrolls and character pages showed "Zur", "yu" or "f r" before). Spanish, Italian and Russian text are not available. Details in
 [docs/localization.md](docs/localization.md).
 
 ## The TRG launcher

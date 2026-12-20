@@ -94,7 +94,8 @@ class RealDataGroupTests(unittest.TestCase):
 
     ALLY_HEALTH = {"ally_flow", "python-ally-health"}
     SAVE_CRASH = {"save_click_flow", "python-save-crash"}
-    REAL = ALLY_HEALTH | SAVE_CRASH
+    GERMAN_TEXT = {"german_text_release", "python-german-text"}
+    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT
 
     def names(self, *args, **options):
         return {group["name"] for group in helper.select(MANIFEST, *args, **options)}
@@ -118,6 +119,12 @@ class RealDataGroupTests(unittest.TestCase):
             self.assertEqual(focus & self.REAL, self.SAVE_CRASH)
             self.assertTrue({"save_click", "dos32_files", "storage", "save_editor", "present", "crash_guard", "python-contracts"} <= focus)
 
+    def test_the_german_text_focus_selects_its_real_data_and_the_text_groups(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="german-text")
+            self.assertEqual(focus & self.REAL, self.GERMAN_TEXT)
+            self.assertTrue({"german_text", "l10n", "present", "core", "storage", "inventory", "python-contracts"} <= focus)
+
     def test_a_group_that_cannot_run_names_its_reason(self):
         self.assertEqual(helper.unmet({"requires": ["no-such-need"]}), ["unknown requirement no-such-need"])
         with tempfile.TemporaryDirectory(prefix="Sem jogo ") as folder:
@@ -127,6 +134,9 @@ class RealDataGroupTests(unittest.TestCase):
             environment["STONEKEEP_GAME_DIR"] = folder
             with mock.patch.dict(os.environ, environment, clear=True):
                 self.assertIn("original SK.EXE", " ".join(helper.unmet({"requires": ["original_exe"]})))
+            for value in (folder, os.path.join(folder, "missing"), ""):
+                with mock.patch.dict(os.environ, {"STONEKEEP_EDITIONS": value}):
+                    self.assertIn("German release", " ".join(helper.unmet({"requires": ["german_release"]})))
         with mock.patch("importlib.util.find_spec", return_value=None):
             self.assertIn("unicorn and capstone", " ".join(helper.unmet({"requires": ["unicorn"]})))
 

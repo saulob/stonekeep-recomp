@@ -1049,23 +1049,40 @@
      "suite": "l10n",
      "file": "tests/l10n_tests.cpp",
      "pattern": "TestLanguageTable"
+    },
+    {
+     "suite": "german_text",
+     "file": "tests/german_text_tests.cpp",
+     "pattern": "TestEveryCharacter"
+    },
+    {
+     "suite": "german_text",
+     "file": "tests/german_text_tests.cpp",
+     "pattern": "TestInstalledEdition"
+    },
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "CorrectGermanWords"
     }
    ],
    "windows": {
     "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
-     "assets/translations/pt-BR.interface.txt"
+     "assets/translations/pt-BR.interface.txt",
+     "src/core/german_text.cpp"
     ],
-    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    },
    "linux": {
     "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
-     "assets/translations/pt-BR.interface.txt"
+     "assets/translations/pt-BR.interface.txt",
+     "src/core/german_text.cpp"
     ],
-    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    }
   },
   {

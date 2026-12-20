@@ -417,6 +417,17 @@ the party to have come by their own stairs.
 - `0x430B5E` (fopen) and `0x430B84` (fwrite) show "Unable to save game." (`0x4E11E6`, prompt `0x41B000`) when they fail. The
   callers of `0x418354` (fclose) drop its answer, so a last buffer that does not reach the disk goes unnoticed.
 
+## Book text
+
+- `0x498E6E` (eax = label, edx = 1 to draw) reads the script line by line (`0x498D9B`, then `0x498C12` per character); a
+  bracket command goes through `0x4989EC` to the table at `0x4ECB14`. `0x4287B8` draws a string and `0x428706` one glyph, found
+  by `0x428418` in the order table at `0x4F4060`. `0x42843E` holds the per-glyph offsets, different for `MENUFONT`.
+- `0x4287B8` takes 80h to 87h for cursor commands and skips the bytes that follow them, past the end of the string when it
+  is that short; a character without a glyph is skipped.
+- The German 1.1 `SK.EXE` has the same routines at `0x497991`, `0x4281A7`, `0x4280ED` and `0x427F68`, plus the character
+  conversion 1.2 lacks (`0x49783E`, `0x497690`). `tests/test_german_text.py` runs both; the correction is in
+  [localization.md](localization.md#the-german-release).
+
 ## Doors
 
 | What | Where |

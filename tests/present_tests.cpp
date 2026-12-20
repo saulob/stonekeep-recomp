@@ -23,6 +23,7 @@
 #include "menu_layout.h"
 #include "menu_hd.h"
 #include "menu_state.h"
+#include "core/german_text.h"
 #include "core/text_language.h"
 #include "imgui.h"
 #include "present/present.h"
@@ -295,7 +296,17 @@ void TestGameMenuArt() {
         std::vector<sk::BookRecord> records;
         CHECK(sk::EmbeddedTranslation(std::string(language) + ".book.txt", &data));
         CHECK(sk::ParseBookPack(data, &records, &error));
+        if (!std::strcmp(language, "de")) CHECK(sk::CorrectGermanWords(&records) > 0);
         const auto pages = menu_hd::layouts(records);
+        if (!std::strcmp(language, "de")) {
+            int back = 0;
+            for (const int id : {1, 12})
+                for (const auto& button : *menu_hd::page_for(pages, id)) {
+                    CHECK(button.text.find("Yur") == std::string::npos);
+                    back += button.text == "Zur\xC3\xBC" "ck";
+                }
+            CHECK(back == 2);
+        }
         CHECK(!menu_hd::page_for(pages, 0));
         CHECK(!menu_hd::page_for(pages, 26));
         CHECK(menu_hd::page_for(pages, 23) == menu_hd::page_for(pages, 12));
