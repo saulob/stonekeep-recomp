@@ -102,6 +102,7 @@ add_library(stonekeep_core STATIC
     src/core/settings.cpp
     src/core/sha256.cpp
     src/core/source_files.cpp
+    src/core/storage_diagnostics.cpp
     src/core/text_language.cpp
     src/core/game_text.cpp
     src/core/german_text.cpp
@@ -982,6 +983,13 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_launcher_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_launcher_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME launcher COMMAND stonekeep_launcher_tests)
+
+    # Settings and saves kept between separate sessions, and the failures of writing them.
+    add_executable(stonekeep_persistence_tests tests/persistence_tests.cpp)
+    target_link_libraries(stonekeep_persistence_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_options(stonekeep_persistence_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME persistence COMMAND stonekeep_persistence_tests)
+    set_tests_properties(persistence PROPERTIES TIMEOUT 120)
 
     # The Bug Report page's work without a window or a network: JSON, the service address, log choice, the privacy filter,
     # the report and its preview, the client against a stand-in transport, My reports and the crash dump rules.

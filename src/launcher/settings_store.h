@@ -21,6 +21,10 @@ public:
     IniFile& ini() { return ini_; }
     const IniFile& ini() const { return ini_; }
     const std::filesystem::path& path() const { return path_; }
+    // Whether a value differs from what the file held when it was read or last saved.
+    bool dirty() const { return ini_.ToText() != saved_text_; }
+    // Saves what changed since the file was read or last saved; true when there was nothing to save.
+    bool SaveIfDirty() { return !dirty() || Save(); }
     // What the earlier builds' keys became when the file was read.
     const std::vector<std::string>& migrated() const { return migrated_; }
 
@@ -30,6 +34,7 @@ private:
     std::filesystem::path path_;
     IniFile ini_;
     std::vector<std::string> migrated_;
+    std::string saved_text_;
 };
 
 }

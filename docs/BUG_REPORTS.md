@@ -64,6 +64,18 @@ is sent; earlier ones are counted. The session keeps its log even with **Detaile
 From a terminal the same description is available without the launcher:
 `stonekeep_validate --discover <file or folder> --diagnose`.
 
+## Which log to send
+
+The page lists the running launcher session first, then the newest sessions in which the game was started, then (marked) a
+session that crashed, could not write a setting or a save, or holds unknown-edition diagnostics. The newest crashed
+session is selected first, then one that could not write, then an unrecognised edition, then the newest in which the game
+was played; the launcher's own session is selected only when there is nothing else. When the selected log holds the
+launcher only (no game was started in it) the page says so, and, when **Detailed logging** is off, that a game session that
+ends normally leaves no log. A launcher session that was only opened and closed is not listed.
+
+The storage lines of the session (`storage:`, `settings:`, `saves:`) go at the head of the log text, scrubbed like the rest,
+so the 64 KiB limit does not drop them from a long session. They hold no save content, only slot numbers and file sizes.
+
 ## Logs and crash reports
 
 The game and the launcher share one numbered log per run:

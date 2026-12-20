@@ -42,7 +42,9 @@ std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& rela
 
 // What dos32 uses for a path it built. Returns false for the path as it is (an original file, or one the player has not
 // written yet and the game folder holds); otherwise `out` is the path to use. Makes the folders a write needs, and
-// copies a file the game opens for writing from the game folder when it has no copy of its own yet.
+// copies a file the game opens for writing from the game folder when it has no copy of its own yet. A player's file whose
+// folder cannot be made still gets its own path, so the game's open fails and `error` says why: it is never written in
+// the game folder instead.
 bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op, std::string* out, std::string* error);
 
 }

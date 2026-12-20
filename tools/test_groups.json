@@ -63,6 +63,17 @@
       "objectives",
       "platform"
     ],
+    "persistence": [
+      "persistence",
+      "storage",
+      "core",
+      "launcher",
+      "bug_report",
+      "dos32_files",
+      "save_click",
+      "discovery",
+      "edition_diagnostics"
+    ],
     "bug-report": [
       "bug_report",
       "edition_diagnostics",
@@ -978,6 +989,19 @@
       "lane": "main",
       "nominal": 2,
       "title": "level table"
+    },
+    {
+      "name": "persistence",
+      "kind": "ctest",
+      "tests": [
+        "persistence"
+      ],
+      "targets": [
+        "stonekeep_persistence_tests"
+      ],
+      "lane": "main",
+      "nominal": 4,
+      "title": "settings and saves kept between separate processes, failed writes and the Bug Report's storage lines"
     },
     {
       "name": "bug_report",

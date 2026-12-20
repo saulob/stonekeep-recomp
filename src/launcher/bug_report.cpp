@@ -40,6 +40,8 @@ constexpr std::string_view kGameStartMark = "launcher: starting the game";
 constexpr std::string_view kGameplayMark = "game: ";
 constexpr std::string_view kLauncherClosedMarks[] = {"launcher closed", "launcher failed"};
 
+constexpr std::string_view kStorageMarks[] = {"storage:", "settings:", "saves:", "launcher: settings:"};
+
 constexpr char kDescriptionKey[] = "description";
 constexpr char kLogTextKey[] = "log_text";
 
@@ -178,6 +180,7 @@ void NoteCrash(GameLog& log) {
     std::error_code ec;
     const fs::path text = log.path.parent_path() / (stem + std::string(kCrashSuffix));
     log.crash_text = fs::is_regular_file(text, ec) && !ec;
+    log.storage_failure = fs::is_regular_file(log.path.parent_path() / (stem + ".storage"), ec) && !ec;
     const std::string name = DumpNameOf(log.name);
     if (name.empty()) return;
     const fs::path path = log.path.parent_path() / name;
@@ -331,7 +334,10 @@ std::vector<GameLog> FindGameLogs(const fs::path& folder, const fs::path& runnin
         EditionAttempt attempt;
         if (session.closed_in_launcher && !candidate.running && !asked) {
             attempt = ReadEditionAttempt(candidate.path);
-            if (attempt.attempt == 0) continue;
+            std::error_code marker;
+            const std::string stem = candidate.name.substr(0, candidate.name.size() - kLogSuffix.size());
+            const bool storage = fs::is_regular_file(candidate.path.parent_path() / (stem + ".storage"), marker);
+            if (attempt.attempt == 0 && !storage) continue;
         }
         LogRole role = LogRole::kNone;
         if (candidate.running) {
@@ -377,6 +383,8 @@ bool DefaultAttachCrashReport(const GameLog& log) { return log.CanAttachCrash();
 size_t DefaultGameLog(const std::vector<GameLog>& logs) {
     const auto crashed = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.Crashed(); });
     if (crashed != logs.end()) return size_t(crashed - logs.begin());
+    const auto unsaved = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.storage_failure; });
+    if (unsaved != logs.end()) return size_t(unsaved - logs.begin());
     const auto started = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.activity != LogActivity::kLauncher; });
     const auto refused = std::find_if(logs.begin(), logs.end(), [](const GameLog& log) { return log.HasEditionDiagnostics() && !log.edition_resolved; });
     if (refused != logs.end() && (started == logs.end() || refused < started)) return size_t(refused - logs.begin());
@@ -409,6 +417,34 @@ const char* LogRoleText(LogRole role) {
 const char* EditionLogText(const GameLog& log) {
     if (!log.HasEditionDiagnostics()) return nullptr;
     return log.edition_resolved ? "Unknown edition diagnostics \xC2\xB7 imported later" : "Unknown edition diagnostics";
+}
+
+const char* StorageLogText(const GameLog& log) { return log.storage_failure ? "Storage problem" : nullptr; }
+
+std::string StorageLines(std::string_view text) {
+    std::vector<std::string_view> lines;
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) end = text.size();
+        const std::string_view line = text.substr(start, end - start);
+        const std::string_view message = TrimLeft(StripLogPrefix(line));
+        for (const std::string_view mark : kStorageMarks) {
+            if (message.starts_with(mark)) {
+                if (lines.empty() || lines.back() != line) lines.push_back(line);
+                break;
+            }
+        }
+        start = end + 1;
+    }
+    size_t first = lines.size(), bytes = 0;
+    while (first > 0 && bytes + lines[first - 1].size() + 1 <= kMostStorageBytes) bytes += lines[--first].size() + 1;
+    std::string out;
+    for (size_t i = first; i < lines.size(); ++i) {
+        out.append(lines[i]);
+        out += '\n';
+    }
+    return out;
 }
 
 EditionAttempt FindEditionAttempt(std::string_view text) {
@@ -617,6 +653,10 @@ std::optional<IncidentPackage> BuildIncidentPackage(std::string_view description
                (attempt.earlier_attempts ? "; " + std::to_string(attempt.earlier_attempts) + " earlier attempt(s) left out" : std::string()) +
                "\n" + ScrubText(clipped_block, private_facts) + "\n--- end of the session log, newest lines last ---\n";
         raw = WithoutEditionBlocks(raw);
+    }
+    const std::string storage = StorageLines(offset > 0 ? ReadPart(log.path, 0, size_t(std::min<uintmax_t>(kSessionHeadBytes, offset))) + "\n" + raw : raw);
+    if (!storage.empty()) {
+        head = "Storage and settings lines of this session\n" + ScrubText(storage, private_facts) + "--- end of the storage lines ---\n" + head;
     }
     const std::string scrubbed = ScrubText(raw, private_facts);
     std::string text = head + LastBytes(scrubbed, kMostLogBytes - head.size());

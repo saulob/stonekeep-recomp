@@ -13,6 +13,7 @@
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
   .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
   .\tools\test.ps1 -Focus save-crash -Jobs 4    the save crash of issue 4 and the saves a failed write keeps (real data, read only)
+  .\tools\test.ps1 -Focus persistence -Jobs 4 settings and saves kept between sessions, failed writes, the Bug Report storage lines (synthetic only)
   .\tools\test.ps1 -Focus edition-diagnostics -Jobs 4 the diagnostics of an unknown edition (synthetic media only)
   .\tools\test.ps1 -Focus npc-animation -Jobs 4 which way creatures look while they walk, issue 5 (real data, read only)
   .\tools\test.ps1 -Focus german-text -Jobs 4   the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original

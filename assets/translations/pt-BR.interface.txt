@@ -944,3 +944,6 @@ Sends the technical details of this selection to the developer, after a privacy 
 Phrase::The technical details of this selection were saved in the log. Open the Bug Report page to review and send them; nothing is sent automatically.	Os detalhes técnicos desta seleção foram salvos no log. Abra a página Relatar problema para revisá-los e enviá-los; nada é enviado automaticamente.
 Phrase::the executable 	o executável\s
 Phrase:: belongs to a known release, but the game data matches none of them	 pertence a uma versão conhecida, mas os dados do jogo não correspondem a nenhuma delas
+Storage problem	Problema de armazenamento
+This log holds the launcher only: no game was started in it. To report a problem in the game, choose the session in which you played.	Este log contém apenas o launcher: nenhum jogo foi iniciado nele. Para relatar um problema no jogo, escolha a sessão em que você jogou.
+Detailed logging is off, so a game session that ends normally leaves no log. Turn it on in the launcher, play again and report from here.	O registro detalhado está desativado, então uma sessão de jogo encerrada normalmente não deixa log. Ative-o no launcher, jogue novamente e relate daqui.

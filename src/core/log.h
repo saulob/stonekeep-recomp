@@ -40,8 +40,12 @@ public:
     // Keeps this session's log whatever Detailed logging says, and out of the pruning: a log that holds the diagnostics
     // of an edition the port does not know is what the player sends in a bug report (stonekeep_007.edition marks it).
     void Retain();
+    // The same for a session in which a setting or a save could not be written (stonekeep_007.storage).
+    void RetainStorage();
 
 private:
+    void Keep(const char* suffix);
+
     std::mutex mutex_;
     std::FILE* file_ = nullptr;
     std::filesystem::path path_;

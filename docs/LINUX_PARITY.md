@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-36 features. Windows: 16 HEADLESS PASS, 19 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 15 HEADLESS PASS, 18 IMPLEMENTED, 3 PENDING.
+37 features. Windows: 16 HEADLESS PASS, 20 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 15 HEADLESS PASS, 19 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -49,6 +49,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **repack-media** Russian edition detection and separate saves | IMPLEMENTED | IMPLEMENTED | `retail`, `save_editor` | `retail`, `save_editor` | Windows: Static media comparison only. Repack import, save round-trip and audio language need verification. Linux: Static media comparison only. Repack import, save round-trip and audio language need verification. |
 | **interface-language** Interface in English or Brazilian Portuguese, following the game text | IMPLEMENTED | IMPLEMENTED | `l10n`, `tests/test_supported_languages.py` | `l10n`, `tests/test_supported_languages.py` | Windows: Pack checks only. The native selector tests have not been run in this state. Linux: Pack checks only. The native selector tests have not been run in this state. |
 | **original-game-text** Executable messages, book records and the intro title card are each release's own, or the original English | IMPLEMENTED | IMPLEMENTED | `tests/test_original_messages.py`, `exit_text` | `tests/test_original_messages.py`, `exit_text` | Windows: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. Linux: Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases. |
+| **settings-saves-persistence** Settings and saves are kept between sessions: the settings file is replaced whole or not at all and is never replaced by defaults when it exists but cannot be read, the launcher saves its changes when it closes, a redirected file of the player's never falls back to the game folder, the log records the storage mode, folders, settings origin and every failed write (kept even with Detailed logging off), and the Bug Report offers and sends the session in which the game was played (SK-RYHYQ5) | IMPLEMENTED | IMPLEMENTED | `persistence`, `bug_report` | `persistence`, `bug_report` | Windows: Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only). Linux: Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only). Linux: an unreadable file is made with chmod, a folder is flushed with fsync, and a Steam Deck or AppImage run uses the same layout (docs/storage-and-diagnostics.md). |
 
 ## Platform x edition x feature
 
@@ -95,6 +96,7 @@ below the table.
 | repack-media | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | interface-language | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | original-game-text | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| settings-saves-persistence | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 
 ## Recorded runs
 

@@ -24,6 +24,11 @@ changes the original.
   out, as in the bug reports SK-22U4S5, SK-3AHW7H and SK-JHNBLF. It also no longer has the minimap, compass or waypoint drawn
   over it
 
+- **Settings and saves**: the settings file is written whole or not at all and is never replaced by defaults when it
+  cannot be read; the launcher keeps the changes you made when it closes; the log records where everything is kept and every
+  write that failed, even with Detailed logging off, and the Bug Report offers the session in which you played. Reported as
+  SK-RYHYQ5, whose log held only the launcher, so its cause is not established
+
 Otherwise it is as v0.1.1: the same six editions, the same four text languages, the same save format, and the same
 minimum glibc (2.31) on Linux.
 

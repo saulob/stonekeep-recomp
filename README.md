@@ -376,6 +376,12 @@ On Linux, when the AppImage's folder is read-only, they go to `$XDG_DATA_HOME/st
 A save takes its slot only when it is completely written. When it fails, for example because the disk is full, the game says so
 and the slot keeps its earlier save.
 
+The settings file is replaced whole or not at all, and a file that exists but cannot be read is never overwritten with
+defaults. The launcher keeps the changes you made when it closes, as **Save** would. Each edition has its own saves.
+Settings and saves live beside the program you started, so a new copy extracted to another folder starts without them:
+copy its `user` folder across, or use the in-place update. When something cannot be written, the log says so
+(`storage:` lines) and that session's log is kept even with **Detailed logging** off.
+
 ## Automatic updates
 
 The launcher checks this repository's latest release each time it opens; **About > Updates** shows the installed version

@@ -66,15 +66,22 @@ void AccentText(trg::Ui& ui, const char* text) {
 void LogStatusLine(trg::Ui& ui, const GameLog& log) {
     const char* role = LogRoleText(log.role);
     const char* edition = EditionLogText(log);
-    if (!role && !edition && !log.Crashed()) return;
+    const char* storage = StorageLogText(log);
+    if (!role && !edition && !storage && !log.Crashed()) return;
     ImGui::PushFont(nullptr, trg::layout::kTextHelp);
     if (role) AccentText(ui, role);
     if (edition) {
         if (role) ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
         AccentText(ui, edition);
     }
-    if (log.Crashed()) {
+    if (storage) {
         if (role || edition) ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
+        ImGui::TextUnformatted(Tr(storage));
+        ImGui::PopStyleColor();
+    }
+    if (log.Crashed()) {
+        if (role || edition || storage) ImGui::SameLine(0.0f, ImGui::GetStyle().ItemSpacing.x * 2.0f);
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().warn_dot);
         ImGui::TextUnformatted(Tr("Crash detected"));
         ImGui::PopStyleColor();
@@ -389,6 +396,11 @@ void BugReportPage::DrawLogs(trg::Ui& ui, bool sending) {
         WarningText(ui, "That log could not be read. Choose another one and try again.");
     }
     const GameLog& log = logs_[selected_];
+    if (log.LauncherOnly() && !log.HasEditionDiagnostics()) {
+        WarningText(ui, "This log holds the launcher only: no game was started in it. To report a problem in the game, choose the session in which you played.");
+        if (places_.detailed_logging && !places_.detailed_logging())
+            WarningText(ui, "Detailed logging is off, so a game session that ends normally leaves no log. Turn it on in the launcher, play again and report from here.");
+    }
     if (DrawLogFacts(ui, log)) trg::OpenUrl(PathToUtf8(log.path));
     DrawCrashReport(ui, sending);
 }

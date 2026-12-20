@@ -27,6 +27,7 @@ inline constexpr int kDumpPairingSeconds = 120;
 inline constexpr int kDumpUploadAttempts = 3;
 inline constexpr size_t kMostCrashBytes = 6000;
 inline constexpr size_t kMostEditionBytes = 40 * 1024;
+inline constexpr size_t kMostStorageBytes = 8 * 1024;
 inline constexpr size_t kEditionScanBytes = 4 * 1024 * 1024;
 inline constexpr char kTicketPrefix[] = "SK-";
 
@@ -50,12 +51,16 @@ struct GameLog {
     std::optional<CrashDump> crash = std::nullopt;
     DumpProblem crash_problem = DumpProblem::kMissing;
     bool crash_text = false;
+    // The session could not write a setting or a save (stonekeep_NNN.storage, made when it said so in the log).
+    bool storage_failure = false;
     // The newest unknown-edition diagnostics block in the log (its attempt number, 0 for none) and whether the log shows
     // a game imported after it.
     int edition_attempt = 0;
     bool edition_resolved = false;
 
     bool HasEditionDiagnostics() const { return edition_attempt > 0; }
+    // A log that holds the launcher only: no game was started in it.
+    bool LauncherOnly() const { return activity == LogActivity::kLauncher; }
     bool Crashed() const { return crash.has_value() || crash_text; }
     bool CanAttachCrash() const { return crash.has_value() && crash_problem == DumpProblem::kNone; }
 };
@@ -88,6 +93,10 @@ size_t DefaultGameLog(const std::vector<GameLog>& logs);
 size_t ChooseGameLog(const std::vector<GameLog>& logs, const std::filesystem::path& wanted);
 const char* LogRoleText(LogRole role);
 const char* EditionLogText(const GameLog& log);
+const char* StorageLogText(const GameLog& log);
+// The "storage:", "settings:" and "saves:" lines of a log's text, at most kMostStorageBytes of them, oldest first, with the
+// last ones kept when there are more. Empty when there are none.
+std::string StorageLines(std::string_view text);
 const char* PreviewButtonText(bool preview_open);
 std::string LogDateText(std::time_t written, bool portuguese);
 std::string LogSizeText(uintmax_t bytes);

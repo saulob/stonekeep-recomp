@@ -1650,6 +1650,104 @@ void TestLegacyWorkspaceRecovery() {
   CHECK(ReadFile(job.backup_dir / "stonekeep.exe") == "old launcher");
 }
 
+void TestSystemFoldersStayRefused(const std::filesystem::path& repo) {
+#if defined(_WIN32)
+  wchar_t windows[MAX_PATH];
+  const UINT length = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+  CHECK(length > 0 && length < MAX_PATH);
+  const std::filesystem::path system(windows);
+  CHECK(isolation::IsSystemDirectory(system));
+  CHECK(isolation::IsSystemDirectory(system / "Temp"));
+  CHECK(isolation::IsSystemDirectory(system.root_path() / "Program Files"));
+  CHECK(isolation::IsSystemDirectory(system.root_path() / "ProgramData" / "x"));
+  CHECK(!isolation::ValidateIsolatedTestRoot(system, repo));
+#else
+  for (const char* refused : {"/var", "/var/lib", "/var/log", "/var/lib/ubuntu-build", "/var/lib/ubuntu-build/tmp",
+                              "/var/lib/ubuntu-build/tmp/stonekeep.test.1", "/etc", "/usr/local", "/opt/x", "/boot"}) {
+    CHECK(isolation::IsSystemDirectory(refused));
+    CHECK(!isolation::ValidateIsolatedTestRoot(refused, repo));
+  }
+  CHECK(!isolation::IsSystemDirectory("/var/tmp/x"));
+#endif
+}
+
+#if !defined(_WIN32)
+void MakePrivateRun(const std::filesystem::path& run) {
+  std::filesystem::create_directory(run);
+  std::filesystem::permissions(run, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+  WriteFile(run / ".owner", "pid=1");
+}
+
+void TestPrivateRunFolderRules(const std::filesystem::path& base) {
+  std::filesystem::create_directory(base);
+  std::filesystem::permissions(base, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+  const std::filesystem::path run = base / "run";
+  std::filesystem::create_directory(run);
+  std::filesystem::permissions(run, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+  CHECK(!isolation::IsPrivateRunFolder(run));
+  WriteFile(run / ".owner", "pid=1");
+  CHECK(isolation::IsPrivateRunFolder(run));
+  CHECK(!isolation::IsPrivateRunFolder("run"));
+  CHECK(!isolation::IsPrivateRunFolder(base / "run" / ".." / "run"));
+  CHECK(!isolation::IsPrivateRunFolder(base / "missing"));
+  CHECK(!isolation::IsPrivateRunFolder("/"));
+  CHECK(!isolation::IsPrivateRunFolder("/var"));
+  CHECK(!isolation::IsPrivateRunFolder("/var/lib"));
+  CHECK(!isolation::IsPrivateRunFolder("/var/lib/ubuntu-build/tmp"));
+
+  const std::filesystem::path open_run = base / "open";
+  MakePrivateRun(open_run);
+  std::filesystem::permissions(open_run, std::filesystem::perms::group_read, std::filesystem::perm_options::add);
+  CHECK(!isolation::IsPrivateRunFolder(open_run));
+
+  const std::filesystem::path unmarked = base / "unmarked";
+  std::filesystem::create_directory(unmarked);
+  std::filesystem::permissions(unmarked, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+  CHECK(!isolation::IsPrivateRunFolder(unmarked));
+
+  const std::filesystem::path linked_marker = base / "linked-marker";
+  std::filesystem::create_directory(linked_marker);
+  std::filesystem::permissions(linked_marker, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+  std::error_code ec;
+  std::filesystem::create_symlink(run / ".owner", linked_marker / ".owner", ec);
+  CHECK(!ec && !isolation::IsPrivateRunFolder(linked_marker));
+
+  CHECK(MakeDirectoryLink(base / "run-link", run));
+  CHECK(!isolation::IsPrivateRunFolder(base / "run-link"));
+
+  const std::filesystem::path outside = base / "outside";
+  std::filesystem::create_directory(outside);
+  CHECK(MakeDirectoryLink(run / "escape", outside));
+  CHECK(isolation::IsInsidePrivateRunFolder(run, run));
+  CHECK(isolation::IsInsidePrivateRunFolder(run / "a" / "b", run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(base / "run-sibling", run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(outside, run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(run / "escape", run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(run / "escape" / "x", run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(run / ".." / "outside", run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(base, run));
+  CHECK(!isolation::IsInsidePrivateRunFolder(run / "a", open_run));
+
+  std::filesystem::permissions(base, std::filesystem::perms::group_write, std::filesystem::perm_options::add);
+  CHECK(!isolation::IsPrivateRunFolder(run));
+  std::filesystem::permissions(base, std::filesystem::perms::group_write, std::filesystem::perm_options::remove);
+  CHECK(isolation::IsPrivateRunFolder(run));
+}
+#endif
+
+void TestCleanupNeverReachesItsParent(const std::filesystem::path& base, const std::filesystem::path& repo) {
+  WriteFile(base / "parent-keep.txt", "keep");
+  {
+    isolation::IsolatedTempDir dir("sk-parent", repo, base);
+    CHECK(dir.ok());
+    WriteFile(dir.path() / "inner.txt", "x");
+    CHECK(dir.path().parent_path() == std::filesystem::canonical(base));
+    CHECK(dir.Cleanup());
+    CHECK(!dir.Cleanup());
+  }
+  CHECK(ReadFile(base / "parent-keep.txt") == "keep");
+}
+
 void TestIsolation() {
   std::printf("tests stay inside their own temporary folder\n");
   const std::filesystem::path repo = PathFromUtf8(STONEKEEP_SOURCE_DIR);
@@ -1662,6 +1760,11 @@ void TestIsolation() {
   CHECK(isolation::ValidateIsolatedTestRoot(temp.path, repo));
   CHECK(!isolation::IsolatedTempDir("sk-missing", repo, temp.path / "missing").ok());
   CHECK(!isolation::IsolatedTempDir("..", repo, temp.path).ok());
+  TestSystemFoldersStayRefused(repo);
+  TestCleanupNeverReachesItsParent(temp.path, repo);
+#if !defined(_WIN32)
+  TestPrivateRunFolderRules(temp.path / "private-rules");
+#endif
 
   const std::filesystem::path outer = MakeWorkspace();
   {

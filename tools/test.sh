@@ -14,6 +14,7 @@
 #   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, edition-diagnostics, save-editor, noclip, updater, platform, renderer,
 #                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
 #                                           save-crash (the save crash of issue 4; real data, read only),
+#                                           persistence (settings and saves kept between sessions, failed writes, the Bug Report storage lines; synthetic only),
 #                                           edition-diagnostics (the diagnostics of an unknown edition; synthetic media only),
 #                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
 #                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds

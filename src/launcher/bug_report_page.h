@@ -23,6 +23,7 @@ public:
         std::filesystem::path user_dir;
         std::vector<std::filesystem::path> install_folders;
         std::function<void(const std::string&)> log;
+        std::function<bool()> detailed_logging;
     };
 
     explicit BugReportPage(Places places);

@@ -3,6 +3,7 @@
 #include <atomic>
 #include <bitset>
 #include <cctype>
+#include <set>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -41,6 +42,7 @@ enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x
 #include "core/log_c.h"
 #include "core/paths.h"
 #include "core/save_guard.h"
+#include "core/storage_diagnostics.h"
 #include "core/save_vfs.h"
 #include "core/settings.h"
 #include "core/text_language.h"
@@ -234,7 +236,7 @@ void SetSetting(const char* key, const std::string& value) {
 
 void SaveSettings() {
     std::string error;
-    if (!g_settings.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
+    if (!g_settings.Save(g_settings_path, &error)) sk::ReportStorageFailure("settings were not saved", error);
 }
 
 // ---- the text language (core/text_language.h)
@@ -3160,12 +3162,8 @@ void MarkSessionOpen(bool open) {
     // g_settings is saved whole on later changes; it must carry the marker too or that save drops it.
     if (open) g_settings.SetInt("session", "last_exit", -1);
     else g_settings.Remove("session", "last_exit");
-    sk::IniFile ini;
-    ini.Load(g_settings_path);
-    if (open) ini.SetInt("session", "last_exit", -1);
-    else ini.Remove("session", "last_exit");
     std::string error;
-    if (!ini.Save(g_settings_path, &error)) sk::Log().Warn("settings: " + error);
+    if (!sk::MarkSessionOpen(g_settings_path, open, &error)) sk::ReportStorageFailure("session marker", error);
 }
 
 void FinishLog(int exit_code) {
@@ -3178,7 +3176,7 @@ void SettleSaves() {
         std::string error;
         const int slots = sk::RecoverSaves(sk::SavesDirFor(version.id), &error);
         if (slots) sk::Log().Warn("saves: settled " + std::to_string(slots) + " slot(s) of " + version.id + " that a session left during a save");
-        if (!error.empty()) sk::Log().Error("saves: " + version.id + ": " + error);
+        if (!error.empty()) sk::ReportStorageFailure("saves of " + version.id + " could not be settled", error);
     }
 }
 
@@ -3188,7 +3186,7 @@ sk::SlotSave g_slot_save;
 int BeginSlot(int slot) {
     std::string error;
     if (sk::BeginSlotSave(g_save_roots.saves_dir, slot, dos32_file_errors(), &g_slot_save, &error)) return 1;
-    sk::Log().Error("saves: slot " + std::to_string(slot) + " was not written, its earlier save would not be safe: " + error);
+    sk::ReportStorageFailure("saves: slot " + std::to_string(slot) + " was not written, its earlier save would not be safe", error);
     return 0;
 }
 
@@ -3196,9 +3194,25 @@ int FinishSlot(int slot, int written) {
     std::string error;
     const bool saved = sk::FinishSlotSave(g_save_roots.saves_dir, slot, &g_slot_save, written != 0, dos32_file_errors(), &error);
     const std::string where = "saves: slot " + std::to_string(slot);
-    if (!saved) sk::Log().Error(where + " was not saved (" + std::to_string(g_slot_save.failures) + " failed file operations), the earlier save is kept: " + error);
+    if (!saved) sk::ReportStorageFailure(where + " was not saved (" + std::to_string(g_slot_save.failures) + " failed file operations), the earlier save is kept", error);
     else if (!error.empty()) sk::Log().Warn(where + ": " + error);
+    else sk::Log().Info(where + " saved to " + sk::PathToUtf8(g_save_roots.saves_dir));
     return saved;
+}
+
+// Where each slot is first read from in a session, once: the player's saves, or (a slot the player never wrote) the game folder.
+void NoteSlotRead(const std::string& relative, bool from_saves) {
+    static std::set<std::string> seen;
+    std::string lower = relative;
+    for (char& c : lower) c = c == '/' ? '\\' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    constexpr char kPrefix[] = "savegame\\game";
+    constexpr char kSuffix[] = "\\gameinfo.sav";
+    if (lower.size() != sizeof(kPrefix) - 1 + 2 + sizeof(kSuffix) - 1 || lower.compare(0, sizeof(kPrefix) - 1, kPrefix) != 0 ||
+        lower.compare(lower.size() - (sizeof(kSuffix) - 1), sizeof(kSuffix) - 1, kSuffix) != 0)
+        return;
+    const std::string slot = lower.substr(sizeof(kPrefix) - 1, 2);
+    if (seen.insert(slot).second)
+        sk::Log().Info("saves: slot " + slot + " is read from " + (from_saves ? sk::PathToUtf8(g_save_roots.saves_dir) : "the game folder (no save of the player's)"));
 }
 
 // What dos32 uses for the game's paths: the player's files are kept outside the game folder (save_vfs.h).
@@ -3209,7 +3223,9 @@ extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf
     const bool redirected =
         (g_slot_save.slot >= 0 && sk::MapPendingSave(g_save_roots.saves_dir, g_slot_save.slot, sk::RelativeToGame(g_save_roots.game, path), &mapped)) ||
         sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
-    if (!error.empty()) sk::Log().Warn("files: " + error);
+    if (op == DOS32_PATH_READ) NoteSlotRead(sk::RelativeToGame(g_save_roots.game, path), redirected);
+    static std::atomic<int> redirect_failures{0};
+    if (!error.empty() && redirect_failures.fetch_add(1) < 8) sk::ReportStorageFailure("the player's files", error);
     if (!redirected) {
         if (op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
             const std::string relative = sk::RelativeToGame(g_save_roots.game, path);
@@ -3469,8 +3485,7 @@ int main(int argc, char** argv) {
         sk::EnsureDirectory(g_scene_dir);
     }
     g_settings_path = settings_arg.empty() ? sk::SettingsPath() : sk::PathFromUtf8(settings_arg);
-    std::string settings_error;
-    if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
+    const sk::SettingsLoad settings_load = sk::LoadSettingsFile(g_settings, g_settings_path);
 
     sk::Log().Open("stonekeep", sk::LogsDir());
     sk::Log().SetDetailed(SettingBool(keys::kDetailedLogging, true));
@@ -3491,12 +3506,13 @@ int main(int argc, char** argv) {
     }
     sk::Log().Info(std::string("Stonekeep Recompiled ") + STONEKEEP_VERSION + ", built " __DATE__ " " __TIME__);
     sk::Log().Info("session: " + sk::Log().session() + (headless ? ", headless" : ""));
-    sk::Log().Info("settings: " + sk::PathToUtf8(g_settings_path));
-    if (!settings_error.empty()) sk::Log().Info("settings: " + settings_error + " (defaults)");
+    sk::Log().Info(sk::SettingsLoadLine(g_settings_path, settings_load));
+    if (settings_load.state == sk::IniRead::kUnreadable) sk::ReportStorageFailure("settings", settings_load.error);
     const std::vector<std::string> migrated = keys::Migrate(g_settings);
     for (const std::string& line : migrated) sk::Log().Info("settings: migrated " + line);
     if (!migrated.empty() && !headless) SaveSettings();
     sk::Log().Info("dos32 image base 0x" + Hex8(recomp_image_base) + ", entry 0x" + Hex8(recomp_entry_va));
+    if (!headless && game_arg.empty()) sk::LogStorage();
     // Before the launcher and the game, so neither runs from a half-replaced installation.
     if (!headless && sk::UndoingInterruptedUpdate()) {
         FinishLog(0);
@@ -3513,7 +3529,9 @@ int main(int argc, char** argv) {
         }
         sk::Log().Info("launcher: starting the game");
         game_arg = sk::PathToUtf8(chosen.game_dir);
-        if (!g_settings.Load(g_settings_path, &settings_error)) g_settings.Clear();
+        const sk::SettingsLoad reloaded = sk::LoadSettingsFile(g_settings, g_settings_path);
+        sk::Log().Info("launcher: " + sk::SettingsLoadLine(g_settings_path, reloaded));
+        if (reloaded.state == sk::IniRead::kUnreadable) sk::ReportStorageFailure("settings", reloaded.error);
         sk::Log().SetDetailed(chosen.detailed_logging);
     }
     std::string lock_error;
@@ -3556,6 +3574,7 @@ int main(int argc, char** argv) {
                            "\n  logs " + sk::PathToUtf8(layout.logs_dir);
         sk::Log().Info(g_layout_summary);
     }
+    sk::LogStorage(g_edition);
     dos32_map_path = MapSavePath;
     sk_menu_set_slot_guard(BeginSlot, FinishSlot);
     SetUpTextLanguage(check, game_dir);

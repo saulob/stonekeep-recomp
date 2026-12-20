@@ -136,7 +136,7 @@ public:
         bug_report_ = std::make_unique<sk::BugReportPage>(sk::BugReportPage::Places{
             sk::LogsDir(), sk::Log().path(), sk::UserDataDir(),
             {SelectedDir(), sk::CurrentLayout().root, sk::UserDataDir(), sk::LogsDir()},
-            [](const std::string& line) { sk::Log().Info(line); }});
+            [](const std::string& line) { sk::Log().Info(line); }, [this] { return detailed_logging(); }});
         updater_ = std::make_unique<trg::update::UpdateController>(sk::MakeUpdateConfig(sk::ExecutableDir()));
         updater_->StartCheck();
     }
@@ -203,6 +203,13 @@ public:
     }
 
     bool detailed_logging() const { return settings_.GetBool(keys::kDetailedLogging, true); }
+
+    // Closing the launcher keeps what was changed since the last save, as the Save button would have.
+    void SaveUnsavedSettings() {
+        if (!settings_.dirty()) return;
+        sk::Log().Info("settings: the launcher closed with unsaved changes, saving them");
+        settings_.SaveIfDirty();
+    }
     std::filesystem::path game_dir() const { return SelectedDir(); }
 
 private:
@@ -1024,6 +1031,7 @@ LauncherResult RunLauncher() {
         }
     }
     result.play = outcome == Outcome::kPlay;
+    if (outcome == Outcome::kQuit) app.SaveUnsavedSettings();
     result.detailed_logging = app.detailed_logging();
     result.game_dir = app.game_dir();
 

@@ -3,11 +3,15 @@
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/settings.h"
+#include "core/storage_diagnostics.h"
 
 namespace sk {
 
 IniSettingsStore::IniSettingsStore(std::filesystem::path path) : path_(std::move(path)) {
-    ini_.Load(path_);
+    const SettingsLoad load = LoadSettingsFile(ini_, path_);
+    Log().Info("launcher: " + SettingsLoadLine(path_, load));
+    if (load.state == IniRead::kUnreadable) ReportStorageFailure("settings", load.error);
+    saved_text_ = ini_.ToText();
     true_value = "1";
     false_value = "0";
     migrated_ = settings::Migrate(ini_);
@@ -39,8 +43,13 @@ void IniSettingsStore::Set(std::string_view key, std::string value) {
 
 bool IniSettingsStore::Save() {
     std::string error;
-    bool ok = ini_.Save(path_, &error);
-    if (!ok) Log().Error("settings: " + error);
+    const bool ok = ini_.Save(path_, &error);
+    if (ok) {
+        saved_text_ = ini_.ToText();
+        Log().Info("settings: saved " + std::to_string(ini_.Size()) + " value(s) to " + PathToUtf8(path_));
+    } else {
+        ReportStorageFailure("settings were not saved", error);
+    }
     return ok;
 }
 

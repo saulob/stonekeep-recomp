@@ -944,3 +944,6 @@ Sends the technical details of this selection to the developer, after a privacy 
 Phrase::The technical details of this selection were saved in the log. Open the Bug Report page to review and send them; nothing is sent automatically.	The technical details of this selection were saved in the log. Open the Bug Report page to review and send them; nothing is sent automatically.
 Phrase::the executable 	the executable\s
 Phrase:: belongs to a known release, but the game data matches none of them	 belongs to a known release, but the game data matches none of them
+Storage problem	Storage problem
+This log holds the launcher only: no game was started in it. To report a problem in the game, choose the session in which you played.	This log holds the launcher only: no game was started in it. To report a problem in the game, choose the session in which you played.
+Detailed logging is off, so a game session that ends normally leaves no log. Turn it on in the launcher, play again and report from here.	Detailed logging is off, so a game session that ends normally leaves no log. Turn it on in the launcher, play again and report from here.

@@ -1715,6 +1715,72 @@
     ],
     "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
    }
+  },
+  {
+   "id": "settings-saves-persistence",
+   "name": "Settings and saves are kept between sessions: the settings file is replaced whole or not at all and is never replaced by defaults when it exists but cannot be read, the launcher saves its changes when it closes, a redirected file of the player's never falls back to the game folder, the log records the storage mode, folders, settings origin and every failed write (kept even with Detailed logging off), and the Bug Report offers and sends the session in which the game was played (SK-RYHYQ5)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestSettingsAcrossProcesses"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestSavesAcrossProcesses"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestIniNeverLosesTheFile"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestARedirectNeverFallsBackToTheGameFolder"
+    },
+    {
+     "suite": "bug_report",
+     "file": "tests/bug_report_tests.cpp",
+     "pattern": "TestStorageLogSelection"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/ini.cpp",
+     "src/core/storage_diagnostics.cpp",
+     "src/core/save_vfs.cpp",
+     "src/core/log.cpp",
+     "src/core/save_guard.cpp",
+     "src/launcher/settings_store.cpp",
+     "src/launcher/bug_report.cpp",
+     "src/launcher/bug_report_page.cpp",
+     "src/launcher/main.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only)."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/ini.cpp",
+     "src/core/storage_diagnostics.cpp",
+     "src/core/save_vfs.cpp",
+     "src/core/log.cpp",
+     "src/core/save_guard.cpp",
+     "src/launcher/settings_store.cpp",
+     "src/launcher/bug_report.cpp",
+     "src/launcher/bug_report_page.cpp",
+     "src/launcher/main.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only). Linux: an unreadable file is made with chmod, a folder is flushed with fsync, and a Steam Deck or AppImage run uses the same layout (docs/storage-and-diagnostics.md)."
+   }
   }
  ],
  "editions": [

@@ -17,6 +17,7 @@ tests themselves.
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
 | Diagnostics of an unknown edition (log block, fingerprints, Bug Report without a game) | `-Focus edition-diagnostics -Jobs 4` | `--focus edition-diagnostics --jobs 4` |
+| Settings and saves kept between separate processes, failed writes, the Bug Report's storage lines (SK-RYHYQ5) | `-Focus persistence -Jobs 4` | `--focus persistence --jobs 4` |
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |

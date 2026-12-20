@@ -24,6 +24,7 @@
 #endif
 #include <windows.h>
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
@@ -82,6 +83,43 @@ inline bool IsLinkOrReparse(const std::filesystem::path& path) {
   return false;
 }
 
+#if !defined(_WIN32)
+// The per-run folder of the build tool: ours alone, closed to others, made by the tool (it holds its .owner file), and
+// reached without a link. Nothing else under /var is accepted, whatever TMPDIR says.
+inline bool IsPrivateRunFolder(const std::filesystem::path& folder) {
+  std::error_code ec;
+  if (!folder.is_absolute() || HasForbiddenSegment(folder) || folder == folder.root_path()) {
+    return false;
+  }
+  const auto canonical = std::filesystem::canonical(folder, ec);
+  if (ec || NormalizeForPrefixCompare(canonical) != NormalizeForPrefixCompare(folder)) {
+    return false;
+  }
+  struct stat own {};
+  struct stat parent {};
+  struct stat marker {};
+  const std::string text = canonical.string();
+  const std::string parent_text = canonical.parent_path().string();
+  const std::string marker_text = (canonical / ".owner").string();
+  return lstat(text.c_str(), &own) == 0 && S_ISDIR(own.st_mode) && own.st_uid == geteuid() &&
+         (own.st_mode & (S_IRWXG | S_IRWXO)) == 0 && lstat(parent_text.c_str(), &parent) == 0 &&
+         S_ISDIR(parent.st_mode) && (parent.st_mode & (S_IWGRP | S_IWOTH)) == 0 &&
+         lstat(marker_text.c_str(), &marker) == 0 && S_ISREG(marker.st_mode) && marker.st_uid == geteuid();
+}
+
+inline bool IsInsidePrivateRunFolder(const std::filesystem::path& candidate, const std::filesystem::path& run_folder) {
+  std::error_code ec;
+  const auto canonical = std::filesystem::weakly_canonical(candidate, ec);
+  return !ec && IsSameOrChildPath(candidate, run_folder) && IsSameOrChildPath(canonical, run_folder) &&
+         IsPrivateRunFolder(run_folder);
+}
+
+inline bool IsInsideBuildToolRunFolder(const std::filesystem::path& candidate) {
+  const char* value = std::getenv("UB_TMP");
+  return value && *value && IsInsidePrivateRunFolder(candidate, value);
+}
+#endif
+
 // Compares text only: nothing is opened at a refused place. The profile folder itself and its ancestors count too.
 inline bool IsSystemDirectory(const std::filesystem::path& candidate) {
   std::vector<std::filesystem::path> trees;
@@ -104,7 +142,7 @@ inline bool IsSystemDirectory(const std::filesystem::path& candidate) {
     profile = value;
   }
 #else
-  if (IsSameOrChildPath(candidate, "/var") && !IsSameOrChildPath(candidate, "/var/tmp")) {
+  if (IsSameOrChildPath(candidate, "/var") && !IsSameOrChildPath(candidate, "/var/tmp") && !IsInsideBuildToolRunFolder(candidate)) {
     return true;
   }
   trees = {"/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32",

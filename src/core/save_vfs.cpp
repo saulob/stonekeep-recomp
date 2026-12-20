@@ -133,8 +133,7 @@ bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op
         if (!Exists(SearchFolder(target)) && !IsVoicesIndex(roots, relative)) return false;
         break;
     case PathOp::kWrite:
-        if (!Exists(target) && Exists(original) && !IsVoicesIndex(roots, relative)) {
-            if (!MakeParents(target, error)) return false;
+        if (!Exists(target) && Exists(original) && !IsVoicesIndex(roots, relative) && MakeParents(target, error)) {
             std::error_code ec;
             std::filesystem::copy_file(original, target, std::filesystem::copy_options::none, ec);
             if (ec && error) *error = "cannot copy " + PathToUtf8(original) + ": " + ec.message();
@@ -142,7 +141,7 @@ bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op
         break;
     case PathOp::kCreate:
     case PathOp::kMkdir:
-        if (!MakeParents(target, error)) return false;
+        MakeParents(target, error); // when it fails, the open of `target` fails: never the original folder instead
         break;
     case PathOp::kDelete:
         break;

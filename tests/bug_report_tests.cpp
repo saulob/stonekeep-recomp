@@ -269,6 +269,79 @@ void TestLogsAndCrash() {
     CHECK(package->Value("crash").find("CRASH REPORT") != std::string::npos);
 }
 
+// SK-RYHYQ5: the report held only the launcher's own session. The page must offer, and choose, the session in which the
+// game was played, keep a session that could not write, and carry the storage lines even when the log is long.
+void TestStorageLogSelection() {
+    TempFolder folder;
+    const fs::path dir = folder.path();
+    const auto now = fs::file_time_type::clock::now();
+    std::error_code ec;
+    const std::string launcher_head =
+        "2026-12-19 13:08:07 [info] session: stonekeep_006\n2026-12-19 13:08:07 [info] updater: No update available\n";
+    Write(dir / "stonekeep_003.log", "launcher closed\n");
+    Write(dir / "stonekeep_004.log",
+          "2026-12-19 12:00:00 [info] launcher: starting the game\n2026-12-19 12:00:01 [info] game: Retail CD-ROM English (retail-en)\n");
+    Write(dir / "stonekeep_005.log", "launcher closed\n");
+    Write(dir / "stonekeep_006.log", launcher_head);
+    fs::last_write_time(dir / "stonekeep_003.log", now - std::chrono::minutes(40), ec);
+    fs::last_write_time(dir / "stonekeep_004.log", now - std::chrono::minutes(30), ec);
+    fs::last_write_time(dir / "stonekeep_005.log", now - std::chrono::minutes(20), ec);
+    fs::last_write_time(dir / "stonekeep_006.log", now - std::chrono::minutes(1), ec);
+
+    auto logs = FindGameLogs(dir, dir / "stonekeep_006.log");
+    CHECK(logs.size() == 2);
+    CHECK(logs[0].name == "stonekeep_006.log" && logs[0].LauncherOnly() && !logs[0].storage_failure);
+    CHECK(logs[1].name == "stonekeep_004.log" && !logs[1].LauncherOnly());
+    CHECK(DefaultGameLog(logs) == 1);
+
+    fs::remove(dir / "stonekeep_004.log");
+    logs = FindGameLogs(dir, dir / "stonekeep_006.log");
+    CHECK(logs.size() == 1 && logs[0].LauncherOnly());
+    CHECK(DefaultGameLog(logs) == 0);
+
+    Write(dir / "stonekeep_003.storage", "");
+    logs = FindGameLogs(dir, dir / "stonekeep_006.log");
+    CHECK(logs.size() == 2 && logs[1].name == "stonekeep_003.log" && logs[1].storage_failure);
+    CHECK(StorageLogText(logs[1]) != nullptr && StorageLogText(logs[0]) == nullptr);
+    CHECK(DefaultGameLog(logs) == 1);
+
+    Write(dir / "stonekeep_004.log",
+          "2026-12-19 12:00:00 [info] launcher: starting the game\n2026-12-19 12:00:01 [info] game: Retail CD-ROM English (retail-en)\n");
+    fs::last_write_time(dir / "stonekeep_004.log", now - std::chrono::minutes(30), ec);
+    logs = FindGameLogs(dir, dir / "stonekeep_006.log");
+    CHECK(DefaultGameLog(logs) < logs.size() && logs[DefaultGameLog(logs)].storage_failure);
+}
+
+void TestStorageLinesReachTheReport() {
+    TempFolder folder;
+    const fs::path file = folder.path() / "stonekeep_007.log";
+    std::string text =
+        "2026-12-19 13:00:00 [info] storage: portable layout, root D:\\Games\\Stonekeep\n"
+        "2026-12-19 13:00:00 [info] settings: 57 value(s) read from D:\\Games\\Stonekeep\\user\\stonekeep.ini\n"
+        "2026-12-19 13:00:01 [info] game: Retail CD-ROM English\n";
+    for (int i = 0; i < 20000; ++i) text += "2026-12-19 13:00:02 [info] audio: filler line number " + std::to_string(i) + "\n";
+    text += "2026-12-19 14:00:00 [error] storage: settings were not saved: cannot replace D:\\Games\\Stonekeep\\user\\stonekeep.ini\n";
+    Write(file, text);
+    CHECK(fs::file_size(file) > kMostLogBytes * 4);
+
+    const std::string lines = StorageLines(text);
+    CHECK(lines.find("storage: portable layout") != std::string::npos);
+    CHECK(lines.find("settings: 57 value(s)") != std::string::npos);
+    CHECK(lines.find("settings were not saved") != std::string::npos);
+    CHECK(lines.find("filler") == std::string::npos && lines.find("game: Retail") == std::string::npos);
+    CHECK(StorageLines("nothing of the kind\n").empty());
+
+    const auto package = BuildIncidentPackage("The settings are not kept", LogOf(file), Facts(), Private());
+    CHECK(package.has_value());
+    const std::string log_text = package->Value("log_text");
+    CHECK(log_text.find("Storage and settings lines of this session") == 0);
+    CHECK(log_text.find("storage: portable layout, root <install>") != std::string::npos);
+    CHECK(log_text.find("settings: 57 value(s) read from <install>") != std::string::npos);
+    CHECK(log_text.find("D:\\Games") == std::string::npos);
+    CHECK(package->Value("log_clipped") == "yes");
+    CHECK(log_text.size() <= kMostLogBytes);
+}
+
 void TestPackageAndRequest() {
     TempFolder folder;
     const fs::path log = folder.path() / "stonekeep_007.log";
@@ -454,6 +527,8 @@ int main() {
     TestEndpointAndHttp();
     TestPrivacy();
     TestLogsAndCrash();
+    TestStorageLogSelection();
+    TestStorageLinesReachTheReport();
     TestPackageAndRequest();
     TestClientAgainstStandIn();
     TestOutcomes();
