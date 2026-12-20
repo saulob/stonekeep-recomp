@@ -3,6 +3,7 @@
 
 #include "gfx_scene.h"
 #include "gfx_trace.h"
+#include "journal_state.h"
 #include "menu_state.h"
 #include "sprite_code.h"
 
@@ -205,6 +206,7 @@ void gfx_scene_enable(int on) {
 
 /* The three routines that copy the back buffer to the screen; the pointer is the game's own. */
 void gfx_present_screen(void (*lifted)(void)) {
+    sk_journal_note_flip();
     if (g_scene_on) {
         const gs_flip_cursor cursor = {(int)*(const uint32_t*)dos32_mem(GS_FLIP_X_VA), (int)*(const uint32_t*)dos32_mem(GS_FLIP_Y_VA),
                                        (const uint8_t*)dos32_mem(GS_CURSOR_CANVAS_VA), (const uint8_t*)dos32_mem(GS_FLIP_UNDER_VA)};

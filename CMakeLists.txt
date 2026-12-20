@@ -168,6 +168,8 @@ add_library(stonekeep_present STATIC
     src/runtime/menu_layout.c
     src/runtime/menu_hd.cpp
     src/runtime/compass_policy.c
+    src/runtime/journal_state.c
+    src/runtime/guest_format.c
     src/runtime/minimap.c
     src/runtime/navigation.c
     src/runtime/enemy_health.c
@@ -344,6 +346,7 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/noclip.c
         src/runtime/noclip_policy.c
         src/runtime/inventory_hook.c
+        src/runtime/journal_hook.c
         src/runtime/exit_text.c
         src/runtime/movie_clock.c
         src/runtime/sprite_code.c
@@ -690,6 +693,12 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_inventory_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_inventory_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME inventory COMMAND stonekeep_inventory_tests)
+
+    # The journal's state and what the HUD and the Enhanced composition do while it is up, headless.
+    add_executable(stonekeep_journal_tests tests/journal_tests.c)
+    target_link_libraries(stonekeep_journal_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_journal_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME journal COMMAND stonekeep_journal_tests)
     find_package(Python3 COMPONENTS Interpreter QUIET)
 
     # The compass and the minimap drawn by the real overlay on a device with no window: over a capture, or checked
@@ -859,6 +868,24 @@ if(STONEKEEP_BUILD_TESTS)
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME ally_flow COMMAND stonekeep_ally_flow_tests)
 
+    # The journal's key handler 0x422554 against the original executable's rows (tests/test_journal.py writes
+    # tests/journal_cases.txt), and the host's wrappers of 0x40601E and 0x41B000 with their real sources (tests/journal_flow_tests.cpp).
+    set(STONEKEEP_JOURNAL_LIFTED "${CMAKE_BINARY_DIR}/journal_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_JOURNAL_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_JOURNAL_LIFTED}" 422554
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_journal_flow_tests tests/journal_flow_tests.cpp src/runtime/journal_state.c
+                   src/runtime/journal_hook.c src/runtime/exit_text.c src/runtime/guest_format.c "${STONEKEEP_JOURNAL_LIFTED}")
+    target_include_directories(stonekeep_journal_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_compile_options(stonekeep_journal_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_journal_flow_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    set_source_files_properties("${STONEKEEP_JOURNAL_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME journal_flow COMMAND stonekeep_journal_flow_tests)
+
     # A creature's drawing, from its record to the generated blit code, with the real gfx_trace.c (tests/npc_animation_tests.cpp).
     set(STONEKEEP_NPC_LIFTED "${CMAKE_BINARY_DIR}/npc_lifted.c")
     add_custom_command(OUTPUT "${STONEKEEP_NPC_LIFTED}"
@@ -930,7 +957,7 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_noclip_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME noclip COMMAND stonekeep_noclip_tests)
 
-    add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c)
+    add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c src/runtime/guest_format.c)
     target_include_directories(stonekeep_exit_text_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_link_libraries(stonekeep_exit_text_tests PRIVATE stonekeep_core)

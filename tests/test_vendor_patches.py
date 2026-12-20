@@ -30,6 +30,13 @@ class Dos32PatchTests(unittest.TestCase):
         self.assertIn("if (put < 0 || (uint32_t)put != n) file_errors++;", body)
         self.assertIn("dos32_file_errors", read("third_party", "pcrecomp", "PATCHES.md"))
 
+    def test_a_seek_offset_is_signed_on_every_platform(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("    case 0x42: {"):source.index("    case 0x43:")]
+        self.assertIn("int32_t off = (int32_t)((uint32_t)CX(r) << 16 | DX(r));", body)
+        self.assertNotRegex(body, r"\blong off\b")
+        self.assertIn("int 21h 42h", read("third_party", "pcrecomp", "PATCHES.md"))
+
     def test_patches_are_documented(self):
         notes = read("third_party", "pcrecomp", "PATCHES.md")
         self.assertIn("irq()", notes)
@@ -87,7 +94,7 @@ class LiftEntryTests(unittest.TestCase):
         for name in re.findall(r'0x[0-9A-F]{6}: "(\w+)"', hooks):
             self.assertIn("void %s(void) {" % name, hosts, name)
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "inventory_hook.c")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "inventory_hook.c") + read("src", "runtime", "journal_hook.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

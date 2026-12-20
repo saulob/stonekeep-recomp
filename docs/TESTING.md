@@ -21,6 +21,7 @@ tests themselves.
 | The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
 | Which way creatures look while they walk (issue 5) | `-Focus npc-animation -Jobs 4` | `--focus npc-animation --jobs 4` |
+| The journal (Tab): its state, the HUD over it, the files it reads each time it opens, and the original routines under Unicorn (bug reports SK-22U4S5, SK-3AHW7H, SK-JHNBLF) | `-Focus journal -Jobs 4` | `--focus journal --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 

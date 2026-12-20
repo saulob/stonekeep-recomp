@@ -85,6 +85,7 @@ OVERRIDES = {
     0x403646: "sk_noclip_arrived",
     0x4380E3: "sk_inventory_screen",
     0x43F862: "sk_inventory_lesson",
+    0x40601E: "sk_journal_screen",
 }
 # A host function run right after the call instruction at the address returns, with the guest registers it left: the
 # door routine's authorisation answer (Unlock All Doors), the movie player's step that presented a frame (the subtitle

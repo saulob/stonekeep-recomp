@@ -86,7 +86,7 @@ void cp_configure_objective_text(int on) { atomic_store(&s_objective_text, on !=
 int cp_objective_text_enabled(void) { return atomic_load(&s_objective_text); }
 
 int cp_hud_allowed(const cp_scene_t* s) {
-    return s->dungeon && s->navigation && !s->game_menu && !s->dialogue;
+    return s->dungeon && s->navigation && !s->game_menu && !s->modal_screen && !s->dialogue;
 }
 
 int cp_compass_allowed(const cp_scene_t* s) { return cp_compass_enabled() && cp_hud_allowed(s); }

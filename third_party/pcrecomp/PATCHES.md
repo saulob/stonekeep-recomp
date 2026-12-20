@@ -51,6 +51,8 @@ generic so they can be proposed upstream:
   or failed write, a close, a copy), and int 21h 3Eh and the zero-byte write now report a failed close or truncation instead
   of success. Stonekeep ignores what fclose returns, so the port checks the counter around a save
   (`src/core/save_guard.cpp`).
+- int 21h 42h (lseek) sign-extends its CX:DX offset. Through a `long` it was right only where that has 32 bits (Windows); on
+  64-bit Linux an offset of -1024 from the end went 4 GB past it and the next read gave nothing.
 - The POSIX directory-search shim declares `_fsize_t`, which the Windows CRT provides and the shim's `_finddata_t` uses.
 - `dos32_on_fault`: called with a fatal fault before dos32 reports it (EXCEPTION_POINTERS on Windows, a
   `dos32_posix_fault` with the signal, siginfo and ucontext on Linux), so the host's crash reporter

@@ -20,6 +20,9 @@ changes the original.
   anything, each executable and key file with its size and SHA-256, and the **Bug Report** page can send that (after you
   read the preview) so the edition can be added, as asked in
   [#6](https://github.com/saulob/stonekeep-recomp/issues/6) for the 1995 French retail CD. Nothing is sent automatically
+- **The journal** (Tab) opens every time on Linux and Steam Deck. After the first time it was a black screen with no way
+  out, as in the bug reports SK-22U4S5, SK-3AHW7H and SK-JHNBLF. It also no longer has the minimap, compass or waypoint drawn
+  over it
 
 Otherwise it is as v0.1.1: the same six editions, the same four text languages, the same save format, and the same
 minimum glibc (2.31) on Linux.
@@ -81,6 +84,23 @@ addresses are removed) and the report is sent only when you press **Send report*
 edition, not the one installed, if any. No edition is accepted because of its language or size, and the 1995 French
 retail CD is still not supported: it needs a copy to be diagnosed first. `stonekeep_validate --discover <file or
 folder> --diagnose` prints the same description from a terminal.
+
+## The journal
+
+On Linux and Steam Deck, Tab (or the keys 1 to 6) opened the journal once per new game; after that the screen went black and
+the game stopped answering, with only the minimap still drawn.
+
+- The journal keeps its notes in a file of the save, and looks at that file's last page each time it opens. The port's DOS
+  file service went past the end of the file instead of back from it on 64-bit Linux, the game read nothing, and asked
+  "Cannot read from file. Retry? (Y/N)" in a text mode the port does not show. Windows was not affected
+- Nothing was written in the wrong place: saves and notes made with earlier versions open as they are
+- While the journal is open the port shows the game's own picture with no HUD, no item outlines and the controller's left
+  stick as a cursor, and the Enhanced renderer composes again as soon as the dungeon is back
+- The log records when the journal opens, shows its picture and closes. When the game asks or reports something with a message
+  of its own, the text is in the log and in the window title
+
+The reports were reproduced with the original program's code in an emulator, where the fix was also checked. It has not yet
+been confirmed on a Linux desktop or a Steam Deck.
 
 ## Updating
 

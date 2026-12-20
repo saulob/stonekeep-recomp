@@ -1,0 +1,9 @@
+# What the original key handler 0x422554 gives for each journal key: key, answer, page, leaves it called, stack left.
+# Written by tests/test_journal.py --write-cases; read by tests/journal_flow_tests.cpp.
+case 09 0003 0005 4224B3 0
+case 31 0003 0000 4224B3 0
+case 32 0003 0001 4224B3 0
+case 33 0003 0002 4224B3 0
+case 34 0003 0003 4224B3 0
+case 35 0003 0004 4224B3 0
+case 36 0003 0005 4224B3 0

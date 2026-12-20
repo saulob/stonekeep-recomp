@@ -1,4 +1,4 @@
-/* int 21h on real files with a write or a close of the host that fails. dos32.c is built into this test, so the two host calls
+/* int 21h on real files: seeks backwards, and a write or a close of the host that fails. dos32.c is built into this test, so the two host calls
  * can be replaced. Everything happens in the folder given on the command line, which CTest makes for the test. */
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -74,6 +74,43 @@ static uint32_t create(void) {
     return r.eax & 0xFFFF;
 }
 
+enum { FROM_START, FROM_HERE, FROM_END, SEEK_FAILED = -1 };
+
+static int64_t seek(uint32_t file, int32_t offset, int from) {
+    const regs_t r = dos(0x4200u | (uint32_t)from, file, (uint32_t)offset >> 16, (uint32_t)offset & 0xFFFF);
+    return r.flags & CF ? SEEK_FAILED : (int64_t)((r.edx & 0xFFFF) << 16 | (r.eax & 0xFFFF));
+}
+
+static void test_seeks_backwards(void) {
+    uint32_t file = create();
+    memset(g_low + 0x2000, 1, 0x400);
+    memcpy(g_low + 0x2000, "first", 5);
+    dos(0x4000, file, 0x400, 0x2000);
+    memcpy(g_low + 0x2000, "final", 5);
+    dos(0x4000, file, 0x400, 0x2000);
+    dos(0x3E00, file, 0, 0);
+
+    /* the calls the journal makes on an existing savegame\\notes.dat (tests/test_journal.py) */
+    file = dos(0x3D02, 0, 0, 0x1000).eax & 0xFFFF;
+    check(seek(file, 0, FROM_END) == 0x800 && seek(file, 0, FROM_HERE) == 0x800, "the size, from the end");
+    check(seek(file, -0x400, FROM_END) == 0x400, "0x400 back from the end");
+    regs_t r = dos(0x3F00, file, 0x1000, 0x3000);
+    check(!(r.flags & CF) && r.eax == 0x400 && !memcmp(g_low + 0x3000, "final", 5), "the last record is read whole");
+
+    check(seek(file, -0x800, FROM_HERE) == 0, "back from the current place");
+    r = dos(0x3F00, file, 0x400, 0x3000);
+    check(r.eax == 0x400 && !memcmp(g_low + 0x3000, "first", 5), "the first record");
+    check(seek(file, -4, FROM_END) == 0x7FC, "the four bytes of a group file's checksum");
+    r = dos(0x3F00, file, 4, 0x3000);
+    check(r.eax == 4, "are read");
+    check(seek(file, -0x801, FROM_END) == SEEK_FAILED, "before the start is refused");
+    check(seek(file, 0x400, FROM_START) == 0x400, "from the start");
+    memcpy(g_low + 0x2000, "again", 5);
+    check(seek(file, -0x400, FROM_HERE) == 0 && dos(0x4000, file, 5, 0x2000).eax == 5, "a write after one");
+    check(seek(file, 0, FROM_END) == 0x800, "lands inside the file and does not grow it");
+    dos(0x3E00, file, 0, 0);
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     dos32_config config;
@@ -82,6 +119,8 @@ int main(int argc, char** argv) {
     C = &config;
     M = g_low;
     for (int i = 0; i < NFILES; i++) fh[i] = -1;
+
+    test_seeks_backwards();
 
     uint32_t file = create();
     regs_t r = dos(0x4000, file, 100, 0x2000);

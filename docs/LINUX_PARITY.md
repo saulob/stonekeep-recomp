@@ -9,7 +9,7 @@ passed (the run is recorded). **RUNTIME VERIFIED** checked in the running game b
 implemented, waiting for a run tests cannot replace. **BLOCKED** cannot be done or checked now. **NOT APPLICABLE** a
 feature of the other platform only. Steam Deck is never called validated without the hardware.
 
-35 features. Windows: 16 HEADLESS PASS, 18 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 15 HEADLESS PASS, 17 IMPLEMENTED, 3 PENDING.
+36 features. Windows: 16 HEADLESS PASS, 19 IMPLEMENTED, 1 NOT APPLICABLE; Linux: 15 HEADLESS PASS, 18 IMPLEMENTED, 3 PENDING.
 
 | Feature | Windows | Linux | Shared and Windows evidence | Linux evidence | Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -30,6 +30,7 @@ feature of the other platform only. Steam Deck is never called validated without
 | **f10-menu** F10 settings menu and Map & Objectives panel (Dear ImGui) with the same INI keys | IMPLEMENTED | PENDING | `launcher` | `launcher` | Windows: The panel is drawn by the running game; the launcher suite only covers the settings it exposes. It compiles without warnings. Linux: Dear ImGui's SDL GPU backend compiles and links, and navigation_overlay draws the overlay offscreen; the F10 menu itself has not been drawn or used on Linux. |
 | **modern-inventory** Modern Inventory: the backpack as a grid with categories, search, sorting, drag and drop, and equipping, using and giving to the party, driven through the original inventory screen | IMPLEMENTED | IMPLEMENTED | `inventory`, `launcher` | `inventory`, `launcher` | Windows: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. Linux: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. |
 | **item-highlight** Item Highlight: silhouette outlines of the floor items the frame drew, seen items on the minimap, the hovered item's name, hold key and controller button | IMPLEMENTED | IMPLEMENTED | `inventory` | `inventory` | Windows: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. Linux: Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game. |
+| **journal-screen** Journal (Tab, keys 1 to 6): the game's own full-screen journal shown as the Original framebuffer with no minimap, compass or waypoint over it, and the Enhanced renderer back when it closes; it opens every time, not only the first (its notes.dat was read past the end on Linux), and its opening, picture and closing, and any message of the game's own, are logged (SK-22U4S5, SK-3AHW7H, SK-JHNBLF) | IMPLEMENTED | IMPLEMENTED | `journal`, `journal_flow`, `dos32_files`, `exit_text` | `journal`, `journal_flow`, `dos32_files`, `exit_text` | Windows: Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). Direct3D 11 presenter. Linux: Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). SDL GPU presenter: needs a run on a Linux desktop. |
 | **keyboard-mouse** Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow | HEADLESS PASS | HEADLESS PASS | `platform` | `platform` | Linux: The SDL key tables match the Windows codes; no real keyboard or mouse input was tried. |
 | **hd-interface** HD game menus, dialogue subtitles and save previews drawn at the window's resolution | IMPLEMENTED | IMPLEMENTED | `present`, `storage` | `present`, `storage` | Windows: The tests are in the tree; checked by hand on Windows. Linux: The same shared drawing code on the SDL GPU backend; it has not been drawn or used on Linux. |
 | **gamepad** Controller: XInput and SDL3 gamepads on Windows, SDL3 gamepads on Linux, the same bindings and button names; View + Menu opens the F10 menu | HEADLESS PASS | HEADLESS PASS | `platform`, `inventory` | `platform`, `inventory` | Linux: The View+Menu chord and the pad mapping pass in the platform suite; no controller was connected. |
@@ -75,6 +76,7 @@ below the table.
 | f10-menu | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE | IM | PE |
 | modern-inventory | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | item-highlight | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
+| journal-screen | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | keyboard-mouse | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |
 | hd-interface | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM | IM |
 | gamepad | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† | HP† |

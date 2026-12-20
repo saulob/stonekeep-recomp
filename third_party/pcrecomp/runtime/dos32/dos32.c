@@ -1208,10 +1208,10 @@ static void int21(regs_t* r) {
          * not open, and the CRT aborts on them: a C library's exit flush
          * seeks every stream. */
         if (h <= 4) { SET16(r->eax, 0); SET16(r->edx, 0); OK(r); break; }
-        long off = (long)((uint32_t)CX(r) << 16 | DX(r));
+        int32_t off = (int32_t)((uint32_t)CX(r) << 16 | DX(r));   /* signed: `long` is 64 bits on Linux */
         if (fh[h] == VIRTUAL_FD) {
             int64_t from = AL(r) == 0 ? 0 : AL(r) == 1 ? (int64_t)vpos[h] : (int64_t)vsize[h];
-            int64_t to = from + (int32_t)off;
+            int64_t to = from + off;
             if (AL(r) > 2 || to < 0 || to > 0x7FFFFFFF) { FAIL(r, 25); break; }
             vpos[h] = (uint64_t)to;
             SET16(r->eax, (uint32_t)to & 0xFFFF); SET16(r->edx, (uint32_t)to >> 16); OK(r); break;

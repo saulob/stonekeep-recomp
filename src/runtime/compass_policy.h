@@ -40,6 +40,7 @@ typedef struct {
     int settings_menu; /* the F10 menu: the HUD stays under it as a preview of its settings */
     int dialogue;      /* a character speaks: its subtitles and portrait come first */
     int navigation;    /* the navigation snapshot is valid */
+    int modal_screen;  /* a full-screen screen of the game's own that is not a menu: the journal */
 } cp_scene_t;
 
 /* Compass and Minimap are independent; both default off. */

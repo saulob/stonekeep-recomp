@@ -764,6 +764,36 @@ lifted SK.EXE:
   stream. Frame 1 is usually the small inventory picture and frame 0 the one drawn in the world; four types (SPHERE,
   RVMIRROR, SCROLL, BOULDER) name a frame their file does not have.
 
+## Journal
+
+- Tab and the keys `1` to `6` are one key: `0x422554` stores the page in `[0x623F26]` (`1`..`6` give 0..5, Tab gives 5) and
+  answers 3. Entry 3 of the main dispatch table (`0x420FA2`) is `0x421A61`, which opens the screen with `0x40601E(page)`
+  between `0x46FD83(12)` / `0x42B9C3` and `0x46FD60(12)` / `0x42BA00`.
+- `0x40601E` is a screen of its own with its own loop that presents through `0x4007C0`. It is not a `0x45D0DE` menu, so
+  nothing in the menu session counter tells the port it is open; the override `sk_journal_screen` (run_lift `OVERRIDES`)
+  brackets it for the port.
+- Its files are `bmap.dat`, `imptext.txt`, `inven.txt`, `notes.dat` and `runes.dat` of the save folder. A new game
+  (`0x405719`) deletes `notes.dat`; `0x405B5E` (called at `0x406148`, whatever the page) reads them all and ends in
+  `0x405956` -> `0x40582F`, which opens `notes.dat`, or creates it with one blank 0x400-byte page, and otherwise seeks to
+  -0x400 from the end and reads the last page to know whether it is blank.
+- The fread `0x430AF8` asks "ERROR:  Cannot read from file.  Retry? (Y/N)" through `0x41B000` while it gets less than it
+  asked for; `N` ends the program. On Linux int 21h 42h went 4 GB past the end for a negative offset (`long` has 64 bits
+  there), so every opening but the one that creates the file asked that. This is the black screen of SK-22U4S5, SK-3AHW7H
+  and SK-JHNBLF.
+- The other constant backward seeks are the checksum of a group file copied from the CD (`0x44B617`, -4 from the end, twice).
+- The screen replaces the whole 320x200 picture, so the Enhanced composition refuses it (more than a quarter of the pixels
+  differ: a stale frame) and the Original framebuffer is shown; the HUD is hidden while it is open.
+- `tests/test_journal.py` runs the key handler, the dispatch table and the call sequence on the original SK.EXE under
+  Unicorn, and writes `tests/journal_cases.txt` (`--write-cases`), which `tests/journal_flow_tests.cpp` checks the generated
+  copy of `0x422554` against.
+- `0x41AF20` is `error(format, ...)`, which ends the program with `0x4262F2(1)`, and `0x41B000` is `ask(answer, format, ...)`,
+  which returns the key. Both format with `0x4A84F1`, draw with `0x45EC7A` and wait in `0x43C478`. `0x45EC7A` sets the BIOS text
+  mode 3 (`0x4177E0`), of which `dos32_frame` has no picture, so the player sees black and the game waits for a key. The
+  overrides are `sk_message_error` and `sk_message_prompt` (`exit_text.c`), which also log the text and give it to the title.
+- `0x43C478` returns when the key ring `[0x4E4FC0]`/`[0x4E4FC4]` or `[0x4E4FC8]` has a key (`0x43C458`). Which caller waits can be
+  told from the registers of a report: `ebp=0x400` (the size `0x430AF8` was given) and `ebx` (the answer's address) are
+  `0x41B000`'s; `0x41AF20` leaves the length of its text in `ebx`.
+
 ## Tests
 
 ```powershell

@@ -111,7 +111,7 @@ class CMakeContractTests(unittest.TestCase):
         return [expand(word.strip('"'), variables) for word in words], variables
 
     def test_every_consumer_is_found(self):
-        self.assertEqual(4, len(self.blocks))
+        self.assertEqual(5, len(self.blocks))
 
     def test_each_command_runs_through_the_tool_and_writes_its_declared_output(self):
         with tempfile.TemporaryDirectory(prefix="Sem cmake ") as folder:

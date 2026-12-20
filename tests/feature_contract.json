@@ -906,6 +906,78 @@
    }
   },
   {
+   "id": "journal-screen",
+   "name": "Journal (Tab, keys 1 to 6): the game's own full-screen journal shown as the Original framebuffer with no minimap, compass or waypoint over it, and the Enhanced renderer back when it closes; it opens every time, not only the first (its notes.dat was read past the end on Linux), and its opening, picture and closing, and any message of the game's own, are logged (SK-22U4S5, SK-3AHW7H, SK-JHNBLF)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_opens_and_closes"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_consecutive_openings"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_hud_is_hidden_over_the_journal"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_message_text"
+    },
+    {
+     "suite": "journal_flow",
+     "file": "tests/journal_flow_tests.cpp",
+     "pattern": "TestKeyHandlerMatchesTheOriginal"
+    },
+    {
+     "suite": "dos32_files",
+     "file": "tests/dos32_files_tests.c",
+     "pattern": "test_seeks_backwards"
+    },
+    {
+     "suite": "exit_text",
+     "file": "tests/exit_text_tests.cpp",
+     "pattern": "TestRetryPrompt"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/journal_state.c",
+     "src/runtime/journal_hook.c",
+     "src/runtime/exit_text.c",
+     "src/runtime/guest_format.c",
+     "third_party/pcrecomp/runtime/dos32/dos32.c",
+     "src/runtime/compass_policy.c",
+     "src/runtime/main.cpp",
+     "tools/run_lift.py"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). Direct3D 11 presenter."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/journal_state.c",
+     "src/runtime/journal_hook.c",
+     "src/runtime/exit_text.c",
+     "src/runtime/guest_format.c",
+     "third_party/pcrecomp/runtime/dos32/dos32.c",
+     "src/runtime/compass_policy.c",
+     "src/runtime/main.cpp",
+     "tools/run_lift.py"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). SDL GPU presenter: needs a run on a Linux desktop."
+   }
+  },
+  {
    "id": "keyboard-mouse",
    "name": "Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow",
    "scope": "global",

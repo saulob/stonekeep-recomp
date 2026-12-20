@@ -77,6 +77,7 @@ extern "C" {
 #include "infinite_health.h"
 #include "inventory.h"
 #include "inventory_hook.h"
+#include "journal_state.h"
 #include "item_picture.h"
 #include "host_calls.h"
 #include "midi_out.h"
@@ -714,7 +715,7 @@ void NavigationOnRetrace() {
         items.hovered = -1;
         const nav_snapshot_t& nav = g_nav_source.snap;
         const bool wanted = g_highlight_read.load();
-        if ((nav.valid || wanted) && !sk_inventory_screen_active(nullptr)) {
+        if ((nav.valid || wanted) && !sk_inventory_screen_active(nullptr) && !sk_journal_screen_active(nullptr, nullptr)) {
             const bool cursor = GuestWord(SK_CURSOR_INSTALLED_VA) && GuestWord(SK_CURSOR_ENABLED_VA) && !GuestWord(SK_CURSOR_LOCKED_VA);
             ih_read(&memory, cursor ? GuestWord(SK_CURSOR_X_VA) : -1, cursor ? GuestWord(SK_CURSOR_Y_VA) : -1, &items);
             if (nav.valid) ih_seen_note(&g_items_seen, nav.level, &items);
@@ -751,6 +752,8 @@ void LogCombat(const char* line) { sk::Log().Info(line); }
 void LogNoClip(const char* line) { sk::Log().Info(line); }
 
 void LogInventory(const char* line) { sk::Log().Info(line); }
+
+void LogJournal(const char* line) { sk::Log().Info(line); }
 
 std::string NoClipTotals() {
     const nc_stats_t n = nc_stats();
@@ -1136,6 +1139,60 @@ void GameStart() {
                    ", movies " + (g_present.video_enhance ? "enhanced (8x8 deblock, smoothing, Catmull-Rom)" : "original"));
 }
 
+// The journal is a screen of the game's own, not the dungeon: its parts do not describe it, so the framebuffer is shown as
+// it is, without the HUD, and the Enhanced renderer composes again when the dungeon is back. The log records the changes.
+struct JournalWatch {
+    static constexpr unsigned kBlackLimit = 180;
+    bool open = false, lit = false, resumed = false, blank = false;
+    unsigned frames = 0;
+
+    bool resume_pending() const { return resumed; }
+    void composed_again() { resumed = false; }
+
+    static unsigned LitPixels(int width, int height) {
+        unsigned lit = 0;
+        for (int i = 0; i < width * height; ++i) lit += (g_pixels[i] & 0x00FFFFFFu) != 0;
+        return lit;
+    }
+
+    void no_picture(bool journal, int mode) {
+        if (!journal || blank) return;
+        blank = true;
+        sk::Log().Warn("video: the game left the journal's picture for video mode " + std::to_string(mode) +
+                       ", which has none: the screen stays black until it returns");
+    }
+
+    void update(bool journal, int width, int height, int mode) {
+        if (journal && !open) {
+            open = true;
+            lit = false;
+            blank = false;
+            frames = 0;
+            sk::Log().Info("video: journal on screen: the Original framebuffer " + FormatResolution(width, height) + " (video mode " +
+                           std::to_string(mode) + ") is shown, the Enhanced composition and the HUD wait");
+        } else if (!journal && open) {
+            open = false;
+            resumed = g_present.renderer;
+            sk::Log().Info("video: journal closed after " + std::to_string(frames) + " frames and " + std::to_string(sk_journal_flips()) +
+                           " pictures from the game, back on the dungeon");
+        }
+        if (!open || lit) return;
+        ++frames;
+        const unsigned pixels = LitPixels(width, height);
+        if (pixels) {
+            lit = true;
+            sk::Log().Info("video: journal picture visible after " + std::to_string(frames) + " frames and " +
+                           std::to_string(sk_journal_flips()) + " pictures from the game: " + std::to_string(pixels) + " of " +
+                           std::to_string(width * height) + " pixels are not black");
+        } else if (frames == kBlackLimit) {
+            lit = true;
+            sk::Log().Warn("video: journal framebuffer still black after " + std::to_string(frames) + " frames and " +
+                           std::to_string(sk_journal_flips()) + " pictures from the game (video mode " + std::to_string(mode) + ", " +
+                           FormatResolution(width, height) + ")");
+        }
+    }
+} g_journal_watch;
+
 struct SceneStats {
     unsigned composed = 0, with_overlay = 0, no_parts = 0, stale = 0, other_mode = 0;
     unsigned long long overlay_pixels = 0, stale_pixels = 0;
@@ -1232,6 +1289,10 @@ const present_scene_input* SceneFor(int w, int h, dialogue_picture* dialogue) {
     if (g_detailed_log) LogCursorFallbacks();
     g_effective_width = present_scene_sizes[g_present.render_size].width;
     g_effective_height = present_scene_sizes[g_present.render_size].height;
+    if (g_journal_watch.resume_pending()) {
+        g_journal_watch.composed_again();
+        sk::Log().Info("video: enhanced renderer composing the dungeon again after the journal");
+    }
     if (++g_scene_stats.composed == 1)
         sk::Log().Info(std::string("video: enhanced renderer composing the dungeon at ") +
                        keys::kRenderResolutions[g_present.render_size].key);
@@ -1402,7 +1463,10 @@ int GameFrame(present_frame* frame) {
     const bool menu_open = sk_game_menu_open();
     if (menu_open) {
         if (!menu_hd::read_frame(dos32_frame, g_screen, kMaxWidth, kMaxHeight, &w, &h, rows)) return 0;
-    } else if (!dos32_frame(g_screen, kMaxWidth, kMaxHeight, &w, &h)) return 0;
+    } else if (!dos32_frame(g_screen, kMaxWidth, kMaxHeight, &w, &h)) {
+        g_journal_watch.no_picture(sk_journal_screen_active(nullptr, nullptr) != 0, dos32_video_mode());
+        return 0;
+    }
     const sk_frame_view_t view = sk_frame_view(w, h, dos32_video_mode());
     for (int y = 0; y < view.h; ++y)
         std::memcpy(g_pixels + static_cast<size_t>(y) * view.w, g_screen + static_cast<size_t>(view.y + y) * w + view.x,
@@ -1443,7 +1507,9 @@ int GameFrame(present_frame* frame) {
     if (g_present.renderer && !g_present.gdi && visible_page) PrepareGameMenu(visible_page);
     // SceneFor owns these frame references until its next call. Keep them intact throughout the menu.
     g_dialogue.caption = nullptr;
-    if (!menu) saves.before_menu = SceneFor(w, h, &g_dialogue);
+    const bool journal = sk_journal_screen_active(nullptr, nullptr) != 0;
+    g_journal_watch.update(journal, view.w, view.h, dos32_video_mode());
+    if (!menu) saves.before_menu = journal ? nullptr : SceneFor(w, h, &g_dialogue);
     frame->scene = !menu && g_present.renderer ? saves.before_menu : nullptr;
     if (view.w == 576 && view.h == SK_MOVIE_SRC_H && dos32_video_mode() == SK_MOVIE_MODE) {
         sk_movie_unwiden(g_pixels, view.w, g_video);
@@ -1463,7 +1529,7 @@ void LogMovieInput(const std::string& what) {
     sk::Log().Info("movie: input " + what);
 }
 
-bool SkipBlocked() { return g_menu.open || sk_game_menu_open(); }
+bool SkipBlocked() { return g_menu.open || sk_game_menu_open() || sk_journal_screen_active(nullptr, nullptr); }
 
 std::atomic<bool> g_movie_skip_requested{false};
 std::atomic<int> g_movie_skip_source{SK_SKIP_NONE};
@@ -2211,7 +2277,7 @@ void PadTick(double seconds) {
         return;
     }
     if (SkipButton(g_skip_pad, (buttons & PRESENT_PAD_A) != 0, SK_SKIP_CONTROLLER)) buttons &= ~PRESENT_PAD_A;
-    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open()};
+    sk_pad_input_t in{pad.lx, pad.ly, pad.rx, pad.ry, pad.lt, pad.rt, buttons, sk_game_menu_open() || sk_journal_screen_active(nullptr, nullptr)};
     sk_pad_output_t out;
     sk_pad_update(&g_pad, &g_pad_config, live ? &in : nullptr, seconds, g_view.w, &out);
     g_highlight_pad = ((g_pad.actions >> SK_PAD_ACT_HIGHLIGHT) & 1) != 0;
@@ -2346,6 +2412,7 @@ void GameAction(int action) {
 // the frame counter goes there too.
 const char* GameNote() {
     static char note[96];
+    if (const char* message = sk_message_text()) return message;
     if (g_present.gdi && static_cast<int>(g_gdi_menu_note_until - TickMs()) > 0)
 #ifdef _WIN32
         return "the F10 menu needs Direct3D 11";
@@ -2811,6 +2878,7 @@ bool BuildHud(op_hud_t& hud) {
     cp_scene_t scene{};
     scene.dungeon = !InMovie() && g_view.w == GS_W && g_view.h == GS_H;
     scene.game_menu = sk_game_menu_open();
+    scene.modal_screen = sk_journal_screen_active(nullptr, nullptr);
     scene.settings_menu = g_menu.open;
     scene.dialogue = sk_skip_dialogue_eligible();
     scene.navigation = g_nav_view.valid;
@@ -3562,6 +3630,7 @@ int main(int argc, char** argv) {
     sk::Log().Info(std::string("gameplay: Modern Inventory ") + (g_modern_inventory ? "on" : "off") + ", Item Highlight " +
                    (g_item_highlight ? "on" : "off") + ", highlight key " + keys::kHighlightKeys[g_highlight_key].key);
     sk_inventory_set_log(LogInventory);
+    sk_journal_set_log(LogJournal);
     sk_message_set_log(LogInventory);
     sk_noclip_reset();
     sk_noclip_set_log(LogNoClip, g_detailed_log ? 1 : 0);
