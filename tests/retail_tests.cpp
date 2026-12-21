@@ -835,6 +835,7 @@ void TestUnrelatedFoldersStayUnrelated(const Temp& temp) {
     const sk::Candidate* stuff = Find(found, selection / "stuff");
     const sk::Candidate* demo = Find(found, selection / "demo");
     CHECK(stuff && stuff->state == sk::CandidateState::kNoExecutable && stuff->check.version_id.empty() && stuff->disc.empty());
+    CHECK(stuff && stuff->check.exe_state == sk::ExeState::kNone && stuff->check.unknown_exes.empty() && stuff->check.exe.empty());
     CHECK(demo && demo->state == sk::CandidateState::kDemo && demo->check.version_id.empty());
     CHECK(sk::ReadyCandidates(found).empty());
 }

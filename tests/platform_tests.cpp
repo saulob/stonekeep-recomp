@@ -23,6 +23,7 @@
 #include "runtime/gamepad.h"
 #include "runtime/present/present.h"
 #include "runtime/present/sdl_keys.h"
+#include "support/fixture_folder.h"
 
 namespace {
 
@@ -50,26 +51,9 @@ void SetVariable(const char* name, const std::string& value) {
 #endif
 }
 
-class TempFolder {
+class TempFolder : public isolation::FixtureFolder {
 public:
-    TempFolder() {
-        std::random_device random;
-        root_ = std::filesystem::temp_directory_path() / ("stonekeep-platform-test-" + std::to_string(random()));
-        std::filesystem::create_directories(root_);
-    }
-    ~TempFolder() {
-        std::error_code ec;
-        std::filesystem::path temp = std::filesystem::weakly_canonical(std::filesystem::temp_directory_path(), ec);
-        if (!temp.has_filename()) temp = temp.parent_path();
-        const std::filesystem::path mine = std::filesystem::weakly_canonical(root_, ec);
-        const std::string name = mine.filename().string();
-        if (!ec && mine.parent_path() == temp && name.rfind("stonekeep-platform-test-", 0) == 0)
-            std::filesystem::remove_all(mine, ec);
-    }
-    const std::filesystem::path& path() const { return root_; }
-
-private:
-    std::filesystem::path root_;
+    TempFolder() : FixtureFolder("stonekeep-platform-test", STONEKEEP_SOURCE_DIR) {}
 };
 
 void TestSdlKeysMatchTheWindowsCodes() {

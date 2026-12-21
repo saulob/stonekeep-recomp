@@ -28,7 +28,7 @@ extern "C" {
 typedef struct { uint32_t vbase, size; const uint8_t* bytes; } dos32_module;
 
 typedef struct {
-    const char* root;      /* host folder that is drive C: */
+    const char* root;      /* host folder that is drive C: (UTF-8) */
     const char* cdroot;    /* optional: host folder that is drive D: (a CD, read-only) */
     const char* overlay;   /* optional: a folder laid over root for files opened
                             * read-only (mods); same layout, missing files fall

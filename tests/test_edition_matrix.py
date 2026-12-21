@@ -5,6 +5,7 @@ import io
 import json
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -242,6 +243,49 @@ class ReuseTests(unittest.TestCase):
         self.script.write_text("print('two')\n")
         self.run_checks({"hashes": {}, "results": reuse["results"]})
         self.assertEqual(len(self.runs), 4)
+
+    def test_two_jobs_keep_the_check_order_and_run_timed_checks_alone(self):
+        running, seen, lock = [], {}, threading.Lock()
+        beside = threading.Barrier(2)
+
+        def fake(command, **kwargs):
+            with lock:
+                running.append(command[-1])
+            if command[-1] in ("a", "b"):
+                beside.wait(timeout=10)
+            with lock:
+                seen[command[-1]] = len(running)
+            if command[-1] in ("a", "b"):
+                beside.wait(timeout=10)
+            with lock:
+                running.remove(command[-1])
+            return mock.Mock(returncode=0, stdout="ok\n", stderr="")
+
+        checks = [(name, ["tool", name]) for name in ("a", "speech", "b")]
+        stages = []
+        with mock.patch.object(matrix.subprocess, "run", side_effect=fake):
+            results = matrix.run_checks(checks, self.folder, "gog-en", 30, jobs=2, report=stages.append)
+        self.assertEqual(list(results), ["a", "speech", "b"])
+        self.assertEqual(seen, {"speech": 1, "a": 2, "b": 2})
+        self.assertEqual(len(stages), 3)
+
+    def test_markers_give_the_progress_area_a_plan_and_one_result_per_source(self):
+        work, out = self.folder + "-work", self.folder + "-out.json"
+        originals = os.path.join(self.temp.name, "originals")
+        os.makedirs(originals)
+
+        def fake(_validate, _root, row, *_rest):
+            return {"edition": row[0], "label": row[1], "source": row[2], "ok": True, "manifest": "1"}
+
+        argv = ["edition_matrix.py", "--validate", "unused", "--editions-root", originals, "--work", work, "--out", out,
+                "--only", "STONEKEEP.RUS", "--markers"]
+        text = io.StringIO()
+        with mock.patch.object(matrix, "validate_edition", fake), mock.patch("sys.argv", argv), contextlib.redirect_stdout(text):
+            self.assertEqual(matrix.main(), 0)
+        lines = text.getvalue().splitlines()
+        self.assertIn("@@stonekeep-plan|1", lines)
+        result = next(line for line in lines if line.startswith("@@stonekeep-result|")).split("|")
+        self.assertEqual((len(result), result[2], result[4]), (7, "passed", "STONEKEEP.RUS.WINDOWS7.iso"))
 
     def test_nothing_is_reused_without_a_reuse_table_or_an_identity(self):
         self.run_checks(None)

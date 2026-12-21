@@ -2,12 +2,14 @@ import os
 import re
 import unittest
 
+from source_text import SourceText
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
-        return handle.read()
+        return SourceText(handle.read(), "/".join(map(str, parts)))
 
 
 LAUNCHER = read("src", "launcher", "main.cpp")
@@ -220,7 +222,43 @@ class StorageContractTests(unittest.TestCase):
         self.assertNotIn("SetUnhandledExceptionFilter", RUNTIME)
 
     def test_the_game_files_are_redirected_through_the_virtual_filesystem(self):
-        self.assertIn("dos32_map_path", RUNTIME)
-        self.assertIn("MapGamePath", RUNTIME)
+        vfs = read("src", "core", "save_vfs.cpp")
+        header = read("src", "core", "save_vfs.h")
+        dos32_header = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.h")
+
+        # the runtime hands every path of the DOS layer to the shared mapping and keeps none of the rules itself
+        self.assertIn("dos32_map_path = MapSavePath;", RUNTIME)
+        mapper = RUNTIME[RUNTIME.index('extern "C" const char* MapSavePath('):RUNTIME.index("// For the crash report")]
+        self.assertIn("sk::MapDosPath(g_save_roots, g_slot_save.slot, path, static_cast<sk::PathOp>(op), buf, size, &redirect_log)", mapper)
+        self.assertIn("return mapped.path;", mapper)
+        self.assertNotIn("MapGamePath", RUNTIME)
         self.assertNotIn("UpdateGameConfig(", RUNTIME)
         self.assertIn("UpdateGameConfigFile", RUNTIME)
+        self.assertIn("src/core/save_vfs.cpp", read("CMakeLists.txt"))
+
+        # the cast of the DOS layer's operation is only valid while both enumerations keep their order
+        dos_ops = [name.replace("_", "").lower() for name in re.findall(r"^\s*DOS32_PATH_(\w+)", dos32_header, re.M)]
+        vfs_ops = [name[1:].lower() for name in re.findall(r"\b(k[A-Z]\w*)", re.search(r"enum class PathOp \{([^}]*)\}", header).group(1))]
+        self.assertEqual(dos_ops, vfs_ops, "save_vfs.h PathOp and dos32.h dos32_path_op differ in order")
+
+        # a player's file always gets a path of its own: a folder that cannot be made fails the open instead of using the game folder
+        mapping = vfs[vfs.index("bool MapGamePath("):vfs.index("const char* FitDosPath(")]
+        self.assertIn("StorageFor(roots, relative)", mapping)
+        self.assertIn("*out = PathToUtf8(target);", mapping)
+        self.assertIn("std::filesystem::copy_file(original, target", mapping)
+        self.assertRegex(mapping, r"case PathOp::kCreate:\s*case PathOp::kMkdir:\s*MakeParents\(target, error\);")
+        self.assertNotIn("*out = PathToUtf8(original)", mapping)
+
+        # a path that does not fit the DOS buffer is never cut: reads and searches stay as they are, changes fail
+        fit = vfs[vfs.index("const char* FitDosPath("):vfs.index("DosPath MapDosPath(")]
+        self.assertIn("op == PathOp::kRead || op == PathOp::kFind", fit)
+        self.assertIn("buf[0] = 0;", fit)
+        self.assertIn("std::memcpy(buf, mapped.c_str(), mapped.size() + 1);", fit)
+
+        # the pending save of a slot goes first, then the class of the file, and the result is the redirected path
+        dispatch = vfs[vfs.index("DosPath MapDosPath("):]
+        self.assertIn("MapPendingSave(roots.saves_dir, pending_slot", dispatch)
+        self.assertIn("MapGamePath(roots, path, op, &mapped, &error)", dispatch)
+        self.assertIn("if (!redirected) return {};", dispatch)
+        self.assertIn("FitDosPath(op, mapped, buf, size, &too_long)", dispatch)
+        self.assertIn("return {fitted, true};", dispatch)

@@ -334,7 +334,7 @@ void DescribeDosExecutable(const Bytes& b, Lines* out) {
     std::string line = "      format: DOS MZ, header " + std::to_string(header) + " bytes, declared image " + std::to_string(image) + " bytes";
     if (image > b.size()) line += " (more than the file holds: truncated)";
     out->push_back(line);
-    const uint32_t offset = U32(b, 0x3C);
+    const size_t offset = U32(b, 0x3C);
     if (offset == 0 || offset + 4 > b.size()) {
         out->push_back("      new-format header: none (offset " + Hex(offset) + ")");
         return;

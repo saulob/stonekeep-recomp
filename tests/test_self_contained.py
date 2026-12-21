@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 MANIFEST = json.loads((TOOLS / "test_groups.json").read_text(encoding="utf-8"))
@@ -27,7 +29,7 @@ SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".py", ".ps1", ".sh", ".json")
 
 
 def read(*parts):
-    return ROOT.joinpath(*parts).read_text(encoding="utf-8")
+    return SourceText(ROOT.joinpath(*parts).read_text(encoding="utf-8"), "/".join(map(str, parts)))
 
 
 def sources(folder, suffixes=SOURCE_SUFFIXES):

@@ -134,11 +134,26 @@ runner, CI job, review step or package build starts them.
 .\tools\test.ps1 -EditionsRoot D:\path\to\editions        # imports every edition and runs the research checks on each
 .\tools\test.ps1 -ResearchGame D:\path\to\prepared-game   # the same checks on one prepared game
 .\tools\test.ps1 -SceneCaptures <folder> -AudioBlocks <folder> -EditionsRoot <folder>
+.\tools\test.ps1 -EditionsRoot D:\path\to\editions -EditionsOnly German,French   # only the sources whose id holds a text
 ```
 
 ```bash
 bash tools/test.sh --editions /path/to/editions
 bash tools/test.sh --research-game /path/to/prepared-game
+bash tools/test.sh --editions /path/to/editions --editions-only German
+```
+
+The progress area counts the sources. `-Jobs 2` or more (`--jobs`) runs two checks of one import at once; the checks that
+measure time run alone. A partial run writes `editions_*_partial*.json` and leaves the full results as they were.
+
+On Linux a full matrix read from a Windows drive (`/mnt/...`) takes hours, because every source searched inside the folder
+reads most of it through WSL. It is stopped after 5 h; each import and check keeps its own limit.
+
+From PowerShell, pass the arguments straight to the script. Inside `bash -c "..."` PowerShell expands `$name` before Bash
+sees it:
+
+```powershell
+wsl.exe -d UbuntuBuild --cd /mnt/s/path/to/repository --exec bash tools/test.sh --focus journal --jobs 4
 ```
 
 The checks are the entries of `research` in `tools/test_groups.json`: speech, SOS host, text, updater, waypoints, objectives,
@@ -189,7 +204,7 @@ the Infinite Ally Health checks next to the groups that already cover its settin
   Enhanced composition with a stand-in for the blitter. Both also check walks, retreats, turns, every view, and pictures shown
   many times or skipped.
 
-`save-crash` holds the checks of the crash while saving (issue 4) next to `save_click`, `dos32_files`, `storage`,
+`save-crash` holds the checks of the crash while saving (issue 4) next to `save_click`, `dos32_files`, `save_redirect`, `storage`,
 `save_editor`, `present`, `crash_guard` and `python-contracts`. The focus generates `src/recomp/gen` again by itself when
 `tools/run_lift.py` or the lifter is newer than it (`python tools/test_groups.py lift`, read only on the original `SK.EXE`), then
 builds the test targets, so no separate build is needed. The checks, by what they run:
@@ -213,6 +228,12 @@ builds the test targets, so no separate build is needed. The checks, by what the
   step from every state a save leaves, run again and again; incomplete files; slots, editions and case-different folders.
 - `dos32_files` (`dos32.c` itself, CTest): int 21h on real files with a write or a close of the host that fails, a short write and
   a full disk, each counted.
+  Also every file call in roots named with spaces, Portuguese, German, Cyrillic, Chinese and emoji characters, a name that is not
+  valid UTF-8 (refused on Windows, byte for byte on Linux) and a path past every limit; the host side is checked with the
+  platform's own wide calls.
+- `save_redirect` (CTest, `dos32.c` with the real redirect of the player's files): every operation with a path that fits, at the limit and
+  past it, in a plain and a Unicode folder; changes that do not fit fail and leave the originals alone, reads and searches fall back, and the
+  failure is logged once per report limit. No path of that length is created.
 
 What no check runs: the game's own load of a saved party (`gameinfo.sav`) and the engine around the Save screen. Loading is
 checked through the game's slot reader and the port's own size and header checks; whether a saved game plays on is for the

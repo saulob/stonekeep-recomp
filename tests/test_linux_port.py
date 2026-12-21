@@ -11,11 +11,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
+COMPONENT_ID = "io.github.saulob.stonekeep_recompiled"
+DESKTOP_ENTRY = COMPONENT_ID + ".desktop"
+APPDATA = COMPONENT_ID + ".appdata.xml"
+
+
 def read(*parts):
-    return (ROOT.joinpath(*parts)).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return SourceText((ROOT.joinpath(*parts)).read_bytes().decode("utf-8").replace("\r\n", "\n"), "/".join(map(str, parts)))
 
 
 CMAKE = read("CMakeLists.txt")
@@ -205,7 +212,7 @@ class PortTests(unittest.TestCase):
         self.assertIn("sk::GameRunning()", read("src", "launcher", "main.cpp"))
 
     def test_the_app_id_matches_the_desktop_entry(self):
-        desktop = read("packaging", "linux", "stonekeep-recompiled.desktop")
+        desktop = read("packaging", "linux", DESKTOP_ENTRY)
         self.assertIn("StartupWMClass=stonekeep-recompiled", desktop)
         self.assertIn("Icon=stonekeep-recompiled", desktop)
         for parts in (("src", "launcher", "main.cpp"), ("src", "runtime", "present", "present_sdl.c")):
@@ -285,17 +292,37 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
 
     def test_the_appimage_carries_validated_appstream_metadata(self):
-        metainfo = read("packaging", "linux", "stonekeep-recompiled.metainfo.xml")
-        self.assertIn("<id>stonekeep-recompiled</id>", metainfo)
-        self.assertIn('<launchable type="desktop-id">stonekeep-recompiled.desktop</launchable>', metainfo)
+        metainfo = read("packaging", "linux", APPDATA)
+        self.assertRegex(COMPONENT_ID, r"^[a-z0-9_]+(\.[a-z0-9_]+){2,}$")
+        self.assertIn(f"<id>{COMPONENT_ID}</id>", metainfo)
+        self.assertIn(f'<launchable type="desktop-id">{DESKTOP_ENTRY}</launchable>', metainfo)
+        self.assertNotIn("<supports>", metainfo)
         self.assertIn("<project_license>MIT</project_license>", metainfo)
         self.assertIn('<release version="@VERSION@" date="@DATE@"/>', metainfo)
         self.assertIn("https://github.com/saulob/stonekeep-recomp", metainfo)
         self.assertNotIn("Verified", metainfo)
         linux = read("tools", "package-linux.sh")
-        self.assertIn("metainfo=usr/share/metainfo/$app_id.metainfo.xml", linux)
+        self.assertIn(f"component_id={COMPONENT_ID}\n", linux)
+        self.assertIn("desktop_file=$component_id.desktop", linux)
+        self.assertIn("metainfo=usr/share/metainfo/$component_id.appdata.xml", linux)
         self.assertIn('appstreamcli validate --no-net "$appdir/$metainfo"', linux)
         self.assertIn('"$metainfo" usr/bin/stonekeep', linux)
+
+    def test_appstreamcli_reports_nothing_on_the_packaged_metadata(self):
+        tool = shutil.which("appstreamcli")
+        if not tool:
+            self.skipTest("appstreamcli is not installed")
+        with tempfile.TemporaryDirectory(prefix="sk-appstream-") as folder:
+            applications, metainfo = Path(folder, "usr/share/applications"), Path(folder, "usr/share/metainfo")
+            applications.mkdir(parents=True)
+            metainfo.mkdir(parents=True)
+            shutil.copy(ROOT / "packaging" / "linux" / DESKTOP_ENTRY, applications)
+            filled = read("packaging", "linux", APPDATA).replace("@VERSION@", read("VERSION").strip()).replace("@DATE@", "2026-01-01")
+            (metainfo / APPDATA).write_text(filled, encoding="utf-8")
+            for command in (["validate", "--no-net", str(metainfo / APPDATA)], ["validate-tree", "--no-net", folder]):
+                run = subprocess.run([tool, *command], capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertNotRegex(run.stdout, r"(?m)^\s*[EWI]: ")
 
     def test_both_packages_carry_every_licence_the_notices_name(self):
         self.assertTrue((ROOT / "third_party" / "trg-launcher" / "LICENSE").is_file())

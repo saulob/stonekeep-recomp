@@ -2,12 +2,14 @@ import os
 import re
 import unittest
 
+from source_text import SourceText
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
-        return handle.read()
+        return SourceText(handle.read(), "/".join(map(str, parts)))
 
 
 class Dos32PatchTests(unittest.TestCase):
@@ -65,7 +67,7 @@ class Dos32PatchTests(unittest.TestCase):
             for directory, _, names in os.walk(os.path.join(ROOT, *folder)):
                 for name in names:
                     with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as handle:
-                        self.assertNotIn("DEBUG_SAULO", handle.read(), os.path.join(directory, name))
+                        self.assertNotIn("DEBUG_SAULO", SourceText(handle.read(), os.path.relpath(os.path.join(directory, name), ROOT)))
 
 
 class LiftEntryTests(unittest.TestCase):

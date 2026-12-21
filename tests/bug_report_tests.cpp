@@ -24,6 +24,7 @@
 #include "json_lite.h"
 #include "log_scrubber.h"
 #include "report_history.h"
+#include "support/fixture_folder.h"
 
 namespace fs = std::filesystem;
 using namespace sk;
@@ -55,23 +56,9 @@ void Write(const fs::path& file, const std::string& text) {
     out.write(text.data(), std::streamsize(text.size()));
 }
 
-class TempFolder {
+class TempFolder : public isolation::FixtureFolder {
 public:
-    TempFolder() {
-        root_ = fs::temp_directory_path() / ("stonekeep-bug-report-test-" + std::to_string(std::random_device{}()));
-        fs::create_directories(root_);
-    }
-    ~TempFolder() {
-        std::error_code ec;
-        const fs::path temp = fs::weakly_canonical(fs::temp_directory_path(), ec);
-        const fs::path mine = fs::weakly_canonical(root_, ec);
-        if (!ec && mine.parent_path() == temp && mine.filename().string().rfind("stonekeep-bug-report-test-", 0) == 0)
-            fs::remove_all(mine, ec);
-    }
-    const fs::path& path() const { return root_; }
-
-private:
-    fs::path root_;
+    TempFolder() : FixtureFolder("stonekeep-bug-report-test", STONEKEEP_SOURCE_DIR) {}
 };
 
 std::string Minidump(size_t size) {
@@ -342,6 +329,54 @@ void TestStorageLinesReachTheReport() {
     CHECK(log_text.size() <= kMostLogBytes);
 }
 
+// The privacy filter lengthens short network paths: an edition block clipped to its limit can outgrow the whole log text.
+void TestScrubbedHeadStaysWithinTheLimit() {
+    TempFolder folder;
+    const fs::path file = folder.path() / "launcher_009.log";
+    const std::string stamp = "2026-12-19 13:00:00 [info] ";
+    const std::string sha(64, 'b');
+    std::string line = "  source: \\\\a\\b";
+    for (int i = 1; i < 12; ++i) line += ", \\\\a\\b";
+    std::string block = stamp + "edition diagnostics begin: attempt 1\n" +
+                        stamp + "  summary: candidate=1/1 state=Incompatible exe=SK.EXE exe_size=13 exe_sha256=" + sha + "\n";
+    for (size_t bytes = 0; bytes < kMostEditionBytes + 4096; bytes += line.size() + 1) block += stamp + line + "\n";
+    block += stamp + "edition diagnostics end: attempt 1\n";
+    Write(file, block + stamp + "launcher closed\n");
+
+    // each short path grows to <network-path>, so what the block's limit lets through outgrows the whole log text
+    const sk::EditionAttempt attempt = ReadEditionAttempt(file);
+    CHECK(attempt.attempt == 1 && attempt.block.size() > kMostEditionBytes);
+    CHECK(ScrubText(line, Private()).find("\\\\a\\b") == std::string::npos);
+    CHECK(ScrubText(line, Private()).size() * (kMostEditionBytes / (line.size() + 1)) > kMostLogBytes);
+
+    const auto package = BuildIncidentPackage("An edition the launcher refuses", LogOf(file), Facts(), Private());
+    CHECK(package.has_value());
+    if (!package) return;
+    const std::string log_text = package->Value("log_text");
+    CHECK(log_text.size() <= kMostLogBytes);
+    CHECK(log_text.find("Unknown edition diagnostics of attempt 1") == 0);
+    CHECK(log_text.find("exe_sha256=" + sha) != std::string::npos && package->Value("exe_sha256") == sha);
+    CHECK(log_text.find("<network-path>") != std::string::npos && log_text.find("\\\\a\\b") == std::string::npos);
+    CHECK(package->Value("log_clipped") == "yes");
+}
+
+void TestShortEditionBlockIsNotClipped() {
+    TempFolder folder;
+    const fs::path file = folder.path() / "launcher_010.log";
+    const std::string stamp = "2026-12-19 13:00:00 [info] ";
+    const std::string sha(64, 'c');
+    Write(file, stamp + "edition diagnostics begin: attempt 1\n" +
+                    stamp + "  summary: candidate=1/1 state=Incompatible exe=SK.EXE exe_size=13 exe_sha256=" + sha + "\n" +
+                    stamp + "  source: \\\\a\\b\n" + stamp + "edition diagnostics end: attempt 1\n" + stamp + "launcher closed\n");
+    const auto package = BuildIncidentPackage("An edition the launcher refuses", LogOf(file), Facts(), Private());
+    CHECK(package.has_value());
+    if (!package) return;
+    const std::string log_text = package->Value("log_text");
+    CHECK(log_text.find("Unknown edition diagnostics of attempt 1") == 0 && log_text.find("exe_sha256=" + sha) != std::string::npos);
+    CHECK(log_text.find("<network-path>") != std::string::npos && log_text.find("launcher closed") != std::string::npos);
+    CHECK(package->Value("log_clipped") == "no");
+}
+
 void TestPackageAndRequest() {
     TempFolder folder;
     const fs::path log = folder.path() / "stonekeep_007.log";
@@ -529,6 +564,8 @@ int main() {
     TestLogsAndCrash();
     TestStorageLogSelection();
     TestStorageLinesReachTheReport();
+    TestScrubbedHeadStaysWithinTheLimit();
+    TestShortEditionBlockIsNotClipped();
     TestPackageAndRequest();
     TestClientAgainstStandIn();
     TestOutcomes();

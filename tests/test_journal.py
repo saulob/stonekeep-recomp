@@ -17,13 +17,15 @@ import sys
 import unittest
 
 sys.dont_write_bytecode = True
+from source_text import SourceText
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools", "unicorn"), os.path.join(ROOT, "tools")]
 
 
 def read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as stream:
-        return stream.read()
+        return SourceText(stream.read(), "/".join(map(str, parts)))
 
 
 class HostWiringTests(unittest.TestCase):

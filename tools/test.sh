@@ -2,7 +2,7 @@
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
 # tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
-# focus that names real-data groups (ally-health, save-crash, german-text, npc-animation): they read the original SK.EXE of game/prepared (read only, never started), run
+# focus that names real-data groups (ally-health, save-crash, german-text, npc-animation, journal): they read the original SK.EXE of game/prepared (read only, never started), run
 # only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
 # or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
@@ -11,7 +11,9 @@
 #   bash tools/test.sh --full               every self-contained group, the lanes side by side
 #   bash tools/test.sh --full-sequential    the same groups one after another, for diagnosing a failure
 #   bash tools/test.sh --list               the groups of the selection, without building or running anything
-#   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, edition-diagnostics, save-editor, noclip, updater, platform, renderer,
+#   bash tools/test.sh --focus NAME         importer, navigation, inventory, localization, bug-report, save-editor, noclip, updater, platform,
+#                                           renderer, music, test-infra,
+#                                           journal (the journal of SK-22U4S5 and the DOS file seeks; real data, read only),
 #                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
 #                                           save-crash (the save crash of issue 4; real data, read only),
 #                                           persistence (settings and saves kept between sessions, failed writes, the Bug Report storage lines; synthetic only),
@@ -29,6 +31,8 @@
 #   bash tools/test.sh --editions DIR       real-media validation, only when asked: imports every installation found under DIR
 #                                           (read only) into a temporary folder, validates and hashes it, and runs the real-data
 #                                           checks on each import (tools/edition_matrix.py)
+#   bash tools/test.sh --editions DIR --editions-only TEXT
+#                                           only the sources whose id holds TEXT; repeatable
 #   bash tools/test.sh --research-game DIR  real-data checks, only when asked, once on this prepared edition folder; with
 #                                           --scene-captures DIR and --audio-blocks FILE when given
 #   bash tools/test.sh --jobs N             parallel compile jobs (default: at most 4; STONEKEEP_JOBS sets the default)
@@ -52,6 +56,7 @@ scene_captures=
 audio_blocks=
 scenario=success
 appimage=
+editions_only=()
 list_only=0
 jobs=${STONEKEEP_JOBS:-}
 while (($#)); do
@@ -73,12 +78,13 @@ while (($#)); do
         --appimage) appimage=${2:?--appimage needs a file}; shift ;;
         --scene-parity) mode=scene_parity ;;
         --editions) mode=research; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
+        --editions-only) editions_only+=(--only "${2:?--editions-only needs a text}"); shift ;;
         --research-game) mode=research; research_game=${2:?--research-game needs a prepared edition folder}; shift ;;
         --scene-captures) scene_captures=${2:?--scene-captures needs a folder}; shift ;;
         --audio-blocks) audio_blocks=${2:?--audio-blocks needs a file}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
         --verbose) verbose=1 ;;
-        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -107,6 +113,10 @@ if ((list_only)); then
     exit 0
 fi
 
+# Each source of a full matrix rereads gigabytes of originals; from a Windows drive through WSL that takes hours.
+editions_limit=18000 step_limit=3600
+[[ -z $editions_root ]] || step_limit=$((editions_limit + 1800))
+
 # Run by hand, the script runs itself as one captured step and shows progress and a report; --verbose, CI and a run started by
 # another validation keep the plain output. The updater page is the one mode that is meant to be looked at.
 if [[ -z ${STONEKEEP_VALIDATION_CHILD:-} && -z ${CI:-} && $mode != updater_ui ]]; then
@@ -120,7 +130,7 @@ if [[ -z ${STONEKEEP_VALIDATION_CHILD:-} && -z ${CI:-} && $mode != updater_ui ]]
     trap validation_abort EXIT
     trap 'exit 130' INT TERM HUP
     validation_start 'Tests' "test.sh${original_args[*]:+ ${original_args[*]}}" 1
-    validation_step LINUX 'Tests' 3600 tests.log bash "$root/tools/test.sh" ${child_args[@]+"${child_args[@]}"}
+    validation_step LINUX 'Tests' "$step_limit" tests.log bash "$root/tools/test.sh" ${child_args[@]+"${child_args[@]}"}
     code=0
     validation_finish || code=$?
     exit "$code"
@@ -214,16 +224,20 @@ PY
         [[ -z $research_python ]] || args+=(--research-python "$research_python")
         [[ -z $scene_captures ]] || args+=(--scene-captures "$scene_captures")
         [[ -z $audio_blocks ]] || args+=(--audio-blocks "$audio_blocks")
+        args+=(--jobs "$jobs")
         if [[ -n $editions_root ]]; then
             [[ -d $editions_root ]] || die "--editions is not a folder: $editions_root"
             work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
-            args+=(--editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json")
+            name=editions_linux
+            ((!${#editions_only[@]})) || { args+=("${editions_only[@]}"); name=editions_linux_partial; }
+            args+=(--editions-root "$editions_root" --work "$work" --out "$log_dir/${name}_$index.json")
         else
             [[ -d $research_game ]] || die "--research-game is not a folder: $research_game"
             args+=(--game "$research_game" --out "$log_dir/research_linux_$index.json")
         fi
         rc=0
-        timeout 14400 "$python" -B "$root/tools/edition_matrix.py" "${args[@]}" || rc=$?
+        timeout "$editions_limit" "$python" -B "$root/tools/edition_matrix.py" "${args[@]}" || rc=$?
+        ((rc != 124)) || echo "The real-data validation did not end within $editions_limit s" >&2
         [[ -z ${work:-} ]] || rmdir "$work" 2>/dev/null || true
         ((rc == 0)) || die 'Real-data validation failed'
         finish 'Real-data validation'

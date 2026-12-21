@@ -945,6 +945,21 @@ if(STONEKEEP_BUILD_TESTS)
     file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/dos32_files")
     add_test(NAME dos32_files COMMAND stonekeep_dos32_files_tests "${CMAKE_BINARY_DIR}/dos32_files")
 
+    # The redirect of the player's files (save_vfs MapDosPath) against the real dos32.c, at and beyond the DOS layer's path limit.
+    add_executable(stonekeep_save_redirect_tests tests/save_redirect_tests.cpp tests/support/dos32_host.c)
+    target_include_directories(stonekeep_save_redirect_tests PRIVATE "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_save_redirect_tests PRIVATE stonekeep_core)
+    target_compile_definitions(stonekeep_save_redirect_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_save_redirect_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties(tests/support/dos32_host.c PROPERTIES COMPILE_OPTIONS "-w")
+    if(WIN32)
+        target_link_libraries(stonekeep_save_redirect_tests PRIVATE winmm)
+    else()
+        target_link_libraries(stonekeep_save_redirect_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    add_test(NAME save_redirect COMMAND stonekeep_save_redirect_tests)
+    set_tests_properties(save_redirect PROPERTIES TIMEOUT 120)
+
     add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
                    src/runtime/door_policy.c)
     target_include_directories(stonekeep_door_unlock_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
@@ -987,6 +1002,7 @@ if(STONEKEEP_BUILD_TESTS)
     # Settings and saves kept between separate sessions, and the failures of writing them.
     add_executable(stonekeep_persistence_tests tests/persistence_tests.cpp)
     target_link_libraries(stonekeep_persistence_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_persistence_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_persistence_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME persistence COMMAND stonekeep_persistence_tests)
     set_tests_properties(persistence PROPERTIES TIMEOUT 120)

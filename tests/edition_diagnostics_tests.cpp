@@ -432,11 +432,22 @@ void TestMalformedExecutables(const Temp& temp) {
     foreign[0x3C] = 0x80;
     foreign[0x80] = 'P';
     foreign[0x81] = 'E';
+    std::string wrapping(100, '\0');
+    wrapping[0] = 'M';
+    wrapping[1] = 'Z';
+    wrapping[4] = 1;
+    wrapping[8] = 4;
+    for (int i = 0; i < 4; ++i) wrapping[0x3C + i] = static_cast<char>(0xFF);
+    wrapping[0x3C] = static_cast<char>(0xFD);
+    std::string last_byte = wrapping;
+    last_byte[0x3C] = static_cast<char>(0xFF);
     const std::string big(8u * 1024 * 1024 + 1, 'a');
     const Case cases[] = {
         {"truncated", "MZ" + std::string(10, 'x'), "truncated: 12 bytes"},
         {"beyond", beyond, "new-format header: none (offset 0x1388)"},
         {"cut", cut, "new-format header: LE at 0x40, truncated"},
+        {"wrapping", wrapping, "new-format header: none (offset 0xfffffffd)"},
+        {"last_byte", last_byte, "new-format header: none (offset 0xffffffff)"},
         {"foreign", foreign, "signature \"PE\" at 0x80 (not LE or LX)"},
         {"text", "this is not a program, only some text standing in for SK.EXE" + std::string(20, '.'), "not a DOS MZ executable, first bytes"},
         {"huge", big, "is outside 1 byte to 8 MiB"},

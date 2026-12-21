@@ -2,7 +2,7 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text, npc-animation): they read the original SK.EXE
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text, npc-animation, journal): they read the original SK.EXE
   of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
   default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
@@ -16,7 +16,8 @@
   .\tools\test.ps1 -Focus persistence -Jobs 4 settings and saves kept between sessions, failed writes, the Bug Report storage lines (synthetic only)
   .\tools\test.ps1 -Focus edition-diagnostics -Jobs 4 the diagnostics of an unknown edition (synthetic media only)
   .\tools\test.ps1 -Focus npc-animation -Jobs 4 which way creatures look while they walk, issue 5 (real data, read only)
-  .\tools\test.ps1 -Focus german-text -Jobs 4   the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original
+  .\tools\test.ps1 -Focus journal -Jobs 4       the journal of SK-22U4S5 and the DOS file seeks (real data, read only)
+  .\tools\test.ps1 -Focus german-text -Jobs 4  the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original
                                     German release (real data, read only)
 .PARAMETER Verbose
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
@@ -24,8 +25,8 @@
 .PARAMETER SkipLinux
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
 .PARAMETER Focus
-  A named selection of groups (importer, navigation, localization, bug-report, edition-diagnostics, save-editor, noclip, updater, platform, renderer,
-  ally-health, save-crash, german-text, npc-animation).
+  A named selection of groups (importer, navigation, inventory, localization, persistence, bug-report, edition-diagnostics, save-editor,
+  noclip, updater, platform, renderer, music, test-infra, ally-health, save-crash, german-text, npc-animation, journal).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
@@ -41,6 +42,8 @@
 .PARAMETER EditionsRoot
   Real-media validation, only when asked: imports every installation found under this folder (read only) into a temporary folder,
   validates and hashes it, and runs the real-data checks on each import (tools/edition_matrix.py). Nothing else looks for the folder.
+.PARAMETER EditionsOnly
+  With -EditionsRoot, only the sources whose id holds one of these texts (tools/edition_matrix.py --only).
 .PARAMETER ResearchGame
   Real-data checks, only when asked: runs them once on this prepared edition folder (game\prepared\<edition>), plus -SceneCaptures
   and -AudioBlocks when given.
@@ -67,6 +70,7 @@ param(
     [string]$Scenario = 'success',
     [switch]$SceneParity,
     [string]$EditionsRoot,
+    [string[]]$EditionsOnly,
     [string]$ResearchGame,
     [string]$SceneCaptures,
     [string]$AudioBlocks,
@@ -338,13 +342,18 @@ function Invoke-RealDataValidation {
     if ($researchPython) { $arguments += @('--research-python', $researchPython) }
     if ($SceneCaptures) { $arguments += @('--scene-captures', $SceneCaptures) }
     if ($AudioBlocks) { $arguments += @('--audio-blocks', $AudioBlocks) }
+    $arguments += @('--jobs', "$Jobs")
+    if ($script:SuiteLogDir) { $arguments += '--markers' }
     $work = $null
     New-Item -ItemType Directory -Force $logDir | Out-Null
     if ($EditionsRoot) {
         if (-not (Test-Path -LiteralPath $EditionsRoot -PathType Container)) { Stop-Tool "-EditionsRoot is not a folder: $EditionsRoot" }
         $work = Join-Path ([IO.Path]::GetTempPath()) ('stonekeep-editions-' + [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory -Path $work | Out-Null
-        $arguments += @('--editions-root', $EditionsRoot, '--work', $work, '--out', (Join-Path $logDir 'editions_windows.json'))
+        $only = @($EditionsOnly | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
+        foreach ($text in $only) { $arguments += @('--only', $text) }
+        $name = if ($only.Count) { 'editions_windows_partial.json' } else { 'editions_windows.json' }
+        $arguments += @('--editions-root', $EditionsRoot, '--work', $work, '--out', (Join-Path $logDir $name))
     } else {
         if (-not (Test-Path -LiteralPath $ResearchGame -PathType Container)) { Stop-Tool "-ResearchGame is not a folder: $ResearchGame" }
         $arguments += @('--game', $ResearchGame, '--out', (Join-Path $logDir 'research_windows.json'))

@@ -14,8 +14,9 @@
 
 <img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
 
-> **Version 0.1.2**, for Windows (ZIP) and Linux (AppImage), adds the **Original FM (OPL3)** music: the
-> game's songs synthesized as on a Sound Blaster, from your own copy's instrument banks. Windows is the primary
+> **Version 0.1.2**, for Windows (ZIP) and Linux (AppImage), adds the **Original FM (OPL3)** music (the
+> game's songs synthesized as on a Sound Blaster, from your own copy's instrument banks), a **Modern Inventory**,
+> **Item Highlight** and **Infinite Ally Health**, and makes saves and settings safer. Windows is the primary
 > platform and the port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes
 > its headless tests, but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
 > [release notes](docs/RELEASE_NOTES_v0.1.2.md).

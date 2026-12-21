@@ -37,6 +37,7 @@
 #include "core/sha256.h"
 #include "core/storage_diagnostics.h"
 #include "launcher/settings_store.h"
+#include "support/fixture_folder.h"
 
 namespace fs = std::filesystem;
 
@@ -56,7 +57,15 @@ int g_failures = 0;
 
 constexpr size_t kNameFileBytes = 0x100 + 2 * 0x7E4 + 4;
 constexpr size_t kPartyBytes = 15 + 4 * 0x4CF;
-const char* const kUnicodeRoot = "Stonekeep \xC3\xBCn\xC3\xAF c\xC3\xB3" "digo \xE6\xB5\x8B\xE8\xAF\x95";
+const char* const kRoots[] = {
+    "plain",
+    "with several  spaces",
+    "Jo\xC3\xA3o C\xC3\xB3" "digo a\xC3\xA7\xC3\xA3o",
+    "K\xC3\xB6nig Stra\xC3\x9F" "e \xC3\xBC\xC3\x84",
+    "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82 \xD0\xB8\xD0\xB3\xD1\x80\xD0\xB0",
+    "\xE6\xB5\x8B\xE8\xAF\x95 \xE6\xB8\xB8\xE6\x88\x8F",
+    "Stonekeep \xC3\xBCn\xC3\xAF c\xC3\xB3" "digo \xE6\xB5\x8B\xE8\xAF\x95 \xF0\x9F\x98\x80",
+};
 
 std::string ReadAll(const fs::path& path) {
     std::ifstream in(path, std::ios::binary);
@@ -85,26 +94,9 @@ std::vector<std::pair<std::string, std::string>> Snapshot(const fs::path& root) 
     return out;
 }
 
-// A temporary folder that is removed only when it is where this test made it.
-class TempBase {
+class TempBase : public isolation::FixtureFolder {
 public:
-    TempBase() {
-        std::error_code ec;
-        const fs::path temp = fs::weakly_canonical(fs::temp_directory_path(), ec);
-        path_ = temp / ("stonekeep-persistence-" + std::to_string(std::random_device{}()));
-        fs::create_directories(path_, ec);
-    }
-    ~TempBase() {
-        std::error_code ec;
-        const fs::path temp = fs::weakly_canonical(fs::temp_directory_path(), ec);
-        const fs::path mine = fs::weakly_canonical(path_, ec);
-        if (!ec && mine.parent_path() == temp && mine.filename().string().rfind("stonekeep-persistence-", 0) == 0)
-            fs::remove_all(mine, ec);
-    }
-    const fs::path& path() const { return path_; }
-
-private:
-    fs::path path_;
+    TempBase() : FixtureFolder("stonekeep-persistence", STONEKEEP_SOURCE_DIR) {}
 };
 
 sk::Layout PortableLayout(const fs::path& root) {
@@ -519,10 +511,11 @@ int main(int argc, char** argv) {
 
     TempBase base;
     const fs::path self = fs::absolute(argv[0]);
-    for (const char* name : {"plain", kUnicodeRoot}) {
-        const fs::path root = base.path() / name;
+    int index = 0;
+    for (const char* name : kRoots) {
+        const fs::path root = base.path() / sk::PathFromUtf8(name);
         fs::create_directories(root);
-        const fs::path control = base.path() / (std::string("control-") + (name[0] == 'p' ? "plain" : "unicode"));
+        const fs::path control = base.path() / ("control-" + std::to_string(index++));
         fs::create_directories(control);
         WriteAll(control / "root.txt", sk::PathToUtf8(root));
         const Parent parent{self, control};

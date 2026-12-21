@@ -658,6 +658,12 @@ std::optional<IncidentPackage> BuildIncidentPackage(std::string_view description
     if (!storage.empty()) {
         head = "Storage and settings lines of this session\n" + ScrubText(storage, private_facts) + "--- end of the storage lines ---\n" + head;
     }
+    // The privacy filter can lengthen what was clipped before it (a short network path becomes <network-path>).
+    if (head.size() > kMostLogBytes) {
+        const size_t cut = head.rfind('\n', kMostLogBytes - 1);
+        head.resize(cut == std::string::npos ? 0 : cut + 1);
+        head_clipped = true;
+    }
     const std::string scrubbed = ScrubText(raw, private_facts);
     std::string text = head + LastBytes(scrubbed, kMostLogBytes - head.size());
     if (text.find_first_not_of(" \t\n") == std::string::npos) return std::nullopt;

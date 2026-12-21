@@ -15,6 +15,7 @@ result says which row it was taken from. The JSON written to --out is what tests
 
 Nothing here starts the game. Only folders this script created under --work are ever removed, and only when they hold its marker."""
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import os
@@ -61,6 +62,7 @@ DIRECT_SOURCES = {row[2] for row in EDITIONS if not row[3] and row[2].lower().en
 # Sources that hold the same CD as another row and so must give the same prepared files.
 SAME_FILES = {name: "EnglishGOG/CD --cd-alone" for name in ("ik-skeep.bin", "ik-skeep.cue")}
 CODE_SHA256 = "5517ddeb49c7087d6b2449182020200c58084feb4cae55e31ac8acc6cdbdddd2"  # the 1.2 executable every edition's code is
+TIMED_CHECKS = {"speech", "sos_host", "shared"}  # they measure time, so nothing runs beside them
 
 
 def source_id(tail, options):
@@ -225,7 +227,8 @@ def test_version(command, repo, hashes):
     return digest.hexdigest()
 
 
-def run_checks(checks, installed, edition, timeout, code_exe=None, identity=None, reuse=None, label="", extra_environment=None):
+def run_checks(checks, installed, edition, timeout, code_exe=None, identity=None, reuse=None, label="", extra_environment=None,
+               jobs=1, report=None):
     """Runs each NAME=command against the imported edition; the game folder reaches the tests as the environment they read.
     A check whose test version, edition, prepared-files manifest (`identity`) and code executable were already run in this
     run (`reuse`) is not run again; its result is the earlier one and names the row it came from."""
@@ -241,9 +244,8 @@ def run_checks(checks, installed, edition, timeout, code_exe=None, identity=None
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     hashes = reuse["hashes"] if reuse is not None else {}
     code_sha = sha256_of(code_exe) if code_exe and os.path.isfile(code_exe) else ""
-    results = {}
+    results, pending = {}, []
     for name, command in checks:
-        started = time.time()
         if not os.path.isabs(command[0]) and os.path.isfile(os.path.join(repo, command[0])):
             command = [os.path.join(repo, command[0])] + command[1:]
         key = None
@@ -253,6 +255,11 @@ def run_checks(checks, installed, edition, timeout, code_exe=None, identity=None
                 source, earlier = reuse["results"][key]
                 results[name] = dict(earlier, seconds=0.0, reused_from=source)
                 continue
+        results[name] = None
+        pending.append((name, command, key))
+
+    def check(name, command, key):
+        started = time.time()
         try:
             done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout, env=environment, cwd=repo)
@@ -262,10 +269,23 @@ def run_checks(checks, installed, edition, timeout, code_exe=None, identity=None
         except OSError as error:
             code, text = 127, "%s: %s" % (command[0], error)
         lines = [line for line in text.strip().splitlines() if line.strip()]
-        results[name] = {"ok": code == 0, "seconds": round(time.time() - started, 1), "last": lines[-1][:160] if lines else ""}
+        return name, key, {"ok": code == 0, "seconds": round(time.time() - started, 1), "last": lines[-1][:160] if lines else ""}
+
+    def finish(name, key, item):
+        results[name] = item
         if key:
-            results[name]["test_version"] = key[1][:16]
-            reuse["results"][key] = (label, results[name])
+            item["test_version"] = key[1][:16]
+            reuse["results"][key] = (label, item)
+        if report:
+            done = sum(1 for value in results.values() if value)
+            report("check %d/%d %s %s (%.0f s)" % (done, len(results), name, "ok" if item["ok"] else "FAILED", item["seconds"]))
+
+    alone = [item for item in pending if jobs < 2 or item[0] in TIMED_CHECKS]
+    for item in alone:
+        finish(*check(*item))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(jobs, 1)) as pool:
+        for done in concurrent.futures.as_completed([pool.submit(check, *item) for item in pending if item not in alone]):
+            finish(*done.result())
     return results
 
 
@@ -278,7 +298,8 @@ def parse_import(text):
     return values
 
 
-def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, code_exe=None, reuse=None, environment=None):
+def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, code_exe=None, reuse=None, environment=None,
+                     jobs=1, report=None):
     edition, label, tail, options = row
     parent = os.path.join(work, "%02d-%s-%s" % (index, edition, tail.replace("/", "_")))
     result = {"edition": edition, "label": label, "source": row_id(row), "folder": tail, "ok": False}
@@ -295,6 +316,8 @@ def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, 
         selection = [os.path.join(root, native_tail)] if not options and tail in DIRECT_SOURCES else [root, "--root", native_tail]
         command = [validate, "--source", *selection, "--edition", edition, "--import-to", installed,
                    "--staging", os.path.join(parent, "staging")] + list(options)
+        if report:
+            report("importing")
         code, out, err, seconds = run(command, timeout)
         imported = parse_import(out)
         result.update(import_ok=imported.get("import ok") == "yes", version=imported.get("version", ""),
@@ -313,6 +336,8 @@ def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, 
         if code != 0 or not result["install_ok"] or result["install_id"] != edition:
             result["error"] = "the imported folder does not validate as %s: %s" % (edition, (out + err)[-300:])
             return result
+        if report:
+            report("hashing the imported files")
         code, out, err, seconds = run([validate, "--manifest", installed], max(timeout, 1800))
         last = out.strip().splitlines()[-1] if out.strip() else ""
         if code != 0 or not last.startswith("manifest: "):
@@ -321,7 +346,8 @@ def validate_edition(validate, root, row, work, keep, timeout, checks, index=0, 
         digest, files, size = last[len("manifest: "):].split()
         result.update(manifest=digest, files=int(files.split("=")[1]), bytes=int(size.split("=")[1]), ok=True)
         if checks:
-            result["checks"] = run_checks(checks, installed, edition, timeout, code_exe, digest, reuse, row_id(row), environment)
+            result["checks"] = run_checks(checks, installed, edition, timeout, code_exe, digest, reuse, row_id(row), environment,
+                                          jobs, report)
             result["ok"] = all(item["ok"] for item in result["checks"].values())
         return result
     finally:
@@ -431,6 +457,11 @@ def print_checks(result):
             print("      %s: %s" % (name, detail), flush=True)
 
 
+def marker(kind, *fields):
+    """A line the progress area of tools/test.ps1 reads (tools/_validation.ps1)."""
+    print("@@stonekeep-%s|%s" % (kind, "|".join(" ".join(str(field).split()).replace("|", "/") for field in fields)), flush=True)
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -454,6 +485,8 @@ def main():
     parser.add_argument("--only", action="append", default=[], metavar="TEXT",
                         help="only the sources whose id holds TEXT, with those they are compared with; repeatable")
     parser.add_argument("--keep", action="store_true", help="keep the imported folders under --work")
+    parser.add_argument("--jobs", type=int, default=1, help="checks of one import that run at once (at most 2)")
+    parser.add_argument("--markers", action="store_true", help="also print the progress lines tools/test.ps1 collects")
     parser.add_argument("--compare", nargs=2, metavar=("A.json", "B.json"))
     args = parser.parse_args()
     if args.compare:
@@ -507,6 +540,10 @@ def main():
     for option, path in (("--work", args.work), ("--out", args.out)):
         if inside(path, root) or inside(path + os.sep + "_", root):
             parser.error(option + " must be outside the originals")
+    jobs = max(1, min(args.jobs, 2))
+    if args.markers:
+        marker("plan", len(rows))
+        marker("running", "hashing the originals")
     print("hashing the originals", flush=True)
     before = snapshot(root)
     last, seen = without_hashes(before), {}
@@ -516,10 +553,24 @@ def main():
         code_exe = find_code_exe(root) if checks else None
         if checks:
             print("code executable for the emulated checks: %s" % (code_exe or "none found"), flush=True)
-        for index, row in rows:
-            print("== %s: %s" % (row[0], row[1]), flush=True)
-            result = validate_edition(args.validate, root, row, args.work, args.keep, args.timeout, checks, index, code_exe, reuse, environment)
+        for number, (index, row) in enumerate(rows, 1):
+            position = "%d/%d" % (number, len(rows))
+            print("== [%s] %s: %s" % (position, row[0], row[1]), flush=True)
+
+            def report(stage, position=position, label=row[1]):
+                print("   " + stage, flush=True)
+                if args.markers:
+                    marker("running", "source %s %s: %s" % (position, label, stage))
+
+            started = time.time()
+            result = validate_edition(args.validate, root, row, args.work, args.keep, args.timeout, checks, index, code_exe, reuse,
+                                      environment, jobs, report)
             print_checks(result)
+            if args.markers:
+                failed = [name for name, item in result.get("checks", {}).items() if not item["ok"]]
+                detail = "" if result["ok"] else result.get("error") or "checks " + ", ".join(failed)
+                marker("result", args.platform, "passed" if result["ok"] else "failed", "%.1f" % (time.time() - started),
+                       row_id(row), "", detail[:200])
             results.append(result)
             now = snapshot(root, hashed=False)
             for change in changes(last, now):
@@ -527,6 +578,8 @@ def main():
                 print("   WARNING: original %s: %s" % (change["change"], os.path.join(root, change["path"])), flush=True)
             last = now
     finally:
+        if args.markers:
+            marker("running", "hashing the originals again")
         print("hashing the originals again", flush=True)
         modified = changes(before, snapshot(root))
         for change in modified:

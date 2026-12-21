@@ -34,8 +34,10 @@ die() { echo "ERROR: $*" >&2; exit 1; }
 
 max_glibc=2.31
 app_id=stonekeep-recompiled
-desktop_file=$app_id.desktop
-metainfo=usr/share/metainfo/$app_id.metainfo.xml
+component_id=io.github.saulob.stonekeep_recompiled
+desktop_file=$component_id.desktop
+# appimagetool and AppImage catalogs look for <desktop file name>.appdata.xml.
+metainfo=usr/share/metainfo/$component_id.appdata.xml
 appimagetool_version=1.9.1
 appimagetool_sha256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
 
@@ -216,13 +218,10 @@ ln -s $app_id.png "$appdir/.DirIcon"
 desktop-file-validate "$appdir/$desktop_file" 2>/dev/null || true
 release_date=${STONEKEEP_RELEASE_DATE:-$(date -u +%Y-%m-%d)}
 [[ $release_date =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "STONEKEEP_RELEASE_DATE is not YYYY-MM-DD: $release_date"
-sed "s/@VERSION@/$version/g; s/@DATE@/$release_date/g" packaging/linux/$app_id.metainfo.xml > "$appdir/$metainfo"
+sed "s/@VERSION@/$version/g; s/@DATE@/$release_date/g" packaging/linux/$component_id.appdata.xml > "$appdir/$metainfo"
 chmod 644 "$appdir/$metainfo"
 grep -qF "<release version=\"$version\" date=\"$release_date\"/>" "$appdir/$metainfo" || die 'the metainfo has no release entry'
-# The id is the desktop entry's (also the window class and the data folder), not reverse-DNS: only errors fail.
-appstream_report=$(appstreamcli validate --no-net "$appdir/$metainfo" 2>&1 || true)
-printf '%s\n' "$appstream_report"
-grep -q '^E:' <<<"$appstream_report" && die "$metainfo does not validate"
+appstreamcli validate --no-net "$appdir/$metainfo" || die "$metainfo does not validate"
 sed "s/@VERSION@/$version/" packaging/README-linux.txt > "$appdir/usr/share/doc/StonekeepRecompiled/README.txt"
 
 licenses=$appdir/usr/share/licenses/StonekeepRecompiled

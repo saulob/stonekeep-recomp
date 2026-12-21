@@ -409,6 +409,7 @@ InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
     }
     std::vector<std::string> seen;
     std::string known_elsewhere;
+    bool exe_on_disk = roots.cd_only;
     for (const auto& version : KnownVersions()) {
         for (const KeyFile& known : version.executables) {
             const std::string& path = known.relative_path;
@@ -416,6 +417,7 @@ InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
             seen.push_back(Lower(path));
             const SourceFile exe = sources.Find(path);
             if (!exe.found) continue;
+            exe_on_disk = exe_on_disk || exe.OnDisk();
             const std::string hash = sources.Hash(path);
             if (IsKnownExecutable(exe.size, hash)) {
                 if (known_elsewhere.empty()) known_elsewhere = path;
@@ -423,6 +425,11 @@ InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
             }
             check.unknown_exes.push_back({path, exe.size, hash});
         }
+    }
+    // An executable only an image or an archive supplies says nothing about a folder with none of its own.
+    if (!exe_on_disk) {
+        check.unknown_exes.clear();
+        known_elsewhere.clear();
     }
     if (!check.unknown_exes.empty()) {
         const KeyFile& first = check.unknown_exes.front();

@@ -65,6 +65,77 @@
 #include <string.h>
 #include <time.h>
 
+/* A host path is UTF-8 (the game folder, the player's folders), and the guest's own names are ASCII. The Windows CRT's
+ * narrow calls would read the host path in the ANSI code page, so they are replaced by the wide ones with a checked
+ * conversion; a path that is not valid UTF-8 or does not fit fails with errno set, like any other failed call. */
+struct host_find { unsigned attrib; time_t time_write; unsigned long size; char name[260]; };
+#ifdef _WIN32
+enum { HOST_WIDE_MAX = 1024 };
+
+static int host_wide(const char* utf8, wchar_t* out) {
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, utf8, -1, out, HOST_WIDE_MAX)) return 1;
+    errno = GetLastError() == ERROR_INSUFFICIENT_BUFFER ? ENAMETOOLONG : EINVAL;
+    return 0;
+}
+static int host_open(const char* path, int flags, int mode) {
+    wchar_t w[HOST_WIDE_MAX];
+    return host_wide(path, w) ? _wopen(w, flags, mode) : -1;
+}
+static int host_unlink(const char* path) {
+    wchar_t w[HOST_WIDE_MAX];
+    return host_wide(path, w) ? _wunlink(w) : -1;
+}
+static int host_mkdir(const char* path) {
+    wchar_t w[HOST_WIDE_MAX];
+    return host_wide(path, w) ? _wmkdir(w) : -1;
+}
+static int host_rename(const char* from, const char* to) {
+    wchar_t wf[HOST_WIDE_MAX], wt[HOST_WIDE_MAX];
+    return host_wide(from, wf) && host_wide(to, wt) ? _wrename(wf, wt) : -1;
+}
+static FILE* host_fopen(const char* path, const char* mode) {
+    wchar_t w[HOST_WIDE_MAX], m[8];
+    size_t i = 0;
+    for (; mode[i] && i + 1 < sizeof m / sizeof m[0]; i++) m[i] = (unsigned char)mode[i];
+    m[i] = 0;
+    return host_wide(path, w) ? _wfopen(w, m) : NULL;
+}
+static int host_remove(const char* path) {
+    wchar_t w[HOST_WIDE_MAX];
+    return host_wide(path, w) ? _wremove(w) : -1;
+}
+static int host_exists(const char* path, int* is_dir) {
+    wchar_t w[HOST_WIDE_MAX];
+    DWORD attributes;
+    if (!host_wide(path, w) || (attributes = GetFileAttributesW(w)) == INVALID_FILE_ATTRIBUTES) return 0;
+    *is_dir = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    return 1;
+}
+static int host_found(const struct _wfinddata_t* found, struct host_find* fd) {
+    if (!WideCharToMultiByte(CP_UTF8, 0, found->name, -1, fd->name, sizeof fd->name, NULL, NULL)) return 0;
+    fd->attrib = found->attrib;
+    fd->time_write = (time_t)found->time_write;
+    fd->size = found->size;
+    return 1;
+}
+static int host_findnext(intptr_t h, struct host_find* fd) {
+    struct _wfinddata_t found;
+    while (_wfindnext(h, &found) == 0)
+        if (host_found(&found, fd)) return 0;
+    return -1;
+}
+static intptr_t host_findfirst(const char* path, struct host_find* fd) {
+    wchar_t w[HOST_WIDE_MAX];
+    struct _wfinddata_t found;
+    intptr_t h;
+    if (!host_wide(path, w) || (h = _wfindfirst(w, &found)) == -1) return -1;
+    if (host_found(&found, fd) || host_findnext(h, fd) == 0) return h;
+    _findclose(h);
+    return -1;
+}
+#define host_findclose _findclose
+#endif
+
 #ifndef _WIN32
 /* Linux (any POSIX host with gcc or clang): the few Win32 and MSVC CRT names
  * this file uses, so the host itself reads the same on both. */
@@ -98,10 +169,15 @@ typedef int LONG;
 #define _open open
 #define _read read
 #define _write write
-#define _mkdir(p) mkdir((p), 0777)
 #define _close close
 #define _lseek lseek
 #define _unlink unlink
+#define host_open(p, f, m) open((p), (f), (m))
+#define host_unlink(p) unlink(p)
+#define host_mkdir(p) mkdir((p), 0777)
+#define host_rename(a, b) rename((a), (b))
+#define host_fopen(p, m) fopen((p), (m))
+#define host_remove(p) remove(p)
 #define _chsize ftruncate
 #define _O_RDONLY O_RDONLY
 #define _O_WRONLY O_WRONLY
@@ -113,7 +189,6 @@ typedef int LONG;
 #define _S_IREAD 0444
 #define _S_IWRITE 0222
 #define _A_SUBDIR 0x10
-typedef long _fsize_t;
 
 /* DOS names have no case and Linux's do: each part of the path as it is
  * spelt on disk, where one is there. A part that is not (a file about to be
@@ -141,10 +216,15 @@ static void fix_case(char* path) {
 /* int 21h 4Eh/4Fh: one search at a time, as the MSVC CRT's _findfirst is
  * used here. Case-blind; "*.*" is everything, as DOS has it.
  * ponytail: fnmatch, not DOS's 8.3 rules ("A*.*" misses a name with no dot). */
-struct _finddata_t { unsigned attrib; time_t time_write; long size; char name[260]; };
+static int host_exists(const char* path, int* is_dir) {
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    *is_dir = S_ISDIR(st.st_mode) != 0;
+    return 1;
+}
 static DIR* find_dir;
 static char find_path[600], find_pat[64];
-static int _findnext(intptr_t h, struct _finddata_t* fd) {
+static int host_findnext(intptr_t h, struct host_find* fd) {
     (void)h;
     for (struct dirent* e; find_dir && (e = readdir(find_dir)) != NULL; ) {
         if (fnmatch(find_pat, e->d_name, FNM_CASEFOLD) != 0) continue;
@@ -160,14 +240,16 @@ static int _findnext(intptr_t h, struct _finddata_t* fd) {
     }
     return -1;
 }
-static int _findclose(intptr_t h) { (void)h; if (find_dir) closedir(find_dir); find_dir = NULL; return 0; }
-static intptr_t _findfirst(const char* path, struct _finddata_t* fd) {
-    _findclose(0);
+static int host_findclose(intptr_t h) { (void)h; if (find_dir) closedir(find_dir); find_dir = NULL; return 0; }
+static intptr_t host_findfirst(const char* path, struct host_find* fd) {
+    host_findclose(0);
     const char* s = strrchr(path, '/');
     snprintf(find_pat, sizeof find_pat, "%s", strcmp(s + 1, "*.*") ? s + 1 : "*");
     snprintf(find_path, sizeof find_path, "%.*s", (int)(s - path), path);
     find_dir = opendir(find_path);
-    return _findnext(0, fd) == 0 ? 1 : -1;
+    if (host_findnext(0, fd) == 0) return 1;
+    host_findclose(0);
+    return -1;
 }
 #endif
 
@@ -967,9 +1049,9 @@ static const char* mapped(const char* path, dos32_path_op op, char* buf, size_t 
 }
 
 static int copy_file(const char* from, const char* to) {
-    int in = _open(from, _O_RDONLY | _O_BINARY);
+    int in = host_open(from, _O_RDONLY | _O_BINARY, 0);
     if (in < 0) return -1;
-    int out = _open(to, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
+    int out = host_open(to, _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE);
     if (out < 0) { _close(in); return -1; }
     char block[8192];
     int got, rc = 0;
@@ -978,7 +1060,7 @@ static int copy_file(const char* from, const char* to) {
     if (got < 0) rc = -1;
     _close(in);
     if (_close(out)) rc = -1;
-    if (rc) _unlink(to);
+    if (rc) host_unlink(to);
     return rc;
 }
 
@@ -1125,7 +1207,7 @@ static void int21(regs_t* r) {
     case 0x39: guest_str(dsdx(r), name, sizeof name);
         if (path_on_cd(name)) { FAIL(r, 5); break; }
         host_path(name, path, sizeof path);
-        { char mb[600]; if (_mkdir(mapped(path, DOS32_PATH_MKDIR, mb, sizeof mb))) FAIL(r, 3); else OK(r); }
+        { char mb[600]; if (host_mkdir(mapped(path, DOS32_PATH_MKDIR, mb, sizeof mb))) FAIL(r, 3); else OK(r); }
         break;
     case 0x3B: guest_str(dsdx(r), name, sizeof name);
         if (name[0] && name[1] == ':') memmove(name, name + 2, strlen(name + 2) + 1);
@@ -1160,10 +1242,10 @@ static void int21(regs_t* r) {
 #ifndef _WIN32
             fix_case(opath);
 #endif
-            fd = _open(opath, fl | _O_BINARY);
+            fd = host_open(opath, fl | _O_BINARY, 0);
             if (fd >= 0) LOG("dos32: open %s (overlay) -> %d\n", opath, fd);
         }
-        if (fd < 0) fd = _open(use, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
+        if (fd < 0) fd = host_open(use, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
         LOG("dos32: open %s -> %d\n", use, fd);
         if (fd < 0) { const int why = errno; if (fl != _O_RDONLY) file_errors++; FAIL(r, why == ENOENT ? 2 : 5); break; }
         int h = alloc_handle(fd);
@@ -1200,7 +1282,7 @@ static void int21(regs_t* r) {
     case 0x41: guest_str(dsdx(r), name, sizeof name);
         if (path_on_cd(name)) { FAIL(r, 5); break; }
         host_path(name, path, sizeof path);
-        { char mb[600]; if (_unlink(mapped(path, DOS32_PATH_DELETE, mb, sizeof mb))) FAIL(r, 2); else OK(r); }
+        { char mb[600]; if (host_unlink(mapped(path, DOS32_PATH_DELETE, mb, sizeof mb))) FAIL(r, 2); else OK(r); }
         break;
     case 0x42: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
@@ -1220,9 +1302,9 @@ static void int21(regs_t* r) {
         if (pos < 0) { FAIL(r, 25); break; }
         SET16(r->eax, pos & 0xFFFF); SET16(r->edx, (uint32_t)pos >> 16); OK(r); break; }
     case 0x43: guest_str(dsdx(r), name, sizeof name); host_path(name, path, sizeof path);
-        if (AL(r) == 0) { struct stat st; char mb[600];
-            if (stat(mapped(path, DOS32_PATH_READ, mb, sizeof mb), &st) != 0) { FAIL(r, 2); break; }
-            SET16(r->ecx, (st.st_mode & S_IFDIR) ? 0x10 : 0x20); }
+        if (AL(r) == 0) { int is_dir; char mb[600];
+            if (!host_exists(mapped(path, DOS32_PATH_READ, mb, sizeof mb), &is_dir)) { FAIL(r, 2); break; }
+            SET16(r->ecx, is_dir ? 0x10 : 0x20); }
         else if (path_on_cd(name)) { FAIL(r, 5); break; }
         OK(r); break;
     case 0x44:
@@ -1264,12 +1346,12 @@ static void int21(regs_t* r) {
         static char vpattern[64];   /* the search's file pattern and where its virtual files continue */
         static unsigned vindex;
         static int vsearch;
-        struct _finddata_t fd;
+        struct host_find fd;
         int rc;
         if (AH(r) == 0x4E) {
             char mb[600];
             guest_str(dsdx(r), name, sizeof name); host_path(name, path, sizeof path);
-            if (fhandle != -1) _findclose(fhandle);
+            if (fhandle != -1) host_findclose(fhandle);
             fattr = CX(r);
             const char* found_path = mapped(path, DOS32_PATH_FIND, mb, sizeof mb);
             const char* slash = strrchr(found_path, '\\');
@@ -1280,11 +1362,12 @@ static void int21(regs_t* r) {
             memcpy(fdir, found_path, dir_len); fdir[dir_len] = 0;
             snprintf(vpattern, sizeof vpattern, "%s", found_path + dir_len);
             vindex = 0; vsearch = dos32_virtual && dos32_virtual->list;
-            fhandle = _findfirst(found_path, &fd);
+            fhandle = host_findfirst(found_path, &fd);
             rc = fhandle == -1 ? -1 : 0;
-        } else rc = fhandle == -1 ? -1 : _findnext(fhandle, &fd);
+        } else rc = fhandle == -1 ? -1 : host_findnext(fhandle, &fd);
         while (rc == 0 && (((fd.attrib & _A_SUBDIR) && !(fattr & 0x10)) || !strcmp(fd.name, ".")))
-            rc = _findnext(fhandle, &fd);
+            rc = host_findnext(fhandle, &fd);
+        if (rc && fhandle != -1) { host_findclose(fhandle); fhandle = -1; }   /* an open search keeps its folder from being removed */
         if (rc && vsearch) {   /* the files the host adds to the directory, after the ones on disk */
             char vname[16];
             uint64_t vsz;
@@ -1293,12 +1376,12 @@ static void int21(regs_t* r) {
                 FILE* on_disk;
                 if (!virtual_pattern_matches(vpattern, vname) || strlen(fdir) + strlen(vname) >= sizeof probe) continue;
                 strcpy(probe, fdir); strcat(probe, vname);
-                on_disk = fopen(probe, "rb");
+                on_disk = host_fopen(probe, "rb");
                 if (on_disk) { fclose(on_disk); continue; }
                 memset(&fd, 0, sizeof fd);
                 snprintf(fd.name, sizeof fd.name, "%s", vname);
                 fd.time_write = time(NULL);
-                fd.size = (_fsize_t)vsz;
+                fd.size = (unsigned long)vsz;
                 rc = 0;
                 break;
             }
@@ -1312,7 +1395,7 @@ static void int21(regs_t* r) {
           char full[600];
           if (dos32_virtual && dos32_virtual->size && !(fd.attrib & _A_SUBDIR) && strlen(fdir) + strlen(fd.name) < sizeof full) {
               strcpy(full, fdir); strcat(full, fd.name);
-              if (dos32_virtual->size(full, &vsz) && vsz <= 0x7FFFFFFF) fd.size = (_fsize_t)vsz;
+              if (dos32_virtual->size(full, &vsz) && vsz <= 0x7FFFFFFF) fd.size = (unsigned long)vsz;
           } }
         R32(dta + 0x1A) = (uint32_t)fd.size;
         { size_t i = 0; for (; fd.name[i] && i < 12; i++) R8(dta + 0x1E + i) = (uint8_t)toupper((uint8_t)fd.name[i]);
@@ -1327,7 +1410,7 @@ static void int21(regs_t* r) {
           const char* from = mapped(path, DOS32_PATH_RENAME_FROM, mb, sizeof mb);
           const char* to = mapped(p2, DOS32_PATH_CREATE, mb2, sizeof mb2);
           /* a host may keep the two on different volumes, where rename fails: copy, then remove */
-          if (rename(from, to) && (copy_file(from, to) || _unlink(from))) { file_errors++; FAIL(r, 5); } else OK(r); }
+          if (host_rename(from, to) && (copy_file(from, to) || host_unlink(from))) { file_errors++; FAIL(r, 5); } else OK(r); }
         break; }
     case 0x57: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
@@ -2039,7 +2122,7 @@ static int pages_in(FILE* f, uint8_t* p, uint32_t bytes) {
 }
 
 int dos32_state_save(const char* path, uint32_t where) {
-    FILE* f = fopen(path, "wb");
+    FILE* f = host_fopen(path, "wb");
     if (!f) return -1;
     uint32_t head[5] = { 0x53323344u /* "D32S" */, 1, state_size, where, STACK_DEPTH() };
     int ok = fwrite(head, sizeof head, 1, f) == 1;
@@ -2049,12 +2132,12 @@ int dos32_state_save(const char* path, uint32_t where) {
     ok = ok && pages_out(f, M, HEAP_HI) && pages_out(f, LIN(LFB_VA), VRAM_SIZE) && pages_out(f, vram, VRAM_SIZE);
     LeaveCriticalSection(&video_lock);
     if (fclose(f) != 0) ok = 0;
-    if (!ok) remove(path);
+    if (!ok) host_remove(path);
     return ok ? 0 : -1;
 }
 
 int dos32_state_load(const char* path, uint32_t where) {
-    FILE* f = fopen(path, "rb");
+    FILE* f = host_fopen(path, "rb");
     if (!f) return -1;
     uint32_t head[5], esp_now = g_esp, esp_then, depth = STACK_DEPTH();
     if (fread(head, sizeof head, 1, f) != 1 || head[0] != 0x53323344u || head[1] != 1 || head[2] != state_size) {

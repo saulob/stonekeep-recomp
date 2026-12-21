@@ -5,12 +5,14 @@ import subprocess
 import tempfile
 import unittest
 
+from source_text import SourceText
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def script():
     with open(os.path.join(ROOT, "tools", "build.ps1"), encoding="utf-8") as handle:
-        return handle.read()
+        return SourceText(handle.read(), "tools/build.ps1")
 
 
 class BuildScriptTests(unittest.TestCase):
@@ -44,7 +46,7 @@ class BuildScriptTests(unittest.TestCase):
         self.assertNotIn("Set-Location", script())
         self.assertNotIn("Get-Location", script())
         with open(os.path.join(ROOT, "tools", "_common.ps1"), encoding="utf-8") as handle:
-            self.assertIn("$PSScriptRoot", handle.read())
+            self.assertIn("$PSScriptRoot", SourceText(handle.read(), "tools/_common.ps1"))
 
     def test_clean_is_limited_to_the_selected_build_directory(self):
         text = script()

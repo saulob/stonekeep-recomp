@@ -43,6 +43,7 @@
 #include "trg/platform.h"
 #include "save_fixture.h"
 #include "support/test_isolation.h"
+#include "support/fixture_folder.h"
 
 namespace {
 
@@ -62,27 +63,9 @@ std::string ReadSource(const char* path) {
     return text.str();
 }
 
-// A folder of its own under the system's temporary directory; removed only when it is still that folder.
-class TempFolder {
+class TempFolder : public isolation::FixtureFolder {
 public:
-    TempFolder() {
-        std::random_device random;
-        root_ = std::filesystem::temp_directory_path() / ("stonekeep-launcher-test-" + std::to_string(random()));
-        std::filesystem::create_directories(root_);
-    }
-    ~TempFolder() {
-        std::error_code ec;
-        std::filesystem::path temp = std::filesystem::weakly_canonical(std::filesystem::temp_directory_path(), ec);
-        if (!temp.has_filename()) temp = temp.parent_path();
-        const std::filesystem::path mine = std::filesystem::weakly_canonical(root_, ec);
-        const std::string name = mine.filename().string();
-        if (!ec && mine.parent_path() == temp && name.rfind("stonekeep-launcher-test-", 0) == 0)
-            std::filesystem::remove_all(mine, ec);
-    }
-    const std::filesystem::path& path() const { return root_; }
-
-private:
-    std::filesystem::path root_;
+    TempFolder() : FixtureFolder("stonekeep-launcher-test", STONEKEEP_SOURCE_DIR) {}
 };
 
 void TestWindowScaleAt100150And225() {

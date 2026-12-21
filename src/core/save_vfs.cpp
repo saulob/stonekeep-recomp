@@ -1,9 +1,12 @@
 #include "core/save_vfs.h"
 
 #include <cctype>
+#include <cstring>
 #include <system_error>
 
 #include "core/paths.h"
+#include "core/save_guard.h"
+#include "core/storage_diagnostics.h"
 
 namespace sk {
 namespace {
@@ -148,6 +151,32 @@ bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op
     }
     *out = PathToUtf8(target);
     return true;
+}
+
+const char* FitDosPath(PathOp op, const std::string& mapped, char* buf, size_t size, bool* too_long) {
+    const bool fits = mapped.size() < size;
+    if (too_long) *too_long = !fits;
+    if (!fits && (op == PathOp::kRead || op == PathOp::kFind)) return nullptr;
+    if (!fits) {
+        buf[0] = 0;
+        return buf;
+    }
+    std::memcpy(buf, mapped.c_str(), mapped.size() + 1);
+    return buf;
+}
+
+DosPath MapDosPath(const SaveRoots& roots, int pending_slot, const char* path, PathOp op, char* buf, size_t size, RedirectLog* log) {
+    std::string mapped, error;
+    const bool redirected =
+        (pending_slot >= 0 && MapPendingSave(roots.saves_dir, pending_slot, RelativeToGame(roots.game, path), &mapped)) ||
+        MapGamePath(roots, path, op, &mapped, &error);
+    if (!error.empty() && log->failures.fetch_add(1) < RedirectLog::kMostReports) ReportStorageFailure("the player's files", error);
+    if (!redirected) return {};
+    bool too_long = false;
+    const char* fitted = FitDosPath(op, mapped, buf, size, &too_long);
+    if (too_long && log->too_long.fetch_add(1) < RedirectLog::kMostReports)
+        ReportStorageFailure("the player's files", "path longer than the DOS layer accepts: " + mapped);
+    return {fitted, true};
 }
 
 }

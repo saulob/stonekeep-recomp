@@ -3217,25 +3217,16 @@ void NoteSlotRead(const std::string& relative, bool from_saves) {
 
 // What dos32 uses for the game's paths: the player's files are kept outside the game folder (save_vfs.h).
 extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf, size_t size) {
-    std::string mapped, error;
+    static sk::RedirectLog redirect_log;
     static std::atomic<int> unclassified{0};
     if (op == DOS32_PATH_READ) NoteMovieOpen(path);
-    const bool redirected =
-        (g_slot_save.slot >= 0 && sk::MapPendingSave(g_save_roots.saves_dir, g_slot_save.slot, sk::RelativeToGame(g_save_roots.game, path), &mapped)) ||
-        sk::MapGamePath(g_save_roots, path, static_cast<sk::PathOp>(op), &mapped, &error);
-    if (op == DOS32_PATH_READ) NoteSlotRead(sk::RelativeToGame(g_save_roots.game, path), redirected);
-    static std::atomic<int> redirect_failures{0};
-    if (!error.empty() && redirect_failures.fetch_add(1) < 8) sk::ReportStorageFailure("the player's files", error);
-    if (!redirected) {
-        if (op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
-            const std::string relative = sk::RelativeToGame(g_save_roots.game, path);
-            if (!relative.empty() && ++unclassified <= 16) sk::Log().Warn("files: the game writes " + relative + " in its own folder");
-        }
-        return nullptr;
+    const sk::DosPath mapped = sk::MapDosPath(g_save_roots, g_slot_save.slot, path, static_cast<sk::PathOp>(op), buf, size, &redirect_log);
+    if (op == DOS32_PATH_READ) NoteSlotRead(sk::RelativeToGame(g_save_roots.game, path), mapped.redirected);
+    if (!mapped.redirected && op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
+        const std::string relative = sk::RelativeToGame(g_save_roots.game, path);
+        if (!relative.empty() && ++unclassified <= 16) sk::Log().Warn("files: the game writes " + relative + " in its own folder");
     }
-    if (mapped.size() >= size) return nullptr;
-    std::memcpy(buf, mapped.c_str(), mapped.size() + 1);
-    return buf;
+    return mapped.path;
 }
 
 // For the crash report: the effective paths, the settings that matter, the guest's registers and routine and the last combat.
