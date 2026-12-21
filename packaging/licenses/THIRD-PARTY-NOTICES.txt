@@ -9,6 +9,25 @@ FluidSynth 2.6.3 - GNU LGPL 2.1 or later (FluidSynth-LGPL-2.1.txt)
   readline, libsndfile or PortAudio. The DLL can be replaced with a build of the same source and options.
   Copyright (C) the FluidSynth developers; their names are in the AUTHORS file of that source tree.
 
+Nuked-OPL3 1.8 - GNU LGPL 2.1 or later (NukedOPL3-LGPL-2.1.txt)
+  The OPL3 chip emulator of the Original FM (OPL3) music. Linked dynamically as libnukedopl3.dll, built from the unmodified
+  source at https://github.com/nukeykt/Nuked-OPL3 commit 267ec689abd2792469698a85bec1ebb4d57254ce. The DLL can be
+  replaced with a build of the same source. Copyright (C) 2013-2020 Nuke.YKT.
+  The FM instrument banks are the player's own MELODIC.BNK and DRUM.BNK, read from their installation; none ship.
+
+libADLMIDI tables - MIT
+  The HMI SOS frequency, pitch bend and volume tables of src/models/model_hmi_sos.c, linked statically.
+  Copyright (c) 2025-2026 Vitaly Novichkov. https://github.com/Wohlstand/libADLMIDI
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+  documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+  rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+  persons to whom the Software is furnished to do so, subject to the following conditions: the above copyright notice and
+  this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS
+  PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 GeneralUser GS 2.0.3 - GeneralUser GS License v2.0 (GeneralUser-GS-License.txt)
   The SoundFont (soundfonts/GeneralUser-GS.sf2) by S. Christian Collins, https://github.com/mrbumpy409/GeneralUser-GS commit
   684543d5e5efaef08d02be50dcda8d552478fa60, SHA-256 9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe.
@@ -34,7 +53,7 @@ winpthreads - MIT (winpthreads-MIT.txt)
   Threading runtime of the same toolchain.
 
 Linux AppImage only
-  libfluidsynth.so.3 is the FluidSynth build above, as a shared library. SDL3 and OpenSSL 3 (Apache License 2.0; the Bug
+  libfluidsynth.so.3 and libnukedopl3.so are the FluidSynth and Nuked-OPL3 builds above, as shared libraries. SDL3 and OpenSSL 3 (Apache License 2.0; the Bug
   Report page's HTTPS) are bundled from the sources packaging/linux/ci-deps.sh builds, and libstdc++/libgcc_s (GCC Runtime
   Library Exception) only as a fallback for older systems; their licence texts and origins are listed in
   SYSTEM-PACKAGES.txt beside this file. The Vulkan loader and drivers, X11/Wayland, audio servers and glibc come from the

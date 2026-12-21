@@ -12,6 +12,7 @@
 #endif
 
 #include "core/discovery.h"
+#include "core/edition_diagnostics.h"
 #include "core/game_version.h"
 #include "core/install.h"
 #include "core/paths.h"
@@ -180,6 +181,7 @@ int main(int argc, char** argv) {
         else if (arg == "--manifest" && i + 1 < args.size()) manifest = sk::PathFromUtf8(args[++i]);
         else if (arg == "--no-official-patch") discovery.official_patch = false;
         else if (arg == "--cd-alone") discovery.cd_alone = true;
+        else if (arg == "--diagnose") discovery.diagnostics = true;
     }
     if (!manifest.empty()) return PrintManifest(manifest);
     if (source.empty() && install.empty() && discover.empty()) {
@@ -188,6 +190,7 @@ int main(int argc, char** argv) {
                      "--install <imported folder> | --manifest <imported folder>\n"
                      "  --discover only reads the folder and lists every installation found in it (up to %d levels)\n"
                      "  --no-official-patch ignores Interplay's patch archives and extracted patch folders in the selection\n"
+                     "  --diagnose prints the edition diagnostics (sizes and SHA-256 of every catalog file) of what cannot be imported\n"
                      "  --cd-alone imports a CD folder or image as a CD alone, as its installer would, even beside an installation\n",
                      sk::kDiscoveryDepth);
         return 2;
@@ -195,6 +198,7 @@ int main(int argc, char** argv) {
     if (!discover.empty()) {
         const sk::DiscoveryResult found = sk::DiscoverInstallations(discover, discovery);
         PrintCandidates(found);
+        for (const std::string& line : sk::EditionDiagnosticsBlock(found, 1, "validate")) std::printf("%s\n", line.c_str());
         const size_t ready = sk::ReadyCandidates(found).size();
         std::printf("ready: %zu\n", ready);
         if (ready == 0) std::printf("error: %s\n", sk::DescribeNoInstallation(found).c_str());
@@ -205,6 +209,7 @@ int main(int argc, char** argv) {
     if (!source.empty()) {
         discovery.scan_repack = edition.empty() || edition == "repack-ru";
         found = sk::DiscoverInstallations(source, discovery);
+        for (const std::string& line : sk::EditionDiagnosticsBlock(found, 1, "validate")) std::printf("%s\n", line.c_str());
         picked = PickCandidate(found, edition, root_filter, discovery.cd_alone);
         if (!picked) return 1;
         source = picked->root;

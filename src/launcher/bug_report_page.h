@@ -23,6 +23,7 @@ public:
         std::filesystem::path user_dir;
         std::vector<std::filesystem::path> install_folders;
         std::function<void(const std::string&)> log;
+        std::function<bool()> detailed_logging;
     };
 
     explicit BugReportPage(Places places);
@@ -31,6 +32,7 @@ public:
     void CheckReports() { my_reports_.Refresh(); }
     bool HasReportUpdates() { return my_reports_.HasUpdates(); }
     bool Loading() const { return !logs_found_; }
+    void ShowRefusal();
 
 private:
     struct Delivery {

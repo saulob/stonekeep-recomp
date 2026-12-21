@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "audio/sk_opl.h"
 #include "audio/sk_synth.h"
 
 #ifdef _WIN32
@@ -10,11 +11,22 @@
 #include <mmsystem.h>
 #endif
 
+/* What the song last set on each channel, kept for every route so a change of synthesizer resumes mid-song: everything
+ * the song plays, and the part the FM driver receives. */
+typedef struct {
+    uint8_t controller[16][120];
+    uint32_t controller_seen[16][4];
+    uint8_t program[16];
+    uint16_t bend[16];
+    unsigned program_seen, bend_seen;
+} channel_state;
+
 static sk_midi_sink g_recorder;
 static void* g_recorder_user;
 static int g_gain = 127;
-static uint8_t g_channel_volume[16];
-static unsigned g_volume_seen;
+static channel_state g_all, g_fm;
+static int g_opl;
+static int k_fm_track = 1, k_other_track = 0;
 
 #ifdef _WIN32
 static HMIDIOUT g_device;
@@ -90,18 +102,53 @@ int sk_midi_parse(const uint8_t* data, size_t size, sk_midi_sink sink, void* use
     return count;
 }
 
-static void emit(const uint8_t* message, int length, void* user) {
-    (void)user;
+static int seen(const channel_state* s, int channel, int number) {
+    return (int)(s->controller_seen[channel][number >> 5] >> (number & 31) & 1u);
+}
+
+static void remember(channel_state* s, const uint8_t* m, int length) {
+    const int channel = m[0] & 15;
+    switch (m[0] & 0xF0) {
+    case 0xB0:
+        if (length == 3 && m[1] < 120) {
+            s->controller[channel][m[1]] = m[2];
+            s->controller_seen[channel][m[1] >> 5] |= 1u << (m[1] & 31);
+        }
+        break;
+    case 0xC0:
+        if (length >= 2) {
+            s->program[channel] = m[1];
+            s->program_seen |= 1u << channel;
+        }
+        break;
+    case 0xE0:
+        if (length == 3) {
+            s->bend[channel] = (uint16_t)(m[1] | m[2] << 7);
+            s->bend_seen |= 1u << channel;
+        }
+        break;
+    default: break;
+    }
+}
+
+/* Controllers the HMI sequencer acts on itself (loops, branches, track and channel locks): the driver never sees them. */
+static int sequencer_controller(const uint8_t* m, int length) {
+    return length == 3 && (m[0] & 0xF0) == 0xB0 && (m[1] == 103 || m[1] == 104 || (m[1] >= 108 && m[1] <= 121));
+}
+
+static void deliver(const uint8_t* message, int length, int fm) {
     uint8_t scaled[3] = {0, 0, 0};
     if (length == 3 && (message[0] & 0xF0) == 0xB0 && message[1] == 7) {
-        g_channel_volume[message[0] & 15] = message[2];
-        g_volume_seen |= 1u << (message[0] & 15);
         scaled[0] = message[0];
         scaled[1] = 7;
         scaled[2] = (uint8_t)(message[2] * g_gain / 127);
         message = scaled;
     }
     if (g_recorder) g_recorder(message, length, g_recorder_user);
+    if (g_opl) {
+        if (fm && message[0] < 0xF0 && !sequencer_controller(message, length)) sk_opl_message(message, length);
+        return;
+    }
     if (sk_synth_active()) {
         sk_synth_message(message, length);
         return;
@@ -123,6 +170,91 @@ static void emit(const uint8_t* message, int length, void* user) {
 #endif
 }
 
+static void emit(const uint8_t* message, int length, void* user) {
+    const int fm = user ? *(const int*)user : 1;
+    remember(&g_all, message, length);
+    if (fm) remember(&g_fm, message, length);
+    deliver(message, length, fm);
+}
+
+static void send_controller(int channel, int number, int value) {
+    const uint8_t message[3] = {(uint8_t)(0xB0 | channel), (uint8_t)number, (uint8_t)value};
+    deliver(message, 3, 1);
+}
+
+static void replay_controller(const channel_state* s, int channel, int number) {
+    if (seen(s, channel, number)) send_controller(channel, number, s->controller[channel][number]);
+}
+
+/* The FM driver reads volume, pan, bend range, program and bend; a General MIDI synthesizer gets every controller, bank
+ * select first and the last registered parameter with its data. Sustain is left off so nothing is held. */
+static void replay(const channel_state* s) {
+    for (int channel = 0; channel < 16; ++channel) {
+        if (g_opl) {
+            replay_controller(s, channel, 7);
+            replay_controller(s, channel, 10);
+            replay_controller(s, channel, 102);
+        } else {
+            replay_controller(s, channel, 0);
+            replay_controller(s, channel, 32);
+            for (int number = 1; number < 120; ++number) {
+                if (number == 6 || number == 32 || number == 38 || number == 64 || (number >= 96 && number <= 101)) continue;
+                replay_controller(s, channel, number);
+            }
+            if (seen(s, channel, 101) && seen(s, channel, 100)) {
+                replay_controller(s, channel, 101);
+                replay_controller(s, channel, 100);
+                replay_controller(s, channel, 6);
+                replay_controller(s, channel, 38);
+            }
+        }
+        if (s->program_seen >> channel & 1u) {
+            const uint8_t message[2] = {(uint8_t)(0xC0 | channel), s->program[channel]};
+            deliver(message, 2, 1);
+        }
+        if (s->bend_seen >> channel & 1u) {
+            const uint8_t message[3] = {(uint8_t)(0xE0 | channel), (uint8_t)(s->bend[channel] & 0x7F), (uint8_t)(s->bend[channel] >> 7)};
+            deliver(message, 3, 1);
+        }
+    }
+}
+
+static void release_route(void) {
+    if (g_opl) {
+        sk_opl_silence();
+        return;
+    }
+    for (int channel = 0; channel < 16; ++channel) {
+        send_controller(channel, 64, 0);
+        send_controller(channel, 123, 0);
+    }
+}
+
+void sk_midi_use_opl(int on) {
+    LOCK();
+    on = on != 0;
+    if (on != g_opl) {
+        release_route();
+        g_opl = on;
+        replay(on ? &g_fm : &g_all);
+    }
+    UNLOCK();
+}
+
+int sk_midi_using_opl(void) {
+    LOCK();
+    const int on = g_opl;
+    UNLOCK();
+    return on;
+}
+
+void sk_midi_reset_state(void) {
+    LOCK();
+    memset(&g_all, 0, sizeof g_all);
+    memset(&g_fm, 0, sizeof g_fm);
+    UNLOCK();
+}
+
 int sk_midi_open_device(void) {
 #ifdef _WIN32
     if (g_device) return 1;
@@ -140,17 +272,19 @@ void sk_midi_set_recorder(sk_midi_sink recorder, void* user) {
 void sk_midi_set_volume(int gain127) {
     LOCK();
     g_gain = gain127 < 0 ? 0 : gain127 > 127 ? 127 : gain127;
-    for (int channel = 0; channel < 16; ++channel) {
-        if (!(g_volume_seen >> channel & 1u)) continue;
-        uint8_t message[3] = {(uint8_t)(0xB0 | channel), 7, g_channel_volume[channel]};
-        emit(message, 3, 0);
-    }
+    for (int channel = 0; channel < 16; ++channel) replay_controller(g_opl ? &g_fm : &g_all, channel, 7);
     UNLOCK();
 }
 
 void sk_midi_send(const uint8_t* data, size_t size) {
     LOCK();
     sk_midi_parse(data, size, emit, 0);
+    UNLOCK();
+}
+
+void sk_midi_send_track(const uint8_t* data, size_t size, int fm) {
+    LOCK();
+    sk_midi_parse(data, size, emit, fm ? &k_fm_track : &k_other_track);
     UNLOCK();
 }
 

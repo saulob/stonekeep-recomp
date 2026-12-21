@@ -14,11 +14,12 @@
 
 <img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
 
-> **Version 0.1.1**, for Windows (ZIP) and Linux (AppImage), adds HD game menus, dialogue subtitles and
-> save previews. Windows is the primary platform and the port is still being play-tested. **Linux and Steam Deck are
-> experimental**: the Linux build passes its headless tests, but the game has not been run on a Linux desktop or on
-> Steam Deck hardware. See the
-> [release notes](docs/RELEASE_NOTES_v0.1.1.md).
+> **Version 0.1.2**, for Windows (ZIP) and Linux (AppImage), adds the **Original FM (OPL3)** music (the
+> game's songs synthesized as on a Sound Blaster, from your own copy's instrument banks), a **Modern Inventory**,
+> **Item Highlight** and **Infinite Ally Health**, and makes saves and settings safer. Windows is the primary
+> platform and the port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes
+> its headless tests, but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
+> [release notes](docs/RELEASE_NOTES_v0.1.2.md).
 
 ## Highlights
 
@@ -32,7 +33,8 @@
 - **Controller support** with rebindable buttons, alongside the original keyboard and mouse controls
 - **Modern display options**: Windowed or Borderless Fullscreen, monitor and graphics card choice, VSync, scaling and
   filters
-- **Cleaner movies** with subtitles in four languages, and **modern audio** through SDL3 and FluidSynth
+- **Cleaner movies** with subtitles in four languages, and **modern audio** through SDL3, with the music as
+  **Original FM (OPL3)** or through FluidSynth
 - **Cheats** (all off by default), including **No Clip** and a **Damage Multiplier** up to 100x
 - **Save Editor** in the launcher, with a backup before every change
 - **Play the text in English, Português (Brasil), Français or Deutsch** and keep your edition's voices
@@ -84,13 +86,26 @@ drops. The style stays the original one: there are no replacement textures.
 the picture is smooth, the palette dithering is smoothed and the frame is scaled once with Catmull-Rom. **Video
 Subtitles** adds subtitles in the chosen language where people speak.
 
-Sound is mixed through **SDL3** with a peak limiter, spoken lines are played as whole, continuous tracks, and the
-game's own music is played by **FluidSynth** with the bundled GeneralUser GS SoundFont. The music and the effects are
-the game's; the original FM (OPL3) sound of a Sound Blaster is not reproduced.
+Sound is mixed through **SDL3** with a peak limiter, and spoken lines are played as whole, continuous tracks. The
+game's own music has two voices, chosen with **Original FM (OPL3)** on the launcher's Gameplay page or in **F10 >
+Gameplay**, and switched at once, even while a song plays:
+
+- **On** (the default): the classic Sound Blaster FM sound. The songs are played on an emulated OPL3 chip
+  ([Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3)) by a reproduction of Stonekeep's own HMI FM driver, with the
+  game's own instrument banks, MELODIC.BNK and DRUM.BNK, read from your installation. The banks are not shipped with
+  the port.
+- **Off**: **FluidSynth** with the bundled GeneralUser GS SoundFont, as in earlier versions.
+
+If the banks are missing or damaged, the music falls back to FluidSynth and the log says why. A switch keeps the song
+where it is; the notes sounding at that moment are released and the following ones play in the new voice. The FM music
+is an emulation: the chip and the driver's arithmetic are reproduced, but it has not been compared by ear or by
+recording with a real Sound Blaster. The FM voice follows the original driver, so its stereo panning is reversed, as in
+the game on DOS. Voices, sound effects and movies are not affected.
 
 ## Controller and controls
 
-XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck.
+Xbox controllers (XInput), PlayStation controllers and the other ones SDL3 knows on Windows; every SDL3 gamepad on Linux
+and the Steam Deck. With an Xbox and another controller connected on Windows, the last one used plays.
 
 - Left stick and d-pad move and turn; the right stick moves the cursor; **X** and **A** are the left and right mouse
   buttons; **Menu** opens the game's menu and **View** shows Map & Objectives
@@ -101,6 +116,8 @@ XInput controllers on Windows and every SDL3 gamepad on Linux and the Steam Deck
 - The system pointer follows the game's cursor: coming into the picture, or back from the controller, a menu or another
   window, continues from where the cursor is, and it leaves the window at the cursor's edge. On a native Wayland session
   the pointer is captured while over the picture and released when the cursor is pushed past an edge
+  Over the black bars of a letterboxed window the system pointer stays hidden while the game has the focus, the cursor
+  waits at the edge it left by, and a click there is ignored. The F10 menu and other windows show the system pointer
 
 | Key | Action |
 | --- | --- |
@@ -132,6 +149,61 @@ It only guides: it gives no items and completes nothing. The options are off by 
 played through with it from start to finish, so some steps may still be missing or wrong; what has been checked is in
 [Campaign coverage](docs/reverse-engineering.md#campaign-coverage).
 
+## Modern Inventory
+
+**Gameplay > Modern Inventory** (on by default) shows the backpack as a grid over the game's own inventory screen, opened
+with the game's usual key or button:
+
+- Categories **All, Weapons, Armor, Consumables, Keys, Magic** and **Misc.**, search by name, and sorting by category,
+  name or the game's own order. Sorting and filtering only change what the panel shows: the backpack, its order and the
+  saves stay as the game keeps them
+- Square cells with each item's own picture, read from the player's install and drawn with the game's palette, the
+  stack's quantity in the corner and a glowing border on the selected cell; the picture follows the pointer while
+  dragging. The item's name from the game text of the chosen language, its category and what each character has
+  equipped in the same kind of slot are in the details panel (no statistics are shown: the game does not expose ones
+  the port could read reliably). **Cursor item** names what the game's cursor is holding, apart from the characters'
+  hands
+- **Take**, **Put here** (onto a stack of the same kind, or before an item), **Put at the end**, **Drop**, and drag and
+  drop with the mouse: a click only selects an item, dragging it onto an equipment slot equips it there, and while the
+  cursor holds an item a click on a slot of the character shown puts it in. Every move is a click the original screen makes itself, with its own rules, so nothing is
+  duplicated or lost
+- The party under the grid: each character's **Hand 1**, **Hand 2**, **Head**, **Neck**, **Torso** and **Legs** with
+  the pictures of what is equipped, and the character the game has selected marked. For the selected item, **Hold in hand
+  1/2**, **Wear** and **Use** (food and drink) for the chosen character, offered only where the game's own rules allow it
+  (what each character can hold, two-handed weapons, ammunition only into its own bag); for an equipped slot, **Put in the backpack** and
+  **Give to** another character. These are also clicks on the original screen's character picture, made one at a time
+  and checked against the game after each one: whatever the game refuses goes back where it was, and an item replaced
+  in a slot goes to the end of the backpack. A spell ready to cast stops them, since the game would cast it on the click
+- The footer and the buttons show the controls of the device last used: the keyboard's keys, or the controller's buttons
+  by their own names (**A**, **LB** on an Xbox one, **Cross**, **L1** on a PlayStation one, **L1** on the Steam Deck).
+  A key, a mouse button, a real move of the mouse or a controller's button or stick changes them; a drifting stick does
+  not. Other brands get the Xbox names, by position
+- Keyboard (arrows, Enter, E, D, Tab, F, S, **Q/W** character, **G** equipment, **1-4** actions, Esc), mouse and
+  controller: the d-pad or left stick moves over the grid and, past its last row, the equipment slots (**X** goes
+  straight there and back); **A** opens the actions of the selected item or slot, up and down choose one, **A** runs it
+  and **B** goes back; **B** on the grid closes the inventory. **LB/RB** change the category and **Y** the order
+- **C** or the **Classic screen** button switches to the original screen, and **C** there comes back to the modern one; the
+  item on the cursor stays on it. No controller button is set aside for it. Rings on the fingers,
+  scrolls and spells, and taking more than one item of a stack at a time are done there, as in the original game. The
+  game stays paused while the inventory is open, as it always did
+- The start of a new campaign opens the inventory by itself to teach it, and that one opening stays on the original
+  screen, whatever the option says. As soon as it is closed the modern inventory is available, on any later opening
+  and in the same room, and **Modern Inventory enabled** shows for 5 seconds (or until the inventory or F10 is opened).
+  It shows once, not with the option off, and saves are never held back by it
+
+## Item Highlight
+
+**Gameplay > Item Highlight** (off by default) draws a yellow line around the visible part of each item on the
+floor that the game drew in the current view, following the shape of its picture in both renderers, and names the one
+under the cursor. An item whose picture cannot be told apart in the frame gets no line. Whatever is drawn in front of an item cuts its outline; items behind walls, picked up or out of sight
+are not outlined, and the outline updates as soon as an item is taken or the party moves. With the minimap on, the
+items the party has seen on the current floor are small yellow dots on the minimap, one for each cell with such an item, gone as soon
+as an item is taken and moved when one is dropped or moved. Holding **Alt** (chosen on
+the launcher's **Controls** page; the game still receives the key) or a controller button bound to **Highlight items
+(hold)** shows them while the option is off. It is display only and the game is not changed. Chests, levers and other
+wall objects are not outlined yet: the game keeps no record of where it drew them, and outlining them from the map
+could show switches and passages the player has not found.
+
 ## Minimap
 
 **Gameplay > Enable Minimap** shows the explored dungeon in the bottom left corner of the game picture, turning with the
@@ -145,6 +217,7 @@ Set them on the launcher's **Cheats** page or in the F10 menu. Every cheat is op
 | Cheat | What it does |
 | --- | --- |
 | Infinite Health | Hits do not lower the party's health; the game still reacts to them |
+| Infinite Ally Health | The same for the companions in your party (Farli, Karzak and the others), independently of Infinite Health. Enemies and characters outside the party are not protected, and a companion who is already dead stays dead |
 | Unlock All Doors | Doors that only wait for a key open without it; keys, saves and essential story events are preserved |
 | Unarmed Damage | Drake's empty-handed punches hurt armored creatures, with the numbers of his starting weapon |
 | Damage Multiplier | 1x, 2x, 4x, 6x, 10x or 100x the damage Drake deals to hostile creatures. A hit that does no damage stays at zero; bosses, companions and story characters take normal damage |
@@ -159,6 +232,7 @@ ahead). Details in [docs/combat-and-cheats.md](docs/combat-and-cheats.md).
 - **F10** settings menu inside the game
 - **Skip Dialogue**: A or Space advances dialogue pages and skips movies
 - **Show Enemy Health**: health bars for the enemies in reach
+- **Modern Inventory** and **Item Highlight** (see above)
 - Frame counter, hotkeys for the display options, and a note in the launcher after a crash
 - **Portable**: the imported game, saves, settings and logs stay beside the program
 - **Automatic updates** and **Bug Report** in the launcher
@@ -198,7 +272,9 @@ The game text (dialogue, menus, items, spells, journal, books, fonts and word pi
 commercial release; nothing was machine-translated for this port. French and Portuguese movie subtitles also come from
 those releases; the English and German ones are the project's transcriptions of those releases' own audio. Where a
 release has no text of its own, a few error messages and one item description appear in English. The Russian edition
-has English text with Russian voices. Spanish, Italian and Russian text are not available. Details in
+has English text with Russian voices. The German release's own text needs a conversion that only its 1.1 program made;
+the port makes it by itself, also for a copy imported by an earlier version, without changing any game file (menus,
+books, scrolls and character pages showed "Zur", "yu" or "f r" before). Spanish, Italian and Russian text are not available. Details in
 [docs/localization.md](docs/localization.md).
 
 ## The TRG launcher
@@ -251,7 +327,7 @@ Reinstalling an edition keeps your saves and settings.
 
 ### Windows
 
-1. Download **Stonekeep-Recompiled-v0.1.1-windows-x64.zip** from the
+1. Download **Stonekeep-Recompiled-v0.1.2-windows-x64.zip** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
@@ -262,9 +338,9 @@ Reinstalling an edition keeps your saves and settings.
 
 **Experimental.** A native x86_64 program in one AppImage.
 
-1. Download **Stonekeep-Recompiled-v0.1.1-x86_64.AppImage** from the
+1. Download **Stonekeep-Recompiled-v0.1.2-x86_64.AppImage** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.1-x86_64.AppImage` (or Properties > Permissions) and start it.
+2. `chmod +x Stonekeep-Recompiled-v0.1.2-x86_64.AppImage` (or Properties > Permissions) and start it.
 3. Import your game from the **Play** page, as on Windows.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
@@ -279,7 +355,7 @@ in [docs/LINUX.md](docs/LINUX.md) and [docs/LINUX_PARITY.md](docs/LINUX_PARITY.m
 
 Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
 this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
-published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.1.md#checksums).
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.2.md#checksums).
 
 ## Saves and settings
 
@@ -297,6 +373,15 @@ original installation.
 On Linux, when the AppImage's folder is read-only, they go to `$XDG_DATA_HOME/stonekeep-recompiled`
 (`~/.local/share/stonekeep-recompiled`). `STONEKEEP_PORTABLE_DIR` chooses another folder on both systems. Details in
 [docs/storage-and-diagnostics.md](docs/storage-and-diagnostics.md).
+
+A save takes its slot only when it is completely written. When it fails, for example because the disk is full, the game says so
+and the slot keeps its earlier save.
+
+The settings file is replaced whole or not at all, and a file that exists but cannot be read is never overwritten with
+defaults. The launcher keeps the changes you made when it closes, as **Save** would. Each edition has its own saves.
+Settings and saves live beside the program you started, so a new copy extracted to another folder starts without them:
+copy its `user` folder across, or use the in-place update. When something cannot be written, the log says so
+(`storage:` lines) and that session's log is kept even with **Detailed logging** off.
 
 ## Automatic updates
 
@@ -326,13 +411,24 @@ and passwords are removed from the log. On Windows a crashed session also writes
 report**; it can contain process memory and is not filtered, so untick it if you prefer. Linux writes a text crash
 report only. Details in [docs/BUG_REPORTS.md](docs/BUG_REPORTS.md).
 
+**An edition the launcher does not know.** If the launcher cannot import what you select (a retail CD in another
+language, a CD image, an installer or a folder whose `SK.EXE` is not one of the catalogued releases), it reads the files
+without running anything and writes a technical description into the session's log: each executable with its size and
+SHA-256, the same for the files that tell editions apart, what is missing or different, and the closest known editions.
+No game has to be installed. Open **Bug Report** (the Play page offers **Report this edition**), where the log is
+already selected, read the preview and press **Send report**; the preview shows exactly what goes out, and nothing is
+sent without that press. This is how a missing edition, such as the 1995 French retail CD
+([#6](https://github.com/saulob/stonekeep-recomp/issues/6)), can be added. The same description is available from a
+terminal with `stonekeep_validate --discover <file or folder> --diagnose`.
+
 ## Reporting problems
 
 You can also open an [issue](https://github.com/saulob/stonekeep-recomp/issues) with the newest log from `logs`. For
 Linux add your distribution, GPU and driver, and on a Steam Deck whether you used Desktop or Gaming Mode.
 
 - **The launcher refuses my installation**: it names the reason. The retail CD needs the installed copy and its CD (the
-  ISO or BIN/CUE image, or a copy of the CD's files) in the same folder tree, or the CD alone.
+  ISO or BIN/CUE image, or a copy of the CD's files) in the same folder tree, or the CD alone. If it says the version
+  or executable is unknown, send the diagnostics through **Bug Report** (see above); that is what is needed to support it.
 - **The picture is black or the game says it uses WARP or GDI**: update the graphics driver, or choose another card in
   Graphics. The log in `logs` says which presenter started and why.
 - **The AppImage does not start**: run it from a terminal. Without FUSE it extracts itself; `APPIMAGE_EXTRACT_AND_RUN=1`
@@ -350,7 +446,8 @@ Linux add your distribution, GPU and driver, and on a Steam Deck whether you use
 
 ## Known limitations
 
-- The original FM (OPL3) music is not implemented; the music is the game's own songs played by FluidSynth.
+- The Original FM (OPL3) music has not yet been compared with a real Sound Blaster, and it has not been heard on Linux or
+  the Steam Deck. Switching it during a song releases the notes sounding at that moment.
 - Inventory and much of the interface have not been played through end to end, and objective tracking has known gaps
   ([Campaign coverage](docs/reverse-engineering.md#campaign-coverage)).
 - The Save Editor does not edit inventory, quests or the exact position. Loading a converted 1.3 save or a retail CD
@@ -421,8 +518,8 @@ Stonekeep PC is maintained and developed in my free time. If you enjoy the proje
 - Built on [sp00nznet/pcrecomp](https://github.com/sp00nznet/pcrecomp): the LE front end, the x86-32 lifter and the
   `dos32` runtime, and on [themepark-recomp](https://github.com/sp00nznet/themepark-recomp) for the music player and the
   sound driver boundary.
-- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, the
-  GeneralUser GS SoundFont by S. Christian Collins, AMD FidelityFX CAS, nanosvg and the other components listed in
+- [TRG Launcher](https://github.com/TekRantGaming/trg-launcher), SDL3, SDL3_mixer, Dear ImGui, FluidSynth, Nuked-OPL3, the
+  HMI SOS tables of libADLMIDI, the GeneralUser GS SoundFont by S. Christian Collins, AMD FidelityFX CAS, nanosvg and the other components listed in
   [THIRD-PARTY-NOTICES.txt](packaging/licenses/THIRD-PARTY-NOTICES.txt); their licences are in the `licenses` folder
   of the Windows ZIP and inside the AppImage.
 - The Universal Game Editor by Jack Hartman, its Stonekeep module (created by David Melanson, preserved by Diego

@@ -40,6 +40,10 @@ struct Candidate {
     InstallCheck check;
     std::string reason;             // one line for the player
     std::shared_ptr<const ImportMedia> media;
+    // Only with DiscoveryOptions::diagnostics, for a candidate that cannot be imported: its files, kept until the
+    // diagnostics are written, and the technical description of why it was refused (core/edition_diagnostics.h).
+    std::shared_ptr<SourceSet> sources;
+    std::vector<std::string> diagnostics;
 };
 
 struct DiscoveryProgress {
@@ -56,6 +60,7 @@ struct DiscoveryOptions {
     bool cd_alone = false;       // also every CD folder and image as a CD alone, even one an installation uses
     bool scan_repack = true;
     bool scan_installers = true;  // GOG.com and other Inno Setup installers, when nothing else in the selection is ready
+    bool diagnostics = false;     // describe every candidate that cannot be imported (hashes its catalog files and executables)
     std::function<bool()> cancel;
     std::function<void(const DiscoveryProgress&)> progress;
 };

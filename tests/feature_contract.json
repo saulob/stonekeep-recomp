@@ -112,7 +112,7 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "config/game_versions.ini",
@@ -122,13 +122,10 @@
      "src/core/source_files.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "win-compat-suite",
-     "win-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "config/game_versions.ini",
@@ -138,10 +135,7 @@
      "src/core/source_files.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "lin-compat-editions"
-    ],
-    "reason": "The full Linux suite has not been run since the importer changed."
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    }
   },
   {
@@ -161,28 +155,22 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/core/paths.cpp",
      "src/core/discovery.cpp"
     ],
-    "run": [
-     "win-compat-suite",
-     "win-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/core/paths.cpp",
      "src/runtime/main.cpp"
     ],
-    "run": [
-     "lin-update-suite",
-     "lin-compat-editions"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the discovery and edition_diagnostics tests await compilation."
    }
   },
   {
@@ -285,12 +273,22 @@
      "suite": "gfx_scene",
      "file": "tests/gfx_scene_tests.cpp",
      "pattern": "TestGpuComposesSpritesAtTheRenderResolution"
+    },
+    {
+     "suite": "gfx_scene",
+     "file": "tests/gfx_scene_tests.cpp",
+     "pattern": "TestGpuMirrorsSprites"
+    },
+    {
+     "suite": "npc_animation",
+     "file": "tests/npc_animation_tests.cpp",
+     "pattern": "TestEveryRowInBothRenderers"
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "gfx_scene runs 964 checks, including the GPU composition on a WARP device.",
+    "reason": "Changed after the recorded runs (the mirror of creatures): gfx_scene and npc_animation await compilation; the Python checks pass against the original executable. Before it, gfx_scene ran 964 checks, including the GPU composition on a WARP device.",
     "implementation": [
      "src/runtime/present/scene_gpu_d3d11.c",
      "src/runtime/present/present_scene.c"
@@ -302,9 +300,9 @@
     ]
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "All 964 gfx_scene checks pass on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used.",
+    "reason": "Changed after the recorded runs (the mirror of creatures): gfx_scene and npc_animation await compilation. Before it, all 964 gfx_scene checks passed on lavapipe. Compared with Direct3D 11 WARP: of 333,325,056 pixels 516,600 differ by one rounding step, 92 are texel-edge ties, 127 two steps of stacked rounding, 0 unexplained. No real GPU was used.",
     "implementation": [
      "src/runtime/present/scene_gpu_sdl.c",
      "src/runtime/present/shaders/scene.frag"
@@ -442,6 +440,55 @@
      "lin-editions-full",
      "lin-final-suite"
     ]
+   }
+  },
+  {
+   "id": "original-fm",
+   "name": "Original FM (OPL3) music: Stonekeep's HMI fmmidi3 driver on Nuked-OPL3 with the player's own MELODIC.BNK and DRUM.BNK, switched live; FluidSynth when off or unavailable",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestDriverRegisters"
+    },
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestSwitchReplaysTheSongState"
+    },
+    {
+     "suite": "opl",
+     "file": "tests/opl_tests.cpp",
+     "pattern": "TestStartNeedsValidBanks"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestOriginalFmIsOnByDefault"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/audio/hmi_opl.c",
+     "src/runtime/audio/sk_opl.c",
+     "src/runtime/midi_out.c",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "The opl suite and the launcher default check are in the tree, not yet compiled or run; no sound was played."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/audio/hmi_opl.c",
+     "src/runtime/audio/sk_opl.c",
+     "src/runtime/midi_out.c",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "The same shared code and tests; libnukedopl3.so is built from the pinned source and bundled in the AppImage. Not compiled, run or heard on Linux."
    }
   },
   {
@@ -724,6 +771,213 @@
    }
   },
   {
+   "id": "modern-inventory",
+   "name": "Modern Inventory: the backpack as a grid with categories, search, sorting, drag and drop, and equipping, using and giving to the party, driven through the original inventory screen",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_queue"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_exchange_refusals"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_hand_rules"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_ui_pad_party"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_picture_decode"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_prompts"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_repeated_classic_key"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_lesson"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_item_markers"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_markers_follow_the_floor"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_notice"
+    },
+    {
+     "suite": "launcher",
+     "file": "tests/launcher_tests.cpp",
+     "pattern": "TestModernInventoryAndItemHighlightSettings"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_picture.c",
+     "src/runtime/inventory_hook.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_picture.c",
+     "src/runtime/inventory_hook.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   }
+  },
+  {
+   "id": "item-highlight",
+   "name": "Item Highlight: silhouette outlines of the floor items the frame drew, seen items on the minimap, the hovered item's name, hold key and controller button",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_highlight"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_outline"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_seen_on_map"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_outline.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/inventory.c",
+     "src/runtime/item_outline.c",
+     "src/runtime/overlay_panel.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests in the tree; this revision is not built or run yet and needs a manual check in the game."
+   }
+  },
+  {
+   "id": "journal-screen",
+   "name": "Journal (Tab, keys 1 to 6): the game's own full-screen journal shown as the Original framebuffer with no minimap, compass or waypoint over it, and the Enhanced renderer back when it closes; it opens every time, not only the first (its notes.dat was read past the end on Linux), and its opening, picture and closing, and any message of the game's own, are logged (SK-22U4S5, SK-3AHW7H, SK-JHNBLF)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_opens_and_closes"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_consecutive_openings"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_hud_is_hidden_over_the_journal"
+    },
+    {
+     "suite": "journal",
+     "file": "tests/journal_tests.c",
+     "pattern": "test_message_text"
+    },
+    {
+     "suite": "journal_flow",
+     "file": "tests/journal_flow_tests.cpp",
+     "pattern": "TestKeyHandlerMatchesTheOriginal"
+    },
+    {
+     "suite": "dos32_files",
+     "file": "tests/dos32_files_tests.c",
+     "pattern": "test_seeks_backwards"
+    },
+    {
+     "suite": "exit_text",
+     "file": "tests/exit_text_tests.cpp",
+     "pattern": "TestRetryPrompt"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/journal_state.c",
+     "src/runtime/journal_hook.c",
+     "src/runtime/exit_text.c",
+     "src/runtime/guest_format.c",
+     "third_party/pcrecomp/runtime/dos32/dos32.c",
+     "src/runtime/compass_policy.c",
+     "src/runtime/main.cpp",
+     "tools/run_lift.py"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). Direct3D 11 presenter."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/runtime/journal_state.c",
+     "src/runtime/journal_hook.c",
+     "src/runtime/exit_text.c",
+     "src/runtime/guest_format.c",
+     "third_party/pcrecomp/runtime/dos32/dos32.c",
+     "src/runtime/compass_policy.c",
+     "src/runtime/main.cpp",
+     "tools/run_lift.py"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The black screen is reproduced and its fix checked under Unicorn on the original SK.EXE (tests/test_journal.py). SDL GPU presenter: needs a run on a Linux desktop."
+   }
+  },
+  {
    "id": "keyboard-mouse",
    "name": "Keyboard and mouse: set-1 scancodes for the game, hotkeys, pointer follow",
    "scope": "global",
@@ -810,13 +1064,23 @@
   },
   {
    "id": "gamepad",
-   "name": "Controller: XInput on Windows, SDL3 gamepads on Linux, the same bindings; View + Menu opens the F10 menu",
+   "name": "Controller: XInput and SDL3 gamepads on Windows, SDL3 gamepads on Linux, the same bindings and button names; View + Menu opens the F10 menu",
    "scope": "global",
    "shared": [
     {
      "suite": "platform",
      "file": "tests/platform_tests.cpp",
      "pattern": "TestPadChordOpensTheMenuOnce"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_pad_names"
+    },
+    {
+     "suite": "inventory",
+     "file": "tests/inventory_tests.c",
+     "pattern": "test_input_device"
     }
    ],
    "windows": {
@@ -824,6 +1088,7 @@
     "evidence": [],
     "implementation": [
      "src/runtime/present/present_pad.c",
+     "src/runtime/present/present_pad_sdl.c",
      "src/runtime/gamepad.c"
     ],
     "run": [
@@ -854,23 +1119,40 @@
      "suite": "l10n",
      "file": "tests/l10n_tests.cpp",
      "pattern": "TestLanguageTable"
+    },
+    {
+     "suite": "german_text",
+     "file": "tests/german_text_tests.cpp",
+     "pattern": "TestEveryCharacter"
+    },
+    {
+     "suite": "german_text",
+     "file": "tests/german_text_tests.cpp",
+     "pattern": "TestInstalledEdition"
+    },
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "CorrectGermanWords"
     }
    ],
    "windows": {
     "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
-     "assets/translations/pt-BR.interface.txt"
+     "assets/translations/pt-BR.interface.txt",
+     "src/core/german_text.cpp"
     ],
-    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    },
    "linux": {
     "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
-     "assets/translations/pt-BR.interface.txt"
+     "assets/translations/pt-BR.interface.txt",
+     "src/core/german_text.cpp"
     ],
-    "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+    "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    }
   },
   {
@@ -885,30 +1167,59 @@
     }
    ],
    "windows": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
     "implementation": [
      "src/launcher/http_post.cpp"
     ],
-    "run": [
-     "win-test",
-     "win-ctest",
-     "win-editions-full",
-     "win-final-suite"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the bug_report and edition_diagnostics tests await compilation."
    },
    "linux": {
-    "status": "HEADLESS PASS",
+    "status": "IMPLEMENTED",
     "evidence": [],
-    "reason": "The C++ suite (HTTPS through OpenSSL) and the Worker tests (13/13) pass. Nothing was sent to the server.",
     "implementation": [
      "src/launcher/http_post.cpp"
     ],
-    "run": [
-     "lin-ctest",
-     "lin-final-suite",
-     "lin-editions-full"
-    ]
+    "reason": "Changed after the recorded runs (diagnostics of an unknown edition, issue 6): the bug_report and edition_diagnostics tests await compilation."
+   }
+  },
+  {
+   "id": "edition-diagnostics",
+   "name": "Unknown edition diagnostics: size and SHA-256 of every executable and catalog file of a selection no release matches (folder, CD, ISO, BIN/CUE, ZIP, installer), written to the log and sent only through the Bug Report page",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "edition_diagnostics",
+     "file": "tests/edition_diagnostics_tests.cpp",
+     "pattern": "TestIsoAndBinCue"
+    },
+    {
+     "suite": "edition_diagnostics",
+     "file": "tests/edition_diagnostics_tests.cpp",
+     "pattern": "TestBugReportWithoutAGame"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/edition_diagnostics.cpp",
+     "src/core/discovery.cpp",
+     "src/core/game_version.cpp",
+     "src/launcher/bug_report.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run. The optical-drive check uses GetDriveTypeW. Nothing was tried with a real CD."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/edition_diagnostics.cpp",
+     "src/core/discovery.cpp",
+     "src/core/game_version.cpp",
+     "src/launcher/bug_report.cpp"
+    ],
+    "reason": "The same shared code and tests, not compiled or run. A CD drive is told apart by /proc/self/mounts (iso9660, udf). Nothing was tried with a real CD."
    }
   },
   {
@@ -1403,6 +1714,72 @@
      "src/runtime/exit_text.c"
     ],
     "reason": "Changed after the recorded runs (executable messages, book records, intro title card): the C++ exit_text and l10n tests await compilation; the Python checks pass against the four releases."
+   }
+  },
+  {
+   "id": "settings-saves-persistence",
+   "name": "Settings and saves are kept between sessions: the settings file is replaced whole or not at all and is never replaced by defaults when it exists but cannot be read, the launcher saves its changes when it closes, a redirected file of the player's never falls back to the game folder, the log records the storage mode, folders, settings origin and every failed write (kept even with Detailed logging off), and the Bug Report offers and sends the session in which the game was played (SK-RYHYQ5)",
+   "scope": "global",
+   "shared": [
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestSettingsAcrossProcesses"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestSavesAcrossProcesses"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestIniNeverLosesTheFile"
+    },
+    {
+     "suite": "persistence",
+     "file": "tests/persistence_tests.cpp",
+     "pattern": "TestARedirectNeverFallsBackToTheGameFolder"
+    },
+    {
+     "suite": "bug_report",
+     "file": "tests/bug_report_tests.cpp",
+     "pattern": "TestStorageLogSelection"
+    }
+   ],
+   "windows": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/ini.cpp",
+     "src/core/storage_diagnostics.cpp",
+     "src/core/save_vfs.cpp",
+     "src/core/log.cpp",
+     "src/core/save_guard.cpp",
+     "src/launcher/settings_store.cpp",
+     "src/launcher/bug_report.cpp",
+     "src/launcher/bug_report_page.cpp",
+     "src/launcher/main.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only)."
+   },
+   "linux": {
+    "status": "IMPLEMENTED",
+    "evidence": [],
+    "implementation": [
+     "src/core/ini.cpp",
+     "src/core/storage_diagnostics.cpp",
+     "src/core/save_vfs.cpp",
+     "src/core/log.cpp",
+     "src/core/save_guard.cpp",
+     "src/launcher/settings_store.cpp",
+     "src/launcher/bug_report.cpp",
+     "src/launcher/bug_report_page.cpp",
+     "src/launcher/main.cpp",
+     "src/runtime/main.cpp"
+    ],
+    "reason": "Code and tests are in the tree and have not been compiled or run; the report SK-RYHYQ5 does not prove its cause (its log holds the launcher's session only). Linux: an unreadable file is made with chmod, a folder is flushed with fsync, and a Steam Deck or AppImage run uses the same layout (docs/storage-and-diagnostics.md)."
    }
   }
  ],

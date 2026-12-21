@@ -14,9 +14,11 @@
 #endif
 
 #include "core/disc_image.h"
+#include "core/edition_diagnostics.h"
 #include "core/import_media.h"
 #include "core/official_patch.h"
 #include "core/paths.h"
+#include "core/source_files.h"
 
 namespace sk {
 namespace fs = std::filesystem;
@@ -316,7 +318,8 @@ bool IsCdAlone(const Finding& finding) {
 }
 
 // `disc`: the finding is that image, a CD alone.
-Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media, const fs::path& disc = {}) {
+Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media& media, const DiscoveryOptions& options,
+                   const fs::path& disc = {}) {
     Candidate c;
     c.root = finding.root;
     c.depth = DepthOf(disc.empty() ? finding.root : finding.root.parent_path(), selected);
@@ -327,18 +330,22 @@ Candidate Evaluate(const Finding& finding, const fs::path& selected, const Media
     roots.disc = c.disc = disc;
     const std::vector<fs::path> patches = NearestFirst(media.patches, c.root);
     if (!patches.empty()) roots.patch = c.patch = patches.front();
-    c.check = ValidateRoots(roots);
+    auto sources = std::make_shared<SourceSet>(roots);
+    c.check = ValidateRoots(roots, sources.get());
     if (!c.check.ok && !c.cd_only) {
-        for (const fs::path& disc : NearestFirst(media.discs, c.root)) {
-            roots.disc = disc;
-            InstallCheck attempt = ValidateRoots(roots);
+        for (const fs::path& image : NearestFirst(media.discs, c.root)) {
+            roots.disc = image;
+            auto image_sources = std::make_shared<SourceSet>(roots);
+            InstallCheck attempt = ValidateRoots(roots, image_sources.get());
             if (attempt.ok || Gap(attempt) < Gap(c.check)) {
                 c.check = std::move(attempt);
-                c.disc = disc;
+                c.disc = image;
+                sources = std::move(image_sources);
             }
             if (c.check.ok) break;
         }
     }
+    if (options.diagnostics && !c.check.ok) c.sources = sources;
     if (c.check.ok && !c.check.patch_needed) c.patch.clear();
     const InstallCheck& check = c.check;
 
@@ -487,14 +494,14 @@ static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const Disc
             return result;
         }
         if (options.progress) options.progress({result.folders, finding.root});
-        result.candidates.push_back(Evaluate(finding, selected, media));
+        result.candidates.push_back(Evaluate(finding, selected, media, options));
     }
     if (options.cd_alone) {
         for (const fs::path& cd : scanner.cd_folders()) {
             Finding finding;
             finding.root = cd;
             finding.cd_folder = true;
-            result.candidates.push_back(Evaluate(finding, selected, media));
+            result.candidates.push_back(Evaluate(finding, selected, media, options));
         }
     }
     // A Stonekeep CD image that no installation in the selection is ready with is a CD alone. An ISO and a BIN/CUE of
@@ -519,7 +526,7 @@ static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const Disc
                     source->original = disc;
                     Finding finding;
                     finding.root = *source->temporary / "data.iso";
-                    auto candidate = Evaluate(finding, *source->temporary, {}, finding.root);
+                    auto candidate = Evaluate(finding, *source->temporary, {}, options, finding.root);
                     candidate.media = std::move(source);
                     result.candidates.push_back(std::move(candidate));
                 }
@@ -533,7 +540,7 @@ static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const Disc
         }
         Finding finding;
         finding.root = disc;
-        result.candidates.push_back(Evaluate(finding, selected, media, disc));
+        result.candidates.push_back(Evaluate(finding, selected, media, options, disc));
     }
     const bool ready = std::any_of(result.candidates.begin(), result.candidates.end(),
                                    [](const Candidate& c) { return c.state == CandidateState::kReady; });
@@ -557,7 +564,7 @@ static DiscoveryResult DiscoverFolder(const fs::path& selected_input, const Disc
     return result;
 }
 
-DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const DiscoveryOptions& options) {
+static DiscoveryResult DiscoverSelection(const fs::path& selected_input, const DiscoveryOptions& options) {
     DiscoveryResult result;
     result.selected = selected_input;
     std::error_code ec;
@@ -631,13 +638,20 @@ DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const Disc
             media->original = path;
             finding.root = *media->temporary / "data.iso";
         }
-        auto candidate = Evaluate(finding, finding.root.parent_path(), {}, finding.root);
+        auto candidate = Evaluate(finding, finding.root.parent_path(), {}, options, finding.root);
         candidate.media = std::move(media);
         result.candidates.push_back(std::move(candidate));
     } catch (const std::exception&) {
         result.candidates.clear();
         result.error = "Cannot read the selected game file. Check available memory and disk space.";
     }
+    return result;
+}
+
+DiscoveryResult DiscoverInstallations(const fs::path& selected_input, const DiscoveryOptions& options) {
+    DiscoveryResult result = DiscoverSelection(selected_input, options);
+    if (options.diagnostics && !result.cancelled) DiagnoseUnimportable(&result, options);
+    for (Candidate& candidate : result.candidates) candidate.sources.reset();
     return result;
 }
 

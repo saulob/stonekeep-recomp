@@ -74,25 +74,57 @@ def edge(cells, codes, x, y, d):
     return LOCKED if (x, y) in codes or (nx, ny) in codes else DOOR
 
 
+def path_at(cells, codes, explored, start, goals, tier):
+    """The cells of the shortest way to a goal at one tier (from 1), or None."""
+    unknown, relaxed, locked = TIERS[tier - 1]
+    came, queue = {start: None}, [start]
+    for at in queue:
+        if at in goals:
+            path = [at]
+            while came[path[-1]] is not None:
+                path.append(came[path[-1]])
+            return path[::-1]
+        for d in range(4):
+            e = edge(cells, codes, at[0], at[1], d)
+            if e == BLOCKED or (e == DOOR and not relaxed) or (e == LOCKED and not locked):
+                continue
+            n = (at[0] + sk_maps.DX[d], at[1] + sk_maps.DY[d])
+            if n in came or not (unknown or n in explored or n == start):
+                continue
+            if n not in goals and n in codes and not relaxed:
+                continue
+            came[n] = at
+            queue.append(n)
+    return None
+
+
 def reference(cells, codes, explored, start, goals):
     """(tier, steps) of the first tier that reaches a goal, or (0, None)."""
-    for tier, (unknown, relaxed, locked) in enumerate(TIERS, 1):
-        dist, queue = {start: 0}, [start]
-        for at in queue:
-            if at in goals:
-                return tier, dist[at]
-            for d in range(4):
-                e = edge(cells, codes, at[0], at[1], d)
-                if e == BLOCKED or (e == DOOR and not relaxed) or (e == LOCKED and not locked):
-                    continue
-                n = (at[0] + sk_maps.DX[d], at[1] + sk_maps.DY[d])
-                if n in dist or not (unknown or n in explored or n == start):
-                    continue
-                if n not in goals and n in codes and not relaxed:
-                    continue
-                dist[n] = dist[at] + 1
-                queue.append(n)
+    for tier in range(1, len(TIERS) + 1):
+        path = path_at(cells, codes, explored, start, goals, tier)
+        if path:
+            return tier, len(path) - 1
     return 0, None
+
+
+GUIDES = {15: ((3, 23), (5, 22))}  # route.c's k_guides: floor -> (goal, the cell its way goes through)
+GUIDE_SLACK = 2
+
+
+def expected(floor, explored, start, goals):
+    """reference, or the guided way where route.c prefers one: the first tier without locked doors whose way crosses
+    no cell twice and is at most GUIDE_SLACK steps longer."""
+    tier, steps = reference(floor.cells, floor.codes, explored, start, goals)
+    goal, via = GUIDES.get(floor.level, (None, None))
+    if not tier or goal not in goals or start == via or \
+            reference(floor.cells, floor.codes, explored, start, {goal}) != (tier, steps):
+        return tier, steps
+    for wide in range(1, len(TIERS)):
+        there = path_at(floor.cells, floor.codes, explored, start, {via}, wide)
+        on = path_at(floor.cells, floor.codes, explored, via, {goal}, wide)
+        if there and on and not set(there[:-1]) & set(on) and len(there) + len(on) - 2 <= steps + GUIDE_SLACK:
+            return wide, len(there) + len(on) - 2
+    return tier, steps
 
 
 def beside(cells, x, y):
@@ -246,7 +278,7 @@ def replay(tests, folder, floors, stairways):
         return
 
     def route_ok(r, floor, explored, goals, what):
-        tier, steps = reference(floor.cells, floor.codes, explored, (r["x"], r["y"]), goals)
+        tier, steps = expected(floor, explored, (r["x"], r["y"]), goals)
         check(r["status"] == "route" and r["steps"] == steps and r["tier"] == tier,
               "%s: %s steps, tier %s, as the reference (got %s steps, tier %s)" % (what, steps, tier, r["steps"], r["tier"]))
         check(legal(floor.cells, floor.codes, [tuple(c) for c in r["cells"]]), "%s: every step passes the walls" % what)
@@ -431,7 +463,7 @@ def coverage(tool, folder, game, floors, objectives, stairways):
                     actions += g["kind"] == "action"
                     if scripted is None and g["goals"]:
                         goals = {(c[0], c[1]) for c in g["goals"]}
-                        tier, steps = reference(floor.cells, floor.codes, set(), at, goals)
+                        tier, steps = expected(floor, set(), at, goals)
                         ok = r is not None and (r["status"] == "route") == (tier > 0) and \
                             (not tier or (r["steps"], r["tier"]) == (steps, tier))
                         check(ok, "%s: as the reference (%s %s, got %s)" % (where, tier, steps, r))

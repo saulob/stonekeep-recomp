@@ -5,8 +5,9 @@ with Unicorn on a capture; "hypothesis" is stated as such.
 
 ## Settings
 
-The Cheats page and the F10 Cheats section hold Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip,
-in that order. The keys did not move: `gameplay.infinite_health`, `gameplay.unlock_all_doors`, the new `gameplay.unarmed_damage` (0 or 1,
+The Cheats page and the F10 Cheats section hold Infinite Health, Infinite Ally Health, Unlock All Doors, Unarmed Damage, Damage
+Multiplier and No Clip, in that order. The keys did not move: `gameplay.infinite_health`, the new `gameplay.infinite_ally_health`
+(0 or 1, Off by default, no hotkey), `gameplay.unlock_all_doors`, the new `gameplay.unarmed_damage` (0 or 1,
 Off by default; it has no hotkey) and the new `gameplay.damage_multiplier` (1, 2, 4, 6, 10 or 100; anything
 else reads as 1), `gameplay.no_clip` (0 or 1, Off by default, no hotkey) and `gameplay.show_enemy_health`. A user's values therefore need no migration. Show Enemy Health stays in Gameplay.
 
@@ -28,6 +29,35 @@ Yes, when the weapon is strong enough. With empty hands Drake's components are (
 `MonsterDamageTests.test_a_weak_hit_is_absorbed_by_the_armor`). (8,0,0) does 2 to a class 29 Sharga, (20,0,0) does 14, (40,0,0)
 does 34. The captures show Drake's hands empty. This is the original game's behavior, not a regression of the port. Whether a
 real click reached the routine in those sessions is not proven by the captures.
+
+## Infinite Ally Health
+
+Farli died with Infinite Health on because that cheat protects only slot 0 holding Drake (id 7): a companion is a party record
+like his (slot 1 to 3, word id at +0, 8 Farli to 14 Wahooka) and its damage goes through the same routine, `0x4367A0`, with no
+protection. `sk_apply_damage` (`infinite_health.c`) now lends the routine the damage of a hit on a living companion, runs it
+and puts the health back, exactly as for Drake, so the pain voice and the other reactions still run.
+
+- A hit is absorbed only when the cheat is on, the slot is 1 to 3, the record holds a character other than Drake, the damage is
+  above zero and the companion's health is above zero. The party record is the classification; no companion id is listed.
+- Enemies, NPCs and story creatures are not party records, so they are never seen by this path. A companion who is already dead
+  (health 0) is left to the game: nothing revives them. The maximum health is never written.
+- Only `0x4367A0` is overridden, and the override already existed: no re-lift. It is the only place a party member's health
+  drops (every caller is a hit or a periodic loop), so joining, leaving and the heal routine `0x45A765` are untouched. The
+  companion's death (`0x479397`, reached when health hits 0) is the only thing the loan skips. The callers compute the damage
+  from hits, traps and periodic effects (random amounts); no scripted kill through `0x4367A0` was found, but the campaign
+  scripts were not all read, so a story death that is a plain hit would be absorbed. A removal that does not go through the
+  routine is unaffected.
+- Independent of Infinite Health: either, both or none can be on, each read at every hit. The launcher sets them at start and
+  F10 switches them in play. The start log line reports both and the exit summary counts the hits each absorbed.
+- `tests/infinite_health_tests.cpp` runs the override against a stand-in routine; `tests/test_unicorn.py`
+  (`DamageRoutineTests`) runs the original routine on a capture (needs the game and captures). The `ally-health` focus
+  (`docs/TESTING.md`) runs the original routine on the clean image and the recompiled routine with the real override against
+  the same rows, with no capture and no save.
+- Where the party health can change (checked in the executable): `0x4367A0` is the only routine that lowers it; the heal routine
+  `0x45A765` adds, clamps at the maximum and revives (calling `0x479397` when health goes from zero to above), and the level-up
+  adds 20. `0x4367A0` has six direct callers and no other reference; none passes a fixed amount. Two damage sites take their
+  amount from game data (the script event at `0x475557` and the maze cell callback at `0x4466A0`); the data was not read
+  through, so a story death written as a plain hit through them would be absorbed.
 
 ## Damage Multiplier
 
@@ -167,15 +197,19 @@ Design (`src/runtime/noclip.c`, policy in `noclip_policy.c`, guest access only t
 
 ## Manual test
 
-1. Cheats page: five rows, Off, Off, Off, 1x, Off (No Clip last). Existing Infinite Health and Unlock All Doors values are kept. Gameplay has Show Enemy
+1. Cheats page: six rows, Off, Off, Off, Off, 1x, Off (Infinite Ally Health under Infinite Health, No Clip last). Existing Infinite Health and Unlock All Doors values are kept. Gameplay has Show Enemy
    Health and no cheat rows.
-2. F10: a Cheats section with the five rows (Unarmed Damage before Damage Multiplier); Show Enemy Health in Gameplay; with a small window every row is reachable (the
+2. F10: a Cheats section with the six rows (Unarmed Damage before Damage Multiplier); Show Enemy Health in Gameplay; with a small window every row is reachable (the
    selected row scrolls into view) at 100%, 150% and 225%.
 3. Level 1, walk to the Shargas, Show Enemy Health on: a bar and "HP" appear for creatures in the cell or ahead and disappear
    behind a wall, on death, in dialogue, in the Map & Objectives panel and in the F10 menu.
 4. Damage Multiplier 1x, then 10x, with a weapon: compare the HP drop of the same enemy. Bare hands stay at zero. Then Unarmed
    Damage on, hands empty, in front of a Sharga: each punch takes at least 1 HP, both hands, and the bar shows it at once.
 5. Detailed logging on: `combat:` lines and, at exit, the `combat:` summary.
+5a. Infinite Ally Health: recruit Farli, turn only this cheat on and let the Shargas hit her: her bar stays
+   full and she reacts, Drake loses health. Then Infinite Health only: Drake is protected, Farli can die. Both on, then both
+   off in F10 during play: each follows its own row at the next hit. A companion who died before the cheat was switched on stays
+   dead. `gameplay: Infinite Ally Health` appears in the start log and, with hits absorbed, in the exit summary.
 6. No Clip (needs a re-lift and a build): Cheats page row Off by default, toggled in F10 and in the launcher with the same state;
    walk into a wall, a closed door, a locked door and a rock span: the party arrives on the first walkable cell, the view,
    minimap and waypoints follow it; map edge and 9+ cell rock refuse; creatures still block; turning it off beside a wall blocks again; save

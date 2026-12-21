@@ -11,6 +11,8 @@
 // Everything else is original and stays where the installer prepared it. Editions never share a folder.
 #pragma once
 
+#include <atomic>
+#include <cstddef>
 #include <filesystem>
 #include <string>
 
@@ -42,7 +44,30 @@ std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& rela
 
 // What dos32 uses for a path it built. Returns false for the path as it is (an original file, or one the player has not
 // written yet and the game folder holds); otherwise `out` is the path to use. Makes the folders a write needs, and
-// copies a file the game opens for writing from the game folder when it has no copy of its own yet.
+// copies a file the game opens for writing from the game folder when it has no copy of its own yet. A player's file whose
+// folder cannot be made still gets its own path, so the game's open fails and `error` says why: it is never written in
+// the game folder instead.
 bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op, std::string* out, std::string* error);
+
+// Failures of one session already written to the log: only the first ones of each kind are, the rest would repeat them.
+struct RedirectLog {
+    static constexpr int kMostReports = 8;
+    std::atomic<int> failures{0};
+    std::atomic<int> too_long{0};
+};
+
+// What dos32 gets back for a mapped path in its buffer of `size` bytes (at least 1). A path that does not fit is never cut:
+// a read or a search is left to the game folder (null), and anything that changes a file gets an empty path, which fails.
+// `too_long` is set when the path did not fit.
+const char* FitDosPath(PathOp op, const std::string& mapped, char* buf, size_t size, bool* too_long);
+
+struct DosPath {
+    const char* path = nullptr; // for dos32_map_path: null leaves the path as it is
+    bool redirected = false;    // the player's files hold it, whether or not it fitted the buffer
+};
+
+// dos32_map_path: `pending_slot` is the slot being saved (-1 for none), whose files go beside it until the save is whole.
+// Failures of the redirect are written to the log, up to RedirectLog::kMostReports of each kind.
+DosPath MapDosPath(const SaveRoots& roots, int pending_slot, const char* path, PathOp op, char* buf, size_t size, RedirectLog* log);
 
 }

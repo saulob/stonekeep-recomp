@@ -28,7 +28,7 @@ extern "C" {
 typedef struct { uint32_t vbase, size; const uint8_t* bytes; } dos32_module;
 
 typedef struct {
-    const char* root;      /* host folder that is drive C: */
+    const char* root;      /* host folder that is drive C: (UTF-8) */
     const char* cdroot;    /* optional: host folder that is drive D: (a CD, read-only) */
     const char* overlay;   /* optional: a folder laid over root for files opened
                             * read-only (mods); same layout, missing files fall
@@ -170,6 +170,10 @@ typedef enum {
     DOS32_PATH_RENAME_FROM
 } dos32_path_op;
 extern const char* (*dos32_map_path)(const char* path, dos32_path_op op, char* buf, size_t size);
+
+/* How many file operations of the program failed on the host since it started: an open for writing, a read, a write that did
+ * not take every byte, a close, a copy. A program that ignores such an answer can be checked by its host. */
+unsigned dos32_file_errors(void);
 
 /* Files the host serves for reading in place of the ones on disk. open gets every path a read-only open uses (after
  * dos32_map_path) and returns the host's file and its size, or NULL for the file on disk; read returns the bytes read

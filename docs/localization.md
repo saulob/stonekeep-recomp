@@ -103,6 +103,40 @@ directory-search hook); nothing on disk is changed.
   Across the four releases 37 entries of `BOOK.MSP` and 18 of `COMPASS.MSP` differ; a language keeps the original
   pictures it does not change.
 
+### The German release
+
+`src/core/german_text.cpp`. The German book text is the only one that cannot be shown as the release has it. Its fonts are
+laid out like a German keyboard and its own 1.1 `SK.EXE` converted each character while reading the script (`0x49783E`, then
+`0x497690`); the official 1.2 code every edition plays has no such step. It also takes the bytes 80h to 87h, among them ü
+(81h) and ä (84h), for cursor commands (`0x4287B8`): in `Zurück` the letters after ü are read as a position and the end of
+the string is skipped, so the last letter of the button drawn before, the `n` of `Optionen`, is drawn there.
+
+| Character | Slot that draws it | | Character | Slot that draws it |
+| --- | --- | --- | --- | --- |
+| y, z, Y, Z | z, y, Z, Y | | - | / |
+| ä, ö, Ö, Ü | `'`, `;`, `:`, `{` | | : | > |
+| ß | - | | ; | < |
+| ü | `` ` ``, with the glyph of `[` | | ' | \| |
+| Ä | `\`, with the glyph of `"` | | | |
+
+ü and Ä sit in slots whose characters end a string or start a command in a script, so their glyphs are copied to two others.
+The German program also drew a few menu glyphs lower than 1.2 does; empty rows above those glyphs in `MENUFONT.MMP` make up
+for it. Each character is converted once. Text outside the commands is converted whole; inside them only the words the
+player reads: the choices of `FUNCTION` 27 to 31, 35 and 36 after the member's name and the label of 32, 34 and 37. Names,
+numbers, pictures and positions stay.
+
+`CorrectGermanWords` then repairs what is wrong in the script itself: `Yurück` and `exyellent`, written for the old
+conversion, which did not reach the commands; the agility words of Karzak and Dombur, completed from the list the other members have; and
+the fighting skill, whose list has four words where the game chooses among five (the last one is repeated). The HD menus read the same
+corrected records in Unicode. The string of `level06b_y16_x21` without its opening quote is joined by the script reader.
+
+The three files are made in memory at every start and served as `PATCH\` files, for the German edition's own text and for German
+over another edition. A file the player keeps in PATCH wins, and text that is damaged or converted already is
+refused as a whole: the installed files are then used and the log says why.
+
+The French script has bytes from 80h to 87h too (é, è, ê, ç among them), and the 1.2 code loses those letters in the same way.
+That is not corrected yet.
+
 The composition is checked structurally (counts, offsets, sizes) and refuses a resource it cannot read: the installed
 file is then used as it is and the log says why. Whether the 1.2 executable reads each `PATCH\` override has to be
 confirmed in the running game.

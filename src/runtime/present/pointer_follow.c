@@ -144,3 +144,11 @@ int sk_pointer_relative(sk_pointer_t* p, const sk_pointer_view_t* v, double dx, 
 void sk_pointer_untrack(sk_pointer_t* p) { p->tracked = p->released = 0; }
 
 void sk_pointer_reset(sk_pointer_t* p) { p->anchored = p->tracked = p->released = 0; }
+
+int sk_pointer_on_bars(const sk_pointer_view_t* v, int cx, int cy) { return !on_picture(v, cx, cy); }
+
+int sk_pointer_press_accepted(const sk_pointer_view_t* v, int cx, int cy, int buttons_held, int captured) {
+    return buttons_held || captured || !sk_pointer_on_bars(v, cx, cy);
+}
+
+int sk_pointer_system_cursor(int focused, int menu_open) { return menu_open || !focused; }

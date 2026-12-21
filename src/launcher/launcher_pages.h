@@ -29,6 +29,7 @@ struct PlayPageView {
     std::string title, detail;
     std::string source;                 // the file or folder the last import read
     std::string failure_title, failure_text;
+    bool failure_reportable = false;
     std::string notice_title, notice_text;  // the last import's outcome when it changed nothing wrong: imported, reinstalled, cancelled
     std::vector<std::string> crash_lines;  // the previous session's exit, title first
     trg::Task* install = nullptr;

@@ -143,16 +143,18 @@ static int search(const nav_snapshot_t* s, int start, tier_t t, const route_door
     return -1;
 }
 
+/* Writes the searched path after the first `base` cells of `out`; with a base, its first cell is the last one already there. */
 static void trace(const nav_snapshot_t* s, int start, int goal, const route_doors_t* doors, const route_scratch_t* w,
-                  route_t* out) {
-    int n = 0;
+                  route_t* out, int base) {
+    const int first = base > 0 ? base - 1 : 0;
+    int n = first;
     for (int at = goal;; at = w->from[at]) {
         out->x[n] = (int16_t)(at % s->width);
         out->y[n] = (int16_t)(at / s->width);
         n++;
         if (at == start) break;
     }
-    for (int i = 0, j = n - 1; i < j; i++, j--) {
+    for (int i = first, j = n - 1; i < j; i++, j--) {
         const int16_t x = out->x[i], y = out->y[i];
         out->x[i] = out->x[j];
         out->y[i] = out->y[j];
@@ -161,8 +163,8 @@ static void trace(const nav_snapshot_t* s, int start, int goal, const route_door
     }
     out->count = n;
     out->steps = n - 1;
-    out->step[0] = 0;
-    for (int i = 1; i < n; i++) {
+    if (!base) out->step[0] = 0;
+    for (int i = first + 1; i < n; i++) {
         int direction = 0;
         for (int d = 0; d < 4; d++) {
             int nx, ny;
@@ -191,35 +193,83 @@ static void clear(route_t* out) {
     out->doors = out->unexplored = out->scripted = out->locked = out->unproven = out->unlocked = out->passages = out->examined = 0;
 }
 
-static int run(const nav_snapshot_t* s, int start, const tier_t* tiers, int tier_count, const route_doors_t* doors,
-               route_scratch_t* w, route_t* out) {
+static int run_from(const nav_snapshot_t* s, int start, const tier_t* tiers, int tier_count, const route_doors_t* doors,
+                    route_scratch_t* w, route_t* out, int base) {
     for (int i = 0; i < tier_count; i++) {
         const int at = search(s, start, tiers[i], doors, w, &out->examined);
         if (at < 0) continue;
         out->found = 1;
-        out->tier = i + 1;
+        if (out->tier < i + 1) out->tier = i + 1;
         out->goal = w->goal[at] - 1;
-        trace(s, start, at, doors, w, out);
+        trace(s, start, at, doors, w, out, base);
         return 1;
     }
     return 0;
 }
 
+static int run(const nav_snapshot_t* s, int start, const tier_t* tiers, int tier_count, const route_doors_t* doors,
+               route_scratch_t* w, route_t* out) {
+    return run_from(s, start, tiers, tier_count, doors, w, out, 0);
+}
+
 static const tier_t k_tiers[5] = { { 0, 0, 0 }, { 0, 1, 0 }, { 1, 0, 0 }, { 1, 1, 0 }, { 1, 1, 1 } };
+
+static int mark_goals(const nav_snapshot_t* s, const route_goals_t* goals, int only, route_scratch_t* scratch) {
+    int any = 0;
+    memset(scratch->goal, 0, (size_t)(s->width * s->height));
+    for (int i = goals->count - 1; i >= 0; i--)
+        if ((only < 0 || only == i) && route_cell_walkable(s, goals->x[i], goals->y[i])) {
+            scratch->goal[goals->y[i] * s->width + goals->x[i]] = (int8_t)(i + 1);
+            any = 1;
+        }
+    return any;
+}
+
+/* The side to take where two ways round a ring meet again: on level01a, the one its blue light was seen to take. */
+typedef struct {
+    int8_t level, goal_x, goal_y, via_x, via_y;
+} guide_t;
+
+static const guide_t k_guides[] = { { 15, 3, 23, 5, 22 } };
+
+int route_guide_count(void) { return (int)(sizeof k_guides / sizeof k_guides[0]); }
+
+static int guided(const nav_snapshot_t* s, int start, const guide_t* g, int tier, int goal, const route_goals_t* goals,
+                  const route_doors_t* doors, route_scratch_t* w, route_t* out) {
+    const int via = g->via_y * s->width + g->via_x;
+    clear(out);
+    if (start == via || !route_cell_walkable(s, g->via_x, g->via_y)) return 0;
+    memset(w->goal, 0, (size_t)(s->width * s->height));
+    w->goal[via] = 1;
+    if (!run(s, start, &k_tiers[tier], 1, doors, w, out)) return 0;
+    const int base = out->count;
+    if (!mark_goals(s, goals, goal, w) || !run_from(s, via, &k_tiers[tier], 1, doors, w, out, base)) return 0;
+    out->tier = tier + 1;
+    for (int i = base; i < out->count; i++)
+        for (int j = 0; j + 1 < base; j++)
+            if (out->x[i] == out->x[j] && out->y[i] == out->y[j]) return 0; /* the way there and back crosses itself */
+    return 1;
+}
 
 int route_find_goals(const nav_snapshot_t* s, int fx, int fy, const route_goals_t* goals, const route_doors_t* doors,
                      route_scratch_t* scratch, route_t* out) {
     clear(out);
     if (!s || !goals || !route_cell_walkable(s, fx, fy)) return 0;
-    const int count = s->width * s->height;
-    memset(scratch->goal, 0, (size_t)count);
-    int any = 0;
-    for (int i = goals->count - 1; i >= 0; i--)
-        if (route_cell_walkable(s, goals->x[i], goals->y[i])) {
-            scratch->goal[goals->y[i] * s->width + goals->x[i]] = (int8_t)(i + 1);
-            any = 1;
-        }
-    return any && run(s, fy * s->width + fx, k_tiers, 5, doors, scratch, out);
+    const int start = fy * s->width + fx;
+    if (!mark_goals(s, goals, -1, scratch) || !run(s, start, k_tiers, 5, doors, scratch, out)) return 0;
+    const int plain_steps = out->steps, reached = out->goal;
+    for (int i = 0; i < route_guide_count(); i++) {
+        const guide_t* g = &k_guides[i];
+        if (g->level != s->level || goals->x[reached] != g->goal_x || goals->y[reached] != g->goal_y) continue;
+        /* A narrow tier may reach the guide's cell only the wrong way round, so each is tried. */
+        for (int tier = 0; tier < 5 && !k_tiers[tier].locked; tier++)
+            if (guided(s, start, g, tier, reached, goals, doors, scratch, out) && out->steps <= plain_steps + ROUTE_GUIDE_SLACK)
+                return 1;
+        clear(out);
+        mark_goals(s, goals, -1, scratch);
+        return run(s, start, k_tiers, 5, doors, scratch, out);
+    }
+    return 1;
 }
 
 int route_find(const nav_snapshot_t* s, int fx, int fy, int tx, int ty, int reveal, const route_doors_t* doors,

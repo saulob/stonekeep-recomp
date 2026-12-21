@@ -92,7 +92,7 @@ validation_completed() {
 }
 
 validation_progress_lines() {
-    local completed percent fill bar rest units running='' ninja activity finished current='' total=''
+    local completed percent fill bar rest units running='' ninja activity finished current='' total='' row=''
     completed=$(validation_completed)
     percent=$((completed * 100))
     if [[ -n $validation_current && -f $validation_log ]]; then
@@ -101,10 +101,16 @@ validation_progress_lines() {
             read -r current total <<<"$ninja"
             ((total > 0)) && percent=$((percent + current * 100 / total))
         fi
+        row=$(grep -a '^== \[[0-9]*/[0-9]*\] ' "$validation_log" | tail -n 1) || true
+        if [[ $row =~ ^==\ \[([0-9]+)/([0-9]+)\]\ (.*)$ ]]; then
+            ninja='' row="source ${BASH_REMATCH[1]}/${BASH_REMATCH[2]} ${BASH_REMATCH[3]}"
+            percent=$((completed * 100 + (BASH_REMATCH[1] - 1) * 100 / BASH_REMATCH[2]))
+        fi
         activity=$(grep -a '^==> ' "$validation_log" | tail -n 1) || true
         running="$validation_current ($(validation_time $((SECONDS - validation_step_begin))))"
         [[ -z $activity ]] || running+=" - ${activity#==> }"
         [[ -z $ninja ]] || running+=" - ninja $current/$total"
+        [[ -z $row ]] || running+=" - $row"
         finished=$(grep -ac '^LINUX-STEP|' "$validation_log") || true
         ((!finished)) || running+=" - $finished test steps finished"
     fi

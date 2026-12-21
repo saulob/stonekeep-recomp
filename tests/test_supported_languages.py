@@ -2,6 +2,8 @@
 import pathlib
 import unittest
 
+from source_text import SourceText
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PACKS = ROOT / "assets" / "translations"
 LANGUAGES = {"en", "pt-BR", "fr", "de"}
@@ -12,7 +14,7 @@ def with_packs(*kinds):
 
 
 def source(*parts):
-    return ROOT.joinpath("src", *parts).read_text(encoding="utf-8")
+    return SourceText(ROOT.joinpath("src", *parts).read_text(encoding="utf-8"), "/".join(map(str, ("src",) + parts)))
 
 
 class SupportedLanguagesTest(unittest.TestCase):

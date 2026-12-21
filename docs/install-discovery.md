@@ -112,6 +112,22 @@ written loose to the prepared folder's `PATCH`; the recompiled 1.2 code plays th
   recompiled: the same 1.2 code plays their data, as their GOG menu's "1.2" option does. Their groups already hold the 1.2
   scripts, so their `PATCH` folder is not needed.
 
+## An unknown executable, wherever it is
+
+The executable is looked for at every place the catalog names (`SK.EXE`, `CD\DATA\SK.EXE`, `PATCH\SK_V12.EXE`), on disk,
+inside the CD's disc image (ISO, BIN/CUE, also inside a ZIP or a GOG.com installer) or in the official patch archive, and
+a file that is none of the known executables (size and SHA-256) makes the candidate **Incompatible**, with its hash in the
+reason. Earlier the fallback skipped the CD paths and required the file on disk, so an unknown `CD\DATA\SK.EXE` in a
+disc image was reported as "no Stonekeep executable". A known executable whose game data matches no release says so
+instead. Neither is ever accepted: the import needs a catalogued release.
+
+With `DiscoveryOptions::diagnostics` (the launcher always sets it; `stonekeep_validate --diagnose` does too) a search
+that leaves candidates that cannot be imported describes each of them (`src/core/edition_diagnostics.cpp`): the hashes
+computed while validating are reused, the rest are streamed once (files over 1 GiB are not hashed), progress is reported
+in bytes and the search's cancel stops it. The launcher logs the result between `edition diagnostics begin: attempt N` and
+`edition diagnostics end: attempt N`, keeps that session's log, and the Bug Report page offers it
+([BUG_REPORTS.md](BUG_REPORTS.md)). Only file names are written, never folders, and nothing is executed, copied or sent.
+
 ## Importing
 
 - One ready installation is imported at once; several open a window listing edition, original and prepared version, text and voice language, path and state.
@@ -131,6 +147,7 @@ stonekeep_validate --discover "<folder>"                 # lists every installat
 stonekeep_validate --source "<folder>" [--edition <id>] [--root <folder>]  # the one to use; several ready ones need --edition or --root
 stonekeep_validate --source "<folder>" --import-to "<temp folder>/<edition>" --staging "<temp folder>/staging"
 stonekeep_validate --discover "<folder>" --no-official-patch   # as above, without any patch archive in the selection
+stonekeep_validate --discover "<file or folder>" --diagnose    # also prints the diagnostics of what cannot be imported
 ```
 
 `tests/discovery_tests.cpp` builds synthetic installs in a temp folder. `STONEKEEP_REAL_INSTALLS=<folder>` adds a read-only

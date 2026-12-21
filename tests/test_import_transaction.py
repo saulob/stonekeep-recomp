@@ -4,12 +4,14 @@ import re
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 TRANSLATIONS = ROOT / "assets" / "translations"
 
 
 def read(*parts):
-    return ROOT.joinpath(*parts).read_text(encoding="utf-8")
+    return SourceText(ROOT.joinpath(*parts).read_text(encoding="utf-8"), "/".join(map(str, parts)))
 
 
 def phrases(language):

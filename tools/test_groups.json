@@ -46,6 +46,13 @@
       "objectives",
       "gates"
     ],
+    "inventory": [
+      "inventory",
+      "present",
+      "exit_text",
+      "launcher",
+      "core"
+    ],
     "localization": [
       "l10n",
       "exit_text",
@@ -56,10 +63,32 @@
       "objectives",
       "platform"
     ],
+    "persistence": [
+      "persistence",
+      "save_redirect",
+      "storage",
+      "core",
+      "launcher",
+      "bug_report",
+      "dos32_files",
+      "save_click",
+      "discovery",
+      "edition_diagnostics"
+    ],
     "bug-report": [
       "bug_report",
+      "edition_diagnostics",
       "launcher",
       "worker"
+    ],
+    "edition-diagnostics": [
+      "edition_diagnostics",
+      "discovery",
+      "media",
+      "core",
+      "bug_report",
+      "launcher",
+      "l10n"
     ],
     "save-editor": [
       "save_editor",
@@ -99,6 +128,7 @@
     ],
     "renderer": [
       "gfx_scene",
+      "npc_animation",
       "video_pass"
     ],
     "test-infra": [
@@ -109,6 +139,73 @@
       "test-validation-sh",
       "python-build-script",
       "python-linux-port"
+    ],
+    "music": [
+      "opl",
+      "synth",
+      "audio",
+      "sos_host",
+      "present",
+      "launcher"
+    ],
+    "ally-health": [
+      "infinite_health",
+      "ally_flow",
+      "python-ally-health",
+      "core",
+      "present",
+      "launcher",
+      "l10n",
+      "save_editor",
+      "python-contracts"
+    ],
+    "german-text": [
+      "german_text",
+      "german_text_release",
+      "python-german-text",
+      "l10n",
+      "present",
+      "core",
+      "storage",
+      "inventory",
+      "python-contracts"
+    ],
+    "npc-animation": [
+      "npc_animation",
+      "npc_animation_flow",
+      "python-npc-animation",
+      "gfx_scene",
+      "sprite_code",
+      "inventory",
+      "python-contracts"
+    ],
+    "save-crash": [
+      "save_click",
+      "dos32_files",
+      "save_redirect",
+      "save_click_flow",
+      "python-save-crash",
+      "storage",
+      "save_editor",
+      "present",
+      "crash_guard",
+      "python-contracts"
+    ],
+    "journal": [
+      "journal",
+      "journal_flow",
+      "python-journal",
+      "dos32_files",
+      "exit_text",
+      "platform",
+      "navigation",
+      "navigation_overlay",
+      "waypoints",
+      "inventory",
+      "present",
+      "gfx_scene",
+      "python-contracts",
+      "core"
     ]
   },
   "groups": [
@@ -135,7 +232,7 @@
         "stonekeep_storage_tests"
       ],
       "lane": "main",
-      "nominal": 2,
+      "nominal": 6,
       "title": "portable layout, save redirect, migration, crash guard folders"
     },
     {
@@ -353,6 +450,50 @@
       "title": "gate planner on a floor shaped like level02"
     },
     {
+      "name": "inventory",
+      "kind": "ctest",
+      "tests": [
+        "inventory"
+      ],
+      "targets": [
+        "stonekeep_inventory_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "modern inventory and Item Highlight over a guest of their own"
+    },
+    {
+      "name": "journal",
+      "kind": "ctest",
+      "tests": [
+        "journal"
+      ],
+      "targets": [
+        "stonekeep_journal_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the journal's state and the HUD over it (SK-22U4S5, SK-3AHW7H, SK-JHNBLF)"
+    },
+    {
+      "name": "journal_flow",
+      "kind": "ctest",
+      "tests": [
+        "journal_flow"
+      ],
+      "targets": [
+        "stonekeep_journal_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "the journal's recompiled key handler 0x422554 against the original executable's rows, and the host wrappers of 0x40601E and 0x41B000"
+    },
+    {
       "name": "sprite_code",
       "kind": "ctest",
       "tests": [
@@ -457,6 +598,19 @@
       "title": "FluidSynth with the pinned SoundFont"
     },
     {
+      "name": "opl",
+      "kind": "ctest",
+      "tests": [
+        "opl"
+      ],
+      "targets": [
+        "stonekeep_opl_tests"
+      ],
+      "lane": "b",
+      "nominal": 3,
+      "title": "Original FM: HMI fmmidi3 driver model and Nuked-OPL3 on synthetic banks"
+    },
+    {
       "name": "speech",
       "kind": "ctest",
       "tests": [
@@ -550,6 +704,217 @@
       "title": "infinite health"
     },
     {
+      "name": "ally_flow",
+      "kind": "ctest",
+      "tests": [
+        "ally_flow"
+      ],
+      "targets": [
+        "stonekeep_ally_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "Infinite Ally Health: the recompiled damage routine 0x4367A0 and the real override against the original executable's rows (real data)"
+    },
+    {
+      "name": "npc_animation",
+      "kind": "ctest",
+      "tests": [
+        "npc_animation"
+      ],
+      "targets": [
+        "stonekeep_npc_animation_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "which way a creature looks: the recorder and the composition against the original's pictures of a made-up creature"
+    },
+    {
+      "name": "npc_animation_flow",
+      "kind": "ctest",
+      "tests": [
+        "npc_animation_flow"
+      ],
+      "targets": [
+        "stonekeep_npc_animation_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "which way a creature looks: the recompiled drawing in both renderers against the original's pictures (real data)"
+    },
+    {
+      "name": "python-npc-animation",
+      "kind": "python",
+      "modules": [
+        "test_npc_animation"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 60,
+      "title": "which way creatures look in the original executable under Unicorn: steps, poses, frames, mirror and blits (real data)"
+    },
+    {
+      "name": "python-ally-health",
+      "kind": "python",
+      "modules": [
+        "test_ally_health"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 30,
+      "title": "Infinite Ally Health: the original damage routine under Unicorn, callers of 0x4367A0 and the case table (real data)"
+    },
+    {
+      "name": "python-journal",
+      "kind": "python",
+      "modules": [
+        "test_journal"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 10,
+      "title": "the journal against the original executable: Tab, the page, the dispatcher, the files it reads on every opening and the question that blocked it (real data), and the host wiring"
+    },
+    {
+      "name": "save_click",
+      "kind": "ctest",
+      "tests": [
+        "save_click"
+      ],
+      "targets": [
+        "stonekeep_save_click_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "the Save screen: a click after the save, and a save that is confirmed or reported"
+    },
+    {
+      "name": "dos32_files",
+      "kind": "ctest",
+      "tests": [
+        "dos32_files"
+      ],
+      "targets": [
+        "stonekeep_dos32_files_tests"
+      ],
+      "lane": "d",
+      "nominal": 2,
+      "title": "int 21h on real files: seeks backwards, and writes and closes that fail"
+    },
+    {
+      "name": "save_click_flow",
+      "kind": "ctest",
+      "tests": [
+        "save_click_flow"
+      ],
+      "targets": [
+        "stonekeep_save_click_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 5,
+      "title": "the recompiled click routine 0x408219 with the real override, before and after the fix (real data)"
+    },
+    {
+      "name": "german_text",
+      "kind": "ctest",
+      "tests": [
+        "german_text"
+      ],
+      "targets": [
+        "stonekeep_german_text_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the German book text corrected: every character, commands, names, fonts, damaged files, an installed edition"
+    },
+    {
+      "name": "german_text_release",
+      "kind": "ctest",
+      "tests": [
+        "german_text_release"
+      ],
+      "targets": [
+        "stonekeep_german_text_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "german_release"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the German release corrected, byte for byte what the original executables proved (real data)"
+    },
+    {
+      "name": "python-german-text",
+      "kind": "python",
+      "modules": [
+        "test_german_text"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "german_release",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 75,
+      "title": "the German text of issue 1 in the 1.2 and German 1.1 executables under Unicorn, before and after (real data)"
+    },
+    {
+      "name": "python-save-crash",
+      "kind": "python",
+      "modules": [
+        "test_save_crash",
+        "test_unicorn.SeparationTests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 50,
+      "title": "the save crash of issue 4 in the original executable under Unicorn, with real files in a temporary folder (real data)"
+    },
+    {
       "name": "damage_multiplier",
       "kind": "ctest",
       "tests": [
@@ -628,6 +993,32 @@
       "title": "level table"
     },
     {
+      "name": "save_redirect",
+      "kind": "ctest",
+      "tests": [
+        "save_redirect"
+      ],
+      "targets": [
+        "stonekeep_save_redirect_tests"
+      ],
+      "lane": "d",
+      "nominal": 3,
+      "title": "the redirect of the player's files against dos32.c: paths that fit, fill the buffer exactly or are a byte too long, Unicode folders"
+    },
+    {
+      "name": "persistence",
+      "kind": "ctest",
+      "tests": [
+        "persistence"
+      ],
+      "targets": [
+        "stonekeep_persistence_tests"
+      ],
+      "lane": "main",
+      "nominal": 4,
+      "title": "settings and saves kept between separate processes, failed writes and the Bug Report's storage lines"
+    },
+    {
       "name": "bug_report",
       "kind": "ctest",
       "tests": [
@@ -639,6 +1030,19 @@
       "lane": "main",
       "nominal": 2,
       "title": "Bug Report client, privacy filter and crash dump rules"
+    },
+    {
+      "name": "edition_diagnostics",
+      "kind": "ctest",
+      "tests": [
+        "edition_diagnostics"
+      ],
+      "targets": [
+        "stonekeep_edition_diagnostics_tests"
+      ],
+      "lane": "main",
+      "nominal": 3,
+      "title": "diagnostics of unknown editions: fingerprints, log block and Bug Report on synthetic media"
     },
     {
       "name": "save_editor",
@@ -740,6 +1144,7 @@
         "test_music_packaging",
         "test_dynamic_modrm",
         "test_lift_ranges",
+        "test_extract_lifted",
         "test_identity"
       ],
       "needs_python_packages": [

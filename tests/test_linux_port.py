@@ -11,11 +11,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
+COMPONENT_ID = "io.github.saulob.stonekeep_recompiled"
+DESKTOP_ENTRY = COMPONENT_ID + ".desktop"
+APPDATA = COMPONENT_ID + ".appdata.xml"
+
+
 def read(*parts):
-    return (ROOT.joinpath(*parts)).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return SourceText((ROOT.joinpath(*parts)).read_bytes().decode("utf-8").replace("\r\n", "\n"), "/".join(map(str, parts)))
 
 
 CMAKE = read("CMakeLists.txt")
@@ -76,14 +83,19 @@ class BuildTests(unittest.TestCase):
         # The update helper is a Windows program; Linux replaces the AppImage itself.
         windows_only = {"update_helper", "stonekeep_update_helper_tests"}
         # melee_flow runs the code lifted from the original executable: a research test, outside the self-contained presets.
-        research = set(json.loads(read("tools", "test_groups.json"))["research"]["melee_flow"]["tests"])
+        manifest = json.loads(read("tools", "test_groups.json"))
+        research = set(manifest["research"]["melee_flow"]["tests"])
+        # The real-data groups run only when their focus or name is asked for.
+        research.update(test for group in manifest["groups"] if group.get("real_data") for test in group.get("tests", ()))
         names = [name for name in names if name not in research]
         for preset in json.loads(read("CMakePresets.json"))["testPresets"]:
             pattern = re.compile(preset["filter"]["include"]["name"])
             skipped = windows_only if preset["name"].startswith("linux") else set()
             self.assertEqual([], [name for name in names if not pattern.search(name) and name not in skipped], preset["name"])
         programs = re.findall(r"add_executable\((stonekeep_\w+_tests)\b", CMAKE) + ["stonekeep_nav_evidence"]
-        programs = [program for program in programs if "$" not in program]
+        self_contained = {target for group in manifest["groups"] if not group.get("real_data") for target in group.get("targets", ())}
+        opt_in = {target for group in manifest["groups"] if group.get("real_data") for target in group.get("targets", ())} - self_contained
+        programs = [program for program in programs if "$" not in program and program not in opt_in]
         for preset in json.loads(read("CMakePresets.json"))["buildPresets"]:
             if preset["name"].endswith("-tests"):
                 skipped = windows_only if preset["name"].startswith("linux") else set()
@@ -200,7 +212,7 @@ class PortTests(unittest.TestCase):
         self.assertIn("sk::GameRunning()", read("src", "launcher", "main.cpp"))
 
     def test_the_app_id_matches_the_desktop_entry(self):
-        desktop = read("packaging", "linux", "stonekeep-recompiled.desktop")
+        desktop = read("packaging", "linux", DESKTOP_ENTRY)
         self.assertIn("StartupWMClass=stonekeep-recompiled", desktop)
         self.assertIn("Icon=stonekeep-recompiled", desktop)
         for parts in (("src", "launcher", "main.cpp"), ("src", "runtime", "present", "present_sdl.c")):
@@ -274,23 +286,43 @@ class PackagingTests(unittest.TestCase):
         release = json.loads(read("config", "release.json"))
         version = read("VERSION").strip()
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['windows_suffix']}.zip",
-                         "Stonekeep-Recompiled-v0.1.1-windows-x64.zip")
+                         "Stonekeep-Recompiled-v0.1.2-windows-x64.zip")
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['linux_suffix']}.AppImage",
-                         "Stonekeep-Recompiled-v0.1.1-x86_64.AppImage")
+                         "Stonekeep-Recompiled-v0.1.2-x86_64.AppImage")
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
 
     def test_the_appimage_carries_validated_appstream_metadata(self):
-        metainfo = read("packaging", "linux", "stonekeep-recompiled.metainfo.xml")
-        self.assertIn("<id>stonekeep-recompiled</id>", metainfo)
-        self.assertIn('<launchable type="desktop-id">stonekeep-recompiled.desktop</launchable>', metainfo)
+        metainfo = read("packaging", "linux", APPDATA)
+        self.assertRegex(COMPONENT_ID, r"^[a-z0-9_]+(\.[a-z0-9_]+){2,}$")
+        self.assertIn(f"<id>{COMPONENT_ID}</id>", metainfo)
+        self.assertIn(f'<launchable type="desktop-id">{DESKTOP_ENTRY}</launchable>', metainfo)
+        self.assertNotIn("<supports>", metainfo)
         self.assertIn("<project_license>MIT</project_license>", metainfo)
         self.assertIn('<release version="@VERSION@" date="@DATE@"/>', metainfo)
         self.assertIn("https://github.com/saulob/stonekeep-recomp", metainfo)
         self.assertNotIn("Verified", metainfo)
         linux = read("tools", "package-linux.sh")
-        self.assertIn("metainfo=usr/share/metainfo/$app_id.metainfo.xml", linux)
+        self.assertIn(f"component_id={COMPONENT_ID}\n", linux)
+        self.assertIn("desktop_file=$component_id.desktop", linux)
+        self.assertIn("metainfo=usr/share/metainfo/$component_id.appdata.xml", linux)
         self.assertIn('appstreamcli validate --no-net "$appdir/$metainfo"', linux)
         self.assertIn('"$metainfo" usr/bin/stonekeep', linux)
+
+    def test_appstreamcli_reports_nothing_on_the_packaged_metadata(self):
+        tool = shutil.which("appstreamcli")
+        if not tool:
+            self.skipTest("appstreamcli is not installed")
+        with tempfile.TemporaryDirectory(prefix="sk-appstream-") as folder:
+            applications, metainfo = Path(folder, "usr/share/applications"), Path(folder, "usr/share/metainfo")
+            applications.mkdir(parents=True)
+            metainfo.mkdir(parents=True)
+            shutil.copy(ROOT / "packaging" / "linux" / DESKTOP_ENTRY, applications)
+            filled = read("packaging", "linux", APPDATA).replace("@VERSION@", read("VERSION").strip()).replace("@DATE@", "2026-01-01")
+            (metainfo / APPDATA).write_text(filled, encoding="utf-8")
+            for command in (["validate", "--no-net", str(metainfo / APPDATA)], ["validate-tree", "--no-net", folder]):
+                run = subprocess.run([tool, *command], capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertNotRegex(run.stdout, r"(?m)^\s*[EWI]: ")
 
     def test_both_packages_carry_every_licence_the_notices_name(self):
         self.assertTrue((ROOT / "third_party" / "trg-launcher" / "LICENSE").is_file())
@@ -328,7 +360,7 @@ class PackagingTests(unittest.TestCase):
         windows = read("tools", "package.ps1")
         self.assertIn('objcopy --strip-debug', linux)
         self.assertIn("& $objcopy --strip-debug $binary", windows)
-        self.assertIn("$builtBinaries = $release.program, 'libfluidsynth-3.dll'", windows)
+        self.assertIn("$builtBinaries = $release.program, 'libfluidsynth-3.dll', 'libnukedopl3.dll'", windows)
         self.assertIn('$symbols = Join-Path $dist "$name-symbols"', windows)
         self.assertIn("$text.Contains('.debug_info')", windows)
 
@@ -389,7 +421,7 @@ class ParityContractTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental", readme)
         self.assertNotRegex(readme, r"(?i)deck(%20|-)verified|virustotal-(clean|passed|0)")
-        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"),
+        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"), ("docs", "RELEASE_NOTES_v0.1.2.md"),
                       ("packaging", "README-linux.txt")):
             text = read(*parts)
             self.assertIn("xperimental", text, parts)

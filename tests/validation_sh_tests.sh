@@ -79,5 +79,16 @@ check '[[ -f $work/logs/run_001/summary.txt && -f $work/logs/run_002/summary.txt
 check 'grep -q "^STONEKEEP VALIDATION INTERRUPTED" "$summary" && grep -q "long: INTERRUPTED" "$summary"' 'an interrupted run keeps a partial report'
 check 'grep -q "started work" "$work/logs/run_003/long.log"' 'the output before the interruption is kept'
 
+(
+    validation_start 'Timed out run' 'tools/test.sh' 1 "$work/logs" >"$work/terminal4"
+    validation_step LINUX 'matrix' 1 matrix.log bash -c 'sleep 30 & echo "$!" >"$1"; wait' _ "$work/child" >>"$work/terminal4"
+    code=0
+    validation_finish >>"$work/terminal4" || code=$?
+    echo "$code" >"$work/code4"
+)
+sleep 1
+check '[[ $(cat "$work/code4") == 1 ]] && grep -q "matrix: TIMEOUT" "$summary"' 'a timeout alone fails the run'
+check '[[ -s $work/child ]] && ! kill -0 "$(cat "$work/child")" 2>/dev/null' 'a timeout stops what the step started'
+
 echo "validation_sh tests: $checks checks, $failures failed"
 ((failures == 0))

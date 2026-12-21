@@ -47,7 +47,20 @@ generic so they can be proposed upstream:
   (`*`, `*.*` and 8.3 wildcards; a file on disk of the same name is not listed twice). Stonekeep serves VOICES and GROUP24
   with another language's dialogue text and caption font this way, and the book script, book fonts and sprites as loose
   PATCH files (src/core/text_language.h, src/core/game_text.h), leaving the files untouched.
-- The POSIX directory-search shim declares `_fsize_t`, which the Windows CRT provides and the shim's `_finddata_t` uses.
+- `dos32_file_errors`: counts the program's file operations the host could not do whole (an open for writing, a read, a short
+  or failed write, a close, a copy), and int 21h 3Eh and the zero-byte write now report a failed close or truncation instead
+  of success. Stonekeep ignores what fclose returns, so the port checks the counter around a save
+  (`src/core/save_guard.cpp`).
+- int 21h 42h (lseek) sign-extends its CX:DX offset. Through a `long` it was right only where that has 32 bits (Windows); on
+  64-bit Linux an offset of -1024 from the end went 4 GB past it and the next read gave nothing.
+- Host paths are UTF-8 on both platforms; the guest's own names are ASCII and are never converted. On Windows every host
+  file call int 21h makes (open, create, delete, mkdir, rename, attributes, directory search, and the state file) goes through
+  `host_*` wrappers over the CRT's wide functions (`_wopen`, `_wunlink`, `_wmkdir`, `_wrename`, `_wfindfirst`, `_wfopen`,
+  `GetFileAttributesW`), after a checked `MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS)` of at most 1024 UTF-16 units. A
+  path that is not valid UTF-8 or does not fit fails with `EINVAL` or `ENAMETOOLONG`, so the int 21h call fails (an empty path
+  too, which `dos32_map_path` uses to refuse a change) and the host never falls back to another file. A directory entry's name
+  comes back as UTF-8. The process' code page is not changed. On POSIX the `host_*` names are the same calls as before, with
+  one `struct host_find` for the directory search in place of the CRT's `_finddata_t` and its shim.
 - `dos32_on_fault`: called with a fatal fault before dos32 reports it (EXCEPTION_POINTERS on Windows, a
   `dos32_posix_fault` with the signal, siginfo and ucontext on Linux), so the host's crash reporter
   (src/runtime/crash_guard.c, src/runtime/crash_guard_posix.c) writes the one report; dos32's own report follows only when

@@ -2,12 +2,14 @@ import os
 import re
 import unittest
 
+from source_text import SourceText
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def read(*parts):
     with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
-        return handle.read()
+        return SourceText(handle.read(), "/".join(map(str, parts)))
 
 
 class Dos32PatchTests(unittest.TestCase):
@@ -21,6 +23,21 @@ class Dos32PatchTests(unittest.TestCase):
         source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
         body = source[source.index("recomp_func_t recomp_lookup_manual"):]
         self.assertLess(body.index("dos32_resolve_hook"), body.index("module_lookup(va)"))
+
+    def test_every_failed_file_operation_is_counted(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("static void int21(regs_t* r)"):source.index("static void int10(regs_t* r)")]
+        self.assertEqual(body.count("file_errors++"), 5)
+        self.assertIn("close_handle(h)) { file_errors++; FAIL(r, 5);", body)
+        self.assertIn("if (put < 0 || (uint32_t)put != n) file_errors++;", body)
+        self.assertIn("dos32_file_errors", read("third_party", "pcrecomp", "PATCHES.md"))
+
+    def test_a_seek_offset_is_signed_on_every_platform(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("    case 0x42: {"):source.index("    case 0x43:")]
+        self.assertIn("int32_t off = (int32_t)((uint32_t)CX(r) << 16 | DX(r));", body)
+        self.assertNotRegex(body, r"\blong off\b")
+        self.assertIn("int 21h 42h", read("third_party", "pcrecomp", "PATCHES.md"))
 
     def test_patches_are_documented(self):
         notes = read("third_party", "pcrecomp", "PATCHES.md")
@@ -43,10 +60,14 @@ class Dos32PatchTests(unittest.TestCase):
         self.assertIn('g_settings.SetInt("session", "last_exit", -1);', body)
         self.assertIn('g_settings.Remove("session", "last_exit");', body)
 
-    def test_debug_instrumentation_is_gone(self):
-        for path in (("src", "runtime", "main.cpp"),
-                     ("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")):
-            self.assertNotIn("DEBUG_SAULO", read(*path))
+    def test_no_debug_instrumentation_is_left(self):
+        self.assertNotIn("DEBUG_SAULO", read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c"))
+        self.assertNotIn("DEBUG_SAULO", read("CMakeLists.txt"))
+        for folder in (("src", "runtime"), ("src", "launcher"), ("assets", "translations")):
+            for directory, _, names in os.walk(os.path.join(ROOT, *folder)):
+                for name in names:
+                    with open(os.path.join(directory, name), encoding="utf-8", errors="replace") as handle:
+                        self.assertNotIn("DEBUG_SAULO", SourceText(handle.read(), os.path.relpath(os.path.join(directory, name), ROOT)))
 
 
 class LiftEntryTests(unittest.TestCase):
@@ -71,11 +92,11 @@ class LiftEntryTests(unittest.TestCase):
     def test_overrides_match_the_host_functions(self):
         lift, hooks = read("tools", "run_lift.py").split("\nCALL_HOOKS = {", 1)
         hooks = hooks[:hooks.index("\n}")]
-        hosts = read("src", "runtime", "menu_state.c") + read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "noclip.c")
+        hosts = read("src", "runtime", "menu_state.c") + read("src", "runtime", "door_unlock.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "inventory_hook.c")
         for name in re.findall(r'0x[0-9A-F]{6}: "(\w+)"', hooks):
             self.assertIn("void %s(void) {" % name, hosts, name)
         names = set(re.findall(r'0x[0-9A-F]{6}: "(\w+)"', lift))
-        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c")
+        sources = read("src", "runtime", "sos_host.c") + read("src", "runtime", "hmi_host.c") + read("src", "runtime", "gfx_trace.h") + read("src", "runtime", "menu_state.c") + read("src", "runtime", "infinite_health.c") + read("src", "runtime", "sk_levels.c") + read("src", "runtime", "damage_multiplier.c") + read("src", "runtime", "noclip.c") + read("src", "runtime", "movie_clock.c") + read("src", "runtime", "exit_text.c") + read("src", "runtime", "inventory_hook.c") + read("src", "runtime", "journal_hook.c")
         for name in names:
             self.assertIn("void %s(void (*lifted)(void))" % name, sources, name)
 

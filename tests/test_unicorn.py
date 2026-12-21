@@ -315,6 +315,7 @@ DAMAGE_ROUTINE, PARTY_RECORDS, RECORD_SIZE = 0x4367A0, 0x69A1E0, 0x4CF
 HEALTH_OFFSET, MAX_HEALTH_OFFSET, DRAKE_ID = 0x145, 0x147, 7
 SPEECH_BUSY = 0x6386AC
 ITEM_CHECK, RANDOM, MESSAGE, DEATH_SOUND = 0x45B06F, 0x4A70B6, 0x48C984, 0x46FB7D
+COMPANION_DEATH, FARLI_ID = 0x479397, 8
 STACK_ARGUMENT_CALLEES = {0x4751C3: 4}
 
 
@@ -409,12 +410,34 @@ class DamageRoutineTests(unittest.TestCase):
         self.assertEqual(before, after, "the loan is returned even when the routine took none of it")
 
     def test_a_companion_in_another_slot_takes_the_damage(self):
-        # The host only lends to slot 0 holding Drake; slot 1 runs the routine as it is.
-        before, after, _, _, record = self.run_hit(1, 15, False, record=8, health=40)
-        self.assertEqual(8, record)
+        # With Infinite Ally Health off the host lends nothing: slot 1 runs the routine as it is.
+        before, after, _, _, record = self.run_hit(1, 15, False, record=FARLI_ID, health=40)
+        self.assertEqual(FARLI_ID, record)
         self.assertEqual(25, after)
-        _, after, _, _, _ = self.run_hit(1, 100, False, record=8, health=40)
+        _, after, calls, _, _ = self.run_hit(1, 100, False, record=FARLI_ID, health=40)
         self.assertEqual(0, after)
+        self.assertIn(COMPANION_DEATH, [c for c, _ in calls], "a companion at 0 health falls")
+
+    def test_a_protected_companion_keeps_health_and_every_reaction(self):
+        _, _, plain, _, _ = self.run_hit(1, 5, False, record=FARLI_ID, health=40)
+        before, after, calls, maximum, _ = self.run_hit(1, 5, True, record=FARLI_ID, health=40)
+        self.assertEqual(before, after)
+        self.assertEqual(plain, calls, "the same calls in the same order as an unprotected hit")
+        self.assertGreaterEqual(maximum, before)
+
+    def test_a_protected_companion_holds_against_lethal_damage(self):
+        _, _, plain, _, _ = self.run_hit(1, 5, True, record=FARLI_ID, health=40)
+        before, after, calls, _, _ = self.run_hit(1, 30000, True, record=FARLI_ID, health=40)
+        self.assertEqual(before, after)
+        self.assertNotIn(COMPANION_DEATH, [c for c, _ in calls], "Farli does not fall")
+        self.assertEqual(plain, calls, "a lethal hit reacts like any other")
+        before, after, calls, _, _ = self.run_hit(1, 40, True, record=FARLI_ID, health=40)
+        self.assertEqual(before, after, "damage equal to her health does not kill either")
+        self.assertNotIn(COMPANION_DEATH, [c for c, _ in calls])
+
+    def test_the_item_that_cancels_a_hit_needs_the_companions_health_put_back(self):
+        before, after, _, _, _ = self.run_hit(1, 9, True, item_cancels=True, record=FARLI_ID, health=40)
+        self.assertEqual(before, after, "the loan is returned even when the routine took none of it")
 
 
 ACTORS, ACTOR_SIZE, PENDING, ACTOR_HEALTH = 0x6771F8, 0x111, 0x62, 0x46

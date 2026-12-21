@@ -36,6 +36,7 @@
 #include "minimap.h"
 #include "menu_hd.h"
 #include "overlay_panel.h"
+#include "sprite_decode.h"
 
 namespace {
 
@@ -74,6 +75,7 @@ const ImU32 kCounterBackground = IM_COL32(7, 10, 22, 190);
 const ImVec4 kNorth(1.0f, 0.42f, 0.36f, 1.0f);
 const ImVec4 kWaypoint(MM_COLOR_WAYPOINT, 1.0f);
 const ImVec4 kNoRoute(0.70f, 0.68f, 0.62f, 1.0f);
+const ImVec4 kItemMark(1.0f, 215.0f / 255.0f, 0.0f, 1.0f);
 const ImVec4 kRouteDoor(MM_COLOR_DOOR, 1.0f);
 
 int g_imgui_errors;
@@ -119,6 +121,55 @@ void release_previews() {
     for (auto& preview : g_previews) preview.release();
 }
 
+// Item pictures, enlarged without filtering before the upload so the sampler's smoothing stays inside each original pixel.
+const int kPictureZoom = 4;
+
+struct ItemTexture {
+    ImTextureData texture;
+    const uint16_t* texels = nullptr;
+    uint32_t palette = 0;
+
+    void release() {
+        if (texture.GetTexID() == ImTextureID_Invalid) return;
+        texture.UnusedFrames = 1;
+        texture.SetStatus(ImTextureStatus_WantDestroy);
+        update_texture(&texture);
+        texels = nullptr;
+    }
+
+    ImTextureID upload(const op_picture_t& p, const uint32_t* colours, uint32_t palette_key) {
+        if (texels == p.texels && palette == palette_key && texture.GetTexID() != ImTextureID_Invalid) return texture.GetTexID();
+        release();
+        const int w = p.w * kPictureZoom, h = p.h * kPictureZoom;
+        texture.Create(ImTextureFormat_RGBA32, w, h);
+        auto* rgba = reinterpret_cast<ImU32*>(texture.Pixels);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const uint16_t t = p.texels[(y / kPictureZoom) * p.w + x / kPictureZoom];
+                const uint32_t rgb = colours[t & 0xFF];
+                *rgba++ = (t & SK_TEXEL_OPAQUE) ? IM_COL32((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, 255) : 0;
+            }
+        update_texture(&texture);
+        texture.DestroyPixels();
+        texels = p.texels;
+        palette = palette_key;
+        return texture.GetTexID();
+    }
+};
+
+ItemTexture g_item_textures[INV_TYPES];
+uint32_t g_item_palette_key;
+
+void release_item_textures() {
+    for (auto& t : g_item_textures) t.release();
+}
+
+uint32_t palette_key(const uint32_t* colours) {
+    uint32_t h = 2166136261u;
+    for (int i = 0; i < 256; ++i) h = (h ^ colours[i]) * 16777619u;
+    return h;
+}
+
 void count_imgui_error(ImGuiContext*, void*, const char*) { g_imgui_errors++; }
 
 bool current() {
@@ -136,6 +187,7 @@ void backend_shutdown() { ImGui_ImplSDLGPU3_Shutdown(); }
 void shut_down() {
     if (!current()) return;
     release_previews();
+    release_item_textures();
     if (g_panel.device) backend_shutdown();
     ImGui::DestroyContext(g_panel.context);
     g_panel = Panel();
@@ -700,6 +752,18 @@ void minimap_waypoint_marker(ImDrawList* dl, const minimap_frame_t& fr, const op
     dl->AddTriangle(a, tip, b, colour(ImVec4(0.0f, 0.0f, 0.0f, 0.8f), h.minimap_alpha), 1.5f);
 }
 
+// Item Highlight's seen floor items: one yellow dot a cell holding a seen item, under the objective's marker.
+void minimap_items(ImDrawList* dl, const minimap_frame_t& fr, const op_hud_t& h) {
+    const ImU32 ink = colour(kItemMark, h.minimap_alpha), edge = colour(ImVec4(0.0f, 0.0f, 0.0f, 0.9f), h.minimap_alpha);
+    for (int i = 0; i < h.map_items->count; ++i) {
+        minimap_point_t at;
+        float r;
+        if (!minimap_item_marker(&fr, h.nav, h.map_items->cell[i].x, h.map_items->cell[i].y, &at, &r)) continue;
+        dl->AddCircleFilled(ImVec2(at.x, at.y), r * 1.3f, edge, 16);
+        dl->AddCircleFilled(ImVec2(at.x, at.y), r, ink, 16);
+    }
+}
+
 void minimap(ImDrawList* dl, const op_hud_t& h) {
     minimap_frame_t fr;
     int x0, y0, x1, y1;
@@ -734,6 +798,7 @@ void minimap(ImDrawList* dl, const op_hud_t& h) {
                         cell_sides(dl, fr, h, x, y, wall, door, wall_col[look], door_col[look]);
     }
 
+    if (h.highlight && h.map_items) minimap_items(dl, fr, h);
     if (h.waypoint && h.route && h.path) minimap_route(dl, fr, h);
     if (h.waypoint) minimap_waypoint_marker(dl, fr, h);
 
@@ -958,10 +1023,321 @@ void map_panel(ImDrawList* dl, const op_map_t& m) {
     }
 }
 
+// ---- Item Highlight: a yellow line along the part of each floor item's sprite that still shows
+
+bool highlight_shown(const op_hud_t* h) {
+    return h && h->highlight && h->items.count > 0 && h->outline && h->outline->count > 0 && h->picture_w > 0.0f &&
+           h->picture_h > 0.0f;
+}
+
+void highlight(ImDrawList* dl, const op_hud_t* h) {
+    if (!highlight_shown(h)) return;
+    cp_layout_t l;
+    cp_layout_in(h->picture_x, h->picture_y, h->picture_w, h->picture_h, &l);
+    const float sx = h->picture_w / static_cast<float>(GS_W), sy = h->picture_h / static_cast<float>(GS_H);
+    const float thin = fmaxf(1.5f, sy * 0.33f);
+    dl->PushClipRect(ImVec2(h->picture_x, h->picture_y), ImVec2(h->picture_x + h->picture_w, h->picture_y + h->picture_h), true);
+    const io_outline_t& o = *h->outline;
+    for (int i = 0; i < o.count; ++i) {
+        const io_segment_t& g = o.seg[i];
+        const bool hot = g.item == h->items.hovered;
+        dl->AddLine(ImVec2(h->picture_x + g.x0 * sx, h->picture_y + g.y0 * sy), ImVec2(h->picture_x + g.x1 * sx, h->picture_y + g.y1 * sy),
+                    colour(kItemMark, hot ? 0.95f : 0.7f), hot ? thin * 1.5f : thin);
+    }
+    if (h->items.hovered >= 0 && h->item_name[0]) {
+        const ih_item_t& it = h->items.item[h->items.hovered];
+        const float px = l.small_px, y = fmaxf(h->picture_y, h->picture_y + it.sy0 * sy - px * 1.4f);
+        outlined_text(dl, px, h->picture_x + (it.sx0 + it.sx1 + 1) * 0.5f * sx, y, kWhite, 1.0f, h->item_name, l);
+    }
+    dl->PopClipRect();
+}
+
+// ---- the modern inventory: tabs, search, a grid of the backpack's stacks, the selected stack and the hand
+
+inv_hits_t g_inv_hits;
+
+void inv_hit(int kind, int value, const inv_rect_t& r) {
+    if (g_inv_hits.count >= INV_HIT_MAX) return;
+    g_inv_hits.hit[g_inv_hits.count++] = { kind, value, r.x, r.y, r.x + r.w, r.y + r.h };
+}
+
+ImVec2 lo_of(const inv_rect_t& r) { return ImVec2(r.x, r.y); }
+ImVec2 hi_of(const inv_rect_t& r) { return ImVec2(r.x + r.w, r.y + r.h); }
+
+const ImVec4 kCategoryInk[INV_CAT_COUNT] = {
+    ImVec4(0.64f, 0.66f, 0.76f, 1.0f), ImVec4(0.86f, 0.36f, 0.30f, 1.0f), ImVec4(0.55f, 0.66f, 0.80f, 1.0f),
+    ImVec4(0.45f, 0.78f, 0.42f, 1.0f), ImVec4(0.95f, 0.80f, 0.35f, 1.0f), ImVec4(0.66f, 0.50f, 0.92f, 1.0f),
+    ImVec4(0.72f, 0.62f, 0.48f, 1.0f) };
+
+void inv_button(ImDrawList* dl, const op_inventory_t& v, const inv_rect_t& r, const char* text, bool lit, bool enabled,
+                int kind, int value) {
+    const float round = v.layout.text_px * 0.3f, px = v.layout.text_px;
+    dl->AddRectFilled(lo_of(r), hi_of(r), colour(lit ? kFocus : ImVec4(1.0f, 1.0f, 1.0f, 0.06f), 1.0f), round);
+    dl->AddRect(lo_of(r), hi_of(r), colour(enabled ? kAccent : kDim, enabled ? 0.9f : 0.35f), round, 0, v.layout.line_px);
+    if (text && text[0]) {
+        const ImVec2 size = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
+        const ImVec4 clip(r.x, r.y, r.x + r.w, r.y + r.h);
+        dl->AddText(g_panel.vector, px, ImVec2(r.x + fmaxf(px * 0.4f, (r.w - size.x) * 0.5f), r.y + (r.h - size.y) * 0.5f),
+                    colour(enabled ? (lit ? kSelected : kWhite) : kDim, enabled ? 1.0f : 0.6f), text, nullptr, 0.0f, &clip);
+    }
+    if (enabled) inv_hit(kind, value, r);
+}
+
+void inv_text(ImDrawList* dl, float px, ImVec2 at, const ImVec4& ink, const char* text, const inv_rect_t& box, float wrap) {
+    const ImVec4 clip(box.x, box.y, box.x + box.w, box.y + box.h);
+    dl->AddText(g_panel.vector, px, at, colour(ink, 1.0f), text, nullptr, wrap, &clip);
+}
+
+const op_picture_t* inv_picture_of(const op_inventory_t& v, int type) {
+    if (!v.pictures || !v.palette || type < 0 || type >= INV_TYPES) return nullptr;
+    const op_picture_t& p = v.pictures[type];
+    return p.w > 0 && p.h > 0 && p.texels ? &p : nullptr;
+}
+
+// The item's picture fitted into the box, its proportions kept; whole multiples of its pixels once it is enlarged twice.
+bool inv_picture(ImDrawList* dl, const op_inventory_t& v, int type, const inv_rect_t& box, float alpha) {
+    const op_picture_t* p = inv_picture_of(v, type);
+    if (!p || box.w <= 1.0f || box.h <= 1.0f) return false;
+    float k = fminf(box.w / static_cast<float>(p->w), box.h / static_cast<float>(p->h));
+    if (k >= 2.0f) k = floorf(k);
+    const float w = p->w * k, h = p->h * k, x = floorf(box.x + (box.w - w) * 0.5f), y = floorf(box.y + (box.h - h) * 0.5f);
+    const ImTextureID id = g_item_textures[type].upload(*p, v.palette, g_item_palette_key);
+    if (id == ImTextureID_Invalid) return false;
+    dl->AddImage(ImTextureRef(id), ImVec2(x, y), ImVec2(x + w, y + h), ImVec2(0, 0), ImVec2(1, 1), colour(kWhite, alpha));
+    return true;
+}
+
+void inv_glow(ImDrawList* dl, const inv_rect_t& r, float round, float line) {
+    for (int i = 3; i >= 1; --i) {
+        const float grow = line * 1.6f * static_cast<float>(i);
+        dl->AddRect(ImVec2(r.x - grow, r.y - grow), ImVec2(r.x + r.w + grow, r.y + r.h + grow), colour(kAccent, 0.16f * (4 - i)),
+                    round + grow, 0, line * 2.0f);
+    }
+    dl->AddRect(lo_of(r), hi_of(r), colour(ImVec4(1.0f, 0.86f, 0.55f, 1.0f), 1.0f), round, 0, line * 2.0f);
+}
+
+void inv_count(ImDrawList* dl, float px, const inv_rect_t& r, int count) {
+    char text[16];
+    snprintf(text, sizeof text, "%d", count);
+    const float in = px * 0.18f;
+    const ImVec2 size = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, text);
+    const ImVec2 at(r.x + r.w - size.x - in * 2.0f, r.y + r.h - size.y - in);
+    dl->AddRectFilled(ImVec2(at.x - in, at.y), ImVec2(at.x + size.x + in, at.y + size.y), kCounterBackground, px * 0.25f);
+    dl->AddText(g_panel.vector, px, at, colour(kSection, 1.0f), text);
+}
+
+// A square with the item's picture alone; its name is only in the details.
+void inv_cell(ImDrawList* dl, const op_inventory_t& v, int index, const inv_rect_t& r) {
+    const inv_layout_t& l = v.layout;
+    const inv_entry_t& e = v.snap->entry[v.order[index]];
+    const bool selected = index == v.ui->cursor, hovered = index == v.ui->hover, dragged = v.ui->drag && index == v.ui->press;
+    const float round = l.text_px * 0.3f, px = l.text_px, in = px * 0.3f;
+    const int category = e.thing.category >= 0 && e.thing.category < INV_CAT_COUNT ? e.thing.category : INV_CAT_MISC;
+    dl->AddRectFilled(lo_of(r), hi_of(r), colour(ImVec4(1.0f, 1.0f, 1.0f, hovered ? 0.11f : 0.05f), dragged ? 0.5f : 1.0f), round);
+    dl->AddRectFilled(ImVec2(r.x + round, r.y + r.h - px * 0.16f), ImVec2(r.x + r.w - round, r.y + r.h), colour(kCategoryInk[category], 0.8f));
+    const inv_rect_t art = { r.x + in, r.y + in, r.w - in * 2.0f, r.h - in * 2.0f };
+    if (!inv_picture(dl, v, e.thing.type, art, dragged ? 0.4f : 1.0f))
+        diamond(dl, ImVec2(art.x + art.w * 0.5f, art.y + art.h * 0.5f), art.h * 0.18f, kCategoryInk[category], 0.8f, l.line_px);
+    if (e.count > 1) inv_count(dl, px * 0.85f, r, e.count);
+    if (selected) inv_glow(dl, r, round, l.line_px);
+    else dl->AddRect(lo_of(r), hi_of(r), colour(kDim, 0.3f), round, 0, l.line_px);
+}
+
+// The region the pad is in, framed: the grid, the party's slots or the actions.
+void inv_focus(ImDrawList* dl, const op_inventory_t& v, const inv_rect_t& r, int region) {
+    if (v.ui->focus != region) return;
+    const float grow = v.layout.line_px * 2.0f;
+    dl->AddRect(ImVec2(r.x - grow, r.y - grow), ImVec2(r.x + r.w + grow, r.y + r.h + grow), colour(kAccent, 0.9f), v.layout.text_px * 0.3f, 0,
+                v.layout.line_px * 2.0f);
+}
+
+void inv_grid(ImDrawList* dl, const op_inventory_t& v) {
+    const inv_layout_t& l = v.layout;
+    const float gap = l.text_px * 0.25f;
+    dl->AddRectFilled(lo_of(l.grid), hi_of(l.grid), colour(ImVec4(0.02f, 0.03f, 0.05f, 0.85f), 1.0f), l.text_px * 0.3f);
+    inv_focus(dl, v, l.grid, INV_FOCUS_GRID);
+    if (v.shown <= 0) {
+        if (v.empty) inv_text(dl, l.text_px, ImVec2(l.grid.x + l.text_px, l.grid.y + l.text_px), kDim, v.empty, l.grid, l.grid.w - l.text_px * 2.0f);
+        return;
+    }
+    const int columns = std::max(1, l.columns), rows = std::max(1, l.rows), top = std::max(0, v.ui->top);
+    for (int row = 0; row < rows; ++row)
+        for (int column = 0; column < columns; ++column) {
+            const int index = (top + row) * columns + column;
+            if (index >= v.shown) break;
+            const inv_rect_t cell = { l.grid.x + column * l.cell_w + gap, l.grid.y + row * l.cell_h + gap, l.cell_w - gap * 2.0f,
+                                      l.cell_h - gap * 2.0f };
+            inv_cell(dl, v, index, cell);
+            inv_hit(INV_HIT_CELL, index, { l.grid.x + column * l.cell_w, l.grid.y + row * l.cell_h, l.cell_w, l.cell_h });
+        }
+    const int total = (v.shown + columns - 1) / columns;
+    const float k = l.text_px * 0.45f, x = l.grid.x + l.grid.w - k * 1.6f;
+    if (top > 0) {
+        dl->AddTriangleFilled(ImVec2(x - k, l.grid.y + k * 1.8f), ImVec2(x + k, l.grid.y + k * 1.8f), ImVec2(x, l.grid.y + k * 0.4f),
+                              colour(kAccent, 1.0f));
+        inv_hit(INV_HIT_SCROLL_UP, 0, { x - k * 1.6f, l.grid.y, k * 3.2f, k * 2.4f });
+    }
+    if (top + rows < total) {
+        const float b = l.grid.y + l.grid.h;
+        dl->AddTriangleFilled(ImVec2(x - k, b - k * 1.8f), ImVec2(x, b - k * 0.4f), ImVec2(x + k, b - k * 1.8f), colour(kAccent, 1.0f));
+        inv_hit(INV_HIT_SCROLL_DOWN, 0, { x - k * 1.6f, b - k * 2.4f, k * 3.2f, k * 2.4f });
+    }
+}
+
+// Each character: the name (marked when the game has them selected), then the six slots, two by three, each labelled
+// with its picture.
+void inv_party(ImDrawList* dl, const op_inventory_t& v) {
+    const inv_layout_t& l = v.layout;
+    int present = 0;
+    for (int m = 0; m < INV_MEMBERS; ++m) present += v.members[m] != nullptr;
+    const float px = l.text_px, gap = px * 0.2f, column_w = l.party.w / static_cast<float>(std::max(present, 2));
+    const float name_h = px * INV_PARTY_NAME_LINES, slot_h = px * INV_PARTY_SLOT_LINES, label_px = px * 0.78f;
+    dl->AddRectFilled(lo_of(l.party), hi_of(l.party), colour(ImVec4(0.02f, 0.03f, 0.05f, 0.85f), 1.0f), px * 0.3f);
+    inv_focus(dl, v, l.party, INV_FOCUS_PARTY);
+    int shown_at = 0;
+    for (int m = 0; m < INV_MEMBERS; ++m) {
+        if (!v.members[m]) continue;
+        const float x = l.party.x + column_w * shown_at++ + gap, w = column_w - gap * 2.0f;
+        const inv_rect_t whole = { x, l.party.y + gap, w, l.party.h - gap * 2.0f };
+        if (m == v.ui->member) dl->AddRect(lo_of(whole), hi_of(whole), colour(kAccent, 0.75f), px * 0.3f, 0, l.line_px * 1.5f);
+        char name[INV_NAME_MAX * 2];
+        const bool chosen = v.snap && v.snap->selected == m && v.chosen;
+        snprintf(name, sizeof name, "%s%s%s", v.members[m], chosen ? " " : "", chosen ? v.chosen : "");
+        inv_button(dl, v, { x, whole.y, w, name_h - gap }, name, m == v.ui->member, true, INV_HIT_MEMBER, m);
+        const float box_w = fminf((w - gap) * 0.5f, slot_h * 1.8f), box_x = x + (w - box_w * 2.0f - gap) * 0.5f;
+        for (int k = 0; k < INV_SLOTS; ++k) {
+            const inv_rect_t r = { box_x + (k % 2) * (box_w + gap), whole.y + name_h + (k / 2) * slot_h, box_w, slot_h - gap };
+            const bool lit = (m == v.ui->member && k == v.ui->slot) ||
+                             (v.ui->focus == INV_FOCUS_PARTY && v.ui->party_cursor == m * INV_SLOTS + k),
+                       filled = v.equipped[m][k] != nullptr;
+            dl->AddRectFilled(lo_of(r), hi_of(r), colour(ImVec4(1.0f, 1.0f, 1.0f, filled ? 0.07f : 0.03f), 1.0f), px * 0.25f);
+            inv_text(dl, label_px, ImVec2(r.x + px * 0.25f, r.y + px * 0.12f), filled ? kSection : kDim, v.slot_names[k] ? v.slot_names[k] : "",
+                     r, 0.0f);
+            const inv_rect_t art = { r.x + px * 0.2f, r.y + label_px * 1.15f, r.w - px * 0.4f, r.h - label_px * 1.15f - px * 0.15f };
+            const int type = v.snap ? v.snap->member[m].slot[k].type : -1;
+            if (filled && !inv_picture(dl, v, type, art, 1.0f))
+                inv_text(dl, label_px, ImVec2(art.x, art.y), kWhite, v.equipped[m][k], art, art.w);
+            if (lit) inv_glow(dl, r, px * 0.25f, l.line_px);
+            inv_hit(INV_HIT_SLOT, m * INV_SLOTS + k, r);
+        }
+    }
+}
+
+void inv_side(ImDrawList* dl, const op_inventory_t& v) {
+    const inv_layout_t& l = v.layout;
+    const float px = l.text_px, in = px * 0.5f;
+    const inv_rect_t info = { l.side.x, l.side.y, l.side.w, l.offers.y - l.side.y - px * 0.4f };
+    dl->AddRectFilled(lo_of(info), hi_of(info), colour(ImVec4(1.0f, 1.0f, 1.0f, 0.04f), 1.0f), px * 0.3f);
+    float y = info.y + in;
+    if (v.detail_title[0]) {
+        const inv_rect_t box = { info.x + in, y, info.w - in * 2.0f, info.h - in };
+        inv_text(dl, l.title_px * 0.9f, ImVec2(box.x, y), kAccent, v.detail_title, box, box.w);
+        y += g_panel.vector->CalcTextSizeA(l.title_px * 0.9f, FLT_MAX, box.w, v.detail_title).y + px * 0.4f;
+    }
+    if (v.detail[0] && y < info.y + info.h) {
+        const inv_rect_t box = { info.x + in, y, info.w - in * 2.0f, info.y + info.h - y - in * 0.5f };
+        inv_text(dl, px, ImVec2(box.x, y), kWhite, v.detail, box, box.w);
+    }
+    const bool acting = v.ui->focus == INV_FOCUS_ACTIONS;
+    inv_focus(dl, v, { l.offers.x, l.offers.y, l.offers.w, l.drop.y + l.drop.h - l.offers.y }, INV_FOCUS_ACTIONS);
+    const float bar = (l.offers.h - px * 0.24f * (INV_OFFERS_MAX - 1)) / INV_OFFERS_MAX;
+    for (int i = 0; i < v.offers && i < INV_OFFERS_MAX; ++i) {
+        const inv_rect_t r = { l.offers.x, l.offers.y + i * (l.offers.h - bar) / (INV_OFFERS_MAX - 1), l.offers.w, bar };
+        inv_button(dl, v, r, v.offer[i], i == v.ui->offer, v.can_offer != 0, INV_HIT_OFFER, i);
+    }
+    dl->AddRectFilled(lo_of(l.hand), hi_of(l.hand), colour(ImVec4(1.0f, 1.0f, 1.0f, 0.06f), 1.0f), px * 0.3f);
+    dl->AddRect(lo_of(l.hand), hi_of(l.hand), colour(kSection, 0.6f), px * 0.3f, 0, l.line_px);
+    const bool holding = v.snap && inv_hand_holding(v.snap);
+    const float art_w = holding ? fminf(l.hand.h * 1.6f, l.hand.w * 0.35f) : 0.0f;
+    if (holding)
+        inv_picture(dl, v, v.snap->hand.type, { l.hand.x + l.hand.w - art_w - in * 0.5f, l.hand.y + in * 0.3f, art_w, l.hand.h - in * 0.6f }, 1.0f);
+    const inv_rect_t words = { l.hand.x, l.hand.y, l.hand.w - art_w - in, l.hand.h };
+    if (v.hand) inv_text(dl, px, ImVec2(l.hand.x + in, l.hand.y + in * 0.6f), kSection, v.hand, words, words.w - in);
+    inv_hit(INV_HIT_HAND, 0, l.hand);
+    inv_button(dl, v, l.primary, v.primary, acting && v.ui->offer == v.offers && v.ui->slot < 0, v.can_primary != 0, INV_HIT_PRIMARY, 0);
+    inv_button(dl, v, l.store_end, v.store_end, false, v.can_store_end != 0, INV_HIT_STORE_END, 0);
+    inv_button(dl, v, l.drop, v.drop, acting && v.ui->offer == v.offers + 1 && v.ui->slot < 0, v.can_drop != 0, INV_HIT_DROP, 0);
+}
+
+// The prompts as key caps with their action, over the footer's lines; returns whether they all fit at this size.
+bool inv_prompt_line(ImDrawList* dl, const op_inventory_t& v, float px, bool draw) {
+    const inv_rect_t& box = v.layout.footer;
+    const float in = px * 0.35f, line_h = px * INV_FOOTER_LINE, cap_h = px * 1.35f, right = box.x + box.w;
+    float x = box.x, y = box.y;
+    for (int i = 0; i < v.prompts; ++i) {
+        const op_prompt_t& p = v.prompt[i];
+        const char* action = p.action ? p.action : "";
+        const ImVec2 key = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, p.key), text = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, action);
+        const float cap_w = fmaxf(key.x + in * 2.0f, cap_h), width = cap_w + in + text.x;
+        if (x > box.x && x + width > right) {
+            x = box.x;
+            y += line_h;
+        }
+        if (x + width > right + 0.5f || y + cap_h > box.y + box.h + 0.5f) return false;
+        if (draw) {
+            const ImVec2 lo(x, y), hi(x + cap_w, y + cap_h);
+            dl->AddRectFilled(lo, hi, colour(ImVec4(1.0f, 1.0f, 1.0f, 0.10f), 1.0f), px * 0.25f);
+            dl->AddRect(lo, hi, colour(kAccent, 0.8f), px * 0.25f, 0, v.layout.line_px);
+            dl->AddText(g_panel.vector, px, ImVec2(x + (cap_w - key.x) * 0.5f, y + (cap_h - key.y) * 0.5f), colour(kWhite, 1.0f), p.key);
+            dl->AddText(g_panel.vector, px, ImVec2(x + cap_w + in, y + (cap_h - text.y) * 0.5f), colour(kDim, 1.0f), action);
+        }
+        x += width + px * 0.9f;
+    }
+    return true;
+}
+
+void inv_footer(ImDrawList* dl, const op_inventory_t& v) {
+    const inv_layout_t& l = v.layout;
+    if (v.status && v.status[0]) {
+        inv_text(dl, l.text_px, ImVec2(l.footer.x, l.footer.y), kSection, v.status, l.footer, l.footer.w);
+        return;
+    }
+    float px = l.text_px;
+    while (px > l.text_px * 0.45f && !inv_prompt_line(dl, v, px, false)) px *= 0.94f;
+    inv_prompt_line(dl, v, px, true);
+}
+
+void inventory_panel(ImDrawList* dl, const op_inventory_t& v, const op_frame_t* f) {
+    const inv_layout_t& l = v.layout;
+    const inv_rect_t& p = l.panel;
+    const float round = l.text_px * 0.35f, px = l.text_px;
+    g_inv_hits.count = 0;
+    if (v.palette) g_item_palette_key = palette_key(v.palette);
+    dl->AddRectFilled(lo_of(p), hi_of(p), colour(kPanelBackground, 1.0f), round);
+    dl->AddRect(lo_of(p), hi_of(p), colour(kAccent, 1.0f), round, 0, l.line_px);
+    dl->AddText(g_panel.vector, l.title_px, ImVec2(p.x + px * 0.6f, l.title.y + (l.title.h - l.title_px) * 0.5f), colour(kAccent, 1.0f),
+                v.title ? v.title : "");
+    map_close_box(dl, { l.close.x, l.close.y, l.close.w, l.close.h });
+    inv_hit(INV_HIT_CLOSE, 0, l.close);
+    const float tab_w = l.tabs.w / static_cast<float>(INV_CAT_COUNT), gap = px * 0.2f;
+    for (int i = 0; i < INV_CAT_COUNT; ++i) {
+        const inv_rect_t r = { l.tabs.x + tab_w * i + gap, l.tabs.y, tab_w - gap * 2.0f, l.tabs.h };
+        inv_button(dl, v, r, v.tabs[i], i == v.ui->category, true, INV_HIT_TAB, i);
+    }
+    inv_button(dl, v, l.search, v.search, v.ui->searching != 0, true, INV_HIT_SEARCH, 0);
+    inv_button(dl, v, l.sort, v.sort, false, true, INV_HIT_SORT, 0);
+    inv_button(dl, v, l.classic, v.classic, false, true, INV_HIT_CLASSIC, 0);
+    inv_grid(dl, v);
+    inv_party(dl, v);
+    inv_side(dl, v);
+    inv_footer(dl, v);
+    if (v.ui->drag && v.ui->press >= 0 && v.ui->press < v.shown && f->pointer) {
+        const float side = l.cell_w * 0.8f;
+        const inv_rect_t art = { f->pointer_x - side * 0.5f, f->pointer_y - side * 0.5f, side, side };
+        const char* name = v.names ? v.names[v.order[v.ui->press]] : nullptr;
+        if (!inv_picture(dl, v, v.snap->entry[v.order[v.ui->press]].thing.type, art, 0.9f) && name) {
+            const ImVec2 at(f->pointer_x + px, f->pointer_y + px * 0.5f), size = g_panel.vector->CalcTextSizeA(px, FLT_MAX, 0.0f, name);
+            dl->AddRectFilled(ImVec2(at.x - px * 0.3f, at.y - px * 0.2f), ImVec2(at.x + size.x + px * 0.3f, at.y + size.y + px * 0.2f),
+                              colour(kTitleBackground, 1.0f), round);
+            dl->AddText(g_panel.vector, px, at, colour(kSelected, 1.0f), name);
+        }
+    }
+}
+
 bool shown(const op_frame_t* f) {
     if (!f->game_menu && current()) release_previews();
     return f->game_menu || f->dialogue || f->menu || f->map || (f->counter && f->counter[0]) || hud_shown(f->hud) ||
-           (f->subtitle && f->subtitle->text[0]);
+           highlight_shown(f->hud) || f->inventory || (f->subtitle && f->subtitle->text[0]);
 }
 
 void draw_ui(const op_frame_t* f) {
@@ -976,8 +1352,10 @@ void draw_ui(const op_frame_t* f) {
         f->game_menu->draw(background, textures);
     }
     hud(background, f->hud);
+    highlight(background, f->hud);
     if (f->subtitle && f->subtitle->text[0]) subtitle(background, *f->subtitle);
     if (f->map && f->map->nav && f->map->nav->valid) map_panel(background, *f->map);
+    if (f->inventory && f->inventory->snap && f->inventory->ui) inventory_panel(background, *f->inventory, f);
     frame_counter(background, f);
     if (f->menu) panel(f);
 }
@@ -998,6 +1376,7 @@ static bool begin_frame(const op_frame_t* f, int bb_w, int bb_h) {
 extern "C" void op_draw(SDL_GPUDevice* device, SDL_GPUCommandBuffer* cmd, SDL_GPUTexture* target, int target_format,
                         int bb_w, int bb_h, const op_frame_t* f) {
     g_hits.valid = 0;
+    g_inv_hits.count = 0;
     if (!f->menu) g_stable.open = false;
     if (!device || !cmd || !target || bb_w <= 0 || bb_h <= 0 || f->view_w < 1.0f || f->view_h < 1.0f) return;
     if (!shown(f)) return;
@@ -1024,6 +1403,7 @@ extern "C" void op_draw(ID3D11Device* device, ID3D11DeviceContext* context, ID3D
     ID3D11RenderTargetView* previous = nullptr;
     ID3D11DepthStencilView* previous_depth = nullptr;
     g_hits.valid = 0;
+    g_inv_hits.count = 0;
     if (!f->menu) g_stable.open = false;
     if (!device || !context || !target || bb_w <= 0 || bb_h <= 0 || f->view_w < 1.0f || f->view_h < 1.0f) return;
     if (!shown(f)) return;
@@ -1047,6 +1427,8 @@ extern "C" void op_release(void) { shut_down(); }
 extern "C" void op_set_translate(op_translate_fn translate) { g_translate = translate; }
 
 extern "C" const dml_hits_t* op_hits(void) { return &g_hits; }
+
+extern "C" const inv_hits_t* op_inventory_hits(void) { return &g_inv_hits; }
 
 extern "C" int op_imgui_errors(void) { return g_imgui_errors; }
 

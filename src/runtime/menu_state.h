@@ -29,6 +29,9 @@ int sk_menu_begin_present(void);
 void sk_menu_end_present(void);
 int sk_menu_take_saved_slot(void);
 
+/* Around the game's save of a slot: begin answers whether it may write at all, finish whether the slot now holds the new save. */
+void sk_menu_set_slot_guard(int (*begin)(int slot), int (*finish)(int slot, int written));
+
 #ifdef __cplusplus
 }
 #endif

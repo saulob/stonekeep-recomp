@@ -105,6 +105,14 @@ what the recompiled build recorded. `SKBLIT04` keeps only the clipped `width * h
 shorter than the run-length stream. Blits are therefore counted separately when the captured input is complete, and
 only those decide the exit code.
 
+Descriptor word `+0x2C` is the mirror, and the blitter (`0x418EA0`, `0x418C40`, through `0x60A100`) only tests it against zero.
+Creatures pass `0xFFFF8000`: the frame choice `0x4200C0` gives bit `0x8000`, which `0x4201E0` sign-extends. The other wrappers
+pass 1. A sprite drawn narrower than its source is mirrored by its screen columns, any other by its source columns.
+
+A creature's side is its facing minus the view, modulo 4 (0 away, 1 moving left, 2 toward, 3 moving right). Most types have
+art for the left only and mirror it for 3; some have a single view or rows of their own. `tests/test_npc_animation.py` runs
+the whole chain.
+
 ## Navigation and maps
 
 ```powershell
@@ -259,6 +267,11 @@ goal is never kept past one of them. The log names the reason when there is no g
 
 The route (`src/runtime/route.c`) is a breadth-first search over the snapshot, to the nearest of the objective's goal
 cells. A step needs both cells walkable and no wall on either side of the edge (walls are not always mirrored).
+Where two ways round a ring meet again, `k_guides` names the side to take: on level01a, to (3, 23) through (5, 22), 15 steps
+where the other side is 13. That is the way the floor's blue light was seen to take in play; the code that moves the light was
+not found. The guided way is searched tier by tier, because a narrow tier may reach the guide's cell only by the other side.
+It is used only if it crosses no door that may be locked, visits no cell twice and takes at most two more steps; otherwise the
+shortest route stands.
 
 A closed door is used in the second tier when either of these holds:
 - the party saw it open since the floor loaded;
@@ -302,7 +315,9 @@ SK.EXE 1.2.
 Infinite Health lends `0x4367A0` the damage (health + damage in the record), runs the game's own routine so every reaction
 still happens, and puts the health back; `tests/test_unicorn.py` (`DamageRoutineTests`) runs the original routine on an
 Alt+F8 capture with its callees recorded and checks that the borrowed hit calls exactly what an unprotected hit calls, that
-a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit.
+a lethal hit calls nothing of Drake's death, and that slot 1 is a plain hit. Infinite Ally Health lends the same way to a
+living companion in slots 1 to 3 (record id above 0 and not Drake's); the Unicorn tests also run slot 1 with Farli (8) through
+a lethal hit and check that the companion's death (`0x479397`) is not reached.
 
 Music follows `songvol[handle] * live / applied` where `applied` is the setting when the game last gave the song its
 volume, so the menu's half-volume fade is kept and a change in Options is heard at once, in steps of 8/127 per frame. Mouse
@@ -396,6 +411,30 @@ level00 has no stairway or portal into it and is not offered. Floors with more t
 others) use the first stairway listed in `objective_policy.c`. Changing the floor writes no objective, quest flag or story state, so the on-screen objective stays the one the save already had. Not proven by running the game: that the game loads a save moved this
 way without a fault on every floor, the entrances of the floors the in-game test did not reach, and the floors whose first-visit scripts (the Ankh on level13a, the palace's mirrors) expect
 the party to have come by their own stairs.
+
+### The Save screen
+
+- `0x40A080` is one pass of the book's pages; page 7 (`0x69C64C`) is Save and Load. State `0x6388C6`: 10 save, 11 load, 0x10
+  and 0x11 closing after each. `0x5CA418` is the name field being edited (0 for none).
+- `0x409D44` reads the mouse click and the key of the pass. Enter saves (`0x409FCB`, `0x408CEE`), sets state 0x10 and clears
+  `0x5CA418`; the click of the same pass then reaches `0x408219`, which outside states 10 and 11 hands that field to `0x4080C0`
+  without a check (`0x4082D9`). `0x40CD10` reads the text pointer at `[NULL+0x10]`, where the DOS environment holds `UIET` of
+  `DOS4G=QUIET`, and `repne scasb` at `0x40CD61` reads `0x54454955`. `sk_menu_slot_click` answers "no field hit" there.
+- `0x408C57` deletes the files of the slot at `0x4E4344`. `0x408CEE` calls it before it writes, `0x40A014` after a save that
+  failed and `0x426303` at exit. `sk_menu_save_slot` has the save written beside the slot (`src/core/save_guard.cpp`).
+- `0x430B5E` (fopen) and `0x430B84` (fwrite) show "Unable to save game." (`0x4E11E6`, prompt `0x41B000`) when they fail. The
+  callers of `0x418354` (fclose) drop its answer, so a last buffer that does not reach the disk goes unnoticed.
+
+## Book text
+
+- `0x498E6E` (eax = label, edx = 1 to draw) reads the script line by line (`0x498D9B`, then `0x498C12` per character); a
+  bracket command goes through `0x4989EC` to the table at `0x4ECB14`. `0x4287B8` draws a string and `0x428706` one glyph, found
+  by `0x428418` in the order table at `0x4F4060`. `0x42843E` holds the per-glyph offsets, different for `MENUFONT`.
+- `0x4287B8` takes 80h to 87h for cursor commands and skips the bytes that follow them, past the end of the string when it
+  is that short; a character without a glyph is skipped.
+- The German 1.1 `SK.EXE` has the same routines at `0x497991`, `0x4281A7`, `0x4280ED` and `0x427F68`, plus the character
+  conversion 1.2 lacks (`0x49783E`, `0x497690`). `tests/test_german_text.py` runs both; the correction is in
+  [localization.md](localization.md#the-german-release).
 
 ## Doors
 
@@ -665,6 +704,95 @@ completes the move after `0x4039CB` / `0x403646`. The forward step's slide anima
 `0x40338B` to be 1 or more (or -1); No Clip stores the -1 state before it, and the forward key's door gate (`0x421770`) is
 hooked so a door ahead is crossed. Details, limits and the proving test: `docs/combat-and-cheats.md`,
 `tests/test_noclip.py`.
+
+## Inventory
+
+What Modern Inventory and Item Highlight read and click (`src/runtime/inventory.c`, `inventory_hook.c`), read from the
+lifted SK.EXE:
+
+- Items: 2000 records of `0x2F` bytes at `0x67E2E0`: word 0 the type, `+6`/`+8` the floor cell (y, x), `+0x18` the next
+  item of a list, `+0x1A` the stack's count, `+0x23`..`+0x29` the left, right, top and bottom of the rectangle the last
+  frame drew it in, widened by 5 pixels on every side (`0x41EABD`). Types: OBJTYPE.DEF (GROUP24) at the pointer `0x69A170`, 56 bytes each, word 0 the slot class bits,
+  the code at `+6`; keys are types 153-175 (175 the keyring). Item names are the book's `item_<code>` records.
+- Backpack: head `0x69C69C` (ends with -4), count `0x69C678`, first row shown `0x69C682`, visible rows `0x69C506`. The hand:
+  item `0x69C6A8` (-5 none), state `0x69C6B4` (-7 free, -5 holding). Party: `0x69A1E0` + n × `0x4CF`, word 0 the
+  character (-1 when absent), hands `+0x63`/`+0x65` (-100 empty), worn `+0x33`..`+0x39` (head, neck, torso, legs: the
+  masks `0x40`, `0x200`, `0x80`, `0x100` at `0x4EFAD5`), each hand's opening `+0xD1`/`+0xD3` (0 to 2), finger rings at
+  `+0xD5`, `+0x145` non-zero when the character can wear.
+- `0x4380E3` is the original inventory screen, modal (the world waits). Each loop calls `0x43A4B0` (the click code at
+  `0x69C5E6`) and `0x469B13` (the mouse buttons, at `0x438356`), then dispatches at `0x438385`: 1 to rows take
+  (`0x43AF32`, splits one off a stack) or store (`0x43AF9D`, merging stacks), 0 and 8 store first or last while holding,
+  100 drops the held item in front of the party (`0x43AD52`), 53 closes, 102-126 the portraits, the doll and the party.
+  The port overrides the screen and hooks `0x438356`: with Modern Inventory up it writes one code and the row to show,
+  and the screen runs it with its own rules.
+- The doll (the character shown, `0x69C61E`, -1 none; answered only while `0x69C618` is set): after each code
+  `0x478189` runs. 116-119 show character 0-3 (both hands of the one shown close a step first; the switch waits until
+  they are closed). 110/111 open hand 0/1 a step (`0x47B14F`, not while region 0 `0x69BB12` is 1); at 2 the code takes
+  the hand's item (`0x47B574`) or gives it the held one (`0x47B32A`, below). 112-115 (worn slots 3, 0, 2, 1): empty-handed they take that slot (`0x47BA07`);
+  holding, `0x47BF3A` picks the slot from the class and `0x47B7FE` wears it (a full slot swaps, `0x47BAA9`) or, with no
+  slot, gives it to the character: class `0x20` eats (-0x1C) and `0x2000` drinks (-0x1D) through the type's handler.
+  With region 0 set and the caster's spell slot (`0x69C893` + `0x91` × `[0x4EB9A4 + 2 × [0x69C47E]]`) not -1, `0x47C7F5`
+  takes those and the portraits' clicks for the spell. 108/109 are the ring slots of the open hand (`0x47BBF7`,
+  `0x47BD42`).
+- What `0x47B32A` takes in hand: class bits `0x17`; nothing for characters 12-14; Drake (7) any type, the others only the
+  types `0x42F363` lists (Farli and Karzak 8-9: `0x2B`-`0x32`, `0x34`, `0x45`-`0x47`, `0x49`, `0x4A`, `0xBC`; Dombur 10:
+  `0x2B`-`0x32`, `0x34`, `0x3E`-`0x41`, `0xBC`; Skuz 11: `0x3B`-`0x41`, `0x4D`, `0x4F`, `0x50`, `0x58`). The types of
+  `0x47B2CF` (`0x30`, `0x49`, `0x4A`, `0x4D`, `0x4F`, `0x50`, `0x54`, `0x58`, `0xBC`, `0xBD`) need the other hand empty and allow
+  nothing beside them. Ammunition (class `0x02`) and type `0x7D` are refused, except ammunition whose bag is in that hand
+  (`0x4178B3`): it joins the bag's count and its record is freed. An occupied hand swaps (`0x47B648`) only for class
+  `0x15` in slot 0, `0x05` in the others. Any refusal leaves the item on the cursor.
+- Modern Inventory's exchanges (equip, put back, use, give) are those clicks, one per loop, each chosen from the state
+  the last one left, within 32 clicks; a refused item is stored back on its stack or where it was.
+- Floor items drawn: count `0x69C47C`, item indexes at `0x699E64`; `0x46E140` is the game's hit test (last to first,
+  inclusive, no rectangle starts below row 189). The cell grid is at the pointer `0x4ECD0D`, 21 bytes per cell,
+  the first item at `+0x0D`; map width `0x69C4F4`, height `0x69C4F2`. Item Highlight keeps a drawn item only while it is
+  still in its cell's list, and outlines the pixels its sprite still shows in the recorded frame; the minimap marks only
+  items that were drawn at least once, per floor, while they are still on a cell.
+- The cursor's item needs its picture: `0x42DC7A(item)` loads it (`0x46E030`) and sets the hand, then `0x439880` draws
+  it. With the hand set and no picture loaded, `0x439880` copies an empty handle (`0x69C778`) that `0x499A20` refuses:
+  the fatal message of `0x41AF20`, which waits for a key and ends the program. Letting go is `0x439880` with the hand
+  free, then `0x439BC9`.
+- The inventory's lesson: cell script code 410 (table `0x4EF16A`, `0x43F862`) at level01a's start (level 15, cell 3,16)
+  plays Thera's speech once and posts the event that opens the inventory. Its one-time mark is the cell field read by
+  `0x42C14D(4, 0x10, 3)`, set by `0x42C231`; the override of `0x43F862` takes the screen opened after the mark went from
+  clear to set as the lesson's and keeps it classic, every other opening is Modern Inventory's.
+- Item pictures: `0x41A9A6` draws the cursor's item with `0x46DFB0(type, frame)`, the frame being OBJTYPE `+0x0F`
+  (property 5, jump table `0x46EDE8`) and the file `<code>.POJ` (OBJTYPE `+6`), in group 24 of the CD. A POJ starts with
+  `0x8000 | count`, then `count` × {u32 offset, u16 size}; each frame is {u16 1, w, h, ax, ay, 0x140, u32 unpacked size
+  (bit 31: stored as it is), u32 packed size} and the data. `0x4A0F20` unpacks it (the generic tail at `0x4A5DF0`: flag
+  bits LSB first, 0 a literal byte, 1 a u16 `w` copying `(w & 15) + 3` bytes from `w >> 4` back) into the blitter's run
+  stream. Frame 1 is usually the small inventory picture and frame 0 the one drawn in the world; four types (SPHERE,
+  RVMIRROR, SCROLL, BOULDER) name a frame their file does not have.
+
+## Journal
+
+- Tab and the keys `1` to `6` are one key: `0x422554` stores the page in `[0x623F26]` (`1`..`6` give 0..5, Tab gives 5) and
+  answers 3. Entry 3 of the main dispatch table (`0x420FA2`) is `0x421A61`, which opens the screen with `0x40601E(page)`
+  between `0x46FD83(12)` / `0x42B9C3` and `0x46FD60(12)` / `0x42BA00`.
+- `0x40601E` is a screen of its own with its own loop that presents through `0x4007C0`. It is not a `0x45D0DE` menu, so
+  nothing in the menu session counter tells the port it is open; the override `sk_journal_screen` (run_lift `OVERRIDES`)
+  brackets it for the port.
+- Its files are `bmap.dat`, `imptext.txt`, `inven.txt`, `notes.dat` and `runes.dat` of the save folder. A new game
+  (`0x405719`) deletes `notes.dat`; `0x405B5E` (called at `0x406148`, whatever the page) reads them all and ends in
+  `0x405956` -> `0x40582F`, which opens `notes.dat`, or creates it with one blank 0x400-byte page, and otherwise seeks to
+  -0x400 from the end and reads the last page to know whether it is blank.
+- The fread `0x430AF8` asks "ERROR:  Cannot read from file.  Retry? (Y/N)" through `0x41B000` while it gets less than it
+  asked for; `N` ends the program. On Linux int 21h 42h went 4 GB past the end for a negative offset (`long` has 64 bits
+  there), so every opening but the one that creates the file asked that. This is the black screen of SK-22U4S5, SK-3AHW7H
+  and SK-JHNBLF.
+- The other constant backward seeks are the checksum of a group file copied from the CD (`0x44B617`, -4 from the end, twice).
+- The screen replaces the whole 320x200 picture, so the Enhanced composition refuses it (more than a quarter of the pixels
+  differ: a stale frame) and the Original framebuffer is shown; the HUD is hidden while it is open.
+- `tests/test_journal.py` runs the key handler, the dispatch table and the call sequence on the original SK.EXE under
+  Unicorn, and writes `tests/journal_cases.txt` (`--write-cases`), which `tests/journal_flow_tests.cpp` checks the generated
+  copy of `0x422554` against.
+- `0x41AF20` is `error(format, ...)`, which ends the program with `0x4262F2(1)`, and `0x41B000` is `ask(answer, format, ...)`,
+  which returns the key. Both format with `0x4A84F1`, draw with `0x45EC7A` and wait in `0x43C478`. `0x45EC7A` sets the BIOS text
+  mode 3 (`0x4177E0`), of which `dos32_frame` has no picture, so the player sees black and the game waits for a key. The
+  overrides are `sk_message_error` and `sk_message_prompt` (`exit_text.c`), which also log the text and give it to the title.
+- `0x43C478` returns when the key ring `[0x4E4FC0]`/`[0x4E4FC4]` or `[0x4E4FC8]` has a key (`0x43C458`). Which caller waits can be
+  told from the registers of a report: `ebp=0x400` (the size `0x430AF8` was given) and `ebx` (the answer's address) are
+  `0x41B000`'s; `0x41AF20` leaves the length of its text in `ebx`.
 
 ## Tests
 

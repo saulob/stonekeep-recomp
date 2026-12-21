@@ -1,14 +1,26 @@
 #!/usr/bin/env bash
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
-# tests themselves: no original game file, installer, save or personal folder is needed or looked for. The groups are in
+# tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
+# focus that names real-data groups (ally-health, save-crash, german-text, npc-animation, journal): they read the original SK.EXE of game/prepared (read only, never started), run
+# only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
+# or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
 #
 #   bash tools/test.sh                      the current focus (the importer and its test infrastructure) and the quick shared checks
 #   bash tools/test.sh --full               every self-contained group, the lanes side by side
 #   bash tools/test.sh --full-sequential    the same groups one after another, for diagnosing a failure
 #   bash tools/test.sh --list               the groups of the selection, without building or running anything
-#   bash tools/test.sh --focus NAME         importer, navigation, localization, bug-report, save-editor, noclip, updater, platform, renderer
+#   bash tools/test.sh --focus NAME         importer, navigation, inventory, localization, bug-report, save-editor, noclip, updater, platform,
+#                                           renderer, music, test-infra,
+#                                           journal (the journal of SK-22U4S5 and the DOS file seeks; real data, read only),
+#                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
+#                                           save-crash (the save crash of issue 4; real data, read only),
+#                                           persistence (settings and saves kept between sessions, failed writes, the Bug Report storage lines; synthetic only),
+#                                           edition-diagnostics (the diagnostics of an unknown edition; synthetic media only),
+#                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
+#                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds
+#                                           the original German release; real data, read only)
 #   bash tools/test.sh --groups a,b         exactly these groups
 #   bash tools/test.sh --platform | --localization | --navigation | --bug-report | --save-editor | --noclip | --updater
 #                                           the focus of that name (the earlier spelling of --focus)
@@ -19,6 +31,8 @@
 #   bash tools/test.sh --editions DIR       real-media validation, only when asked: imports every installation found under DIR
 #                                           (read only) into a temporary folder, validates and hashes it, and runs the real-data
 #                                           checks on each import (tools/edition_matrix.py)
+#   bash tools/test.sh --editions DIR --editions-only TEXT
+#                                           only the sources whose id holds TEXT; repeatable
 #   bash tools/test.sh --research-game DIR  real-data checks, only when asked, once on this prepared edition folder; with
 #                                           --scene-captures DIR and --audio-blocks FILE when given
 #   bash tools/test.sh --jobs N             parallel compile jobs (default: at most 4; STONEKEEP_JOBS sets the default)
@@ -42,6 +56,7 @@ scene_captures=
 audio_blocks=
 scenario=success
 appimage=
+editions_only=()
 list_only=0
 jobs=${STONEKEEP_JOBS:-}
 while (($#)); do
@@ -63,12 +78,13 @@ while (($#)); do
         --appimage) appimage=${2:?--appimage needs a file}; shift ;;
         --scene-parity) mode=scene_parity ;;
         --editions) mode=research; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
+        --editions-only) editions_only+=(--only "${2:?--editions-only needs a text}"); shift ;;
         --research-game) mode=research; research_game=${2:?--research-game needs a prepared edition folder}; shift ;;
         --scene-captures) scene_captures=${2:?--scene-captures needs a folder}; shift ;;
         --audio-blocks) audio_blocks=${2:?--audio-blocks needs a file}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
         --verbose) verbose=1 ;;
-        -h|--help) sed -n '2,30p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -91,11 +107,15 @@ if ((list_only)); then
         selection+=(--focus "$focus")
     fi
     printf 'Mode: %s\n' "${focus:-$mode}"
-    "${groups_py[@]}" groups "${selection[@]}" | while IFS='|' read -r name kind lane _ _ _ _ _ _ _ title; do
+    "${groups_py[@]}" groups "${selection[@]}" | while IFS='|' read -r name kind lane _ _ _ _ _ _ _ _ _ _ title; do
         printf '%-28s %-8s lane %-4s %s\n' "$name" "$kind" "$lane" "$title"
     done
     exit 0
 fi
+
+# Each source of a full matrix rereads gigabytes of originals; from a Windows drive through WSL that takes hours.
+editions_limit=18000 step_limit=3600
+[[ -z $editions_root ]] || step_limit=$((editions_limit + 1800))
 
 # Run by hand, the script runs itself as one captured step and shows progress and a report; --verbose, CI and a run started by
 # another validation keep the plain output. The updater page is the one mode that is meant to be looked at.
@@ -110,7 +130,7 @@ if [[ -z ${STONEKEEP_VALIDATION_CHILD:-} && -z ${CI:-} && $mode != updater_ui ]]
     trap validation_abort EXIT
     trap 'exit 130' INT TERM HUP
     validation_start 'Tests' "test.sh${original_args[*]:+ ${original_args[*]}}" 1
-    validation_step LINUX 'Tests' 3600 tests.log bash "$root/tools/test.sh" ${child_args[@]+"${child_args[@]}"}
+    validation_step LINUX 'Tests' "$step_limit" tests.log bash "$root/tools/test.sh" ${child_args[@]+"${child_args[@]}"}
     code=0
     validation_finish || code=$?
     exit "$code"
@@ -204,16 +224,20 @@ PY
         [[ -z $research_python ]] || args+=(--research-python "$research_python")
         [[ -z $scene_captures ]] || args+=(--scene-captures "$scene_captures")
         [[ -z $audio_blocks ]] || args+=(--audio-blocks "$audio_blocks")
+        args+=(--jobs "$jobs")
         if [[ -n $editions_root ]]; then
             [[ -d $editions_root ]] || die "--editions is not a folder: $editions_root"
             work=$(mktemp -d "${TMPDIR:-/tmp}/stonekeep-editions.XXXXXX")
-            args+=(--editions-root "$editions_root" --work "$work" --out "$log_dir/editions_linux_$index.json")
+            name=editions_linux
+            ((!${#editions_only[@]})) || { args+=("${editions_only[@]}"); name=editions_linux_partial; }
+            args+=(--editions-root "$editions_root" --work "$work" --out "$log_dir/${name}_$index.json")
         else
             [[ -d $research_game ]] || die "--research-game is not a folder: $research_game"
             args+=(--game "$research_game" --out "$log_dir/research_linux_$index.json")
         fi
         rc=0
-        timeout 14400 "$python" -B "$root/tools/edition_matrix.py" "${args[@]}" || rc=$?
+        timeout "$editions_limit" "$python" -B "$root/tools/edition_matrix.py" "${args[@]}" || rc=$?
+        ((rc != 124)) || echo "The real-data validation did not end within $editions_limit s" >&2
         [[ -z ${work:-} ]] || rmdir "$work" 2>/dev/null || true
         ((rc == 0)) || die 'Real-data validation failed'
         finish 'Real-data validation'
@@ -235,31 +259,64 @@ parallel=0
 [[ $mode == full ]] && parallel=1
 
 g_name=() g_kind=() g_lane=() g_timing=() g_nominal=() g_tests=() g_targets=() g_modules=() g_dir=() g_command=() g_title=()
-while IFS='|' read -r name kind lane timing nominal tests targets modules dir command title; do
+g_real=() g_essential=() g_interp=()
+while IFS='|' read -r name kind lane timing nominal tests targets modules dir command real essential interp title; do
     g_name+=("$name") g_kind+=("$kind") g_lane+=("$lane") g_timing+=("$timing") g_nominal+=("$nominal") g_tests+=("$tests")
     g_targets+=("$targets") g_modules+=("$modules") g_dir+=("$dir") g_command+=("$command") g_title+=("$title")
+    g_real+=("$real") g_essential+=("$essential") g_interp+=("$interp")
 done < <("${groups_py[@]}" groups "${selection[@]}")
 total=${#g_name[@]}
 ((total > 0)) || die 'no group selected'
 
 needs_python=0
-for kind in "${g_kind[@]}"; do [[ $kind == python || $kind == command ]] && needs_python=1; done
+for ((i = 0; i < total; i++)); do
+    [[ ${g_real[i]} == 1 ]] && continue
+    [[ ${g_kind[i]} == python || ${g_kind[i]} == command ]] && needs_python=1
+done
 ((needs_python)) && require_python_packages
 
 mapfile -t scrub_names < <("${groups_py[@]}" data-environment)
 scrub=(env)
+scrub_real=(env)
 present=()
 for name in "${scrub_names[@]}"; do
     scrub+=(-u "$name")
+    [[ $name == STONEKEEP_CODE_EXE || $name == STONEKEEP_EDITIONS ]] || scrub_real+=(-u "$name")
     [[ -z ${!name:-} ]] || present+=("$name")
 done
 ((${#present[@]} == 0)) || printf 'Ignored by the self-contained groups: %s\n' "${present[*]}"
+
+# The real-data groups: why each cannot run here is decided before the build, so a missing generated recompilation or Python
+# package blocks the group instead of breaking the build of the others.
+unicorn_python=
+for candidate in "$research_python" "$python"; do
+    [[ -n $candidate && -x $candidate ]] || continue
+    if "$candidate" -I -c 'import unicorn, capstone' 2>/dev/null; then unicorn_python=$candidate; break; fi
+done
+real_names=
+for ((i = 0; i < total; i++)); do [[ ${g_real[i]} == 1 ]] && real_names+=${real_names:+,}${g_name[i]}; done
+[[ -z $real_names ]] || "$python" -B "$root/tools/test_groups.py" lift --names "$real_names"
+declare -A unmet=()
+unmet_names=
+for ((i = 0; i < total; i++)); do
+    [[ ${g_real[i]} == 1 ]] || continue
+    interpreter=$python
+    [[ ${g_interp[i]} == unicorn ]] && interpreter=$unicorn_python
+    if [[ -z $interpreter ]]; then
+        unmet[${g_name[i]}]='no Python with unicorn and capstone was found (packaging/linux/test-deps.sh installs them)'
+    else
+        while IFS='|' read -r need_name need_reason; do
+            [[ -z $need_name ]] || unmet[$need_name]=$need_reason
+        done < <("$interpreter" -I "$root/tools/test_groups.py" needs --names "${g_name[i]}")
+    fi
+    [[ -z ${unmet[${g_name[i]}]:-} ]] || unmet_names+=${unmet_names:+,}${g_name[i]}
+done
 
 if [[ $mode == full || $mode == full-sequential ]]; then
     step "Building all test targets, $jobs jobs"
     build
 else
-    mapfile -t targets < <("${groups_py[@]}" targets "${selection[@]}")
+    mapfile -t targets < <("${groups_py[@]}" targets "${selection[@]}" --exclude "$unmet_names")
     if ((${#targets[@]})); then
         step "Building ${#targets[@]} test targets, $jobs jobs"
         build "${targets[@]}"
@@ -286,9 +343,19 @@ run_group() { # index: runs one group, leaving its log and name.res in $work
     local -a cmd=() words=()
     limit=$((g_nominal[i] * 6))
     ((limit >= 300)) || limit=300
+    if [[ -n ${unmet[$name]:-} ]]; then
+        printf 'BLOCKED|0||essential group did not run: %s\n' "${unmet[$name]}" > "$work/$name.res"
+        return
+    fi
     case $kind in
         ctest) cmd=(ctest --test-dir "$build_dir" --output-on-failure --no-tests=error --timeout 120 --parallel 1 -R "^(${g_tests[i]//,/|})\$") ;;
-        python) IFS=, read -ra words <<<"${g_modules[i]}"; cmd=("$python" -B "$root/tools/test_groups.py" run-python "${words[@]}") ;;
+        python)
+            IFS=, read -ra words <<<"${g_modules[i]}"
+            interpreter=$python
+            [[ ${g_interp[i]} == unicorn ]] && interpreter=$unicorn_python
+            cmd=("$interpreter" -B "$root/tools/test_groups.py" run-python)
+            [[ ${g_essential[i]} == 1 ]] && cmd+=(--require-all)
+            cmd+=("${words[@]}") ;;
         command)
             read -ra words <<<"${g_command[i]}"
             for word in "${words[@]}"; do [[ $word == '{python}' ]] && cmd+=("$python") || cmd+=("$word"); done ;;
@@ -302,7 +369,9 @@ run_group() { # index: runs one group, leaving its log and name.res in $work
         printf 'SKIPPED|0||%s\n' "$skip" > "$work/$name.res"
         return
     fi
-    (cd "$dir" && exec timeout -k 10 "$limit" "${scrub[@]}" "${cmd[@]}") > "$work/$name.log" 2>&1 || rc=$?
+    local -a scrubbing=("${scrub[@]}")
+    [[ ${g_real[i]} == 1 ]] && scrubbing=("${scrub_real[@]}")
+    (cd "$dir" && exec timeout -k 10 "$limit" "${scrubbing[@]}" "${cmd[@]}") > "$work/$name.log" 2>&1 || rc=$?
     ((rc != 124)) || printf 'TIMEOUT: %s gave no result within %d s (last line: %s); the process was stopped\n' \
         "$name" "$limit" "$(tail -n 1 "$work/$name.log")" >> "$work/$name.log"
     checks=$(grep -aoE 'out of [0-9]+|^Ran [0-9]+ test|[0-9]+ checks' "$work/$name.log" | tail -n 1 | grep -oE '[0-9]+' || true)
@@ -310,7 +379,7 @@ run_group() { # index: runs one group, leaving its log and name.res in $work
     echo "$rc" > "$work/$name.rc"
 }
 
-reported=() done_count=0 failed=() skipped=()
+reported=() done_count=0 failed=() skipped=() blocked=()
 # A finished group, the way tools/test.ps1 prints it, then the LINUX-STEP line that a validation run or the Windows runner reads.
 report_new() {
     local i name status secs checks reason now eta lane line pct finish_at ms
@@ -348,6 +417,9 @@ report_new() {
             SKIPPED)
                 skipped+=("$name ($reason)")
                 printf '%s: SKIPPED (%s)\n' "$name" "$reason" ;;
+            BLOCKED)
+                blocked+=("$name ($reason)")
+                printf '    BLOCKED: %s\n' "$reason" ;;
             *)
                 failed+=("$name")
                 cat "$work/$name.log"
@@ -401,10 +473,10 @@ for ((i = 0; i < total; i++)); do
     printf '%s|%s|%s|%s\n' "$name" "$status" "${secs:-}" "${checks:-}" >> "$work/results.tsv"
 done
 printf '\nTotal execution time: %s (before the first group: configure and incremental build %s)\n' "$(fmt_time "$elapsed")" "$(fmt_time "$build_seconds")"
-printf 'Groups: %d PASS, %d FAIL, %d SKIPPED\n' $((total - ${#failed[@]} - ${#skipped[@]})) "${#failed[@]}" "${#skipped[@]}"
+printf 'Groups: %d PASS, %d FAIL, %d SKIPPED, %d BLOCKED\n' $((total - ${#failed[@]} - ${#skipped[@]} - ${#blocked[@]})) "${#failed[@]}" "${#skipped[@]}" "${#blocked[@]}"
 printf '\nSlowest groups\n'
 sort -t'|' -k3,3nr "$work/results.tsv" | head -n 10 | while IFS='|' read -r name status secs _; do
-    [[ $status == PASS ]] && printf '  %-28s %8s\n' "$name" "$(fmt_time "${secs:-0}")"
+    if [[ $status == PASS ]]; then printf '  %-28s %8s\n' "$name" "$(fmt_time "${secs:-0}")"; fi
 done
 complete=0
 ((${#failed[@]} == 0)) && complete=1
@@ -417,9 +489,22 @@ fi
 for entry in "${skipped[@]}"; do
     printf 'SKIPPED: %s; a skipped group did not run and is not counted as PASS\n' "$entry"
 done
+for entry in "${blocked[@]}"; do
+    printf 'BLOCKED: %s; the group did not run and is not counted as PASS\n' "$entry"
+done
 if ((${#failed[@]})); then
     printf '\nLINUX-GATE|FAIL|%d test group(s) failed; the others ran to their end:\n' "${#failed[@]}" >&2
     printf '  %s\n' "${failed[@]}" >&2
     die "FAILED: ${failed[*]}"
+fi
+if ((${#blocked[@]})); then
+    printf '\nINCOMPLETE: essential checks did not run (%s); every group that ran passed, but the feature is NOT validated.\n' "${blocked[*]}" >&2
+    exit 2
+fi
+real_ran=()
+for ((i = 0; i < total; i++)); do [[ ${g_real[i]} == 1 ]] && real_ran+=("${g_name[i]}"); done
+if ((${#real_ran[@]})); then
+    finish "Tests ($mode_name; the real-data groups ${real_ran[*]} read the original executable, read only; the others read only synthetic data)"
+    exit 0
 fi
 finish "Self-contained tests ($mode_name; only synthetic data was read; real-data checks: bash tools/test.sh --editions DIR or --research-game DIR)"

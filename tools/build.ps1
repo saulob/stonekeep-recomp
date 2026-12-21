@@ -626,9 +626,11 @@ function Assert-NotRunning {
     if ($running.Count -gt 0) { throw "Close $($running.ProcessName -join ', ') (PID $($running.Id -join ', ')) before building: its files are in use." }
 }
 
-# The DLLs this build produces itself (FluidSynth, built from its pinned source).
+# The DLLs this build produces itself (FluidSynth and Nuked-OPL3, built from their pinned sources).
 function Get-BuiltDlls {
-    Get-ChildItem -LiteralPath $script:BuildDir -Filter 'libfluidsynth*.dll' -File | ForEach-Object { $_.FullName }
+    foreach ($filter in 'libfluidsynth*.dll', 'libnukedopl3.dll') {
+        Get-ChildItem -LiteralPath $script:BuildDir -Filter $filter -File | ForEach-Object { $_.FullName }
+    }
 }
 
 # The Enhanced music's SoundFont and the licences of what ships with it, fetched and checked by tools\fetch-soundfont.ps1.

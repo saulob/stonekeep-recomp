@@ -274,13 +274,25 @@ bool SourceSet::List(const std::string& relative, std::vector<SourceEntry>* out,
     return false;
 }
 
-std::string SourceSet::Hash(const std::string& relative) {
+std::string SourceSet::Hash(const std::string& relative, const std::function<bool(uint64_t)>& progress) {
     const std::string key = Lower(relative);
     for (const auto& [name, hash] : hashes_)
         if (name == key) return hash;
     std::string hex;
     const SourceFile file = Find(relative);
-    if (!file.found || !file.Sha256(&hex)) hex.clear();
+    if (progress && file.found && file.known_sha256.empty()) {
+        Sha256Stream stream;
+        uint64_t done = 0;
+        const bool finished = file.Visit([&](const uint8_t* data, size_t n) {
+            stream.Update(data, n);
+            done += n;
+            return progress(done);
+        });
+        if (!finished) return {};
+        hex = stream.Finish();
+    } else if (!file.found || !file.Sha256(&hex)) {
+        hex.clear();
+    }
     for (char& c : hex) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     hashes_.emplace_back(key, hex);
     return hex;

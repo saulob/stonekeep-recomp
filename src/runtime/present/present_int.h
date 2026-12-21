@@ -9,6 +9,9 @@ const uint32_t* present_xrgb(const present_frame* f);
 /* Keys as the game was given them, so the window losing the keyboard lets every one go. */
 void present_release_held(void);
 
+/* present_pad_sdl.c: SDL's gamepad, whatever window is in front; on Windows only one XInput does not name well. */
+int present_sdl_pad(present_pad* p);
+
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN

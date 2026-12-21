@@ -8,6 +8,8 @@ import re
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 FOREIGN = re.compile(r"dragon|\bdcp\b|DCP_|android|\bapk\b|gradle|zipalign", re.I)
@@ -21,7 +23,7 @@ OPTIONS = {"Full": "--full", "FullSequential": "--full-sequential", "List": "--l
 
 
 def read(path):
-    return (ROOT / path).read_text(encoding="utf-8")
+    return SourceText((ROOT / path).read_text(encoding="utf-8"), path)
 
 
 class ValidationContractTests(unittest.TestCase):
@@ -41,7 +43,18 @@ class ValidationContractTests(unittest.TestCase):
         self.assertRegex(ps, r"\$env:STONEKEEP_VALIDATION_CHILD -or \$env:CI -or \$showVerbose")
         self.assertIn("validation_start", sh)
         self.assertRegex(sh, r"-z \$\{STONEKEEP_VALIDATION_CHILD:-\} && -z \$\{CI:-\}")
-        self.assertRegex(sh, r"validation_step LINUX 'Tests' 3600 tests\.log")
+        self.assertRegex(sh, r"validation_step LINUX 'Tests' \"\$step_limit\" tests\.log")
+
+    def test_only_the_edition_matrix_gets_a_longer_linux_limit_and_its_own_timeout_fires_first(self):
+        sh, matrix = read("tools/test.sh"), read("tools/edition_matrix.py")
+        editions, others = map(int, re.search(r"editions_limit=(\d+) step_limit=(\d+)", sh).groups())
+        margin = re.search(r"\[\[ -z \$editions_root \]\] \|\| step_limit=\$\(\(editions_limit \+ (\d+)\)\)", sh)
+        self.assertEqual(others, 3600)
+        self.assertEqual(editions, 18000)
+        self.assertGreater(int(margin.group(1)), 0)
+        self.assertIn('timeout "$editions_limit" "$python" -B "$root/tools/edition_matrix.py"', sh)
+        self.assertIn('"--timeout", type=int, default=900', matrix)
+        self.assertIn("max(timeout, 1800)", matrix)
 
     def test_the_full_windows_run_ends_with_the_full_linux_runner_and_only_there(self):
         ps = read("tools/test.ps1")

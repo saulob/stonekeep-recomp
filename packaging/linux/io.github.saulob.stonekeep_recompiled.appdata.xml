@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>stonekeep-recompiled</id>
+  <id>io.github.saulob.stonekeep_recompiled</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>Stonekeep Recompiled</name>
@@ -16,7 +16,8 @@
     </p>
     <ul>
       <li>Launcher with game import, display, graphics, gameplay, cheats and controls settings</li>
-      <li>Enhanced renderer, filters, enhanced movies with subtitles and FluidSynth music</li>
+      <li>Enhanced renderer, filters and enhanced movies with subtitles</li>
+      <li>Original FM (OPL3) or FluidSynth music, a Modern Inventory and Item Highlight</li>
       <li>Compass, minimap and campaign objectives, cheats and a Save Editor with backups</li>
       <li>Keyboard, mouse and gamepad, with the F10 menu on View + Menu</li>
       <li>English, Brazilian Portuguese, French and German text, and a Bug Report page</li>
@@ -27,7 +28,7 @@
       with or endorsed by Interplay Entertainment.
     </p>
   </description>
-  <launchable type="desktop-id">stonekeep-recompiled.desktop</launchable>
+  <launchable type="desktop-id">io.github.saulob.stonekeep_recompiled.desktop</launchable>
   <icon type="stock">stonekeep-recompiled</icon>
   <developer_name>saulob</developer_name>
   <url type="homepage">https://github.com/saulob/stonekeep-recomp</url>
@@ -37,11 +38,14 @@
     <category>Game</category>
     <category>RolePlaying</category>
   </categories>
-  <supports>
+  <recommends>
     <control>keyboard</control>
     <control>pointing</control>
     <control>gamepad</control>
-  </supports>
+  </recommends>
+  <provides>
+    <id>stonekeep-recompiled</id>
+  </provides>
   <releases>
     <release version="@VERSION@" date="@DATE@"/>
   </releases>

@@ -15,6 +15,7 @@ const sk_pad_action_info_t sk_pad_actions[SK_PAD_ACT_COUNT] = {
     { "pad_skip", "Space (skip speech and movies)", SK_PAD_NONE, 0, SK_SC_SPACE },
     { "pad_escape", "Esc (game menu)", SK_PAD_START, 0, SK_SC_ESCAPE },
     { "pad_enter", "Enter (pause speech)", SK_PAD_NONE, 0, SK_SC_ENTER },
+    { "pad_highlight", "Highlight items (hold)", SK_PAD_NONE, 0, 0 },
 };
 
 const char* const sk_pad_control_keys[SK_PAD_CONTROL_COUNT] = {
@@ -150,4 +151,77 @@ void sk_pad_update(sk_pad_state_t* s, const sk_pad_config_t* c, const sk_pad_inp
 int sk_pad_menu_chord(unsigned previous, unsigned buttons) {
     const unsigned chord = SK_PAD_BIT_BACK | SK_PAD_BIT_START;
     return (buttons & chord) == chord && (previous & chord) != chord;
+}
+
+static int contains(const char* text, const char* word) {
+    for (; text && *text; ++text) {
+        size_t i = 0;
+        while (word[i] && text[i] && (text[i] | 32) == (word[i] | 32)) ++i;
+        if (!word[i]) return 1;
+    }
+    return 0;
+}
+
+sk_pad_family_t sk_pad_family_of(sk_pad_kind_t kind, unsigned vendor, unsigned product, const char* name) {
+    if ((vendor == 0x28DEu && product == 0x1205u) || contains(name, "Steam Deck")) return SK_PAD_FAMILY_DECK;
+    if (kind == SK_PAD_KIND_PLAYSTATION || (kind == SK_PAD_KIND_OTHER && vendor == 0x054Cu)) return SK_PAD_FAMILY_PLAYSTATION;
+    return SK_PAD_FAMILY_XBOX;
+}
+
+const char* sk_pad_family_name(int family) {
+    static const char* const names[SK_PAD_FAMILY_COUNT] = { "Xbox", "PlayStation", "Steam Deck" };
+    return family >= 0 && family < SK_PAD_FAMILY_COUNT ? names[family] : names[0];
+}
+
+const char* sk_pad_button_name(int family, int control) {
+    static const char* const names[SK_PAD_FAMILY_COUNT][SK_PAD_CONTROL_COUNT] = {
+        { "", "A", "B", "X", "Y", "LB", "RB", "LT", "RT", "View", "Menu", "LS", "RS" },
+        { "", "Cross", "Circle", "Square", "Triangle", "L1", "R1", "L2", "R2", "Create", "Options", "L3", "R3" },
+        { "", "A", "B", "X", "Y", "L1", "R1", "L2", "R2", "View", "Menu", "L3", "R3" },
+    };
+    if (control < 0 || control >= SK_PAD_CONTROL_COUNT) return "";
+    return names[family >= 0 && family < SK_PAD_FAMILY_COUNT ? family : SK_PAD_FAMILY_XBOX][control];
+}
+
+static int use_device(sk_input_device_t* d, int pad) {
+    d->mouse_distance = 0;
+    if (d->pad == pad) return 0;
+    d->pad = pad;
+    return 1;
+}
+
+int sk_input_keyboard(sk_input_device_t* d) { return use_device(d, 0); }
+
+int sk_input_mouse_move(sk_input_device_t* d, int x, int y, unsigned now_ms) {
+    const int dx = x - d->mouse_x, dy = y - d->mouse_y, seen = d->mouse_seen;
+    d->mouse_x = x;
+    d->mouse_y = y;
+    d->mouse_seen = 1;
+    if (!seen || (!dx && !dy)) return 0;
+    if (now_ms - d->mouse_ms > SK_INPUT_MOUSE_WINDOW_MS) d->mouse_distance = 0;
+    d->mouse_ms = now_ms;
+    d->mouse_distance += (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+    return d->mouse_distance >= SK_INPUT_MOUSE_PIXELS ? use_device(d, 0) : 0;
+}
+
+/* Past `on` once, then again only after falling back under `off`. */
+static int crossed(int* state, float value, float off, float on) {
+    const float v = fabsf(value);
+    if (*state) {
+        if (v < off) *state = 0;
+        return 0;
+    }
+    if (v < on) return 0;
+    *state = 1;
+    return 1;
+}
+
+int sk_input_pad(sk_input_device_t* d, const sk_pad_input_t* in, const sk_pad_config_t* c) {
+    const float sticks[4] = { in->lx, in->ly, in->rx, in->ry }, triggers[2] = { in->lt, in->rt };
+    int used = (in->buttons & ~d->buttons) != 0;
+    d->buttons = in->buttons;
+    const float on = fminf(c->stick_deadzone + SK_INPUT_STICK_MARGIN, 0.95f);
+    for (int i = 0; i < 4; ++i) used |= crossed(&d->axis_on[i], sticks[i], fminf(c->stick_deadzone, on), on);
+    for (int i = 0; i < 2; ++i) used |= crossed(&d->axis_on[4 + i], triggers[i], c->trigger_threshold * 0.66f, c->trigger_threshold);
+    return used ? use_device(d, 1) : 0;
 }

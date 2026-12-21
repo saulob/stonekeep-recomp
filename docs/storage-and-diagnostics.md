@@ -26,6 +26,7 @@ both systems. The Linux layout is covered by the storage tests; it has not yet b
     stonekeep.ini            the port's settings (launcher, game and F10 menu share it); controller.ini
     config\<edition>\CONFIG  the game's own configuration, kept apart so the prepared folder stays original
     saves\<edition>\savegame\gameNN\...   the save slots
+    saves\<edition>\pending\...           a save being written, until it takes its slot's place
     saves\<edition>\previews\gameNN.skp   optional Enhanced previews
     backups\saves\<edition>\gameNN\<date-time>\   the Save Editor's whole-slot backups, never deleted automatically
     cache\<edition>\savegame\...          the game's per-session work files (level01a.SAV, bmap.dat, ...)
@@ -61,6 +62,53 @@ tools (a folder with `SK.EXE`).
 A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
 Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so
 incompatible saves are never mixed.
+
+## Writing a save
+
+The game empties a slot before it writes to it, and ignores what closing a file answers: a file cut short at that point counts
+as saved. So the port writes beside the slot and swaps (`src/core/save_guard.cpp`, the pattern of a committed save folder):
+
+1. The game's files for the slot go to `pending\gameNN`. The slot keeps its earlier save.
+2. The save is whole when the game reports success, no open, read, write or close failed (`dos32_file_errors`), `gameinfo.dat`
+   has its fixed size, `gameinfo.sav` holds at least the party, and every file was flushed to the disk.
+3. `pending\gameNN.complete` confirms it. The slot moves to `pending\gameNN.old`, the new save takes its place, the mark goes
+   and then the old files.
+
+Anything that fails before the mark, or while the slot is being moved, leaves or puts back the earlier save, and the game shows
+its own "Unable to save game.". A save that could not be swapped in (a folder that cannot be written, a slot that holds a folder
+or a link) is refused before anything is written. The next start settles what an ended session left, for every edition and
+before the launcher opens: with the mark the new save is put in place, without it the earlier one stays. It can be interrupted
+and repeated. The files keep the original format.
+
+## Settings file
+
+`user\stonekeep.ini` is shared by the launcher, the game and the F10 menu (`src/core/ini.cpp`). A write goes to
+`stonekeep.ini.tmp`, is flushed, and replaces the file in one step (`MoveFileEx` with write-through on Windows, `rename` and a
+folder flush elsewhere); when the replacement is refused for a moment by another program it is tried again, and when it
+fails the earlier file stays and the error is logged. A file that exists but cannot be read (locked, no permission) is
+read as the defaults for that session but is never replaced by them: every later write is refused and logged until it can be
+read again. A file that does not exist yet is simply created. The launcher saves on **Save**, **Play**, before an update
+and, if anything changed since, when it closes. The marker `session.last_exit` is written without touching other values.
+
+## What the log records about storage
+
+Every session log carries, whether or not Detailed logging is on:
+
+- `storage:` lines at the start of a launcher session and again when the game starts: the layout mode, the root, the user
+  folder and whether it takes a write (a probe file is written and removed), the settings file and its size, and for each
+  edition that holds anything its saves folder, its slots (numbers only, never content), what is pending and whether the
+  game's configuration exists; for the edition being played also whether its saves, configuration and session folders are
+  writable;
+- `settings:` lines: the values read and from which file, whether it did not exist yet, or existed and could not be read, and
+  every save of it;
+- `saves:` lines: where each slot is first read from, and every slot saved or not saved with the number of failed file
+  operations, and what a start settled after an interrupted save;
+- an `[error] storage:` line for each write that failed (settings, session marker, a slot, a redirected file whose folder could
+  not be made, folders that are not writable). Such a session is marked `stonekeep_NNN.storage`: its log is kept at a clean
+  exit with Detailed logging off, is never pruned, and the Bug Report page offers it first.
+
+The player's files are never written in the game's folder instead: when a folder under `user` cannot be made, the game's
+open of that file fails and is counted, as a failed write is.
 
 ## Enhanced save previews
 

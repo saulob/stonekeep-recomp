@@ -81,6 +81,7 @@ add_library(stonekeep_core STATIC
     src/core/crash_report.c
     src/core/disc_image.cpp
     src/core/discovery.cpp
+    src/core/edition_diagnostics.cpp
     src/core/file_lock.cpp
     src/core/import_media.cpp
     src/core/game_config.cpp
@@ -94,14 +95,17 @@ add_library(stonekeep_core STATIC
     src/core/official_patch.cpp
     src/core/paths.cpp
     src/core/process.cpp
+    src/core/save_guard.cpp
     src/core/save_vfs.cpp
     src/core/save_preview.cpp
     src/core/script_fixes.cpp
     src/core/settings.cpp
     src/core/sha256.cpp
     src/core/source_files.cpp
+    src/core/storage_diagnostics.cpp
     src/core/text_language.cpp
     src/core/game_text.cpp
+    src/core/german_text.cpp
     src/core/ui_text.cpp
     src/core/video_text.cpp
     src/core/zip_reader.cpp)
@@ -165,6 +169,8 @@ add_library(stonekeep_present STATIC
     src/runtime/menu_layout.c
     src/runtime/menu_hd.cpp
     src/runtime/compass_policy.c
+    src/runtime/journal_state.c
+    src/runtime/guest_format.c
     src/runtime/minimap.c
     src/runtime/navigation.c
     src/runtime/enemy_health.c
@@ -174,6 +180,9 @@ add_library(stonekeep_present STATIC
     src/runtime/gates.c
     src/runtime/objective_policy.c
     src/runtime/objectives.c
+    src/runtime/inventory.c
+    src/runtime/item_picture.c
+    src/runtime/item_outline.c
     src/runtime/overlay_panel.cpp
     src/runtime/settings_menu.c)
 target_include_directories(stonekeep_present PUBLIC "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime")
@@ -183,13 +192,15 @@ if(WIN32)
     target_sources(stonekeep_present PRIVATE
         src/runtime/present/present_d3d.c
         src/runtime/present/present_pad.c
+        src/runtime/present/present_pad_sdl.c
         src/runtime/present/present_video.c
         src/runtime/present/present_win.c
         src/runtime/present/scene_gpu_d3d11.c
         third_party/imgui/backends/imgui_impl_dx11.cpp)
-    target_link_libraries(stonekeep_present PUBLIC user32 gdi32 d3d11 dxgi dxguid d3dcompiler)
+    target_link_libraries(stonekeep_present PUBLIC user32 gdi32 d3d11 dxgi dxguid d3dcompiler SDL3::SDL3)
     set(STONEKEEP_PRESENT_BACKEND
-        src/runtime/present/present_d3d.c src/runtime/present/present_pad.c src/runtime/present/present_video.c
+        src/runtime/present/present_d3d.c src/runtime/present/present_pad.c src/runtime/present/present_pad_sdl.c
+        src/runtime/present/present_video.c
         src/runtime/present/present_win.c src/runtime/present/scene_gpu_d3d11.c)
 else()
     # GLSL ports of the HLSL passes, compiled to SPIR-V and embedded as C arrays (k_<name>).
@@ -231,7 +242,7 @@ set_source_files_properties(
     src/runtime/present/present_scene.c src/runtime/gfx_scene.c src/runtime/sprite_decode.c
     src/runtime/compass_policy.c src/runtime/minimap.c src/runtime/navigation.c src/runtime/route.c src/runtime/waypoint.c
     src/runtime/enemy_health.c src/runtime/door_policy.c src/runtime/objective_policy.c src/runtime/objectives.c
-    src/runtime/gates.c
+    src/runtime/gates.c src/runtime/inventory.c src/runtime/item_picture.c src/runtime/item_outline.c
     PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
 
 find_package(SDL3 CONFIG REQUIRED)
@@ -263,6 +274,24 @@ endforeach()
 set_target_properties(libfluidsynth PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
                                                LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+# Nuked-OPL3 (LGPL-2.1+), the OPL3 emulator of the Original FM music, built from the pinned source as a DLL of its own
+# like FluidSynth. The pinned revision sends the chip's CHA output left and CHB right, as the hardware does.
+cmake_policy(SET CMP0097 NEW)
+set(STONEKEEP_NUKED_OPL3_COMMIT 267ec689abd2792469698a85bec1ebb4d57254ce CACHE STRING "Nuked-OPL3 1.8")
+FetchContent_Declare(nuked_opl3
+    GIT_REPOSITORY https://github.com/nukeykt/Nuked-OPL3.git
+    GIT_TAG ${STONEKEEP_NUKED_OPL3_COMMIT}
+    GIT_SHALLOW FALSE
+    GIT_SUBMODULES ""
+    EXCLUDE_FROM_ALL)
+FetchContent_MakeAvailable(nuked_opl3)
+add_library(nukedopl3 SHARED "${nuked_opl3_SOURCE_DIR}/opl3.c")
+target_include_directories(nukedopl3 PUBLIC "${nuked_opl3_SOURCE_DIR}")
+target_compile_options(nukedopl3 PRIVATE -w)
+set_target_properties(nukedopl3 PROPERTIES PREFIX "lib" C_VISIBILITY_PRESET default WINDOWS_EXPORT_ALL_SYMBOLS ON
+                                           RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+                                           LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
 # SDL3_mixer (zlib), static, as a memory mixer for whole speech clips: raw PCM only, so every decoder and loader is off.
 set(STONEKEEP_SDL_MIXER_COMMIT 72a81869b45e249e8e67102db4e98dd2441f05a1 CACHE STRING "SDL_mixer release-3.2.4")
 foreach(option AIFF WAVE VOC AU FLAC GME MOD MP3 MIDI OPUS VORBIS_STB VORBIS_VORBISFILE WAVPACK TESTS EXAMPLES INSTALL)
@@ -287,9 +316,11 @@ add_library(stonekeep_audio STATIC
     src/runtime/audio/sdl_audio.c
     src/runtime/audio/sk_mixer.c
     src/runtime/audio/sk_synth.c
+    src/runtime/audio/hmi_opl.c
+    src/runtime/audio/sk_opl.c
     src/runtime/audio/sk_speech.c)
 target_include_directories(stonekeep_audio PUBLIC "${CMAKE_SOURCE_DIR}/src/runtime")
-target_link_libraries(stonekeep_audio PUBLIC SDL3::SDL3 SDL3_mixer::SDL3_mixer libfluidsynth)
+target_link_libraries(stonekeep_audio PUBLIC SDL3::SDL3 SDL3_mixer::SDL3_mixer libfluidsynth nukedopl3)
 if(NOT WIN32)
     target_link_libraries(stonekeep_audio PUBLIC Threads::Threads m)
 endif()
@@ -315,6 +346,8 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/door_unlock.c
         src/runtime/noclip.c
         src/runtime/noclip_policy.c
+        src/runtime/inventory_hook.c
+        src/runtime/journal_hook.c
         src/runtime/exit_text.c
         src/runtime/movie_clock.c
         src/runtime/sprite_code.c
@@ -552,6 +585,13 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_l10n_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME l10n COMMAND stonekeep_l10n_tests)
 
+    add_executable(stonekeep_german_text_tests tests/german_text_tests.cpp)
+    target_link_libraries(stonekeep_german_text_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_german_text_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME german_text COMMAND stonekeep_german_text_tests)
+    # The German release itself, found under STONEKEEP_EDITIONS (read only).
+    add_test(NAME german_text_release COMMAND stonekeep_german_text_tests --release)
+
     # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (each system's presenter
     # included) and tested headless; nothing opens a window, a device or a controller.
     add_executable(stonekeep_present_tests tests/present_tests.cpp)
@@ -648,6 +688,18 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_gates_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_gates_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME gates COMMAND stonekeep_gates_tests)
+
+    # The modern inventory and Item Highlight over a guest of their own: reading, views, plans, layout, input.
+    add_executable(stonekeep_inventory_tests tests/inventory_tests.c)
+    target_link_libraries(stonekeep_inventory_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_inventory_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME inventory COMMAND stonekeep_inventory_tests)
+
+    # The journal's state and what the HUD and the Enhanced composition do while it is up, headless.
+    add_executable(stonekeep_journal_tests tests/journal_tests.c)
+    target_link_libraries(stonekeep_journal_tests PRIVATE stonekeep_present)
+    target_compile_options(stonekeep_journal_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME journal COMMAND stonekeep_journal_tests)
     find_package(Python3 COMPONENTS Interpreter QUIET)
 
     # The compass and the minimap drawn by the real overlay on a device with no window: over a capture, or checked
@@ -677,6 +729,14 @@ if(STONEKEEP_BUILD_TESTS)
     target_link_libraries(stonekeep_gfx_tests PRIVATE stonekeep_present)
     target_compile_options(stonekeep_gfx_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME gfx_scene COMMAND stonekeep_gfx_tests)
+
+    add_executable(stonekeep_npc_animation_tests tests/npc_animation_tests.cpp src/runtime/gfx_trace.c)
+    target_include_directories(stonekeep_npc_animation_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_npc_animation_tests PRIVATE stonekeep_present)
+    target_compile_definitions(stonekeep_npc_animation_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_npc_animation_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME npc_animation COMMAND stonekeep_npc_animation_tests)
 
     add_executable(stonekeep_video_pass_tests tests/video_pass_tests.cpp)
     target_link_libraries(stonekeep_video_pass_tests PRIVATE stonekeep_present)
@@ -717,6 +777,15 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_synth_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_synth_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME synth COMMAND stonekeep_synth_tests)
+
+    add_executable(stonekeep_opl_tests tests/opl_tests.cpp src/runtime/midi_out.c src/runtime/sk_music.c)
+    target_include_directories(stonekeep_opl_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
+    target_link_libraries(stonekeep_opl_tests PRIVATE stonekeep_audio)
+    if(WIN32)
+        target_link_libraries(stonekeep_opl_tests PRIVATE winmm)
+    endif()
+    target_compile_options(stonekeep_opl_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME opl COMMAND stonekeep_opl_tests)
 
     add_executable(stonekeep_speech_wav tools/speech_wav.cpp)
     target_include_directories(stonekeep_speech_wav PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
@@ -782,7 +851,114 @@ if(STONEKEEP_BUILD_TESTS)
     set_source_files_properties("${STONEKEEP_MELEE_LIFTED}" PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME melee_flow COMMAND stonekeep_melee_flow_tests)
+
+    # The damage routine 0x4367A0 itself, with the real override, against the rows the original executable gives
+    # (tests/test_ally_health.py writes tests/ally_health_cases.txt; tests/ally_flow_tests.cpp checks them).
+    set(STONEKEEP_ALLY_LIFTED "${CMAKE_BINARY_DIR}/ally_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_ALLY_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_ALLY_LIFTED}" 4367A0
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_ally_flow_tests tests/ally_flow_tests.cpp src/runtime/infinite_health.c "${STONEKEEP_ALLY_LIFTED}")
+    target_include_directories(stonekeep_ally_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_compile_options(stonekeep_ally_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_ally_flow_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    set_source_files_properties("${STONEKEEP_ALLY_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME ally_flow COMMAND stonekeep_ally_flow_tests)
+
+    # The journal's key handler 0x422554 against the original executable's rows (tests/test_journal.py writes
+    # tests/journal_cases.txt), and the host's wrappers of 0x40601E and 0x41B000 with their real sources (tests/journal_flow_tests.cpp).
+    set(STONEKEEP_JOURNAL_LIFTED "${CMAKE_BINARY_DIR}/journal_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_JOURNAL_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_JOURNAL_LIFTED}" 422554
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_journal_flow_tests tests/journal_flow_tests.cpp src/runtime/journal_state.c
+                   src/runtime/journal_hook.c src/runtime/exit_text.c src/runtime/guest_format.c "${STONEKEEP_JOURNAL_LIFTED}")
+    target_include_directories(stonekeep_journal_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_compile_options(stonekeep_journal_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_journal_flow_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    set_source_files_properties("${STONEKEEP_JOURNAL_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME journal_flow COMMAND stonekeep_journal_flow_tests)
+
+    # A creature's drawing, from its record to the generated blit code, with the real gfx_trace.c (tests/npc_animation_tests.cpp).
+    set(STONEKEEP_NPC_LIFTED "${CMAKE_BINARY_DIR}/npc_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_NPC_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_NPC_LIFTED}" --close --lookup npc_lifted_lookup
+                4201E0 4200C0 41EDC0 41EE40 4670F0 496C10 496B90 41F0A0 416930 416950 416970 416980 416990 4169A0 417510 417520
+                416B90 416510 416486 419DB0 418EA0 419190 418700 418750 418A30 418DD0 418C40 419340 419420 419670 419820 4199E0
+                419BB0 4190D0
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES} "${STONEKEEP_RECOMP_DIR}/image_data.c"
+        VERBATIM)
+    add_executable(stonekeep_npc_animation_flow_tests tests/npc_animation_tests.cpp src/runtime/gfx_trace.c src/runtime/sprite_code.c
+                   src/runtime/sprite_host.c "${STONEKEEP_RECOMP_DIR}/image_data.c" "${STONEKEEP_NPC_LIFTED}")
+    target_include_directories(stonekeep_npc_animation_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_npc_animation_flow_tests PRIVATE stonekeep_present)
+    target_compile_definitions(stonekeep_npc_animation_flow_tests PRIVATE STONEKEEP_NPC_LIFTED _CRT_SECURE_NO_WARNINGS
+                               "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_npc_animation_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties("${STONEKEEP_NPC_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME npc_animation_flow COMMAND stonekeep_npc_animation_flow_tests)
+
+    set(STONEKEEP_SAVE_CLICK_LIFTED "${CMAKE_BINARY_DIR}/save_click_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_SAVE_CLICK_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_SAVE_CLICK_LIFTED}" 408219 407F6A 4048EE
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES}
+        VERBATIM)
+    add_executable(stonekeep_save_click_flow_tests tests/save_click_tests.cpp src/runtime/menu_state.c "${STONEKEEP_SAVE_CLICK_LIFTED}")
+    target_include_directories(stonekeep_save_click_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_save_click_flow_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_save_click_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    target_compile_definitions(stonekeep_save_click_flow_tests PRIVATE STONEKEEP_SAVE_CLICK_LIFTED)
+    set_source_files_properties("${STONEKEEP_SAVE_CLICK_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    add_test(NAME save_click_flow COMMAND stonekeep_save_click_flow_tests)
     endif()
+
+    add_executable(stonekeep_save_click_tests tests/save_click_tests.cpp src/runtime/menu_state.c)
+    target_include_directories(stonekeep_save_click_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_save_click_tests PRIVATE stonekeep_core)
+    target_compile_options(stonekeep_save_click_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME save_click COMMAND stonekeep_save_click_tests)
+
+    add_executable(stonekeep_dos32_files_tests tests/dos32_files_tests.c)
+    target_include_directories(stonekeep_dos32_files_tests PRIVATE "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_compile_definitions(stonekeep_dos32_files_tests PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(stonekeep_dos32_files_tests PRIVATE -w)
+    if(WIN32)
+        target_link_libraries(stonekeep_dos32_files_tests PRIVATE winmm)
+    else()
+        target_link_libraries(stonekeep_dos32_files_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/dos32_files")
+    add_test(NAME dos32_files COMMAND stonekeep_dos32_files_tests "${CMAKE_BINARY_DIR}/dos32_files")
+
+    # The redirect of the player's files (save_vfs MapDosPath) against the real dos32.c, at and beyond the DOS layer's path limit.
+    add_executable(stonekeep_save_redirect_tests tests/save_redirect_tests.cpp tests/support/dos32_host.c)
+    target_include_directories(stonekeep_save_redirect_tests PRIVATE "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_save_redirect_tests PRIVATE stonekeep_core)
+    target_compile_definitions(stonekeep_save_redirect_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_save_redirect_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties(tests/support/dos32_host.c PROPERTIES COMPILE_OPTIONS "-w")
+    if(WIN32)
+        target_link_libraries(stonekeep_save_redirect_tests PRIVATE winmm)
+    else()
+        target_link_libraries(stonekeep_save_redirect_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    add_test(NAME save_redirect COMMAND stonekeep_save_redirect_tests)
+    set_tests_properties(save_redirect PROPERTIES TIMEOUT 120)
 
     add_executable(stonekeep_door_unlock_tests tests/door_unlock_tests.cpp src/runtime/door_unlock.c
                    src/runtime/door_policy.c)
@@ -797,7 +973,7 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_noclip_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME noclip COMMAND stonekeep_noclip_tests)
 
-    add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c)
+    add_executable(stonekeep_exit_text_tests tests/exit_text_tests.cpp src/runtime/exit_text.c src/runtime/guest_format.c)
     target_include_directories(stonekeep_exit_text_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
     target_link_libraries(stonekeep_exit_text_tests PRIVATE stonekeep_core)
@@ -823,6 +999,14 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_options(stonekeep_launcher_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME launcher COMMAND stonekeep_launcher_tests)
 
+    # Settings and saves kept between separate sessions, and the failures of writing them.
+    add_executable(stonekeep_persistence_tests tests/persistence_tests.cpp)
+    target_link_libraries(stonekeep_persistence_tests PRIVATE stonekeep_launcher_pages)
+    target_compile_definitions(stonekeep_persistence_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_persistence_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME persistence COMMAND stonekeep_persistence_tests)
+    set_tests_properties(persistence PROPERTIES TIMEOUT 120)
+
     # The Bug Report page's work without a window or a network: JSON, the service address, log choice, the privacy filter,
     # the report and its preview, the client against a stand-in transport, My reports and the crash dump rules.
     add_executable(stonekeep_bug_report_tests tests/bug_report_tests.cpp)
@@ -830,6 +1014,14 @@ if(STONEKEEP_BUILD_TESTS)
     target_compile_definitions(stonekeep_bug_report_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_bug_report_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME bug_report COMMAND stonekeep_bug_report_tests)
+
+    # The diagnostics of an edition the catalog does not know: what is fingerprinted and logged for every kind of source, the
+    # Bug Report page's use of it without an installed game, and the privacy filter, on synthetic media.
+    add_executable(stonekeep_edition_diagnostics_tests tests/edition_diagnostics_tests.cpp)
+    target_link_libraries(stonekeep_edition_diagnostics_tests PRIVATE stonekeep_launcher_pages stonekeep_miniz)
+    target_compile_definitions(stonekeep_edition_diagnostics_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_edition_diagnostics_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME edition_diagnostics COMMAND stonekeep_edition_diagnostics_tests)
 
     # The Save Editor's format, slot discovery, edits, backups and restores on synthetic saves in private temporary folders.
     add_executable(stonekeep_save_editor_tests tests/save_editor_tests.cpp)

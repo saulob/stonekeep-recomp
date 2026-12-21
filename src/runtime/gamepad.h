@@ -1,7 +1,8 @@
-/* The Xbox controller as Stonekeep's keyboard and mouse. Fixed: the left stick and the d-pad are the arrow keys (step
+/* The controller as Stonekeep's keyboard and mouse. Fixed: the left stick and the d-pad are the arrow keys (step
  * forward and back, turn left and right on the grid), the right stick moves the mouse cursor, and in the game's menus
  * the left stick does too. Remappable: the mouse buttons (X, A), Esc (Start, the game's menu), and Space and Enter,
- * which the game's speech reads (skip, pause) and no button presses by default. No Windows calls: present_pad.c reads the controller. */
+ * which the game's speech reads (skip, pause) and no button presses by default. No Windows calls: present_pad.c and
+ * present_pad_sdl.c read the controller. */
 #ifndef SK_GAMEPAD_H
 #define SK_GAMEPAD_H
 
@@ -32,6 +33,7 @@ typedef enum {
     SK_PAD_ACT_SKIP,
     SK_PAD_ACT_ESCAPE,
     SK_PAD_ACT_ENTER,
+    SK_PAD_ACT_HIGHLIGHT, /* held: Item Highlight; the game never sees it */
     SK_PAD_ACT_COUNT
 } sk_pad_action_t;
 
@@ -107,6 +109,31 @@ double sk_pad_cursor_speed(float magnitude, float speed);
 /* View and Menu held together, the second just pressed: the F10 menu's button chord, for a controller without a
  * keyboard (Steam Deck in Gaming Mode). */
 int sk_pad_menu_chord(unsigned previous, unsigned buttons);
+
+/* Whose names the controller's buttons carry. */
+typedef enum { SK_PAD_FAMILY_XBOX, SK_PAD_FAMILY_PLAYSTATION, SK_PAD_FAMILY_DECK, SK_PAD_FAMILY_COUNT } sk_pad_family_t;
+typedef enum { SK_PAD_KIND_OTHER, SK_PAD_KIND_XBOX, SK_PAD_KIND_PLAYSTATION } sk_pad_kind_t;
+sk_pad_family_t sk_pad_family_of(sk_pad_kind_t kind, unsigned vendor, unsigned product, const char* name);
+const char* sk_pad_family_name(int family);
+/* The label on the button ("LB", "L1", "Cross"), in English; "" for none. */
+const char* sk_pad_button_name(int family, int control);
+
+/* The last device used on purpose: a key, a mouse button or a real move of the mouse, or a button, trigger or stick of
+ * the controller going past its deadzone by a margin, so a drifting stick or a nudged mouse does not switch. */
+#define SK_INPUT_MOUSE_PIXELS 24
+#define SK_INPUT_MOUSE_WINDOW_MS 250u
+#define SK_INPUT_STICK_MARGIN 0.2f
+typedef struct {
+    int pad; /* 1: the controller */
+    int mouse_distance, mouse_seen, mouse_x, mouse_y;
+    unsigned mouse_ms;
+    unsigned buttons;
+    int axis_on[6];
+} sk_input_device_t;
+/* Each returns 1 when the device changed. */
+int sk_input_keyboard(sk_input_device_t* d);
+int sk_input_mouse_move(sk_input_device_t* d, int x, int y, unsigned now_ms);
+int sk_input_pad(sk_input_device_t* d, const sk_pad_input_t* in, const sk_pad_config_t* c);
 
 #ifdef __cplusplus
 }

@@ -265,6 +265,135 @@ void TestCapturedMotionLetsThePointerOutAtAnEdge() {
     Check(!sk_pointer_relative(&p, &v, -10, 0, 100) && p.x > 319.9, "nothing moves once let go");
 }
 
+// A 320x200 frame shown 4:3, centered in a cw x ch client area as the presenter fits it.
+sk_pointer_view_t Letterboxed(int cw, int ch) {
+    int w = cw, h = cw * 3 / 4;
+    if (h > ch) {
+        h = ch;
+        w = ch * 4 / 3;
+    }
+    const int left = (cw - w) / 2, top = (ch - h) / 2;
+    sk_pointer_view_t v;
+    sk_pointer_view(&v, left, top, left + w, top + h, 320, 200);
+    return v;
+}
+
+const int kClients[][2] = {{1280, 960}, {1280, 720}, {1920, 1080}, {2560, 1440}, {1440, 1440}, {2880, 1620}, {1000, 1500}};
+
+void TestTheBarsAreWhatTheLetterboxLeavesOff() {
+    for (const auto& c : kClients) {
+        const sk_pointer_view_t v = Letterboxed(c[0], c[1]);
+        const int midx = (v.left + v.right) / 2, midy = (v.top + v.bottom) / 2;
+        Check(!sk_pointer_on_bars(&v, v.left, midy) && !sk_pointer_on_bars(&v, v.right - 1, midy), "the picture's own columns");
+        Check(!sk_pointer_on_bars(&v, midx, v.top) && !sk_pointer_on_bars(&v, midx, v.bottom - 1), "the picture's own rows");
+        Check(sk_pointer_on_bars(&v, v.left - 1, midy) && sk_pointer_on_bars(&v, v.right, midy), "left and right of it are bars");
+        Check(sk_pointer_on_bars(&v, midx, v.top - 1) && sk_pointer_on_bars(&v, midx, v.bottom), "above and below it are bars");
+        const bool wide = c[0] * 3 > c[1] * 4, tall = c[0] * 3 < c[1] * 4;
+        Check((v.left > 0) == wide && (v.top > 0) == tall, "side bars on a wide window, top and bottom on a tall one");
+    }
+}
+
+void TestTheSystemPointerNeverShowsOverTheBarsOfAFocusedGame() {
+    Check(!sk_pointer_system_cursor(1, 0), "focused, no menu: the game's own pointer, on the picture and on the bars");
+    Check(sk_pointer_system_cursor(1, 1), "the F10 menu and the HD panels use the system pointer");
+    Check(sk_pointer_system_cursor(0, 0), "another window in front: the system pointer");
+    Check(sk_pointer_system_cursor(0, 1), "unfocused with a menu open: the system pointer");
+}
+
+void TestOnlyAFirstPressOnTheBarsIsNotTheGames() {
+    for (const auto& c : kClients) {
+        const sk_pointer_view_t v = Letterboxed(c[0], c[1]);
+        const int midx = (v.left + v.right) / 2, midy = (v.top + v.bottom) / 2;
+        Check(sk_pointer_press_accepted(&v, midx, midy, 0, 0), "a press on the picture");
+        Check(!sk_pointer_press_accepted(&v, v.left - 1, midy, 0, 0) && !sk_pointer_press_accepted(&v, v.right, midy, 0, 0),
+              "no press on the left or right bar");
+        Check(!sk_pointer_press_accepted(&v, midx, v.top - 1, 0, 0) && !sk_pointer_press_accepted(&v, midx, v.bottom, 0, 0),
+              "no press above or below");
+        Check(sk_pointer_press_accepted(&v, v.right + 40, midy, 1, 0), "a drag that left the picture goes on");
+        Check(sk_pointer_press_accepted(&v, v.right + 40, midy, 0, 1), "a captured pointer is the game's wherever it is");
+    }
+}
+
+// Out through each edge and back, on windows of 4:3 and 16:9 and at the interface scales 100%, 150% and 225%.
+void TestLeavingAndReturningThroughEveryEdge() {
+    const int base[][2] = {{1280, 720}, {960, 960}, {1280, 960}};
+    const int scales[] = {100, 150, 225};
+    const int along_x[4] = {-90, 90, 0, 0}, along_y[4] = {0, 0, -90, 90}; // further into the bar
+    for (const auto& b : base)
+        for (const int scale : scales) {
+            const sk_pointer_view_t v = Letterboxed(b[0] * scale / 100, b[1] * scale / 100);
+            const int midx = (v.left + v.right) / 2, midy = (v.top + v.bottom) / 2;
+            const int out[4][2] = {{v.left - 1, midy}, {v.right, midy}, {midx, v.top - 1}, {midx, v.bottom}};
+            const int in[4][2] = {{v.left, midy}, {v.right - 1, midy}, {midx, v.top}, {midx, v.bottom - 1}};
+            for (int edge = 0; edge < 4; ++edge) {
+                sk_pointer_t p{};
+                Move(p, v, midx, midy);
+                Move(p, v, in[edge][0], in[edge][1]);
+                Check(p.tracked, "at the edge, still the game's");
+                const double x = p.x, y = p.y;
+                Check(!Move(p, v, out[edge][0], out[edge][1]).warp && !p.tracked, "out through the edge");
+                const double ex = edge == 0 ? 0.0 : edge == 1 ? 320 - 1e-3 : x, ey = edge == 2 ? 0.0 : edge == 3 ? 200 - 1e-3 : y;
+                Check(At(p, ex, ey), "the cursor waits at the edge it left by");
+                Check(sk_pointer_on_bars(&v, out[edge][0], out[edge][1]) && !sk_pointer_system_cursor(1, 0),
+                      "the bar shows no system pointer");
+                Check(!Move(p, v, out[edge][0] + along_x[edge], out[edge][1] + along_y[edge]).warp && At(p, ex, ey) && !p.tracked,
+                      "moving on out there changes nothing");
+                const Os back = Move(p, v, in[edge][0], in[edge][1]);
+                Check(!back.warp && p.tracked && At(p, ex, ey), "coming back over the same pixel stays synced, no jump");
+            }
+        }
+}
+
+void TestLeavingTheWindowEntirelyKeepsTheCursorAtTheEdge() {
+    const sk_pointer_view_t v = Letterboxed(2560, 1440);
+    sk_pointer_t p{};
+    Move(p, v, 1280, 720);
+    Check(!Move(p, v, 3200, 720).warp && !p.tracked && p.x > 319.9, "past the window's right side");
+    const double y = p.y;
+    Check(!Move(p, v, -400, 1500).warp && At(p, 320 - 1e-3, y), "and further out, it stays");
+    const Os back = Move(p, v, 2239, 720);
+    Check(!back.warp && p.tracked, "back over the picture it follows again");
+}
+
+void TestFocusLossAndReturnOverTheBars() {
+    const sk_pointer_view_t v = Letterboxed(2560, 1440);
+    sk_pointer_t p{};
+    Move(p, v, 1280, 720);
+    Move(p, v, 2300, 720);
+    const double x = p.x, y = p.y;
+    sk_pointer_untrack(&p);
+    Check(sk_pointer_system_cursor(0, 0), "Alt+Tab: the system pointer over the bars of a window that lost the focus");
+    Check(!Move(p, v, 100, 700).warp && At(p, x, y), "nothing moves while it is away");
+    Check(!sk_pointer_system_cursor(1, 0), "back in front: the game's pointer over the bars again");
+    const Os in = Move(p, v, 2200, 720);
+    Check(in.warp && At(p, x, y) && p.tracked, "re-entering the picture puts the system pointer on the cursor");
+}
+
+void TestMenusKeepTheSystemPointerAndSyncOnClose() {
+    const sk_pointer_view_t v = Letterboxed(2560, 1440);
+    sk_pointer_t p{};
+    Move(p, v, 1280, 720);
+    Check(sk_pointer_system_cursor(1, 1), "over the picture under a menu");
+    sk_pointer_untrack(&p);
+    const Os os = Move(p, v, 1500, 720);
+    Check(At(p, 160, 100) && os.warp && os.x == 1280 && os.y == 720, "closing it, the cursor is where it was, with no jump");
+    Check(!sk_pointer_system_cursor(1, 0), "and the game draws its own again");
+}
+
+void TestThePadAndTheMouseHandOverAcrossTheBars() {
+    const sk_pointer_view_t v = Letterboxed(2560, 1440);
+    sk_pointer_t p{};
+    Move(p, v, 1280, 720);
+    Move(p, v, 2300, 720);
+    sk_pointer_nudge(&p, &v, -100, 20);
+    Check(At(p, 320 - 1e-3 - 100, 120), "the pad moves the cursor while the mouse rests on the bar");
+    Check(!Move(p, v, 2400, 900).warp && At(p, 320 - 1e-3 - 100, 120), "the mouse moving on the bar does not take it back");
+    const Os in = Move(p, v, 2239, 900);
+    Check(in.warp && At(p, 320 - 1e-3 - 100, 120) && in.x < 2239, "entering the picture, the mouse goes on from the pad's cursor");
+    sk_pointer_nudge(&p, &v, 1000, 1000);
+    Check(p.x < 320 && p.y < 200, "the pad never leaves the picture");
+}
+
 } // namespace
 
 int main() {
@@ -284,6 +413,14 @@ int main() {
     TestTheGamesOwnMoveBecomesTheReference();
     TestATouchPointsWhereItTouched();
     TestCapturedMotionLetsThePointerOutAtAnEdge();
+    TestTheBarsAreWhatTheLetterboxLeavesOff();
+    TestTheSystemPointerNeverShowsOverTheBarsOfAFocusedGame();
+    TestOnlyAFirstPressOnTheBarsIsNotTheGames();
+    TestLeavingAndReturningThroughEveryEdge();
+    TestLeavingTheWindowEntirelyKeepsTheCursorAtTheEdge();
+    TestFocusLossAndReturnOverTheBars();
+    TestMenusKeepTheSystemPointerAndSyncOnClose();
+    TestThePadAndTheMouseHandOverAcrossTheBars();
     if (g_failures == 0) std::printf("levels tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

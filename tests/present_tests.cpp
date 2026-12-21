@@ -23,6 +23,7 @@
 #include "menu_layout.h"
 #include "menu_hd.h"
 #include "menu_state.h"
+#include "core/german_text.h"
 #include "core/text_language.h"
 #include "imgui.h"
 #include "present/present.h"
@@ -295,7 +296,17 @@ void TestGameMenuArt() {
         std::vector<sk::BookRecord> records;
         CHECK(sk::EmbeddedTranslation(std::string(language) + ".book.txt", &data));
         CHECK(sk::ParseBookPack(data, &records, &error));
+        if (!std::strcmp(language, "de")) CHECK(sk::CorrectGermanWords(&records) > 0);
         const auto pages = menu_hd::layouts(records);
+        if (!std::strcmp(language, "de")) {
+            int back = 0;
+            for (const int id : {1, 12})
+                for (const auto& button : *menu_hd::page_for(pages, id)) {
+                    CHECK(button.text.find("Yur") == std::string::npos);
+                    back += button.text == "Zur\xC3\xBC" "ck";
+                }
+            CHECK(back == 2);
+        }
         CHECK(!menu_hd::page_for(pages, 0));
         CHECK(!menu_hd::page_for(pages, 26));
         CHECK(menu_hd::page_for(pages, 23) == menu_hd::page_for(pages, 12));
@@ -625,6 +636,25 @@ void TestSettingsMenu() {
     CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.video_subtitles == 0);
     v.video_subtitles = 1;
     {
+        // Original FM (OPL3) follows Video Subtitles, Off or On, and steps with a click, Enter and Left or Right alone.
+        v.original_fm = 1;
+        int count = sm_rows(&s, &v, rows, SM_ROWS_MAX), subtitles = -1, fm = -1;
+        for (int i = 0; i < count; ++i) {
+            if (rows[i].item == SM_VIDEO_SUBTITLES) subtitles = i;
+            if (rows[i].item == SM_ORIGINAL_FM) fm = i;
+        }
+        CHECK(subtitles >= 0 && fm == subtitles + 1 && std::strcmp(rows[fm].text, "Original FM (OPL3)") == 0 &&
+              std::strcmp(rows[fm].value, "On") == 0 && rows[fm].lit);
+        CHECK(sm_click(&s, &v, SM_ORIGINAL_FM) == SM_CHANGED && v.original_fm == 0 && v.video_subtitles == 1);
+        count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        CHECK(fm < count && std::strcmp(rows[fm].value, "Off") == 0 && !rows[fm].lit);
+        s.cursor = SM_ORIGINAL_FM;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.original_fm == 1);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.original_fm == 0);
+        CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.original_fm == 1 && v.skip_dialogue == 0);
+        v.original_fm = 0;
+    }
+    {
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
         int gameplay = -1, skip = -1;
         for (int i = 0; i < count; ++i) {
@@ -656,13 +686,14 @@ void TestSettingsMenu() {
         CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.waypoint_route == 0);
     }
     {
-        // Show Enemy Health ends Gameplay; Cheats follows with Infinite Health, Unlock All Doors, Unarmed Damage, Damage Multiplier and No Clip; the
-        // Controls section and its Controller row are gone.
-        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
+        // Show Enemy Health ends Gameplay; Cheats follows with Infinite Health, Infinite Ally Health, Unlock All Doors, Unarmed Damage, Damage
+        // Multiplier and No Clip; the Controls section and its Controller row are gone.
+        CHECK(v.infinite_ally_health == 0);
+        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1 && v.infinite_ally_health == 0);
         CHECK(sm_click(&s, &v, SM_UNLOCK_DOORS) == SM_CHANGED && v.unlock_doors == 1 && v.infinite_health == 1);
         CHECK(sm_click(&s, &v, SM_SHOW_ENEMY_HEALTH) == SM_CHANGED && v.show_enemy_health == 1 && v.unlock_doors == 1);
         const int count = sm_rows(&s, &v, rows, SM_ROWS_MAX);
-        int health = -1, doors = -1, unarmed = -1, multiplier = -1, no_clip = -1, objective = -1, enemy = -1, close = -1, cheats = -1, sections = 0;
+        int health = -1, allies = -1, doors = -1, unarmed = -1, multiplier = -1, no_clip = -1, objective = -1, enemy = -1, close = -1, cheats = -1, sections = 0;
         for (int i = 0; i < count; ++i) {
             if (rows[i].kind == SM_ROW_SECTION) {
                 ++sections;
@@ -671,6 +702,7 @@ void TestSettingsMenu() {
             }
             CHECK(std::strcmp(rows[i].text, "Controller") != 0);
             if (rows[i].item == SM_INFINITE_HEALTH) health = i;
+            if (rows[i].item == SM_INFINITE_ALLY_HEALTH) allies = i;
             if (rows[i].item == SM_UNLOCK_DOORS) doors = i;
             if (rows[i].item == SM_UNARMED_DAMAGE) unarmed = i;
             if (rows[i].item == SM_DAMAGE_MULTIPLIER) multiplier = i;
@@ -679,11 +711,25 @@ void TestSettingsMenu() {
             if (rows[i].item == SM_SHOW_ENEMY_HEALTH) enemy = i;
             if (rows[i].item == SM_CLOSE) close = i;
         }
-        CHECK(sections == 4 && enemy == objective + 1 && cheats == enemy + 1 && health == cheats + 1 && doors == health + 1 &&
+        CHECK(sections == 4 && enemy == objective + 1 && cheats == enemy + 1 && health == cheats + 1 && allies == health + 1 && doors == allies + 1 &&
               unarmed == doors + 1 && multiplier == unarmed + 1 && no_clip == multiplier + 1 && close == no_clip + 1);
         CHECK(count <= SM_ROWS_MAX && count == SM_ITEM_COUNT + sections);
         CHECK(std::strcmp(rows[enemy].text, "Show Enemy Health") == 0 && std::strcmp(rows[enemy].value, "On") == 0 && rows[enemy].lit);
         CHECK(std::strcmp(rows[health].text, "Infinite Health") == 0 && std::strcmp(rows[health].value, "On") == 0 && rows[health].lit);
+        CHECK(std::strcmp(rows[allies].text, "Infinite Ally Health") == 0 && std::strcmp(rows[allies].value, "Off") == 0 && !rows[allies].lit &&
+              rows[allies].enabled);
+        // Infinite Ally Health toggles with a click, Enter and Left or Right, and Infinite Health does not follow it.
+        CHECK(sm_click(&s, &v, SM_INFINITE_ALLY_HEALTH) == SM_CHANGED && v.infinite_ally_health == 1 && v.infinite_health == 1);
+        sm_rows(&s, &v, rows, SM_ROWS_MAX);
+        CHECK(std::strcmp(rows[allies].value, "On") == 0 && rows[allies].lit);
+        s.cursor = SM_INFINITE_ALLY_HEALTH;
+        CHECK(sm_key(&s, &v, 0x0D, 1, 0) == SM_CHANGED && v.infinite_ally_health == 0 && v.infinite_health == 1);
+        CHECK(sm_key(&s, &v, 0x27, 1, 0) == SM_CHANGED && v.infinite_ally_health == 1);
+        CHECK(sm_key(&s, &v, 0x25, 1, 0) == SM_CHANGED && v.infinite_ally_health == 0 && v.infinite_health == 1);
+        CHECK(sm_click(&s, &v, SM_INFINITE_ALLY_HEALTH) == SM_CHANGED && v.infinite_ally_health == 1);
+        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 0 && v.infinite_ally_health == 1);
+        CHECK(sm_click(&s, &v, SM_INFINITE_HEALTH) == SM_CHANGED && v.infinite_health == 1);
+        CHECK(sm_click(&s, &v, SM_INFINITE_ALLY_HEALTH) == SM_CHANGED && v.infinite_ally_health == 0);
         CHECK(std::strcmp(rows[doors].text, "Unlock All Doors") == 0 && std::strcmp(rows[doors].value, "On") == 0 && rows[doors].lit);
         CHECK(std::strcmp(rows[unarmed].text, "Unarmed Damage") == 0 && std::strcmp(rows[unarmed].value, "Off") == 0 && !rows[unarmed].lit);
         CHECK(std::strcmp(rows[multiplier].text, "Damage Multiplier") == 0 && std::strcmp(rows[multiplier].value, "1x") == 0 && !rows[multiplier].lit);
@@ -733,7 +779,8 @@ void TestSettingsMenu() {
                          {SM_RENDERER, "Renderer"},                          {SM_RENDER_RESOLUTION, "Render resolution"},
                          {SM_INTEGER, "Integer scaling"},                    {SM_VIDEO, "Video enhancements"},
                          {SM_SKIP_DIALOGUE, "Skip Dialogue"},                {SM_VIDEO_SUBTITLES, "Video Subtitles"},
-                         {SM_INFINITE_HEALTH, "Infinite Health"},
+                         {SM_ORIGINAL_FM, "Original FM (OPL3)"},
+                         {SM_INFINITE_HEALTH, "Infinite Health"},            {SM_INFINITE_ALLY_HEALTH, "Infinite Ally Health"},
                          {SM_UNLOCK_DOORS, "Unlock All Doors"},              {SM_UNARMED_DAMAGE, "Unarmed Damage"},
                          {SM_DAMAGE_MULTIPLIER, "Damage Multiplier"},        {SM_NO_CLIP, "No Clip"},
                          {SM_SHOW_ENEMY_HEALTH, "Show Enemy Health"}};
@@ -977,6 +1024,24 @@ void TestPresenterHasNoWin32MenuOrIniEditor() {
     CHECK(runtime.find("sk_audio_default_settings") != std::string::npos);
 }
 
+// Over the bars the focused game keeps its own pointer on both presenters: neither chooses the system pointer by position.
+void TestPresentersKeepTheGamePointerOverTheBars() {
+    for (const char* path : {"src/runtime/present/present_win.c", "src/runtime/present/present_sdl.c"}) {
+        const std::string source = ReadSource(path);
+        CHECK(source.find("sk_pointer_system_cursor(") != std::string::npos);
+        CHECK(source.find("sk_pointer_press_accepted(") != std::string::npos);
+        CHECK(source.find("on_bars(") == std::string::npos);
+        CHECK(source.find("ClipCursor") == std::string::npos);
+    }
+    const std::string win = ReadSource("src/runtime/present/present_win.c");
+    const size_t set = win.find("case WM_SETCURSOR");
+    const size_t end = win.find("case WM_CLOSE");
+    CHECK(set != std::string::npos && end != std::string::npos && set < end);
+    const std::string handler = win.substr(set, end - set);
+    CHECK(handler.find("sk_pointer_system_cursor(GetForegroundWindow() == h, menu_open())") != std::string::npos);
+    CHECK(handler.find("GetCursorPos") == std::string::npos);
+}
+
 // The overlay is drawn after the movie's last picture and before the swap chain presents it; the subtitle itself is part of
 // that overlay. The runtime must key it to the movie the game opened, not to the player run that starts after the open.
 void TestMovieSubtitlesAreDrawnOverTheFinalPicture() {
@@ -1028,6 +1093,7 @@ int main() {
     TestPadLetsGoOnFocusLossAndDisconnect();
     TestPadCursorSpeedIsTimeBased();
     TestPresenterHasNoWin32MenuOrIniEditor();
+    TestPresentersKeepTheGamePointerOverTheBars();
     TestMovieSubtitlesAreDrawnOverTheFinalPicture();
     std::printf("present tests: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

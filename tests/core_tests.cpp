@@ -297,6 +297,7 @@ void TestSettingsMigration() {
     assert(!ini.Has("display", "mode") && !ini.Has("graphics", "filter"));
     assert(!ini.Has("gameplay", "infinite_health"));
     assert(std::string(keys::kInfiniteHealth) == "gameplay.infinite_health");
+    assert(!ini.Has("gameplay", "infinite_ally_health") && std::string(keys::kInfiniteAllyHealth) == "gameplay.infinite_ally_health");
     assert(!ini.Has("gameplay", "unlock_all_doors"));
     assert(std::string(keys::kUnlockAllDoors) == "gameplay.unlock_all_doors");
     assert(!ini.Has("gameplay", "damage_multiplier") && !ini.Has("gameplay", "show_enemy_health") && !ini.Has("gameplay", "unarmed_damage"));
@@ -319,6 +320,13 @@ void TestSettingsMigration() {
     assert(no_clip.Get("gameplay", "no_clip") == "1" && no_clip.Get("gameplay", "infinite_health") == "1"); // read and kept as written
     no_clip.Set("gameplay", "no_clip", "0");
     assert(no_clip.Get("gameplay", "no_clip") == "0" && no_clip.Get("gameplay", "infinite_health") == "1");
+    assert(no_clip.Get("gameplay", "infinite_ally_health", "0") == "0"); // an older settings.ini has no ally key: Off
+    no_clip.Set("gameplay", "infinite_ally_health", "1");
+    keys::Migrate(no_clip);
+    assert(no_clip.Get("gameplay", "infinite_ally_health") == "1" && no_clip.Get("gameplay", "infinite_health") == "1"); // kept as written
+    keys::ResetToDefaults(no_clip);
+    assert(!no_clip.Has("gameplay", "infinite_ally_health"));
+    no_clip.Set("gameplay", "no_clip", "1");
     keys::ResetToDefaults(no_clip);
     assert(!no_clip.Has("gameplay", "no_clip")); // the default (Off) is no key at all
     for (int i = 0; i < SK_COUNT_OF(sk_damage_multipliers); ++i)

@@ -16,6 +16,13 @@ tests themselves.
 | What would run, without building or running | `-List` (with `-Full`, `-Focus` or `-Groups`) | `--list` |
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
+| Diagnostics of an unknown edition (log block, fingerprints, Bug Report without a game) | `-Focus edition-diagnostics -Jobs 4` | `--focus edition-diagnostics --jobs 4` |
+| Settings and saves kept between separate processes, failed writes, the Bug Report's storage lines (SK-RYHYQ5) | `-Focus persistence -Jobs 4` | `--focus persistence --jobs 4` |
+| Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
+| The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
+| The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
+| Which way creatures look while they walk (issue 5) | `-Focus npc-animation -Jobs 4` | `--focus npc-animation --jobs 4` |
+| The journal (Tab): its state, the HUD over it, the files it reads each time it opens, and the original routines under Unicorn (bug reports SK-22U4S5, SK-3AHW7H, SK-JHNBLF) | `-Focus journal -Jobs 4` | `--focus journal --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
 | A full run without the Linux step | `-Full -SkipLinux` | (not applicable) |
 
@@ -86,7 +93,7 @@ The only extra tools are those a developer needs to build the project anyway:
   project's own tools. The runner stops with that command when they are missing.
 * Node.js for the Worker (bug report) tests. Without it that group reports `SKIPPED` with its reason; it is never
   counted as passed.
-* The pinned SoundFont and FluidSynth are fetched by CMake at the first configure (network needed once).
+* The pinned SoundFont, FluidSynth and Nuked-OPL3 are fetched by CMake at the first configure (network needed once).
 
 ## What the fixtures are
 
@@ -107,6 +114,13 @@ Nothing in the automatic suite reads a file of the game. The importer tests buil
 * folders with upper- and lower-case names, incomplete installs, corrupt and truncated files, unknown executables and
   archives, which must be refused with the right message.
 
+* `edition_diagnostics` (`tests/edition_diagnostics_tests.cpp`, `-Focus edition-diagnostics`): an executable no release
+  uses in a folder, a CD folder, an ISO, a BIN/CUE and a ZIP (also an ISO inside one), a known executable with a
+  different or missing `MASTER`/`GROUP24` and the same size with another hash, several executables and editions in one
+  selection, truncated or foreign executable headers, cancellation, nothing in the source changed, the log's retention,
+  and the Bug Report page's side: no game installed or another edition installed, the selected attempt, the privacy
+  filter keeping the hashes and removing folders and names, the 64 KiB limit, nothing sent without the Send button.
+
 The synthetic tests prove the importer's rules, the parsers and the refusals through the production code. They do **not**
 prove that a real GOG.com, retail or repack release is accepted: the hashes of the real releases are in
 `config/game_versions.ini` and are checked against real files only by the optional validation below.
@@ -120,11 +134,26 @@ runner, CI job, review step or package build starts them.
 .\tools\test.ps1 -EditionsRoot D:\path\to\editions        # imports every edition and runs the research checks on each
 .\tools\test.ps1 -ResearchGame D:\path\to\prepared-game   # the same checks on one prepared game
 .\tools\test.ps1 -SceneCaptures <folder> -AudioBlocks <folder> -EditionsRoot <folder>
+.\tools\test.ps1 -EditionsRoot D:\path\to\editions -EditionsOnly German,French   # only the sources whose id holds a text
 ```
 
 ```bash
 bash tools/test.sh --editions /path/to/editions
 bash tools/test.sh --research-game /path/to/prepared-game
+bash tools/test.sh --editions /path/to/editions --editions-only German
+```
+
+The progress area counts the sources. `-Jobs 2` or more (`--jobs`) runs two checks of one import at once; the checks that
+measure time run alone. A partial run writes `editions_*_partial*.json` and leaves the full results as they were.
+
+On Linux a full matrix read from a Windows drive (`/mnt/...`) takes hours, because every source searched inside the folder
+reads most of it through WSL. It is stopped after 5 h; each import and check keeps its own limit.
+
+From PowerShell, pass the arguments straight to the script. Inside `bash -c "..."` PowerShell expands `$name` before Bash
+sees it:
+
+```powershell
+wsl.exe -d UbuntuBuild --cd /mnt/s/path/to/repository --exec bash tools/test.sh --focus journal --jobs 4
 ```
 
 The checks are the entries of `research` in `tools/test_groups.json`: speech, SOS host, text, updater, waypoints, objectives,
@@ -134,6 +163,103 @@ on Linux). `melee_flow` needs the code generated from the original executable (`
 test as well. Editions whose files are identical (same manifest) are validated once and the other rows reuse the result;
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
+
+### Real-data groups (`ally-health`, `save-crash`, `npc-animation`, `german-text`)
+
+A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
+`STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
+focus and `-Full` never run it, and every variable that hands game data to a test is still removed but that one and
+`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text`. `ally-health` holds
+the Infinite Ally Health checks next to the groups that already cover its settings, launcher page, F10 menu and translations
+(`infinite_health`, `core`, `present`, `launcher`, `l10n`, `save_editor`, `python-contracts`):
+
+- `python-ally-health` (`tests/test_ally_health.py`, the Python with `unicorn` and `capstone`, 24 checks): the damage routine
+  `0x4367A0` of the original executable under Unicorn on the clean image, with its callees replaced by recording stubs. It
+  pins the callers of the routine and of the generic hit and party-damage routines, the stores to the party health word,
+  Farli, Karzak, Dombur, Skuz, Enigma, Sparkle and Wahooka in slots 1 to 3, normal and lethal hits, the limits of the 16-bit
+  health, an item that cancels the hit, a dead companion, empty slots, invalid records and slots outside the party. It also
+  regenerates `tests/ally_health_cases.txt` in memory and fails when the committed table differs
+  (`python -B tests/test_ally_health.py --write-cases` rewrites it).
+- `ally_flow` (`tests/ally_flow_tests.cpp`, CTest, needs the generated recompilation): `sub_004367A0_lifted` copied unchanged
+  by `tools/extract_lifted.py` runs with the real `sk_apply_damage` against every row of that table: health left, leaves reached
+  in order, every guest byte changed, the caller's registers and stack, and the counters of absorbed hits. The same table
+  drives consecutive hits, switching the cheats during play, recruiting and removing companions and a companion dead before
+  the cheat is switched on.
+
+`npc-animation` holds the checks of the side creatures look to (issue 5) next to `gfx_scene`, `sprite_code`, `inventory` and
+`python-contracts`:
+
+- `python-npc-animation` (`tests/test_npc_animation.py`, the Python with `unicorn` and `capstone`, 13 checks): the original step
+  (`0x465AE0`), pose (`0x465770`), frame choice (`0x4200C0`), drawing (`0x4201E0`) and blitter (`0x419DB0`) under Unicorn, with a
+  made-up creature and with the frame tables and sprites of the installed game (ants, Shargas and the other types that have them;
+  read only, nothing is copied). It also regenerates `tests/npc_animation_cases.txt` in memory and fails when the committed table
+  differs (`python -B tests/test_npc_animation.py --write-cases` rewrites it). The table holds the made-up creature only.
+- `npc_animation_flow` (`tests/npc_animation_tests.cpp`, CTest, needs the generated recompilation): the recompiled drawing, from
+  the creature's record to the generated blit code, with the real `gfx_trace.c`. For every row of the table the Original
+  framebuffer and the Enhanced composition (on the CPU, `gs_raster`) are the original executable's picture. The copied
+  routines are closed over every indirect call, tail jump and jump table (`extract_lifted.py --close`, `tests/test_extract_lifted.py`),
+  resolved by a binary search like the game's dispatch, and a target nothing resolves ends the test at once with its address. `tests/test_extract_lifted.py` also runs every `extract_lifted.py` command of
+  `CMakeLists.txt` in a temporary folder and checks that each writes the output its `add_custom_command` declares.
+- `npc_animation` (the same file without the recompilation, part of the self-contained suite): the same comparison of the
+  Enhanced composition with a stand-in for the blitter. Both also check walks, retreats, turns, every view, and pictures shown
+  many times or skipped.
+
+`save-crash` holds the checks of the crash while saving (issue 4) next to `save_click`, `dos32_files`, `save_redirect`, `storage`,
+`save_editor`, `present`, `crash_guard` and `python-contracts`. The focus generates `src/recomp/gen` again by itself when
+`tools/run_lift.py` or the lifter is newer than it (`python tools/test_groups.py lift`, read only on the original `SK.EXE`), then
+builds the test targets, so no separate build is needed. The checks, by what they run:
+
+- `python-save-crash` (`tests/test_save_crash.py`, the Python with `unicorn` and `capstone`, 18 checks), the original executable
+  under Unicorn: one pass of the Save screen (`0x40A080`). Enter and a click on a row in the same pass end with the registers of
+  the report; the same pass with the port's answer ends like a click outside the rows. The game's own save routine (`0x408CEE`)
+  writes real files in a temporary folder: names in the code pages of the English and German releases, slots, repeated saves, a full
+  disk and a folder that cannot be written. With the game's own C library on int 21h, a file cut short at its close is still taken
+  for a save, and every such fault is counted. The game's own slot reader (`0x408EFF`) then reads back the names and thumbnails of
+  what the game saved, across consecutive saves and overwrites, without touching another slot. This is a model of the game's file
+  calls (int 21h answered by Python), not `dos32.c`. `test_unicorn.SeparationTests` runs here too: Unicorn stays out of the game's build files.
+- `save_click_flow` (`tests/save_click_tests.cpp`, CTest, needs the generated recompilation): the recompiled `0x408219` with the
+  real override from `menu_state.c`, against the routine without it.
+- `save_click` (the same file without the recompilation): the real `sk_menu_save_slot` around the real `save_guard.cpp` and
+  real files, with the game's routine replaced by a stand-in that writes the files the game writes: a new save, replaced and
+  consecutive saves, a write the host counted as failed, the game's own failure, a slot that cannot be swapped, and the files read
+  back; another slot and another edition stay as they were.
+- `storage` (`tests/storage_tests.cpp`, the real `save_guard.cpp`): the swap with a fault at every step, once and as if the program
+  had ended there; every pair of faults in one save (a swap and the rollback that follows it); a recovery interrupted at every
+  step from every state a save leaves, run again and again; incomplete files; slots, editions and case-different folders.
+- `dos32_files` (`dos32.c` itself, CTest): int 21h on real files with a write or a close of the host that fails, a short write and
+  a full disk, each counted.
+  Also every file call in roots named with spaces, Portuguese, German, Cyrillic, Chinese and emoji characters, a name that is not
+  valid UTF-8 (refused on Windows, byte for byte on Linux) and a path past every limit; the host side is checked with the
+  platform's own wide calls.
+- `save_redirect` (CTest, `dos32.c` with the real redirect of the player's files): every operation with a path that fits, at the limit and
+  past it, in a plain and a Unicode folder; changes that do not fit fail and leave the originals alone, reads and searches fall back, and the
+  failure is logged once per report limit. No path of that length is created.
+
+What no check runs: the game's own load of a saved party (`gameinfo.sav`) and the engine around the Save screen. Loading is
+checked through the game's slot reader and the port's own size and header checks; whether a saved game plays on is for the
+player. The German release plays the same recompiled `SK.EXE` as the others (one fingerprint), so its saves differ from the
+English ones only in their text and in the case of its folders, which the checks above cover; no German folder is used.
+
+`german-text` holds the checks of the German book text (issue 1) next to `l10n`, `present`, `core`, `storage`, `inventory`
+and `python-contracts`. Set `STONEKEEP_EDITIONS` to a folder with the original German release (its `CD/DATA/GROUP24` and
+`CD/DATA/SK.EXE`, read only):
+
+- `german_text` (`tests/german_text_tests.cpp`, CTest, no game data): the real `german_text.cpp` on a script and fonts made by the
+  test: every character, one conversion each, commands, names and pictures, both fonts, damaged and already converted files, and an
+  edition imported before, whose files and saves stay byte for byte the same.
+- `python-german-text` (`tests/test_german_text.py`, the Python with `unicorn` and `capstone`, 14 checks): the font loader, script reader and
+  glyph placement of the 1.2 executable on the release's resources, with the German 1.1 executable as the reference. "Zur" and
+  the stray "n" appear before the correction; after it every menu and text leaves the same pixels in the same places as
+  the German program, the texts that program drew wrong being checked by their words. The correction here is a second
+  implementation in `tools/german_text.py`.
+- `german_text_release` (the same test program as `german_text`, CTest): what `german_text.cpp` makes of the release has the SHA-256 of the
+  files proved by `python-german-text`, also when German is composed over an installation.
+
+`present` checks "Zurück" in the HD menus. The running game is started by none of them.
+
+A real-data group whose requirement is missing (no generated recompilation, no original `SK.EXE`, no German release, no Python with Unicorn) is
+`BLOCKED`, never `PASS` or `SKIPPED`, and the run ends `INCOMPLETE` with exit code 2; an essential Python group that skips any
+check ends with exit code 3 for the same reason. The report counts `PASS`, `FAIL`, `SKIPPED` and `BLOCKED` separately.
 
 A run with real files documents what the developer's files proved on that day. A synthetic run says nothing about them,
 and the other way round.
@@ -169,6 +295,13 @@ before confirming. Check each character and backspace, then switch to Enhanced o
 the rows behind the message. Reopen Load and check that the new preview survives a restart. Move between
 Options, Save, Load and the main menu and watch for any frame of original artwork during the transition.
 The `gfx_scene` group checks the off-screen preview against a synthetic scene and a separate screen cursor.
+
+The `opl` group checks the Original FM music with synthetic banks, never the game's: bank validation, the HMI fmmidi3
+driver's register writes, allocation, bend, sustain and drums, the SOS track routing, rendering on Nuked-OPL3 (pitch,
+pan, volume, fades, no stuck notes) and a switch between FluidSynth and OPL3 that keeps the song state. `-Focus music`
+runs it with `synth`, `audio`, `sos_host`, `present` and `launcher`. By hand: start a game with Original FM on and off,
+switch it in F10 during a song, pause and resume, change the music volume, and check the log's `music:` lines for the
+selected and effective synthesizer.
 
 The game, the launcher, the renderers on real hardware, the sound, controllers and gameplay are tested by hand. The
 Linux build has been exercised by the headless tests only. Real-release compatibility is covered only by the optional

@@ -1,4 +1,5 @@
 """tools/test_groups.json is the one list of automatic tests that tools/test.ps1 and tools/test.sh both run."""
+import copy
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
@@ -85,6 +87,167 @@ class ManifestTests(unittest.TestCase):
     def test_the_registered_names_follow_the_audio_foreach(self):
         text = "add_test(NAME a COMMAND x)\nforeach(t IN ITEMS b c)\n  add_test(NAME ${t} COMMAND y)\nendforeach()\n"
         self.assertTrue({"a"} <= helper.ctest_names_in_cmake(text))
+
+
+class RealDataGroupTests(unittest.TestCase):
+    """The groups that read the original executable are opt-in, essential, and never pass when they could not run."""
+
+    ALLY_HEALTH = {"ally_flow", "python-ally-health"}
+    SAVE_CRASH = {"save_click_flow", "python-save-crash"}
+    GERMAN_TEXT = {"german_text_release", "python-german-text"}
+    NPC_ANIMATION = {"npc_animation_flow", "python-npc-animation"}
+    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT | NPC_ANIMATION
+
+    def names(self, *args, **options):
+        return {group["name"] for group in helper.select(MANIFEST, *args, **options)}
+
+    def test_they_are_never_part_of_the_default_focus_or_the_full_run(self):
+        for platform in ("windows", "linux"):
+            self.assertEqual(self.names(platform) & self.REAL, set())
+            self.assertEqual(self.names(platform, focus=MANIFEST["default_focus"]) & self.REAL, set())
+            self.assertEqual(self.names(platform, focus="importer") & self.REAL, set())
+
+    def test_the_ally_health_focus_and_the_named_groups_select_them(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="ally-health")
+            self.assertEqual(focus & self.REAL, self.ALLY_HEALTH)
+            self.assertTrue({"infinite_health", "core", "present", "launcher", "l10n", "python-contracts", "save_editor"} <= focus)
+            self.assertEqual(self.names(platform, names=["ally_flow"]), {"ally_flow"})
+
+    def test_the_save_crash_focus_selects_its_real_data_and_the_save_groups(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="save-crash")
+            self.assertEqual(focus & self.REAL, self.SAVE_CRASH)
+            self.assertTrue({"save_click", "dos32_files", "storage", "save_editor", "present", "crash_guard", "python-contracts"} <= focus)
+
+    def test_the_german_text_focus_selects_its_real_data_and_the_text_groups(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="german-text")
+            self.assertEqual(focus & self.REAL, self.GERMAN_TEXT)
+            self.assertTrue({"german_text", "l10n", "present", "core", "storage", "inventory", "python-contracts"} <= focus)
+
+    def test_the_npc_animation_focus_selects_its_real_data_and_the_renderer_groups(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="npc-animation")
+            self.assertEqual(focus & self.REAL, self.NPC_ANIMATION)
+            self.assertTrue({"npc_animation", "gfx_scene", "sprite_code", "inventory", "python-contracts"} <= focus)
+
+    def test_a_group_that_cannot_run_names_its_reason(self):
+        self.assertEqual(helper.unmet({"requires": ["no-such-need"]}), ["unknown requirement no-such-need"])
+        with tempfile.TemporaryDirectory(prefix="Sem jogo ") as folder:
+            with mock.patch.object(helper, "ROOT", folder):
+                self.assertIn("generated recompilation", " ".join(helper.unmet({"requires": ["lifted"]})))
+            environment = {key: value for key, value in os.environ.items() if key != "STONEKEEP_CODE_EXE"}
+            environment["STONEKEEP_GAME_DIR"] = folder
+            with mock.patch.dict(os.environ, environment, clear=True):
+                self.assertIn("original SK.EXE", " ".join(helper.unmet({"requires": ["original_exe"]})))
+            for value in (folder, os.path.join(folder, "missing"), ""):
+                with mock.patch.dict(os.environ, {"STONEKEEP_EDITIONS": value}):
+                    self.assertIn("German release", " ".join(helper.unmet({"requires": ["german_release"]})))
+        with mock.patch("importlib.util.find_spec", return_value=None):
+            self.assertIn("unicorn and capstone", " ".join(helper.unmet({"requires": ["unicorn"]})))
+
+    def test_the_validation_refuses_a_real_data_group_in_the_default_focus_or_without_a_requirement(self):
+        broken = copy.deepcopy(MANIFEST)
+        broken["focus"][broken["default_focus"]].append("ally_flow")
+        self.assertTrue(any("default focus runs the real-data group" in line for line in helper.problems(broken)))
+        broken = copy.deepcopy(MANIFEST)
+        next(group for group in broken["groups"] if group["name"] == "ally_flow").pop("requires")
+        self.assertTrue(any("names no requirement" in line for line in helper.problems(broken)))
+        broken = copy.deepcopy(MANIFEST)
+        next(group for group in broken["groups"] if group["name"] == "ally_flow").pop("essential")
+        self.assertTrue(any("not essential" in line for line in helper.problems(broken)))
+
+    def test_an_essential_python_group_that_skips_is_incomplete_not_a_pass(self):
+        with tempfile.TemporaryDirectory(prefix="módulo ") as folder:
+            Path(folder, "test_probe_essential.py").write_text(
+                "import unittest\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+                "    def test_b(self):\n        self.skipTest('ESSENTIAL: nothing to read')\n", encoding="utf-8")
+            Path(folder, "test_probe_import.py").write_text(
+                "import unittest\nraise unittest.SkipTest('ESSENTIAL: Unicorn is missing')\n", encoding="utf-8")
+            code = ("import sys; sys.path.insert(0, %r); sys.path.insert(0, %r); import test_groups; "
+                    "sys.exit(test_groups.run_python([%r], %s))")
+            for module, require, expected in (("test_probe_essential", "False", 0), ("test_probe_essential", "True", 3),
+                                              ("test_probe_import", "False", 0), ("test_probe_import", "True", 3)):
+                done = subprocess.run([sys.executable, "-B", "-c", code % (folder, str(ROOT / "tools"), module, require)],
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, expected, module + require + done.stdout + done.stderr)
+                self.assertIn("skipped 1", done.stdout + done.stderr)
+                if expected == 3:
+                    self.assertIn("INCOMPLETE", done.stdout + done.stderr)
+
+    def test_the_runners_block_and_end_incomplete_instead_of_passing(self):
+        ps = (ROOT / "tools" / "test.ps1").read_text(encoding="utf-8")
+        runner = (ROOT / "tools" / "_test_runner.ps1").read_text(encoding="utf-8")
+        sh = (ROOT / "tools" / "test.sh").read_text(encoding="utf-8")
+        for text in (ps, sh):
+            self.assertIn("essential group did not run", text)
+            self.assertIn("INCOMPLETE", text)
+            self.assertRegex(text, r"exit 2")
+        self.assertIn("BLOCKED", runner)
+        self.assertIn("--require-all", ps)
+        self.assertIn("--require-all", sh)
+        self.assertIn("PASS, %d FAIL, %d SKIPPED, %d BLOCKED", sh)
+
+
+class LiftTests(unittest.TestCase):
+    """The real-data groups compile src/recomp/gen, which the focus generates again when the lifter is newer than it."""
+
+    def tree(self, folder):
+        root = Path(folder)
+        for name in ("recomp_0000.c", "recomp_dispatch.c", "image_data.c"):
+            (root / "src" / "recomp" / "gen").mkdir(parents=True, exist_ok=True)
+            (root / "src" / "recomp" / "gen" / name).write_text("", encoding="utf-8")
+        for parts in helper.LIFT_FILES:
+            (root.joinpath(*parts)).parent.mkdir(parents=True, exist_ok=True)
+            (root.joinpath(*parts)).write_text("", encoding="utf-8")
+        for parts in helper.LIFT_FOLDERS:
+            (root.joinpath(*parts)).mkdir(parents=True, exist_ok=True)
+            (root.joinpath(*parts) / "module.py").write_text("", encoding="utf-8")
+        return root
+
+    def stamp(self, root, generated, inputs):
+        for path in helper.generated_files():
+            os.utime(path, (generated, generated))
+        for path in helper.lift_inputs():
+            os.utime(path, (inputs, inputs))
+
+    def test_the_generated_code_is_stale_only_when_an_input_is_newer(self):
+        with tempfile.TemporaryDirectory(prefix="Größe ") as folder, mock.patch.object(helper, "ROOT", folder):
+            root = self.tree(folder)
+            self.stamp(root, 2000, 1000)
+            self.assertEqual(helper.lift_staleness(), "")
+            self.assertEqual(helper.refresh_lift(check_only=True), 0)
+            run_lift = root / "tools" / "run_lift.py"
+            os.utime(run_lift, (3000, 3000))
+            self.assertIn("older than tools/run_lift.py", helper.lift_staleness())
+            self.assertEqual(helper.refresh_lift(check_only=True), 1)
+            self.stamp(root, 2000, 1000)
+            newest = root / "third_party" / "pcrecomp" / "tools" / "lift" / "module.py"
+            os.utime(newest, (2001, 2001))
+            self.assertIn("older than third_party/pcrecomp/tools/lift/module.py", helper.lift_staleness())
+
+    def test_no_generated_code_is_stale_and_a_pycache_is_not_an_input(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(helper, "ROOT", folder):
+            self.assertIn("no generated recompilation", helper.lift_staleness())
+            root = self.tree(folder)
+            cache = root / "third_party" / "pcrecomp" / "tools" / "lift" / "__pycache__"
+            cache.mkdir()
+            (cache / "module.cpython.pyc").write_text("", encoding="utf-8")
+            self.assertFalse(any("__pycache__" in path for path in helper.lift_inputs()))
+            (root / "src" / "recomp" / "gen" / "recomp_dispatch.c").unlink()
+            self.assertIn("no generated recompilation", helper.lift_staleness())
+
+    def test_the_lift_inputs_are_what_the_build_fingerprints(self):
+        build = (ROOT / "tools" / "build.ps1").read_text(encoding="utf-8")
+        for parts in helper.LIFT_FOLDERS + helper.LIFT_FILES:
+            self.assertIn("\\".join(parts), build)
+
+    def test_a_group_that_compiles_the_lift_asks_for_it_in_both_runners(self):
+        compiled = {group["name"] for group in MANIFEST["groups"] if "lifted" in group.get("requires", ())}
+        self.assertTrue({"ally_flow", "save_click_flow", "npc_animation_flow"} <= compiled)
+        self.assertIn("test_groups.py') lift --names", (ROOT / "tools" / "test.ps1").read_text(encoding="utf-8"))
+        self.assertIn("test_groups.py\" lift --names", (ROOT / "tools" / "test.sh").read_text(encoding="utf-8"))
 
 
 class HistoryTests(unittest.TestCase):

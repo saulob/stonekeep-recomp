@@ -14,6 +14,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 TOOLS = ROOT / "tools"
 MANIFEST = json.loads((TOOLS / "test_groups.json").read_text(encoding="utf-8"))
@@ -27,7 +29,7 @@ SOURCE_SUFFIXES = (".c", ".cpp", ".h", ".py", ".ps1", ".sh", ".json")
 
 
 def read(*parts):
-    return ROOT.joinpath(*parts).read_text(encoding="utf-8")
+    return SourceText(ROOT.joinpath(*parts).read_text(encoding="utf-8"), "/".join(map(str, parts)))
 
 
 def sources(folder, suffixes=SOURCE_SUFFIXES):
@@ -53,7 +55,7 @@ def research_modules():
 
 
 def self_contained_modules():
-    return {module for group in MANIFEST["groups"] if group["kind"] == "python" for module in group["modules"]}
+    return {module for group in MANIFEST["groups"] if group["kind"] == "python" and not group.get("real_data") for module in group["modules"]}
 
 
 class GroupTests(unittest.TestCase):
@@ -62,12 +64,30 @@ class GroupTests(unittest.TestCase):
         self.assertTrue(research)
         self.assertEqual(research & self_contained_modules(), set())
         for group in MANIFEST["groups"]:
-            text = json.dumps({key: value for key, value in group.items() if key != "modules"})
+            text = json.dumps({key: value for key, value in group.items() if key not in ("modules", "interpreter", "requires")})
             for forbidden in ("edition_matrix", "STONEKEEP_EDITIONS", "--editions", "research-venv", "unicorn", "default_game_dir"):
                 self.assertNotIn(forbidden, text, group["name"])
+            if not group.get("real_data"):
+                self.assertNotIn("interpreter", group, group["name"])
+                self.assertNotIn("requires", group, group["name"])
         research_tests = set(MANIFEST["research"]["melee_flow"]["tests"])
         grouped = {test for group in MANIFEST["groups"] for test in group.get("tests", ())}
         self.assertEqual(research_tests & grouped, set())
+
+    def test_a_real_data_group_is_opt_in_essential_and_never_edition_matrix_research(self):
+        real = [group for group in MANIFEST["groups"] if group.get("real_data")]
+        self.assertTrue(real)
+        default = set(MANIFEST["focus"][MANIFEST["default_focus"]])
+        research = research_modules()
+        for group in real:
+            self.assertNotIn(group["name"], default)
+            self.assertTrue(group.get("essential"), group["name"])
+            self.assertTrue(group.get("requires"), group["name"])
+            self.assertEqual(set(group.get("modules", ())) & research, set(), group["name"])
+            self.assertTrue(any(group["name"] in members for focus, members in MANIFEST["focus"].items() if focus != MANIFEST["default_focus"]))
+        ps = read("tools", "test.ps1")
+        self.assertIn("-notin 'STONEKEEP_CODE_EXE', 'STONEKEEP_EDITIONS'", ps)
+        self.assertIn("scrub_real", read("tools", "test.sh"))
 
     def test_a_self_contained_python_module_never_looks_for_game_data(self):
         for module in sorted(self_contained_modules()):
@@ -94,7 +114,8 @@ class GroupTests(unittest.TestCase):
         script = read("tools", "test.sh")
         self.assertIn('data-environment', script)
         self.assertRegex(script, r'scrub\+=\(-u "\$name"\)')
-        self.assertIn('"${scrub[@]}" "${cmd[@]}"', script)
+        self.assertIn('scrubbing=("${scrub[@]}")', script)
+        self.assertIn('"${scrubbing[@]}" "${cmd[@]}"', script)
         runner = read("tools", "_test_runner.ps1")
         self.assertIn("EnvironmentVariables.Remove($name)", runner)
         self.assertIn("foreach ($name in $Scrub)", runner)

@@ -14,11 +14,13 @@ import urllib.request
 from http.client import IncompleteRead
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(*parts):
-    return (ROOT.joinpath(*parts)).read_text(encoding="utf-8")
+    return SourceText((ROOT.joinpath(*parts)).read_text(encoding="utf-8"), "/".join(map(str, parts)))
 
 
 def load_server():

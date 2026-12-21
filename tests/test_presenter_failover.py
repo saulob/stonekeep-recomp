@@ -2,11 +2,13 @@
 import unittest
 from pathlib import Path
 
+from source_text import SourceText
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
 def read(*parts):
-    return ROOT.joinpath(*parts).read_bytes().decode("utf-8").replace("\r\n", "\n")
+    return SourceText(ROOT.joinpath(*parts).read_bytes().decode("utf-8").replace("\r\n", "\n"), "/".join(map(str, parts)))
 
 
 class DeviceLossTests(unittest.TestCase):

@@ -3,6 +3,7 @@
 
 #include "gfx_scene.h"
 #include "gfx_trace.h"
+#include "journal_state.h"
 #include "menu_state.h"
 #include "sprite_code.h"
 
@@ -93,7 +94,8 @@ static void note_other_surface(uint32_t caller, uint32_t destination, const uint
 }
 
 static int follow_scene(const uint32_t* d, uint32_t caller) {
-    gs_blit blit = {(int)d[6], (int)d[7], (int)d[8], (int)d[9], (int)(d[11] & 1), 0, 0,
+    /* The blitter mirrors for any non-zero word: creatures pass 0xFFFF8000, the fixed wrappers 1. */
+    gs_blit blit = {(int)d[6], (int)d[7], (int)d[8], (int)d[9], d[11] != 0, 0, 0,
                     (const uint8_t*)dos32_mem(d[10] & ~0xFFu), (const uint8_t*)dos32_mem(BACKBUFFER), (int)(d[12] & 0xFF)};
     const uint32_t back = d[1] - BACKBUFFER;
     g_surface = SURFACE_NONE;
@@ -204,6 +206,7 @@ void gfx_scene_enable(int on) {
 
 /* The three routines that copy the back buffer to the screen; the pointer is the game's own. */
 void gfx_present_screen(void (*lifted)(void)) {
+    sk_journal_note_flip();
     if (g_scene_on) {
         const gs_flip_cursor cursor = {(int)*(const uint32_t*)dos32_mem(GS_FLIP_X_VA), (int)*(const uint32_t*)dos32_mem(GS_FLIP_Y_VA),
                                        (const uint8_t*)dos32_mem(GS_CURSOR_CANVAS_VA), (const uint8_t*)dos32_mem(GS_FLIP_UNDER_VA)};

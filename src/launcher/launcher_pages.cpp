@@ -88,13 +88,23 @@ constexpr char kFrameCounterHelp[] =
 constexpr char kLanguageHelp[] = "Select the language used for game text and subtitles.";
 constexpr char kSkipDialogueHelp[] = "Press A or Space to advance dialogue pages or skip videos.";
 constexpr char kVideoSubtitlesHelp[] = "Shows subtitles in the chosen language over the movies, where people speak.";
+constexpr char kOriginalFmHelp[] = "Classic Sound Blaster FM music synthesis.";
 constexpr char kShowEnemyHealthHelp[] = "Shows the health of the enemies in reach as a bar. Display only: the game is not changed.";
+constexpr char kModernInventoryHelp[] =
+    "Shows the backpack as a grid of the items' own pictures with categories, search, sorting and drag and drop when the "
+    "inventory opens. Every move is made by the game's own inventory; C switches to the original screen.";
+constexpr char kItemHighlightHelp[] =
+    "Outlines the items on the floor that the party can see, marks the ones seen on the minimap and names the one under "
+    "the cursor. Holding the highlight key "
+    "shows them while it is off. Display only: the game is not changed.";
+constexpr char kHighlightKeyHelp[] = "Hold it to show Item Highlight while the option is off. The game still receives the key.";
 constexpr char kUnarmedDamageHelp[] =
     "Makes unarmed attacks deal damage even against armored enemies. Works with Damage Multiplier.";
 constexpr char kDamageMultiplierHelp[] =
     "Multiplies the damage Drake deals to enemies after armor. Hits that deal no damage stay at zero. 1x is the original game.";
 constexpr char kNoClipHelp[] = "Walk through walls, closed doors and solid obstacles.";
 constexpr char kInfiniteHealthHelp[] = "Prevents the player from losing health or dying from damage.";
+constexpr char kInfiniteAllyHealthHelp[] = "Prevents the companions in your party from losing health or dying from damage.";
 constexpr char kUnlockAllDoorsHelp[] = "Allows locked doors to be opened without keys while preserving essential story events.";
 constexpr char kCompassHelp[] = "Shows a compass at the top of the game picture that turns with the party.";
 constexpr char kMinimapHelp[] =
@@ -107,8 +117,8 @@ constexpr char kWaypointRouteHelp[] =
     "Draws the way to the current objective on the minimap and shows which way the next step goes. Needs Enable Waypoints.";
 constexpr char kObjectiveTextHelp[] = "Shows the current objective under the compass, hidden while a character speaks.";
 constexpr char kControllerHelp[] =
-    "Xbox controllers (XInput) work without setup, at the same time as the keyboard and mouse, and can be connected or "
-    "disconnected at any time.";
+    "Xbox, PlayStation and other controllers work without setup, at the same time as the keyboard and mouse, and can be "
+    "connected or disconnected at any time.";
 constexpr char kCursorSpeedHelp[] = "How fast the right stick moves the mouse cursor, in percent of the default speed.";
 constexpr char kStickDeadzoneHelp[] =
     "How far a stick moves before it counts. Raise it if the cursor or the party drifts with the stick at rest.";
@@ -244,6 +254,11 @@ void PlayRows(trg::Ui& ui, const PlayPageView& view, const PlayPageActions& acti
         ImGui::PopStyleColor();
         ui.Help((TrMessage(view.failure_text) + "\n" + Tr("The installed game was not changed.")).c_str());
         ui.Spacer(4);
+        if (view.failure_reportable &&
+            ui.ButtonRow("Bug Report", "Sends the technical details of this selection to the developer, after a privacy filter. Nothing is sent without your confirmation.",
+                         "Report this edition") &&
+            actions.report)
+            actions.report();
     } else if (!view.notice_title.empty()) {
         ui.Spacer(4);
         ImGui::PushStyleColor(ImGuiCol_Text, ui.theme().good_dot);
@@ -359,6 +374,9 @@ void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
     ui.Toggle("Frame counter", kFrameCounterHelp, keys::kFrameCounter, false, "Hidden", "Shown");
     ui.Toggle("Skip Dialogue", kSkipDialogueHelp, keys::kSkipDialogue, false, "Off", "On");
     ui.Toggle("Video Subtitles", kVideoSubtitlesHelp, keys::kVideoSubtitles, true, "Off", "On");
+    ui.Toggle("Original FM (OPL3)", kOriginalFmHelp, keys::kOriginalFm, true, "Off", "On");
+    ui.Toggle("Modern Inventory", kModernInventoryHelp, keys::kModernInventory, true, "Off", "On");
+    ui.Toggle("Item Highlight", kItemHighlightHelp, keys::kItemHighlight, false, "Off", "On");
     ui.Toggle("Enable Compass", kCompassHelp, keys::kCompass, false, "Off", "On");
     ui.Toggle("Enable Minimap", kMinimapHelp, keys::kMinimap, false, "Off", "On");
     ui.Toggle("Reveal Full Map", kRevealMapHelp, keys::kRevealMap, false, "Off", "On");
@@ -371,6 +389,7 @@ void GameplayRows(trg::Ui& ui, const GameplayPageView& view) {
 
 void CheatsRows(trg::Ui& ui) {
     ui.Toggle("Infinite Health", kInfiniteHealthHelp, keys::kInfiniteHealth, false, "Off", "On");
+    ui.Toggle("Infinite Ally Health", kInfiniteAllyHealthHelp, keys::kInfiniteAllyHealth, false, "Off", "On");
     ui.Toggle("Unlock All Doors", kUnlockAllDoorsHelp, keys::kUnlockAllDoors, false, "Off", "On");
     ui.Toggle("Unarmed Damage", kUnarmedDamageHelp, keys::kUnarmedDamage, false, "Off", "On");
     ui.Combo("Damage Multiplier", kDamageMultiplierHelp, keys::kDamageMultiplier, keys::kDefaultDamageMultiplier,
@@ -421,6 +440,8 @@ void ControlsRows(trg::Ui& ui, const ControlsPageView& view) {
     }
     if (ui.Section("Keyboard & Mouse", true)) {
         ui.Help(kKeyboardHelp);
+        ui.Combo("Highlight items (hold)", kHighlightKeyHelp, keys::kHighlightKey, keys::kDefaultHighlightKey,
+                 Options(sk_highlight_keys, SK_COUNT_OF(sk_highlight_keys)));
         ui.EndRows();
     }
     if (ui.Section("Port hotkeys", true)) {

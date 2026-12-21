@@ -231,12 +231,19 @@ void TestEndingLines() {
 uint32_t g_seen_format;
 std::string g_seen_text;
 
+int g_up_inside;
+int g_log_lines;
+std::string g_logged, g_shown;
+
 void RecordFormat() {
+    g_up_inside = sk_message_up();
     g_seen_format = *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG);
     g_seen_text = ReadString(g_seen_format);
 }
 
 void RecordPromptFormat() {
+    g_up_inside = sk_message_up();
+    g_shown = sk_message_text() ? sk_message_text() : "";
     g_seen_format = *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG);
     g_seen_text = ReadString(g_seen_format);
 }
@@ -255,6 +262,7 @@ void TestMessageFormats() {
             const bool kept = KeepsEnglish(language, english);
             sk_message_error(RecordFormat);
             CHECK((g_seen_format == kFormat) == kept && (g_seen_text == english) == kept);
+            CHECK(g_up_inside && !sk_message_up());
             CHECK(sk::FormatConversions(g_seen_text) == sk::FormatConversions(english));
             CHECK((kept || g_seen_format >= 0x600000) && g_seen_text.size() < 255);
             CHECK(*reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) == kFormat);
@@ -296,11 +304,46 @@ void TestMessageFormats() {
     sk_message_error(RecordFormat);
     CHECK(g_seen_format == kFormat);
 
+    sk_message_set_log([](const char* line) {
+        g_logged = line;
+        ++g_log_lines;
+    });
+    g_up_inside = 0;
+    WriteString(0x5000, "notes.dat");
+    *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG + 4) = 0x5000;
     sk_exit_text_set_translators(nullptr, nullptr);
     g_language = "fr";
     *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_ERROR_ARG) = kFormat;
     sk_message_error(RecordFormat);
     CHECK(g_seen_format == kFormat);
+    CHECK(g_up_inside && !sk_message_up() && g_logged == "game message: Error in writing notes.dat");
+    sk_message_set_log(nullptr);
+}
+
+// The question that looked like a black journal: asked again after every wrong key, its text is logged once, and the window
+// title has it while it waits.
+void TestRetryPrompt() {
+    constexpr uint32_t kFormat = 0x4E07CCu;
+    const auto Ask = [&](const char* format) {
+        WriteString(kFormat, format);
+        g_esp = kStack;
+        *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG) = kFormat;
+        *reinterpret_cast<uint32_t*>(g_guest.data() + g_esp + SK_EXIT_FORMAT_PROMPT_ARG + 4) = 0x5000;
+        sk_message_prompt(RecordPromptFormat);
+    };
+    sk_exit_text_set_translators(nullptr, nullptr);
+    sk_message_set_log([](const char*) { ++g_log_lines; });
+    WriteString(0x5000, "notes.dat");
+    g_log_lines = 0;
+    CHECK(sk_message_text() == nullptr);
+    for (int i = 0; i < 20; ++i) Ask("ERROR:  Cannot read from file.  Retry? (Y/N)");
+    CHECK(g_log_lines == 1 && g_shown == "ERROR:  Cannot read from file.  Retry? (Y/N)");
+    Ask("ERROR:  Cannot open file %s.  Retry? (Y/N)");
+    CHECK(g_log_lines == 2 && g_shown == "ERROR:  Cannot open file notes.dat.  Retry? (Y/N)");
+    CHECK(sk_message_text() == nullptr && !sk_message_up());
+    sk_message_set_log(nullptr);
+    Ask("ERROR:  Cannot read from file.  Retry? (Y/N)");
+    CHECK(g_log_lines == 2 && !g_shown.empty());
 }
 
 void TestCoverage() {
@@ -349,6 +392,7 @@ int main() {
     TestDeathLines();
     TestEndingLines();
     TestMessageFormats();
+    TestRetryPrompt();
     TestCoverage();
     if (g_failures) {
         std::fprintf(stderr, "%d check(s) failed\n", g_failures);

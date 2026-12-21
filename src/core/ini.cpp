@@ -2,9 +2,24 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <chrono>
+#include <cstdio>
 #include <fstream>
 #include <sstream>
 #include <system_error>
+#include <thread>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <io.h>
+#include <windows.h>
+#else
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 #include "core/paths.h"
 
@@ -26,15 +41,23 @@ std::string Lower(std::string text) {
 
 }
 
-bool IniFile::Load(const std::filesystem::path& path, std::string* error) {
+IniRead IniFile::Read(const std::filesystem::path& path, std::string* error) {
+    unreadable_.clear();
+    std::error_code ec;
+    const bool present = std::filesystem::exists(std::filesystem::symlink_status(path, ec));
     std::ifstream file(path, std::ios::binary);
-    if (!file) {
-        if (error) *error = "cannot open " + PathToUtf8(path);
-        return false;
-    }
     std::ostringstream text;
-    text << file.rdbuf();
-    return LoadText(text.str(), error);
+    if (file) text << file.rdbuf();
+    if (!file || file.bad() || text.bad()) {
+        if (error) *error = (present ? "cannot read " : "cannot open ") + PathToUtf8(path);
+        if (present) {
+            unreadable_ = path.lexically_normal();
+            return IniRead::kUnreadable;
+        }
+        return IniRead::kMissing;
+    }
+    LoadText(text.str(), error);
+    return IniRead::kLoaded;
 }
 
 bool IniFile::LoadText(const std::string& text, std::string* error) {
@@ -60,42 +83,110 @@ bool IniFile::LoadText(const std::string& text, std::string* error) {
     return true;
 }
 
-bool IniFile::Save(const std::filesystem::path& path, std::string* error) const {
+std::string IniFile::ToText() const {
+    std::string text = "; Stonekeep Recompiled settings\n";
+    for (const auto& section : values_) {
+        if (section.first.empty()) {
+            for (const auto& entry : section.second) text += entry.first + " = " + entry.second + "\n";
+            continue;
+        }
+        text += "\n[" + section.first + "]\n";
+        for (const auto& entry : section.second) text += entry.first + " = " + entry.second + "\n";
+    }
+    return text;
+}
+
+size_t IniFile::Size() const {
+    size_t count = 0;
+    for (const auto& section : values_) count += section.second.size();
+    return count;
+}
+
+namespace {
+
+std::FILE* OpenForWrite(const std::filesystem::path& path) {
+#ifdef _WIN32
+    return _wfopen(path.c_str(), L"wb");
+#else
+    return std::fopen(path.c_str(), "wb");
+#endif
+}
+
+int FlushToDisk(std::FILE* file) {
+#ifdef _WIN32
+    return _commit(_fileno(file));
+#else
+    return fsync(fileno(file));
+#endif
+}
+
+std::error_code ReplaceFile(const std::filesystem::path& from, const std::filesystem::path& to) {
+#ifdef _WIN32
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return {};
+    return {int(GetLastError()), std::system_category()};
+#else
+    std::error_code ec;
+    std::filesystem::rename(from, to, ec);
+    return ec;
+#endif
+}
+
+std::error_code SyncFolder(const std::filesystem::path& folder) {
+#ifdef _WIN32
+    (void)folder; // MOVEFILE_WRITE_THROUGH flushed the replacement
+    return {};
+#else
+    const int fd = open(folder.c_str(), O_RDONLY);
+    if (fd < 0) return {errno, std::generic_category()};
+    const int failure = fsync(fd) == 0 ? 0 : errno;
+    close(fd);
+    return {failure == EINVAL ? 0 : failure, std::generic_category()}; // some file systems cannot flush a folder
+#endif
+}
+
+}
+
+bool IniFile::Save(const std::filesystem::path& path, std::string* error, const IniSaveOptions& options) const {
+    const auto fail = [&](const std::string& what, const std::filesystem::path& where, const std::error_code& ec) {
+        if (error) *error = "cannot " + what + " " + PathToUtf8(where) + (ec ? ": " + ec.message() : std::string());
+        return false;
+    };
+    const auto injected = [&](const char* operation, const std::filesystem::path& where) {
+        return options.fault ? options.fault(operation, where) : std::error_code();
+    };
+    if (!unreadable_.empty() && unreadable_ == path.lexically_normal()) {
+        if (error) *error = PathToUtf8(path) + " exists but could not be read; it is left as it is, not replaced by defaults";
+        return false;
+    }
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
     std::filesystem::path temporary = path;
     temporary += ".tmp";
-    std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-    if (!file) {
-        if (error) *error = "cannot write " + PathToUtf8(temporary);
-        return false;
+    const std::string text = ToText();
+    std::FILE* file = nullptr;
+    if (!(ec = injected("create", temporary))) file = OpenForWrite(temporary);
+    if (!file) return fail("write", temporary, ec ? ec : std::error_code(errno, std::generic_category()));
+    bool written = !(ec = injected("write", temporary)) && std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    if (written && (ec = injected("flush", temporary))) written = false;
+    written = written && std::fflush(file) == 0 && FlushToDisk(file) == 0;
+    if (!written && !ec) ec = std::error_code(errno, std::generic_category());
+    written = (std::fclose(file) == 0) && written;
+    if (!written) {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        return fail("write", temporary, ec ? ec : std::make_error_code(std::errc::io_error));
     }
-    file << "; Stonekeep Recompiled settings\n";
-    for (const auto& section : values_) {
-        if (section.first.empty()) {
-            for (const auto& entry : section.second) file << entry.first << " = " << entry.second << "\n";
-            continue;
-        }
-        file << "\n[" << section.first << "]\n";
-        for (const auto& entry : section.second) file << entry.first << " = " << entry.second << "\n";
-    }
-    file.close();
-    if (!file) {
-        if (error) *error = "failed while writing " + PathToUtf8(temporary);
-        std::filesystem::remove(temporary, ec);
-        return false;
-    }
-    std::filesystem::rename(temporary, path, ec);
-    if (ec) {
-        std::filesystem::remove(path, ec);
-        ec.clear();
-        std::filesystem::rename(temporary, path, ec);
+    for (int attempt = 0; attempt < std::max(options.attempts, 1); ++attempt) {
+        if (attempt && options.pause_ms > 0) std::this_thread::sleep_for(std::chrono::milliseconds(options.pause_ms));
+        if (!(ec = injected("replace", temporary))) ec = ReplaceFile(temporary, path);
+        if (!ec) break;
     }
     if (ec) {
-        if (error) *error = ec.message();
-        std::filesystem::remove(temporary, ec);
-        return false;
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        return fail("replace", path, ec);
     }
+    if ((ec = injected("sync", path.parent_path())) || (ec = SyncFolder(path.parent_path()))) return fail("flush the folder of", path, ec);
     return true;
 }
 

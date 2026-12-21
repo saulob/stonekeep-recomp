@@ -27,7 +27,9 @@ states, per platform:
   modified.
 - Launcher pages, `user/stonekeep.ini` with the same keys, the F10 menu, cheats, Save Editor, waypoints and
   objective tracking, text languages (en, pt-BR, fr, de), movie subtitles and the Bug Report page on the same service.
-- Sound: SDL3 output (PipeWire, PulseAudio or ALSA) with FluidSynth and the bundled GeneralUser GS SoundFont.
+- Sound: SDL3 output (PipeWire, PulseAudio or ALSA). Music as Original FM (OPL3) on Nuked-OPL3 (`libnukedopl3.so`,
+  built from the pinned source and bundled) with the game's own banks, or FluidSynth with the bundled GeneralUser GS
+  SoundFont.
 - Picture: the presenter and the Enhanced renderer are the D3D11 shaders ported to Vulkan through SDL3's GPU API, with the
   same filters, scaling, Vivid color, VSync and video enhancements. Without Vulkan the picture falls back to an
   SDL renderer, as Windows falls back to GDI.
