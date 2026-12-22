@@ -93,7 +93,7 @@ class RealDataGroupTests(unittest.TestCase):
     """The groups that read the original executable are opt-in, essential, and never pass when they could not run."""
 
     ALLY_HEALTH = {"ally_flow", "python-ally-health"}
-    SAVE_CRASH = {"save_click_flow", "python-save-crash"}
+    SAVE_CRASH = {"save_click_flow", "save_flow", "save_load_flow", "python-save-crash"}
     GERMAN_TEXT = {"german_text_release", "python-german-text"}
     NPC_ANIMATION = {"npc_animation_flow", "python-npc-animation"}
     REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT | NPC_ANIMATION
@@ -118,7 +118,13 @@ class RealDataGroupTests(unittest.TestCase):
         for platform in ("windows", "linux"):
             focus = self.names(platform, focus="save-crash")
             self.assertEqual(focus & self.REAL, self.SAVE_CRASH)
-            self.assertTrue({"save_click", "dos32_files", "storage", "save_editor", "present", "crash_guard", "python-contracts"} <= focus)
+            self.assertTrue({"save_click", "save_redirect", "persistence", "dos32_files", "storage", "save_editor", "present", "crash_guard", "python-contracts"} <= focus)
+
+    def test_the_persistence_focus_loads_what_it_saves(self):
+        for platform in ("windows", "linux"):
+            self.assertEqual(self.names(platform, focus="persistence") & self.REAL, {"save_load_flow"})
+        group = next(group for group in MANIFEST["groups"] if group["name"] == "save_load_flow")
+        self.assertEqual(group["requires"], ["lifted", "prepared_game"])
 
     def test_the_german_text_focus_selects_its_real_data_and_the_text_groups(self):
         for platform in ("windows", "linux"):
@@ -137,6 +143,7 @@ class RealDataGroupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="Sem jogo ") as folder:
             with mock.patch.object(helper, "ROOT", folder):
                 self.assertIn("generated recompilation", " ".join(helper.unmet({"requires": ["lifted"]})))
+                self.assertIn("game/prepared", " ".join(helper.unmet({"requires": ["prepared_game"]})))
             environment = {key: value for key, value in os.environ.items() if key != "STONEKEEP_CODE_EXE"}
             environment["STONEKEEP_GAME_DIR"] = folder
             with mock.patch.dict(os.environ, environment, clear=True):
@@ -245,7 +252,7 @@ class LiftTests(unittest.TestCase):
 
     def test_a_group_that_compiles_the_lift_asks_for_it_in_both_runners(self):
         compiled = {group["name"] for group in MANIFEST["groups"] if "lifted" in group.get("requires", ())}
-        self.assertTrue({"ally_flow", "save_click_flow", "npc_animation_flow"} <= compiled)
+        self.assertTrue({"ally_flow", "save_click_flow", "save_flow", "save_load_flow", "npc_animation_flow"} <= compiled)
         self.assertIn("test_groups.py') lift --names", (ROOT / "tools" / "test.ps1").read_text(encoding="utf-8"))
         self.assertIn("test_groups.py\" lift --names", (ROOT / "tools" / "test.sh").read_text(encoding="utf-8"))
 

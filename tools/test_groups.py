@@ -171,6 +171,9 @@ def unmet(group):
 
             if not os.path.isfile(sk_maps.game_exe(sk_maps.default_game_dir())):
                 reasons.append("the original SK.EXE is not in game/prepared/<edition> (import an edition first) and STONEKEEP_CODE_EXE names none")
+        elif need == "prepared_game":
+            if not glob.glob(os.path.join(ROOT, "game", "prepared", "*", "CD", "DATA")):
+                reasons.append("game/prepared holds no edition with its CD's files (import an edition first)")
         elif need == "german_release":
             sys.path.insert(0, os.path.join(ROOT, "tools"))
             import german_text

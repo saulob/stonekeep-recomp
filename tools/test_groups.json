@@ -66,6 +66,7 @@
     "persistence": [
       "persistence",
       "save_redirect",
+      "save_load_flow",
       "storage",
       "core",
       "launcher",
@@ -184,6 +185,9 @@
       "dos32_files",
       "save_redirect",
       "save_click_flow",
+      "save_flow",
+      "save_load_flow",
+      "persistence",
       "python-save-crash",
       "storage",
       "save_editor",
@@ -828,6 +832,43 @@
       "lane": "d",
       "nominal": 2,
       "title": "int 21h on real files: seeks backwards, and writes and closes that fail"
+    },
+    {
+      "name": "save_flow",
+      "kind": "ctest",
+      "tests": [
+        "save_flow"
+      ],
+      "targets": [
+        "stonekeep_save_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted"
+      ],
+      "lane": "d",
+      "nominal": 15,
+      "title": "a whole save by the recompiled Save screen on the real DOS layer, redirect and save guard: new, overwritten, failed, interrupted and read back (real data)"
+    },
+    {
+      "name": "save_load_flow",
+      "kind": "ctest",
+      "tests": [
+        "save_load_flow"
+      ],
+      "targets": [
+        "stonekeep_save_load_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "requires": [
+        "lifted",
+        "prepared_game"
+      ],
+      "lane": "d",
+      "nominal": 90,
+      "title": "whole campaigns saved and loaded by the recompiled program from its entry point, a process for each session: every floor, overwritten, refused, interrupted and damaged saves, all prepared editions (real data)"
     },
     {
       "name": "save_click_flow",

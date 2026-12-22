@@ -924,6 +924,65 @@ if(STONEKEEP_BUILD_TESTS)
     set_source_files_properties("${STONEKEEP_SAVE_CLICK_LIFTED}" PROPERTIES
         COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
     add_test(NAME save_click_flow COMMAND stonekeep_save_click_flow_tests)
+
+    # A whole save by the recompiled Save screen and C library on the real dos32.c, redirect and save guard (tests/save_flow_tests.cpp).
+    # --stop names what the test stands in for, --trap other pages and editing, which a save never reaches.
+    set(STONEKEEP_SAVE_FLOW_LIFTED "${CMAKE_BINARY_DIR}/save_flow_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_SAVE_FLOW_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_SAVE_FLOW_LIFTED}" --follow --table save_flow_routines
+                --stop 469B13,469458,48C984,4094EF,409180,44D378,41B000,4AC110,4AC0B2,40F150
+                --trap 40492E,406C7C,406EE5,407894,407BC0,408346,4083D4,40843E,408474,40848F,40856F,408682,4086E4,4087B9,409320,409B38,40A35D,40A363,40A372,40A383,40A392,40A3A3,40AC1B,40B97F,40BAEA,40BD4E,40C2C3,41AF20,4262F2,430A9D,46909B
+                40A080 408EFF
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES} "${STONEKEEP_RECOMP_DIR}/image_data.c"
+        VERBATIM)
+    add_executable(stonekeep_save_flow_tests tests/save_flow_tests.cpp tests/support/dos32_host.c src/runtime/menu_state.c
+                   "${STONEKEEP_RECOMP_DIR}/image_data.c" "${STONEKEEP_SAVE_FLOW_LIFTED}")
+    target_include_directories(stonekeep_save_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_save_flow_tests PRIVATE stonekeep_core)
+    target_compile_definitions(stonekeep_save_flow_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_save_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    set_source_files_properties(tests/support/dos32_host.c PROPERTIES COMPILE_OPTIONS "-w")
+    set_source_files_properties("${STONEKEEP_SAVE_FLOW_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    if(WIN32)
+        target_link_libraries(stonekeep_save_flow_tests PRIVATE winmm)
+    else()
+        target_link_libraries(stonekeep_save_flow_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    add_test(NAME save_flow COMMAND stonekeep_save_flow_tests)
+    set_tests_properties(save_flow PROPERTIES TIMEOUT 120)
+
+    # The program from its entry point through saves and loads in separate processes, on game/prepared (tests/save_load_flow_tests.cpp).
+    # --tables: the cell, compressor, text and object routines and the C library's start and end; --trap: the drawing of creatures.
+    set(STONEKEEP_SAVE_LOAD_FLOW_LIFTED "${CMAKE_BINARY_DIR}/save_load_flow_lifted.c")
+    add_custom_command(OUTPUT "${STONEKEEP_SAVE_LOAD_FLOW_LIFTED}"
+        COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" --gen "${STONEKEEP_RECOMP_DIR}"
+                --out "${STONEKEEP_SAVE_LOAD_FLOW_LIFTED}" --follow --table save_load_routines
+                --tables 4EF10E:560,4F6570:256,4ECB14:38,4F1E36:167:46,5036D2:7:6
+                --stop 466D10,467520,416370,428EC0,41B000,469458,469B13,46A560,48C984 --trap 483AF0
+                4A87F0 46C355 4A86A2
+        DEPENDS "${CMAKE_SOURCE_DIR}/tools/extract_lifted.py" ${STONEKEEP_LIFTED_SOURCES} "${STONEKEEP_RECOMP_DIR}/image_data.c"
+        VERBATIM)
+    add_executable(stonekeep_save_load_flow_tests tests/save_load_flow_tests.cpp tests/support/dos32_host.c src/runtime/menu_state.c
+                   src/runtime/noclip.c src/runtime/noclip_policy.c src/runtime/floor_entry.c src/runtime/sprite_code.c src/runtime/sprite_host.c
+                   "${STONEKEEP_RECOMP_DIR}/image_data.c" "${STONEKEEP_SAVE_LOAD_FLOW_LIFTED}")
+    target_include_directories(stonekeep_save_load_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
+    target_link_libraries(stonekeep_save_load_flow_tests PRIVATE stonekeep_core)
+    target_compile_definitions(stonekeep_save_load_flow_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_save_load_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
+    # Most of the game in one file: unoptimized, it compiles in seconds.
+    set_source_files_properties("${STONEKEEP_SAVE_LOAD_FLOW_LIFTED}" PROPERTIES
+        COMPILE_OPTIONS "-w;-O0;-fno-strict-aliasing;-fwrapv;-foptimize-sibling-calls")
+    if(WIN32)
+        target_link_libraries(stonekeep_save_load_flow_tests PRIVATE winmm shell32)
+    else()
+        target_link_libraries(stonekeep_save_load_flow_tests PRIVATE Threads::Threads ${CMAKE_DL_LIBS} m)
+    endif()
+    add_test(NAME save_load_flow COMMAND stonekeep_save_load_flow_tests)
+    set_tests_properties(save_load_flow PROPERTIES TIMEOUT 300)
     endif()
 
     add_executable(stonekeep_save_click_tests tests/save_click_tests.cpp src/runtime/menu_state.c)

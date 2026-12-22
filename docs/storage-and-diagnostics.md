@@ -69,8 +69,9 @@ The game empties a slot before it writes to it, and ignores what closing a file 
 as saved. So the port writes beside the slot and swaps (`src/core/save_guard.cpp`, the pattern of a committed save folder):
 
 1. The game's files for the slot go to `pending\gameNN`. The slot keeps its earlier save.
-2. The save is whole when the game reports success, no open, read, write or close failed (`dos32_file_errors`), `gameinfo.dat`
-   has its fixed size, `gameinfo.sav` holds at least the party, and every file was flushed to the disk.
+2. The save is whole when the game reports success, no create, open, read, write or close failed (`dos32_file_errors`),
+   `gameinfo.dat` has its fixed size, `gameinfo.sav` holds at least the party, and every file was flushed to the disk. The game's
+   C library tries to open each file for writing before it creates it: that the file is not there yet is not a failure.
 3. `pending\gameNN.complete` confirms it. The slot moves to `pending\gameNN.old`, the new save takes its place, the mark goes
    and then the old files.
 
@@ -101,10 +102,11 @@ Every session log carries, whether or not Detailed logging is on:
   writable;
 - `settings:` lines: the values read and from which file, whether it did not exist yet, or existed and could not be read, and
   every save of it;
-- `saves:` lines: where each slot is first read from, and every slot saved or not saved with the number of failed file
-  operations, and what a start settled after an interrupted save;
+- `saves:` lines: where each slot is first read from, every save when it starts and when it ends, and what a start settled after
+  an interrupted save. A slot that was not saved says what the game reported, how many file operations failed, which one failed
+  first and why, and what refused the save;
 - an `[error] storage:` line for each write that failed (settings, session marker, a slot, a redirected file whose folder could
-  not be made, folders that are not writable). Such a session is marked `stonekeep_NNN.storage`: its log is kept at a clean
+  not be made, folders that are not writable). Such a session is marked `stonekeep_NNN.storage`, an empty file: its log is kept at a clean
   exit with Detailed logging off, is never pruned, and the Bug Report page offers it first.
 
 The player's files are never written in the game's folder instead: when a folder under `user` cannot be made, the game's

@@ -27,10 +27,20 @@ class Dos32PatchTests(unittest.TestCase):
     def test_every_failed_file_operation_is_counted(self):
         source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
         body = source[source.index("static void int21(regs_t* r)"):source.index("static void int10(regs_t* r)")]
-        self.assertEqual(body.count("file_errors++"), 5)
-        self.assertIn("close_handle(h)) { file_errors++; FAIL(r, 5);", body)
-        self.assertIn("if (put < 0 || (uint32_t)put != n) file_errors++;", body)
+        self.assertEqual(body.count("file_error("), 5)
+        self.assertIn('close_handle(h)) { file_error("close", fh_name[h], errno); FAIL(r, 5);', body)
+        self.assertIn('if (put < 0 || (uint32_t)put != n) file_error("write", ', body)
+        self.assertEqual(source.count("file_errors++"), 1)
+        report = source[source.index("static void file_error("):source.index("static int path_on_cd")]
+        self.assertIn("file_errors++;", report)
         self.assertIn("dos32_file_errors", read("third_party", "pcrecomp", "PATCHES.md"))
+
+    def test_a_missing_file_opened_for_writing_is_not_a_failure_and_a_failed_create_is(self):
+        source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")
+        body = source[source.index("    case 0x3C: case 0x3D: case 0x5B: {"):source.index("    case 0x3E: {")]
+        self.assertIn("const int probe = AH(r) == 0x3D && why == ENOENT && use[0];", body)
+        self.assertIn("if (fl != _O_RDONLY && !probe) file_error(", body)
+        self.assertIn("is not counted", read("third_party", "pcrecomp", "PATCHES.md"))
 
     def test_a_seek_offset_is_signed_on_every_platform(self):
         source = read("third_party", "pcrecomp", "runtime", "dos32", "dos32.c")

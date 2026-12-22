@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -3182,9 +3183,17 @@ void SettleSaves() {
 
 // Guest thread only, as MapSavePath.
 sk::SlotSave g_slot_save;
+std::string g_slot_failure; // the first file operation that failed during the save
+
+void NoteFileError(const char* operation, const char* name, int error) {
+    if (g_slot_save.slot < 0 || !g_slot_failure.empty()) return;
+    g_slot_failure = std::string(operation) + " " + name + ": " + std::generic_category().message(error);
+}
 
 int BeginSlot(int slot) {
     std::string error;
+    g_slot_failure.clear();
+    sk::Log().Info("saves: slot " + std::to_string(slot) + " is being saved");
     if (sk::BeginSlotSave(g_save_roots.saves_dir, slot, dos32_file_errors(), &g_slot_save, &error)) return 1;
     sk::ReportStorageFailure("saves: slot " + std::to_string(slot) + " was not written, its earlier save would not be safe", error);
     return 0;
@@ -3194,7 +3203,9 @@ int FinishSlot(int slot, int written) {
     std::string error;
     const bool saved = sk::FinishSlotSave(g_save_roots.saves_dir, slot, &g_slot_save, written != 0, dos32_file_errors(), &error);
     const std::string where = "saves: slot " + std::to_string(slot);
-    if (!saved) sk::ReportStorageFailure(where + " was not saved (" + std::to_string(g_slot_save.failures) + " failed file operations), the earlier save is kept", error);
+    if (!saved)
+        sk::ReportStorageFailure(where + " was not saved, the earlier save is kept (the game reported " + (written ? "success" : "a failure") + ", " +
+                                     std::to_string(g_slot_save.failures) + " failed file operations" + (g_slot_failure.empty() ? "" : ", first: " + g_slot_failure) + ")", error);
     else if (!error.empty()) sk::Log().Warn(where + ": " + error);
     else sk::Log().Info(where + " saved to " + sk::PathToUtf8(g_save_roots.saves_dir));
     return saved;
@@ -3567,6 +3578,7 @@ int main(int argc, char** argv) {
     }
     sk::LogStorage(g_edition);
     dos32_map_path = MapSavePath;
+    dos32_on_file_error = NoteFileError;
     sk_menu_set_slot_guard(BeginSlot, FinishSlot);
     SetUpTextLanguage(check, game_dir);
     sk_exit_text_set_translators(ConsoleText, DialogText);

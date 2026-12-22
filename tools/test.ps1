@@ -2,8 +2,8 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, german-text, npc-animation, journal): they read the original SK.EXE
-  of game\prepared (read only, never started), run only when that focus or the group is asked for, and are never part of the
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, persistence, german-text, npc-animation, journal): they read the original game
+  of game\prepared (read only, never started; save_load_flow also copies the saves of user\saves), run only when that focus or the group is asked for, and are never part of the
   default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
 
@@ -12,8 +12,8 @@
   .\tools\test.ps1 -FullSequential  the same groups one after another, for diagnosing a failure that may come from running together
   .\tools\test.ps1 -List            the groups of the selection, without building or running anything
   .\tools\test.ps1 -Focus ally-health -Jobs 4   Infinite Ally Health against the original executable (real data, read only)
-  .\tools\test.ps1 -Focus save-crash -Jobs 4    the save crash of issue 4 and the saves a failed write keeps (real data, read only)
-  .\tools\test.ps1 -Focus persistence -Jobs 4 settings and saves kept between sessions, failed writes, the Bug Report storage lines (synthetic only)
+  .\tools\test.ps1 -Focus save-crash -Jobs 4    saving and loading: the crash of issue 4, whole saves, whole save and load cycles, failed writes (real data, read only)
+  .\tools\test.ps1 -Focus persistence -Jobs 4 settings and saves kept between sessions, whole save and load cycles, failed writes, the Bug Report storage lines (real data, read only)
   .\tools\test.ps1 -Focus edition-diagnostics -Jobs 4 the diagnostics of an unknown edition (synthetic media only)
   .\tools\test.ps1 -Focus npc-animation -Jobs 4 which way creatures look while they walk, issue 5 (real data, read only)
   .\tools\test.ps1 -Focus journal -Jobs 4       the journal of SK-22U4S5 and the DOS file seeks (real data, read only)

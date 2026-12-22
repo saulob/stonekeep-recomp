@@ -73,6 +73,70 @@ class ClosureTests(unittest.TestCase):
         self.assertIn("void sub_00419398(void) {", text)
 
 
+@unittest.skipUnless(os.path.exists(os.path.join(GEN, "recomp_dispatch.c")), "the generated recompilation is not here")
+class FollowTests(unittest.TestCase):
+    """--follow, for tests/save_flow_tests.cpp: the save 0x408CEE down to int 21h."""
+
+    FOPEN, FWRITE, EMPTY_SLOT, COPY, PICTURE = 0x430B5E, 0x430B84, 0x408C57, 0x44B723, 0x40F150
+
+    @classmethod
+    def setUpClass(cls):
+        cls.found = extract_lifted.follow_calls(GEN, [0x408CEE], {cls.PICTURE})
+        cls.text = {address: "\n".join(span) for address, span in cls.found.items()}
+
+    def test_direct_calls_are_followed_down_to_the_interrupt(self):
+        self.assertTrue({0x408CEE, self.FOPEN, self.FWRITE, self.EMPTY_SLOT, self.COPY} <= set(self.found))
+        self.assertTrue(any("recomp_int(0x21)" in text for text in self.text.values()))
+
+    def test_a_routine_passed_as_a_callback_is_followed(self):
+        sprintf, put_character = 0x4A7177, 0x4A7164
+        self.assertIn("ecx = 0x%08Xu;" % put_character, self.text[sprintf])
+        self.assertIn(put_character, self.found)
+
+    def test_only_the_stops_are_left_to_the_test(self):
+        called = {int(name, 16) for text in self.text.values() for name in extract_lifted.DIRECT.findall(text)}
+        self.assertEqual(called - set(self.found), {self.PICTURE})
+
+    def test_the_host_hook_around_the_save_is_kept(self):
+        self.assertIn("void sub_00408CEE(void) { sk_menu_save_slot(sub_00408CEE_lifted); }", self.text[0x408CEE])
+
+    def test_every_host_hook_a_copy_calls_is_declared_before_it(self):
+        text = "\n".join(extract_lifted.extract(GEN, [0x409DC1])[0x409DC1])
+        self.assertIn("sk_menu_save_result();", text)
+        self.assertLess(text.index("void sk_menu_save_result(void);"), text.index("void sub_00409DC1"))
+
+    def test_the_tool_writes_the_traps_and_a_sorted_table(self):
+        with tempfile.TemporaryDirectory(prefix="Sem seguir ") as folder:
+            out = os.path.join(folder, "copy.c")
+            done = subprocess.run([sys.executable, "-B", os.path.join(ROOT, "tools", "extract_lifted.py"), "--gen", GEN, "--out", out, "--follow",
+                                   "--table", "routines", "--stop", "40F150", "--trap", "44B723", "408CEE"], capture_output=True, text=True, timeout=60)
+            self.assertEqual(0, done.returncode, done.stderr)
+            with open(out, encoding="utf-8") as handle:
+                text = handle.read()
+        self.assertIn("void sub_0044B723(void) { lifted_trap(0x0044B723u); }", text)
+        self.assertNotIn("sub_0040F150 }", text)
+        self.assertIn("const uint32_t routines_count", text)
+        table = [int(address, 16) for address in extract_lifted.DISPATCH_ENTRY.findall(text)]
+        self.assertEqual(table, sorted(set(table)))
+        self.assertIn(0x44B723, table)
+
+    def test_the_routines_of_a_table_in_the_data_are_followed(self):
+        floors, end = 0x4EF10E, 0x4A86A2
+        found = extract_lifted.follow_calls(GEN, [end], set(), extract_lifted.table_list("%X:3" % floors))
+        routines = extract_lifted.dispatch_addresses(GEN)
+        entries = extract_lifted.table_of(floors, 3, 4, routines, extract_lifted.image(GEN))
+        self.assertTrue(entries and set(entries) <= set(found))
+        self.assertEqual([(0x4F1E36, 167, 46), (floors, 23, 4)], extract_lifted.table_list("4F1E36:167:46,4EF10E:23"))
+
+    def test_a_table_that_holds_something_else_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            extract_lifted.follow_calls(GEN, [0x4A86A2], set(), [(0x4EF10E, 600, 4)])
+
+    def test_a_root_that_is_no_routine_is_an_error(self):
+        with self.assertRaises(SystemExit):
+            extract_lifted.follow_calls(GEN, [0x408CEF], set())
+
+
 def custom_commands(cmake):
     blocks = []
     for match in re.finditer(r"add_custom_command\(", cmake):
@@ -111,7 +175,7 @@ class CMakeContractTests(unittest.TestCase):
         return [expand(word.strip('"'), variables) for word in words], variables
 
     def test_every_consumer_is_found(self):
-        self.assertEqual(5, len(self.blocks))
+        self.assertEqual(7, len(self.blocks))
 
     def test_each_command_runs_through_the_tool_and_writes_its_declared_output(self):
         with tempfile.TemporaryDirectory(prefix="Sem cmake ") as folder:
@@ -134,7 +198,7 @@ class CMakeContractTests(unittest.TestCase):
     def test_a_command_that_reads_the_image_or_the_dispatch_depends_on_both(self):
         for block in self.blocks:
             depends = block.split("DEPENDS", 1)[1]
-            if "--close" in block:
+            if "--close" in block or "--follow" in block:
                 self.assertIn("image_data.c", depends)
             self.assertIn("STONEKEEP_LIFTED_SOURCES", depends)
             self.assertIn("tools/extract_lifted.py", depends)

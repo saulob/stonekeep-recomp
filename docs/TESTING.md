@@ -17,9 +17,9 @@ tests themselves.
 | Workers (1 to 4, default 2) | `-Jobs 4` | `--jobs 4` |
 | The test infrastructure itself | `-Focus test-infra` | `--focus test-infra` |
 | Diagnostics of an unknown edition (log block, fingerprints, Bug Report without a game) | `-Focus edition-diagnostics -Jobs 4` | `--focus edition-diagnostics --jobs 4` |
-| Settings and saves kept between separate processes, failed writes, the Bug Report's storage lines (SK-RYHYQ5) | `-Focus persistence -Jobs 4` | `--focus persistence --jobs 4` |
+| Settings and saves kept between separate processes, whole save and load cycles, failed writes, the Bug Report's storage lines (SK-RYHYQ5) | `-Focus persistence -Jobs 4` | `--focus persistence --jobs 4` |
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
-| The save crash of issue 4, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
+| Saving and loading: the crash of issue 4, whole saves, whole save and load cycles, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
 | Which way creatures look while they walk (issue 5) | `-Focus npc-animation -Jobs 4` | `--focus npc-animation --jobs 4` |
 | The journal (Tab): its state, the HUD over it, the files it reads each time it opens, and the original routines under Unicorn (bug reports SK-22U4S5, SK-3AHW7H, SK-JHNBLF) | `-Focus journal -Jobs 4` | `--focus journal --jobs 4` |
@@ -164,12 +164,13 @@ test as well. Editions whose files are identical (same manifest) are validated o
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
 
-### Real-data groups (`ally-health`, `save-crash`, `npc-animation`, `german-text`)
+### Real-data groups (`ally-health`, `save-crash`, `persistence`, `npc-animation`, `german-text`)
 
 A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
 `STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
 focus and `-Full` never run it, and every variable that hands game data to a test is still removed but that one and
-`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text`. `ally-health` holds
+`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text`. `save_load_flow` also reads
+the game data of every prepared edition and copies the saves in `user/saves` to its temporary folder. `ally-health` holds
 the Infinite Ally Health checks next to the groups that already cover its settings, launcher page, F10 menu and translations
 (`infinite_health`, `core`, `present`, `launcher`, `l10n`, `save_editor`, `python-contracts`):
 
@@ -209,14 +210,34 @@ the Infinite Ally Health checks next to the groups that already cover its settin
 `tools/run_lift.py` or the lifter is newer than it (`python tools/test_groups.py lift`, read only on the original `SK.EXE`), then
 builds the test targets, so no separate build is needed. The checks, by what they run:
 
-- `python-save-crash` (`tests/test_save_crash.py`, the Python with `unicorn` and `capstone`, 18 checks), the original executable
+- `python-save-crash` (`tests/test_save_crash.py`, the Python with `unicorn` and `capstone`, 22 checks), the original executable
   under Unicorn: one pass of the Save screen (`0x40A080`). Enter and a click on a row in the same pass end with the registers of
   the report; the same pass with the port's answer ends like a click outside the rows. The game's own save routine (`0x408CEE`)
   writes real files in a temporary folder: names in the code pages of the English and German releases, slots, repeated saves, a full
   disk and a folder that cannot be written. With the game's own C library on int 21h, a file cut short at its close is still taken
   for a save, and every such fault is counted. The game's own slot reader (`0x408EFF`) then reads back the names and thumbnails of
-  what the game saved, across consecutive saves and overwrites, without touching another slot. This is a model of the game's file
-  calls (int 21h answered by Python), not `dos32.c`. `test_unicorn.SeparationTests` runs here too: Unicorn stays out of the game's build files.
+  what the game saved, across consecutive saves and overwrites, without touching another slot. The game's C library opens every file
+  for writing before it creates it: the checks pin those eight misses of a whole save, that they are not failures, and that counting
+  them refuses the save. This is a model of the game's file calls (int 21h answered by Python), not `dos32.c`; a check ties its
+  counting to the source of `dos32.c`. `test_unicorn.SeparationTests` runs here too: Unicorn stays out of the game's build files.
+- `save_flow` (`tests/save_flow_tests.cpp`, CTest, needs the generated recompilation): the whole path in one program. The recompiled
+  Save screen, save routine and C library (copied with `extract_lifted.py --follow`) run on the real `dos32.c`, redirect, save hook
+  and `save_guard.cpp`, from the Enter key to the files of the slot, in a temporary folder: empty, overwritten and last slots, a click
+  that picks a row, saves of earlier versions, every write and every close of a save failing in turn, a program that ends during a
+  save, and the names read back by the game's slot reader in another session; in folders with spaces and Unicode names. Sound,
+  drawing, the mouse, memory and the current floor's file are stand-ins, and a routine outside the save ends the test with its address.
+- `save_load_flow` (`tests/save_load_flow_tests.cpp`, CTest, needs the generated recompilation and an edition in `game/prepared`; also in
+  the `persistence` focus): whole save and load cycles. Each session is a process of its own that runs the recompiled program from its
+  entry point (menus, Save and Load screens, floor loader, main loop) on the prepared data, read only, with the real `dos32.c`,
+  redirect, save hook and `save_guard.cpp`. It compares, before the save and after the load in another process: level, position,
+  facing, party records (health, attributes, skills), companions, items and quantities, hand and backpack, equipment, keyrings, runes,
+  journal, campaign events, creatures, map cells and level objects; then the party walks. Cases: new and overwritten slots, every floor,
+  four kinds of folder names, saves written straight into the slot (0.1.0 and 0.1.1) and refused (0.1.2), a program that ends during a
+  save, missing, cut and wrong files, slots and editions side by side, and copies of the saves in `user/saves`, when there are any.
+  Values made wrong on purpose, in memory and in the files, must each be reported by name.
+  Stand-ins: the mouse, sound, movies, the dungeon picture, the question box (it answers No), the frame limiter and the creatures' own
+  turns. The heap addresses in the records, given anew by every run, are left out of the comparison. An address nothing resolves ends
+  the test at once.
 - `save_click_flow` (`tests/save_click_tests.cpp`, CTest, needs the generated recompilation): the recompiled `0x408219` with the
   real override from `menu_state.c`, against the routine without it.
 - `save_click` (the same file without the recompilation): the real `sk_menu_save_slot` around the real `save_guard.cpp` and
@@ -227,7 +248,7 @@ builds the test targets, so no separate build is needed. The checks, by what the
   had ended there; every pair of faults in one save (a swap and the rollback that follows it); a recovery interrupted at every
   step from every state a save leaves, run again and again; incomplete files; slots, editions and case-different folders.
 - `dos32_files` (`dos32.c` itself, CTest): int 21h on real files with a write or a close of the host that fails, a short write and
-  a full disk, each counted.
+  a full disk, each counted and named; a file that is missing when it is opened for writing is not a failure, a failed create is.
   Also every file call in roots named with spaces, Portuguese, German, Cyrillic, Chinese and emoji characters, a name that is not
   valid UTF-8 (refused on Windows, byte for byte on Linux) and a path past every limit; the host side is checked with the
   platform's own wide calls.
@@ -235,9 +256,11 @@ builds the test targets, so no separate build is needed. The checks, by what the
   past it, in a plain and a Unicode folder; changes that do not fit fail and leave the originals alone, reads and searches fall back, and the
   failure is logged once per report limit. No path of that length is created.
 
-What no check runs: the game's own load of a saved party (`gameinfo.sav`) and the engine around the Save screen. Loading is
-checked through the game's slot reader and the port's own size and header checks; whether a saved game plays on is for the
-player. The German release plays the same recompiled `SK.EXE` as the others (one fingerprint), so its saves differ from the
+The Save screen has one way to confirm: the Enter key. A mouse click only picks the row, and a controller confirms with the button
+mapped to Enter, so the three reach the same routine.
+
+What no check runs: combat, the creatures' turns, drawing and sound around a save, and the programs of the earlier releases, whose way of
+writing is reproduced. Companions, items and values are put in place through the game's routines and records, not won by playing. The German release plays the same recompiled `SK.EXE` as the others (one fingerprint), so its saves differ from the
 English ones only in their text and in the case of its folders, which the checks above cover; no German folder is used.
 
 `german-text` holds the checks of the German book text (issue 1) next to `l10n`, `present`, `core`, `storage`, `inventory`

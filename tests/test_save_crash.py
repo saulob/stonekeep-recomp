@@ -108,10 +108,12 @@ class Disk:
 
 
 class Dos(Disk):
-    """int 21h on real files, as dos32.c answers it: the game's own C library opens, buffers, writes and closes."""
+    """int 21h on real files, as dos32.c answers it: the game's own C library opens, buffers, writes and closes. `errors` counts what
+    dos32_file_errors counts; `count_probes` adds what 0.1.2 also counted, an open for writing of a file that is not there yet."""
 
-    def __init__(self, root, fail_open=None, fail_close=None, fail_write=None, room=None):
+    def __init__(self, root, fail_open=None, fail_close=None, fail_write=None, room=None, count_probes=False):
         super().__init__(root, room)
+        self.count_probes, self.probes, self.created = count_probes, [], []
         self.fail_open, self.fail_close, self.fail_write = fail_open, fail_close, fail_write
         self.handles, self.transfer, self.listing, self.writes, self.errors = {}, 0, [], [], 0
 
@@ -140,11 +142,17 @@ class Dos(Disk):
         if os.path.basename(path) == self.fail_open:
             self.errors += 1
             return 5
+        self.created.append(os.path.basename(path))
         return self.opened(machine, path, "w+b")
 
     def service_3D(self, machine):
-        path = self.path(self.text(machine))
-        return self.opened(machine, path, "r+b" if machine.reg("eax") & 3 else "rb") if os.path.isfile(path) else 2
+        path, writing = self.path(self.text(machine)), machine.reg("eax") & 3
+        if os.path.isfile(path):
+            return self.opened(machine, path, "r+b" if writing else "rb")
+        if writing:
+            self.probes.append(os.path.basename(path))
+            self.errors += self.count_probes
+        return 2
 
     def opened(self, machine, path, mode):
         handle = next(number for number in range(5, 64) if number not in self.handles)
@@ -502,6 +510,69 @@ class WriteFaultTests(unittest.TestCase):
         for room in (4096, 4299, total // 2, total - 1, total):
             _, disk, files = self.save(room=room)
             self.assertEqual(disk.errors == 0, files == self.complete, room)
+
+
+class ConfirmedSaveTests(unittest.TestCase):
+    """What the port's save hook sees of a save that worked: the game's answer and the host's count, which together let it take the slot
+    (FinishSlotSave in save_guard.cpp). The slot is empty before every save, as saves/pending is, for a new save and an overwrite."""
+
+    FILES = ["bmap.dat", "gameinfo.dat", "gameinfo.sav", "imptext.txt", "inven.txt", "level01.sav", "notes.dat", "runes.dat"]
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.path.isfile(EXE):
+            raise unittest.SkipTest("ESSENTIAL: the original SK.EXE is not in game/prepared/<edition>")
+
+    def save(self, **options):
+        with tempfile.TemporaryDirectory(prefix="Größe ") as folder:
+            slot = os.path.join(folder, "savegame", "game00")
+            os.makedirs(slot)
+            for number, leaf in enumerate(set(self.FILES) - {"gameinfo.dat", "gameinfo.sav"}):
+                with open(os.path.join(folder, "savegame", leaf), "wb") as stream:
+                    stream.write(bytes([number]) * (1000 + 14321 * number))
+            disk = Dos(folder, **options)
+            answers = []
+            try:
+                screen = Screen(disk)
+                screen.name(b"Slot")
+                screen.machine.stub(CLICK, "no field hit", lambda m: 0, "sk_menu_slot_click answers 0 (tests/save_click_tests.cpp)")
+                result = screen.tick(key=ENTER)
+                self.assertEqual((result.status, disk.handles), ("returned", {}), result.detail)
+                answers.append(screen.state()[0] == SAVED)
+            finally:
+                disk.close()
+            return disk, answers[0], sorted(os.listdir(slot))
+
+    def accepted(self, disk, answer):
+        return answer and not disk.errors
+
+    def test_the_c_library_looks_for_every_file_before_it_creates_it(self):
+        disk, answer, files = self.save()
+        self.assertTrue(answer)
+        self.assertEqual(files, self.FILES)
+        self.assertEqual(sorted(disk.probes), self.FILES)
+        self.assertEqual(disk.probes, disk.created, "each probe is answered by the create that follows")
+
+    def test_a_save_that_worked_is_accepted_and_the_count_of_0_1_2_refused_it(self):
+        disk, answer, _ = self.save()
+        self.assertEqual((disk.errors, self.accepted(disk, answer)), (0, True))
+        disk, answer, files = self.save(count_probes=True)
+        self.assertEqual((answer, files), (True, self.FILES), "the game wrote every file")
+        self.assertEqual((disk.errors, self.accepted(disk, answer)), (8, False), "the 8 failed operations of the report")
+
+    def test_a_file_that_cannot_be_created_is_still_refused(self):
+        for leaf in self.FILES:
+            disk, answer, _ = self.save(fail_open=leaf)
+            self.assertGreater(disk.errors, 0, leaf)
+            self.assertFalse(self.accepted(disk, answer), leaf)
+
+    def test_the_model_counts_as_the_dos_layer_does(self):
+        with open(os.path.join(ROOT, "third_party", "pcrecomp", "runtime", "dos32", "dos32.c"), encoding="utf-8") as stream:
+            source = stream.read()
+        self.assertIn("const int probe = AH(r) == 0x3D && why == ENOENT && use[0];", source)
+        self.assertIn("if (fl != _O_RDONLY && !probe) file_error(", source)
+        with open(os.path.join(ROOT, "src", "core", "save_guard.cpp"), encoding="utf-8") as stream:
+            self.assertIn("written && !save->failures", stream.read())
 
 
 class LoadBackTests(unittest.TestCase):

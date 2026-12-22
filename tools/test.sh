@@ -2,7 +2,7 @@
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
 # tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
-# focus that names real-data groups (ally-health, save-crash, german-text, npc-animation, journal): they read the original SK.EXE of game/prepared (read only, never started), run
+# focus that names real-data groups (ally-health, save-crash, persistence, german-text, npc-animation, journal): they read the original game of game/prepared (read only, never started; save_load_flow also copies the saves of user/saves), run
 # only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
 # or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
@@ -15,8 +15,8 @@
 #                                           renderer, music, test-infra,
 #                                           journal (the journal of SK-22U4S5 and the DOS file seeks; real data, read only),
 #                                           ally-health (Infinite Ally Health against the original executable; real data, read only),
-#                                           save-crash (the save crash of issue 4; real data, read only),
-#                                           persistence (settings and saves kept between sessions, failed writes, the Bug Report storage lines; synthetic only),
+#                                           save-crash (saving and loading: the crash of issue 4, whole saves, whole save and load cycles, failed writes; real data, read only),
+#                                           persistence (settings and saves kept between sessions, whole save and load cycles, failed writes, the Bug Report storage lines; real data, read only),
 #                                           edition-diagnostics (the diagnostics of an unknown edition; synthetic media only),
 #                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
 #                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds

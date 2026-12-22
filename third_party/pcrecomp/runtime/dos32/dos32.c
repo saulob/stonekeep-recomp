@@ -1015,6 +1015,20 @@ static uint32_t dta = 0x180;  /* default DTA: PSP:80h */
 static unsigned file_errors;
 unsigned dos32_file_errors(void) { return file_errors; }
 
+void (*dos32_on_file_error)(const char* operation, const char* name, int error);
+static char fh_name[NFILES][64];   /* the last part of the DOS name each handle was opened with */
+
+static const char* leaf(const char* dos) {
+    const char* last = dos;
+    for (; *dos; dos++) if (*dos == '\\' || *dos == '/' || *dos == ':') last = dos + 1;
+    return last;
+}
+
+static void file_error(const char* operation, const char* name, int error) {
+    file_errors++;
+    if (dos32_on_file_error) dos32_on_file_error(operation, leaf(name), error);
+}
+
 static int path_on_cd(const char* dos) {
     return dos[0] && dos[1] == ':' && (dos[0] == 'D' || dos[0] == 'd');
 }
@@ -1233,6 +1247,7 @@ static void int21(regs_t* r) {
                 int h = alloc_virtual(vf, vs);
                 LOG("dos32: open %s (host) -> %d\n", use, h);
                 if (h < 0) { FAIL(r, 4); break; }
+                snprintf(fh_name[h], sizeof fh_name[h], "%s", leaf(name));
                 SET16(r->eax, h); OK(r); break;
             }
         }
@@ -1246,13 +1261,20 @@ static void int21(regs_t* r) {
             if (fd >= 0) LOG("dos32: open %s (overlay) -> %d\n", opath, fd);
         }
         if (fd < 0) fd = host_open(use, fl | _O_BINARY, _S_IREAD | _S_IWRITE);
+        const int why = errno;
         LOG("dos32: open %s -> %d\n", use, fd);
-        if (fd < 0) { const int why = errno; if (fl != _O_RDONLY) file_errors++; FAIL(r, why == ENOENT ? 2 : 5); break; }
+        if (fd < 0) {
+            /* A C library first tries to open the file it is about to create: that it is not there yet is an answer, not a failure. */
+            const int probe = AH(r) == 0x3D && why == ENOENT && use[0];
+            if (fl != _O_RDONLY && !probe) file_error(AH(r) == 0x3D ? "open for writing" : "create", name, why);
+            FAIL(r, why == ENOENT ? 2 : 5); break;
+        }
         int h = alloc_handle(fd);
         if (h < 0) { FAIL(r, 4); break; }
+        snprintf(fh_name[h], sizeof fh_name[h], "%s", leaf(name));
         SET16(r->eax, h); OK(r); break; }
     case 0x3E: { int h = BX(r);
-        if (h < NFILES && fh[h] >= 0 && h > 4 && close_handle(h)) { file_errors++; FAIL(r, 5); break; }
+        if (h < NFILES && fh[h] >= 0 && h > 4 && close_handle(h)) { file_error("close", fh_name[h], errno); FAIL(r, 5); break; }
         OK(r); break; }
     case 0x3F: { int h = BX(r);
         uint32_t n = r->rm ? CX(r) : r->ecx, p = dsdx(r);
@@ -1266,7 +1288,7 @@ static void int21(regs_t* r) {
         } else {
             got = _read(fh[h], LIN(p), n);
         }
-        if (got < 0) { file_errors++; FAIL(r, 5); break; }
+        if (got < 0) { file_error("read", fh_name[h], errno); FAIL(r, 5); break; }
         if (mod_n) module_loaded(p, (uint32_t)got);
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)got : (uint32_t)got; OK(r); break; }
     case 0x40: { int h = BX(r);
@@ -1276,7 +1298,7 @@ static void int21(regs_t* r) {
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }
         if (fh[h] == VIRTUAL_FD) { FAIL(r, 5); break; }
         int put = n ? _write(fh[h], LIN(p), n) : _chsize(fh[h], _lseek(fh[h], 0, SEEK_CUR));
-        if (put < 0 || (uint32_t)put != n) file_errors++;
+        if (put < 0 || (uint32_t)put != n) file_error("write", fh_name[h], put < 0 ? errno : ENOSPC);
         if (put < 0) { FAIL(r, 5); break; }
         r->eax = r->rm ? (r->eax & 0xFFFF0000u) | (uint16_t)put : (uint32_t)put; OK(r); break; }
     case 0x41: guest_str(dsdx(r), name, sizeof name);
@@ -1410,7 +1432,7 @@ static void int21(regs_t* r) {
           const char* from = mapped(path, DOS32_PATH_RENAME_FROM, mb, sizeof mb);
           const char* to = mapped(p2, DOS32_PATH_CREATE, mb2, sizeof mb2);
           /* a host may keep the two on different volumes, where rename fails: copy, then remove */
-          if (host_rename(from, to) && (copy_file(from, to) || host_unlink(from))) { file_errors++; FAIL(r, 5); } else OK(r); }
+          if (host_rename(from, to) && (copy_file(from, to) || host_unlink(from))) { file_error("rename", name, errno); FAIL(r, 5); } else OK(r); }
         break; }
     case 0x57: { int h = BX(r);
         if (h >= NFILES || fh[h] < 0) { FAIL(r, 6); break; }

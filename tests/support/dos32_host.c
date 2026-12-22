@@ -1,8 +1,51 @@
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
+#include <errno.h>
+#ifdef _WIN32
+#include <io.h>
+#else
+#include <unistd.h>
+#endif
+
+/* Calls until the one that fails; 0: none does. */
+static int g_write_fails, g_close_fails, g_failed;
+
+static int host_write(int file, const void* data, unsigned size) {
+    if (g_write_fails && !--g_write_fails) { g_failed = 1; errno = ENOSPC; return -1; }
+#ifdef _WIN32
+    return _write(file, data, size);
+#else
+    return (int)write(file, data, size);
+#endif
+}
+
+static int host_close(int file) {
+#ifdef _WIN32
+    const int done = _close(file);
+#else
+    const int done = close(file);
+#endif
+    if (g_close_fails && !--g_close_fails) { g_failed = 1; errno = EIO; return -1; }
+    return done;
+}
+
+#ifdef _WIN32
+#define _write host_write
+#define _close host_close
+#else
+#define write host_write
+#define close host_close
+#endif
 #include "dos32.c"
 #include "dos32_host.h"
+
+void dos_host_fail(int write_number, int close_number) {
+    g_write_fails = write_number;
+    g_close_fails = close_number;
+    g_failed = 0;
+}
+int dos_host_failed(void) { return g_failed; }
 
 const recomp_dispatch_entry_t recomp_dispatch_table[1] = {{0, 0}};
 const uint32_t recomp_dispatch_count = 0;

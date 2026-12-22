@@ -444,6 +444,29 @@ void TestAPendingSave(World& world) {
     CHECK(world.GameUntouched());
 }
 
+// fopen("wb") of the game's C library on the folder of a save in progress and on a session file: every file of a save is made this way.
+void TestFilesMadeTheCLibrarysWay(World& world) {
+    fs::create_directories(world.roots.saves_dir / "pending" / "game04");
+    Begin(world, kDosBuffer, 4);
+    const unsigned before = dos_host_file_errors();
+    for (const char* name : {"\\savegame\\game04\\gameinfo.dat", "\\savegame\\game04\\gameinfo.sav", "\\savegame\\bmap.dat"}) {
+        uint32_t error = 0;
+        CHECK(Open(name, kOpenWrite, &error) == -1 && error == 2);
+        int file = Open(name, 0x3C80);
+        CHECK(file >= 0 && Close(file));
+        file = Open(name, kOpenWrite);
+        CHECK(file >= 0 && Put(file, name) && Close(file));
+    }
+    CHECK(dos_host_file_errors() == before);
+    CHECK(ReadAll(world.roots.saves_dir / "pending" / "game04" / "gameinfo.sav") == "\\savegame\\game04\\gameinfo.sav");
+    CHECK(ReadAll(world.Session("savegame/bmap.dat")) == "\\savegame\\bmap.dat");
+    CHECK(!fs::exists(world.Saved("savegame/game04")) && world.GameUntouched());
+
+    Begin(world, sk::PathToUtf8(world.roots.saves_dir / "pending" / "game04" / "notes.dat").size(), 4);
+    CHECK(Open("\\savegame\\game04\\notes.dat", kOpenWrite) == -1);
+    CHECK(dos_host_file_errors() == before + 1); // refused by the redirect, not merely missing
+}
+
 void TestTheFailureIsLogged(const fs::path& base, World& world) {
     const fs::path logs = base / "logs";
     CHECK(sk::Log().Open("stonekeep", logs));
@@ -483,7 +506,7 @@ void RunWorld(const fs::path& base, const char* name) {
         TestTheLimitOfEveryOperation(world);
     }
     for (void (*test)(World&) : std::initializer_list<void (*)(World&)>{TestAPathThatFits, TestTheLimitThroughDos, TestChangesThatDoNotFitFail,
-                                                                       TestReadsAndSearchesThatDoNotFit, TestAPendingSave}) {
+                                                                       TestReadsAndSearchesThatDoNotFit, TestAPendingSave, TestFilesMadeTheCLibrarysWay}) {
         World world = fresh();
         test(world);
     }

@@ -163,6 +163,53 @@ static int host_write_file(const char* path, const void* data, long size) {
 }
 #endif
 
+static char g_error[200];
+static void note_error(const char* operation, const char* name, int error) { snprintf(g_error, sizeof g_error, "%s %s %d", operation, name, error); }
+
+/* The C library's fopen("wb"): open for writing, create when there is none, close, open again (0x408CEE, tests/test_save_crash.py). */
+static void test_what_an_open_for_writing_counts(void) {
+    char expected[200], folder[700];
+    unsigned errors = dos32_file_errors();
+    snprintf(folder, sizeof folder, "%s/folder", C->root);
+    host_remove_dir(folder);
+    dos32_on_file_error = note_error;
+    strcpy((char*)g_low + 0x1000, "\\fopen.dat");
+    for (int mode = 0x3D01; mode <= 0x3D02; mode++) {
+        const regs_t missing = dos((uint32_t)mode, 0, 0, 0x1000);
+        check((missing.flags & CF) && (missing.eax & 0xFFFF) == 2, "the file is not there yet");
+        const regs_t created = dos(0x3C80, 0, 0, 0x1000);
+        check(!(created.flags & CF) && !(dos(0x3E00, created.eax & 0xFFFF, 0, 0).flags & CF), "it is created and closed");
+        const regs_t opened = dos((uint32_t)mode, 0, 0, 0x1000);
+        check(!(opened.flags & CF) && dos(0x4000, opened.eax & 0xFFFF, 100, 0x2000).eax == 100, "opened again and written");
+        check(!(dos(0x3E00, opened.eax & 0xFFFF, 0, 0).flags & CF), "and closed");
+        check(!(dos(0x4100, 0, 0, 0x1000).flags & CF), "and deleted");
+        check(dos32_file_errors() == errors && !g_error[0], "a file made the C library's way counts nothing");
+    }
+
+    strcpy((char*)g_low + 0x1000, "\\folder");
+    check(!(dos(0x3900, 0, 0, 0x1000).flags & CF), "a folder is made");
+    check((dos(0x3D01, 0, 0, 0x1000).flags & CF) && dos32_file_errors() == ++errors, "one that is there and cannot be written is a failure");
+    check(!strncmp(g_error, "open for writing folder ", 24), "and is named");
+    check(host_remove_dir(folder), "the folder is removed");
+
+    strcpy((char*)g_low + 0x1000, "\\missing\\test.dat");
+    check((dos(0x3D01, 0, 0, 0x1000).flags & CF) && dos32_file_errors() == errors, "in a folder that is not there it is only missing");
+    check((dos(0x3C80, 0, 0, 0x1000).flags & CF) && dos32_file_errors() == ++errors, "and cannot be created, which is a failure");
+    snprintf(expected, sizeof expected, "create test.dat %d", ENOENT);
+    check(!strcmp(g_error, expected), "with its name and reason");
+
+    const uint32_t file = create();
+    g_take = 40;
+    dos(0x4000, file, 100, 0x2000);
+    snprintf(expected, sizeof expected, "write test.dat %d", ENOSPC);
+    check(!strcmp(g_error, expected) && dos32_file_errors() == ++errors, "a short write is named");
+    g_fail_close = 1;
+    dos(0x3E00, file, 0, 0);
+    snprintf(expected, sizeof expected, "close test.dat %d", EIO);
+    check(!strcmp(g_error, expected) && dos32_file_errors() == ++errors, "and so is a close");
+    dos32_on_file_error = NULL;
+}
+
 static dos32_config g_host_config;
 static char g_base[600];
 
@@ -385,6 +432,7 @@ int main(int argc, char** argv) {
     check((r.flags & CF) && dos32_file_errors() == 4, "a file that is not there is no failure");
     r = dos(0x3C00, 0, 0, 0x1000);
     check((r.flags & CF) && dos32_file_errors() == 5, "a file that cannot be made is one");
+    test_what_an_open_for_writing_counts();
 
     strcpy((char*)g_low + 0x1000, "\\test.dat");
     r = dos(0x4100, 0, 0, 0x1000);

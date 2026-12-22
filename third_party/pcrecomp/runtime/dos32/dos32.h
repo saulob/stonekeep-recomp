@@ -171,9 +171,13 @@ typedef enum {
 } dos32_path_op;
 extern const char* (*dos32_map_path)(const char* path, dos32_path_op op, char* buf, size_t size);
 
-/* How many file operations of the program failed on the host since it started: an open for writing, a read, a write that did
- * not take every byte, a close, a copy. A program that ignores such an answer can be checked by its host. */
+/* How many file operations of the program failed on the host since it started: a create, an open for writing of a file that is
+ * there, a read, a write that did not take every byte, a close, a copy. A program that ignores such an answer can be checked by
+ * its host. An open for writing (AH=3Dh) of a file that does not exist is not one: a C library asks that before it creates it. */
 unsigned dos32_file_errors(void);
+/* Called on the guest thread for each of them: what failed, the file's name without its folder, and the errno (ENOSPC for a write
+ * that took only a part). May be NULL. */
+extern void (*dos32_on_file_error)(const char* operation, const char* name, int error);
 
 /* Files the host serves for reading in place of the ones on disk. open gets every path a read-only open uses (after
  * dos32_map_path) and returns the host's file and its size, or NULL for the file on disk; read returns the bytes read

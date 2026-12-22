@@ -47,10 +47,11 @@ generic so they can be proposed upstream:
   (`*`, `*.*` and 8.3 wildcards; a file on disk of the same name is not listed twice). Stonekeep serves VOICES and GROUP24
   with another language's dialogue text and caption font this way, and the book script, book fonts and sprites as loose
   PATCH files (src/core/text_language.h, src/core/game_text.h), leaving the files untouched.
-- `dos32_file_errors`: counts the program's file operations the host could not do whole (an open for writing, a read, a short
-  or failed write, a close, a copy), and int 21h 3Eh and the zero-byte write now report a failed close or truncation instead
-  of success. Stonekeep ignores what fclose returns, so the port checks the counter around a save
-  (`src/core/save_guard.cpp`).
+- `dos32_file_errors`: counts the program's file operations the host could not do whole (a create, an open for writing, a read,
+  a short or failed write, a close, a copy), and int 21h 3Eh and the zero-byte write now report a failed close or truncation
+  instead of success. An open for writing (3Dh) that finds no file is not counted: Watcom's `fopen("wb")` asks that before every
+  create (3Ch), whose own failure is. Stonekeep ignores what fclose returns, so the port checks the counter around a save
+  (`src/core/save_guard.cpp`). `dos32_on_file_error` names each counted operation, for the log.
 - int 21h 42h (lseek) sign-extends its CX:DX offset. Through a `long` it was right only where that has 32 bits (Windows); on
   64-bit Linux an offset of -1024 from the end went 4 GB past it and the next read gave nothing.
 - Host paths are UTF-8 on both platforms; the guest's own names are ASCII and are never converted. On Windows every host
