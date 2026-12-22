@@ -13,6 +13,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import french_text  # noqa: E402
 import test_groups as helper  # noqa: E402
 
 MANIFEST = helper.load()
@@ -29,7 +30,8 @@ def preset_tests(preset):
 
 
 def ctest_groups(platform):
-    return {test for group in helper.select(MANIFEST, platform) if group["kind"] == "ctest" for test in group["tests"]}
+    return {test for group in helper.select(MANIFEST, platform) if group["kind"] == "ctest" and not helper.real_data(group)
+            for test in group["tests"]}
 
 
 class ManifestTests(unittest.TestCase):
@@ -95,17 +97,28 @@ class RealDataGroupTests(unittest.TestCase):
     ALLY_HEALTH = {"ally_flow", "python-ally-health"}
     SAVE_CRASH = {"save_click_flow", "save_flow", "save_load_flow", "python-save-crash"}
     GERMAN_TEXT = {"german_text_release", "python-german-text"}
+    FRENCH = {"french_text_release", "python-french-text", "french_campaign", "french_resources", "french_speech"}
     NPC_ANIMATION = {"npc_animation_flow", "python-npc-animation"}
-    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT | NPC_ANIMATION
+    REAL = ALLY_HEALTH | SAVE_CRASH | GERMAN_TEXT | FRENCH | NPC_ANIMATION | {"journal_flow"}
 
     def names(self, *args, **options):
         return {group["name"] for group in helper.select(MANIFEST, *args, **options)}
 
-    def test_they_are_never_part_of_the_default_focus_or_the_full_run(self):
+    def test_only_the_french_release_groups_join_the_default_focus_and_the_full_run(self):
+        optional = {group["name"] for group in MANIFEST["groups"] if group.get("default_when_available")}
+        self.assertEqual(optional, {"french_text_release", "python-french-text", "french_campaign", "french_resources",
+                                    "french_speech"})
         for platform in ("windows", "linux"):
-            self.assertEqual(self.names(platform) & self.REAL, set())
-            self.assertEqual(self.names(platform, focus=MANIFEST["default_focus"]) & self.REAL, set())
-            self.assertEqual(self.names(platform, focus="importer") & self.REAL, set())
+            for focus in (None, "importer"):
+                self.assertEqual(self.names(platform, focus=focus) & self.REAL, optional)
+                self.assertTrue({"french_text", "product_compile"} <= self.names(platform, focus=focus))
+        by_name = {group["name"]: group for group in MANIFEST["groups"]}
+        for name in optional:
+            self.assertTrue(helper.optional(MANIFEST, by_name[name]))
+            self.assertTrue(helper.optional(MANIFEST, by_name[name], focus="importer"))
+            self.assertFalse(helper.optional(MANIFEST, by_name[name], focus="french"))
+            self.assertFalse(helper.optional(MANIFEST, by_name[name], names=[name]))
+        self.assertFalse(helper.optional(MANIFEST, by_name["ally_flow"]))
 
     def test_the_ally_health_focus_and_the_named_groups_select_them(self):
         for platform in ("windows", "linux"):
@@ -132,6 +145,14 @@ class RealDataGroupTests(unittest.TestCase):
             self.assertEqual(focus & self.REAL, self.GERMAN_TEXT)
             self.assertTrue({"german_text", "l10n", "present", "core", "storage", "inventory", "python-contracts"} <= focus)
 
+    def test_the_french_focus_selects_the_release_and_what_a_campaign_needs(self):
+        for platform in ("windows", "linux"):
+            focus = self.names(platform, focus="french")
+            self.assertEqual(focus & self.REAL, self.FRENCH | self.GERMAN_TEXT | {"journal_flow", "save_flow", "save_load_flow"})
+            self.assertTrue({"french_text", "retail", "discovery", "edition_diagnostics", "inventory", "persistence"} <= focus)
+        for name in self.FRENCH:
+            self.assertIn("french_release", next(group for group in MANIFEST["groups"] if group["name"] == name)["requires"])
+
     def test_the_npc_animation_focus_selects_its_real_data_and_the_renderer_groups(self):
         for platform in ("windows", "linux"):
             focus = self.names(platform, focus="npc-animation")
@@ -151,6 +172,8 @@ class RealDataGroupTests(unittest.TestCase):
             for value in (folder, os.path.join(folder, "missing"), ""):
                 with mock.patch.dict(os.environ, {"STONEKEEP_EDITIONS": value}):
                     self.assertIn("German release", " ".join(helper.unmet({"requires": ["german_release"]})))
+                    with mock.patch.object(french_text, "ROOT", folder):
+                        self.assertIn("French release", " ".join(helper.unmet({"requires": ["french_release"]})))
         with mock.patch("importlib.util.find_spec", return_value=None):
             self.assertIn("unicorn and capstone", " ".join(helper.unmet({"requires": ["unicorn"]})))
 

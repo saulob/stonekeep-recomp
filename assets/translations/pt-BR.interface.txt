@@ -48,9 +48,11 @@ GOG - French	GOG - francês
 GOG - German	GOG - alemão
 GOG - Brazilian Portuguese	GOG - português do Brasil
 Original CD-ROM - English	CD-ROM original - inglês
+Original CD-ROM - French	CD-ROM original - francês
 Last imported from	Última importação de
 GOG.com English	GOG.com inglês
 GOG.com French	GOG.com francês
+French CD-ROM	CD-ROM francês
 GOG.com German	GOG.com alemão
 GOG.com Brazilian Portuguese	GOG.com português do Brasil
 Retail CD-ROM English	CD-ROM comercial inglês

@@ -36,6 +36,14 @@ enum class PathOp { kRead, kWrite, kCreate, kMkdir, kDelete, kFind, kRenameFrom 
 // `relative` is a path under the game folder, either separator, any case, a leading separator allowed.
 FileClass ClassifyGameFile(const std::string& relative);
 
+// What the game does in its own folder as it starts, none of which changes a file of the release: it makes DATA and PATCH, and on
+// its first run there (0x4214F9) leaves an empty marker named after `program` (SK_V12.EXE) and deletes files that are not there.
+bool IsStartWrite(const std::filesystem::path& game, const std::string& program, const std::string& relative, PathOp op);
+
+enum class OwnWrite { kNone, kStartHousekeeping, kFirstRunMarker, kUnexpected };
+// What a path dos32 did not redirect means for the game's own folder.
+OwnWrite ClassifyOwnWrite(const std::filesystem::path& game, const std::string& program, const std::string& relative, PathOp op);
+
 // The path under the game folder when `host_path` is inside `game`; empty otherwise.
 std::string RelativeToGame(const std::filesystem::path& game, const std::string& host_path);
 

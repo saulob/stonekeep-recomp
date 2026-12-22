@@ -832,6 +832,7 @@ static void test_plan(void) {
     CHECK(inv_plan(&s, &a, &c) && c.code == INV_CODE_VIEW, "drop: the view");
     a = (inv_action_t){ INV_ACT_CLOSE, -1, -1 };
     CHECK(inv_plan(&s, &a, &c) && c.code == INV_CODE_CLOSE, "close");
+    CHECK(INV_CODE_CLOSE > 126, "closing is none of the screen's own codes (0x438049); 53 opens the journal after it (%d)", INV_CODE_CLOSE);
     put16(INV_BACKPACK_COUNT_VA, 9);
     inv_read(&k_memory, &s);
     a = (inv_action_t){ INV_ACT_STORE, -1, SWORD };

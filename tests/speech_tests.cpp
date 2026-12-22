@@ -15,6 +15,7 @@ extern "C" {
 #include "audio/sk_speech.h"
 #include "dialogue_skip.h"
 }
+#include "support/french_release.h"
 #include "voice_pages.h"
 
 namespace {
@@ -272,14 +273,57 @@ void TestRealVoices(const char* path) {
     }
 }
 
+// The first line of the campaign as the player's original CD played it, decoded without a device.
+void TestPlayersFirstLine() {
+    int entry = -1;
+    for (int i = 0; i < sk_speech_entry_count(); ++i)
+        if (!std::strcmp(sk_speech_entry_name(i), french_release::kFirstLine)) entry = i;
+    Check(entry >= 0, "1-1-1 is in VOICES");
+    if (entry < 0) return;
+    Check(sk_speech_entry_bytes(entry) == french_release::kFirstLineBytes && sk_speech_entry_pages(entry) == french_release::kFirstLinePages,
+          "its bytes and pages are the player's");
+    int same_length = 0;
+    for (int i = 0; i < sk_speech_entry_count(); ++i) same_length += sk_speech_entry_bytes(i) == french_release::kFirstLineBytes;
+    Check(same_length == 1, "its length names it alone");
+    const uint64_t before = sk_speech_get_stats().frames_total;
+    Check(sk_speech_play_entry(entry, 22050, 1.0f, nullptr, nullptr), "it plays");
+    Check(sk_speech_get_stats().frames_total - before == french_release::kFirstLineFrames, "its frames are the player's");
+    std::vector<float> out;
+    RenderUntilDone(&out);
+    sk_speech_poll();
+    Check(std::any_of(out.begin(), out.end(), [](float sample) { return sample != 0.0f; }), "it is heard in the mixed audio");
+}
+
+int TestFrenchVoices() {
+    const std::filesystem::path cd = french_release::Cd(sk::PathFromUtf8(STONEKEEP_SOURCE_DIR));
+    if (cd.empty()) {
+        std::printf("BLOCKED: neither STONEKEEP_EDITIONS nor game/prepared holds the French release\n");
+        return 1;
+    }
+#ifdef _WIN32
+    _putenv_s("STONEKEEP_VOICES_EDITION", "gog-fr");
+#else
+    setenv("STONEKEEP_VOICES_EDITION", "gog-fr", 1);
+#endif
+    TestRealVoices(sk::PathToUtf8(sk::ResolveNoCase(cd, "DATA/VOICES")).c_str());
+    TestPlayersFirstLine();
+    return g_failures ? 1 : 0;
+}
+
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
     audio_init(1);
     audio_master(127);
     if (!sk_speech_start()) {
         std::fprintf(stderr, "SDL3_mixer could not start: %s\n", sk_speech_error());
         return 1;
+    }
+    if (argc > 1 && !std::strcmp(argv[1], "--french")) {
+        const int code = TestFrenchVoices();
+        sk_speech_stop_engine();
+        std::printf(code ? "French speech tests failed\n" : "French speech tests passed\n");
+        return code;
     }
     TestAWholeClipPlaysOnceAndCompletes();
     TestInterruptPauseAndTwoRequestsInARow();

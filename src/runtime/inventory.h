@@ -68,7 +68,7 @@ enum {
     INV_CODE_SCROLL_UP = 0,   /* at the top, holding: store first */
     INV_CODE_SCROLL_DOWN = 8, /* at the bottom, holding: store last */
     INV_CODE_VIEW = 100,      /* holding: drop in front of the party (0x43AD52) */
-    INV_CODE_CLOSE = 53,
+    INV_CODE_CLOSE = 200,     /* outside the table, as a click beside the screen; the journal's 53 would open it after closing */
     INV_CODE_HAND = 110,      /* + hand: open it a step, then take or give (0x47B574, 0x47B32A) */
     INV_CODE_PORTRAIT = 116,  /* + member: show the character on the doll (0x478189) */
 };

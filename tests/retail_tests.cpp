@@ -211,7 +211,7 @@ std::string Catalog() {
     out += "[t-de]\nname = Test German\nversion = 1.05\nprepared_version = 1.2\ntext_language = German\n"
            "voice_language = English" + own(kGermanExe) + official + "required = " + common + "\nkey_files = " +
            key("CD/DATA/MASTER", kGermanMaster) + ";" + key("DATA/GROUP24", kGermanGroup24) + "\n";
-    out += "[t-cd]\nname = Test CD alone\nversion = 1.05\nprepared_version = 1.2\ntext_language = English\nvoice_language = English" +
+    out += "[t-cd]\nname = Test CD alone\ncd_name = Test original CD\ncd_edition = Original CD\nedition = Test shop\nversion = 1.05\nprepared_version = 1.2\ntext_language = English\nvoice_language = English" +
            own(kCdExe) + cd_alone;
     out += "[t-repack]\nname = Test repack\nversion = 1.05\nprepared_version = 1.2\nvariant_of = t-cd\nvariant_marker = " +
            key("CD/MOVIES/FQUEEN6.MVE", "changed soundtrack") + "\ntext_language = English\nvoice_language = Unverified" +
@@ -1225,6 +1225,68 @@ void TestCdAlone(const Temp& temp) {
     }
 }
 
+// A release whose files are the same on GOG.com and on its original CD is named after where they are: by itself a CD is the
+// original one, beside GOG.com's own files it is GOG.com's. INSTALL.EXE only points to the CD: it is never run.
+void TestOriginalCdName(const Temp& temp) {
+    const fs::path selection = temp.Dir("original-cd");
+    const fs::path cd = selection / "CDROM";
+    for (const test_disc::DiscFile& file : WholeDisc(kCdExe)) Write(cd / file.path, file.content);
+    Write(cd / "INSTALL.EXE", "MZ a DOS installer");
+    const auto before = Snapshot(selection);
+    const auto only = [](const sk::DiscoveryResult& found) { return found.candidates.size() == 1 && found.error.empty() ? &found.candidates.front() : nullptr; };
+
+    const sk::DiscoveryResult from_installer = sk::DiscoverInstallations(cd / "INSTALL.EXE"), from_folder = sk::DiscoverInstallations(cd);
+    const sk::Candidate *a = only(from_installer), *b = only(from_folder);
+    CHECK(a && b && SamePath(from_installer.selected, cd / "INSTALL.EXE"));
+    if (!a || !b) return;
+    CHECK(a->state == sk::CandidateState::kReady && a->cd_only && SamePath(a->root, b->root) && a->check.version_id == "t-cd");
+    for (const sk::Candidate* candidate : {a, b})
+        CHECK(candidate->check.original_cd && candidate->check.version_name == "Test original CD v1.05" && sk::ShownEdition(candidate->check) == "Test original CD" &&
+              candidate->check.edition == "Original CD");
+
+    const fs::path out = temp.Dir("original-cd-out");
+    sk::ImportResult result;
+    const fs::path prepared = ImportTo(out, *a, &result);
+    CHECK(result.ok && result.version_id == "t-cd" && result.version_name == "Test original CD v1.05");
+    CHECK(Snapshot(selection) == before);
+    sk::IniFile manifest;
+    CHECK(manifest.Load(prepared / "install.ini", nullptr) && manifest.Get("install", "original_cd") == "1");
+    sk::InstallCheck installed = sk::ValidateInstalled(prepared);
+    CHECK(installed.ok && installed.version_id == "t-cd" && installed.version_name == "Test original CD v1.05" && installed.edition == "Original CD");
+    // As 0.1.2 left it: the CD alone is all its manifest says.
+    manifest.Remove("install", "original_cd");
+    CHECK(manifest.Save(prepared / "install.ini", nullptr));
+    CHECK(sk::ValidateInstalled(prepared).version_name == "Test original CD v1.05");
+    manifest.Set("install", "hd_from_cd", "0");
+    CHECK(manifest.Save(prepared / "install.ini", nullptr));
+    CHECK(sk::ValidateInstalled(prepared).version_name == "Test CD alone v1.05");
+
+    for (const char* marker : {"goggame-1207658671.info", "GOGLOG.INI", "gog.ico"}) {
+        Write(selection / marker, "GOG.com's");
+        sk::DiscoveryOptions options;
+        options.cd_alone = true;
+        const sk::DiscoveryResult found = sk::DiscoverInstallations(cd, options);
+        CHECK(!found.candidates.empty());
+        for (const sk::Candidate& candidate : found.candidates)
+            CHECK(!candidate.check.original_cd && candidate.check.version_name == "Test CD alone v1.05" && candidate.check.edition == "Test shop");
+        if (!found.candidates.empty()) {
+            const fs::path again = ImportTo(out, found.candidates.front(), &result);
+            CHECK(result.ok && sk::ValidateInstalled(again).version_name == "Test CD alone v1.05");
+        }
+        std::error_code ec;
+        fs::remove(selection / marker, ec);
+    }
+
+    // An installer without a whole CD beside it is refused as before, whatever its name.
+    std::error_code ec;
+    fs::remove(cd / "DATA" / "MASTER", ec);
+    CHECK(sk::DiscoverInstallations(cd / "INSTALL.EXE").error.rfind("This program is not a Stonekeep installer", 0) == 0);
+    Write(cd / "DATA" / "MASTER", kRetailMaster);
+    Write(cd / "DATA" / "SK.EXE", "MZ an executable no release has");
+    const sk::DiscoveryResult unknown = sk::DiscoverInstallations(cd / "INSTALL.EXE");
+    CHECK(sk::ReadyCandidates(unknown).empty() && unknown.candidates.size() == 1);
+}
+
 // Importing again over a prepared install keeps its saves and its CONFIG, as for every other edition.
 void TestReimportKeepsSaves(const Temp& temp) {
     const fs::path selection = temp.Dir("reimport");
@@ -1895,6 +1957,7 @@ int main(int argc, char** argv) {
         TestPreinstalledArchive(temp);
         TestInstallerFiles();
         TestCdAlone(temp);
+        TestOriginalCdName(temp);
         TestDirectMedia(temp);
         TestInnoInstallers(temp);
     }

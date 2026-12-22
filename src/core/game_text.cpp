@@ -322,6 +322,31 @@ std::string FormatBookScript(const std::vector<BookRecord>& records) {
     return out;
 }
 
+bool ReadBookItemNames(const std::string& book, const std::string& language, std::unordered_map<std::string, std::string>* names,
+                       std::string* error) {
+    std::vector<BookRecord> raw, text;
+    if (!ParseBookScript(BookCipher(book), &raw, error)) return false;
+    const bool utf8 = HasBookEncoding(language) && BookToUtf8(language, raw, &text, error);
+    for (const BookRecord& record : utf8 ? text : raw) {
+        if (record.label.size() <= 5 || record.label.compare(0, 5, "item_") != 0) continue;
+        std::string joined, name;
+        for (const std::string& piece : record.pieces) joined += piece;
+        int depth = 0;
+        for (const char c : joined) {
+            if (c == '[') ++depth;
+            else if (c == ']' && depth > 0) --depth;
+            else if (!depth) name += c;
+        }
+        while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+        name.erase(0, name.find_first_not_of(' '));
+        if (name.empty() || (!utf8 && std::any_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; }))) continue;
+        std::string code = record.label.substr(5);
+        for (char& c : code) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        (*names)[code] = name;
+    }
+    return true;
+}
+
 bool HasBookEncoding(const std::string& language) {
     return language == "en" || language == "fr" || language == "de" || language == "pt-BR";
 }

@@ -274,7 +274,8 @@ those releases; the English and German ones are the project's transcriptions of 
 release has no text of its own, a few error messages and one item description appear in English. The Russian edition
 has English text with Russian voices. The German release's own text needs a conversion that only its 1.1 program made;
 the port makes it by itself, also for a copy imported by an earlier version, without changing any game file (menus,
-books, scrolls and character pages showed "Zur", "yu" or "f r" before). Spanish, Italian and Russian text are not available. Details in
+books, scrolls and character pages showed "Zur", "yu" or "f r" before). The French text, which lost its accented letters
+and swapped others, is corrected in the same way. Spanish, Italian and Russian text are not available. Details in
 [docs/localization.md](docs/localization.md).
 
 ## The TRG launcher
@@ -293,6 +294,7 @@ books, scrolls and character pages showed "Zur", "yu" or "f r" before). Spanish,
 | GOG.com English | 1.2 | English / English | the installed game folder, or the offline installer |
 | Retail CD-ROM English (1995) | 1.05 | English / English | the installation with its CD, or the CD alone (ISO, BIN/CUE or a copy of its files) |
 | GOG.com French | 1.05 | French / English | the installed game folder, or the offline installer |
+| French CD-ROM (1995) | 1.05 | French / English | the CD alone: its drive, a copy of its files, or an ISO or BIN/CUE image |
 | GOG.com German | 1.1 | German / German | the installed game folder, or the offline installer |
 | GOG.com Brazilian Portuguese | 1.05 | Brazilian Portuguese / English | the installed game folder, or the offline installer |
 | Russian v1.05, an unofficial third-party compilation | 1.05 | English / Russian | its ISO |
@@ -417,8 +419,7 @@ without running anything and writes a technical description into the session's l
 SHA-256, the same for the files that tell editions apart, what is missing or different, and the closest known editions.
 No game has to be installed. Open **Bug Report** (the Play page offers **Report this edition**), where the log is
 already selected, read the preview and press **Send report**; the preview shows exactly what goes out, and nothing is
-sent without that press. This is how a missing edition, such as the 1995 French retail CD
-([#6](https://github.com/saulob/stonekeep-recomp/issues/6)), can be added. The same description is available from a
+sent without that press. This is how a missing edition can be added. The same description is available from a
 terminal with `stonekeep_validate --discover <file or folder> --diagnose`.
 
 ## Reporting problems

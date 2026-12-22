@@ -23,6 +23,7 @@
 #include "menu_layout.h"
 #include "menu_hd.h"
 #include "menu_state.h"
+#include "core/french_text.h"
 #include "core/german_text.h"
 #include "core/text_language.h"
 #include "imgui.h"
@@ -297,6 +298,7 @@ void TestGameMenuArt() {
         CHECK(sk::EmbeddedTranslation(std::string(language) + ".book.txt", &data));
         CHECK(sk::ParseBookPack(data, &records, &error));
         if (!std::strcmp(language, "de")) CHECK(sk::CorrectGermanWords(&records) > 0);
+        if (!std::strcmp(language, "fr")) CHECK(sk::CorrectFrenchWords(&records) > 0);
         const auto pages = menu_hd::layouts(records);
         if (!std::strcmp(language, "de")) {
             int back = 0;

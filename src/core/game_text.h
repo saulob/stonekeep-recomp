@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -43,6 +44,9 @@ std::string FormatBookScript(const std::vector<BookRecord>& records);
 bool BookToUtf8(const std::string& language, const std::vector<BookRecord>& raw, std::vector<BookRecord>* out, std::string* error);
 bool BookFromUtf8(const std::string& language, const std::vector<BookRecord>& text, std::vector<BookRecord>* out, std::string* error);
 bool HasBookEncoding(const std::string& language);
+// The item names of a BOOKINT.ENC (item_<code> { "A dwarf sword." }) by lowercase code, UTF-8, without their notes.
+bool ReadBookItemNames(const std::string& book, const std::string& language, std::unordered_map<std::string, std::string>* names,
+                       std::string* error);
 
 std::string FormatBookPack(const std::vector<BookRecord>& records);
 bool ParseBookPack(const std::string& data, std::vector<BookRecord>* out, std::string* error);

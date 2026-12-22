@@ -30,6 +30,7 @@ struct ImportPlan {
     bool patch_needed = false;   // a 1.2 script is taken from the official patch archive
     bool cd_from_image = false;  // CD files are extracted from a disc image
     bool hd_from_cd = false;     // DATA and CONFIG are made from the CD (no hard-disk installation)
+    bool original_cd = false;
     std::vector<std::string> scripts_derived;  // 1.2 scripts made from the release's own
 };
 

@@ -722,7 +722,8 @@ lifted SK.EXE:
 - `0x4380E3` is the original inventory screen, modal (the world waits). Each loop calls `0x43A4B0` (the click code at
   `0x69C5E6`) and `0x469B13` (the mouse buttons, at `0x438356`), then dispatches at `0x438385`: 1 to rows take
   (`0x43AF32`, splits one off a stack) or store (`0x43AF9D`, merging stacks), 0 and 8 store first or last while holding,
-  100 drops the held item in front of the party (`0x43AD52`), 53 closes, 102-126 the portraits, the doll and the party.
+  100 drops the held item in front of the party (`0x43AD52`), 53 closes and opens the journal (`0x438720` queues the main loop's command 3), any other code beyond the
+  rows closes (`0x43878C`), 102-126 the portraits, the doll and the party.
   The port overrides the screen and hooks `0x438356`: with Modern Inventory up it writes one code and the row to show,
   and the screen runs it with its own rules.
 - The doll (the character shown, `0x69C61E`, -1 none; answered only while `0x69C618` is set): after each code

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -30,6 +31,8 @@
 #include "core/text_language.h"
 #include "core/ui_text.h"
 #include "core/video_text.h"
+#include "caption_lettering.h"
+#include "support/french_release.h"
 
 namespace fs = std::filesystem;
 
@@ -1376,6 +1379,130 @@ void TestVideoSubtitles() {
     CHECK(!sk::HasEmbeddedVideo("es") && !sk::LoadEmbeddedVideo("es", &back, &error));
 }
 
+// One release's CD folder: its own files say what the embedded text says, and every language composes into it.
+void CheckRelease(const std::string& id, const fs::path& cd) {
+    const std::string own = sk::EditionLanguage(id);
+    const fs::path voices = sk::ResolveNoCase(cd, "DATA/VOICES");
+    sk::VoicesFile file;
+    std::string subtitles, installed_font, font, error;
+    CHECK(sk::ReadVoices(voices, &file, &error) && file.entries.size() == 1369);
+    CHECK(sk::ExtractTextPack(cd, own, &subtitles, &installed_font, &error));
+    sk::EmbeddedText embedded;
+    CHECK(sk::LoadEmbeddedText(own, &embedded, &error));
+    sk::TextPack extracted;
+    CHECK(sk::ParseSubtitles(subtitles, own, &extracted, &error) && extracted.pages == embedded.pack.pages);
+    sk::GlyphCells installed_cells, own_cells;
+    CHECK(sk::ApplyGlyphCells(installed_font, embedded.glyphs, &font, &error));
+    CHECK(sk::ReadGlyphCells(installed_font, &installed_cells, &error) && sk::ReadGlyphCells(font, &own_cells, &error));
+    sk::AddGlyphSupplements(own, &installed_cells);
+    CHECK(own_cells == installed_cells);
+
+    sk::ExtractedGameText game;
+    sk::EmbeddedGameText own_text;
+    CHECK(sk::ExtractGameText(cd, own, &game, &error));
+    CHECK(sk::LoadEmbeddedGameText(own, &own_text, &error));
+    CHECK(game.book.size() == own_text.book.size());
+    for (size_t i = 0; i < game.book.size(); ++i) CHECK(game.book[i].label == own_text.book[i].label && game.book[i].pieces == own_text.book[i].pieces);
+    for (const auto& [key, cell] : own_text.fonts) CHECK(!(game.fonts.at(key) != cell));
+    for (const auto& [key, cell] : own_text.sprites) CHECK(!(game.sprites.at(key) != cell));
+    sk::VideoSubtitles video, own_video;
+    CHECK(sk::ExtractVideoSubtitles(cd, own, &video, &error));
+    CHECK(sk::HasEmbeddedVideo(own));
+    if (!video.empty()) {
+        CHECK(sk::LoadEmbeddedVideo(own, &own_video, &error));
+        CHECK(sk::FormatVideoPack(video) == sk::FormatVideoPack(BaseVideoSections(own_video)));
+    }
+    std::map<std::string, std::string> files;
+    const fs::path group = sk::ResolveNoCase(cd, "DATA/GROUP24");
+    for (const char* name : {"BOOKINT.ENC", "BOOKFONT.MMP", "MENUFONT.MMP", "COMPASS.MSP", "BOOK.MSP"})
+        CHECK(sk::ReadGroupResource(group, name, &files[name], nullptr, &error));
+    for (const std::string& choice : sk::LanguageChoices()) {
+        if (choice == sk::kOriginalLanguage) continue;
+        sk::EmbeddedGameText target;
+        std::map<std::string, std::string> composed;
+        sk::GameTextResult result;
+        CHECK(sk::LoadEmbeddedGameText(choice, &target, &error));
+        CHECK(sk::ComposeGameFiles(choice, target, files, &composed, &result, &error));
+        CHECK(result.replaced > 0 && result.replaced + result.kept == (own == "fr" || own == "de" ? 388 : 389));
+        CHECK(composed.at("BOOKFONT.MMP").size() > 0 && composed.at("MENUFONT.MMP").size() > 0);
+        CHECK(composed.at("BOOKFONT.MMP").size() <= 13000 && composed.at("MENUFONT.MMP").size() <= 13000);
+        CHECK(composed.at("BOOKINT.ENC").size() >= 1000);
+        std::vector<sk::BookRecord> raw, text;
+        CHECK(sk::ParseBookScript(sk::BookCipher(composed.at("BOOKINT.ENC")), &raw, &error));
+        CHECK(sk::BookToUtf8(choice, raw, &text, &error) && text.size() == raw.size());
+        for (size_t i = 0, at = 0; i < text.size(); ++i) {
+            const auto fallback = std::find_if(target.book_fallback.begin(), target.book_fallback.end(),
+                                               [&](const sk::BookRecord& r) { return r.label == text[i].label; });
+            if (fallback != target.book_fallback.end()) {
+                CHECK(text[i].pieces == fallback->pieces);
+                continue;
+            }
+            while (at < target.book.size() && target.book[at].label != text[i].label) ++at;
+            CHECK(at < target.book.size());
+            CHECK(text[i].pieces == target.book[at].pieces);
+            ++at;
+        }
+        if (choice == own) {
+            CHECK(result.kept == 0);
+            for (const char* name : {"BOOKFONT.MMP", "MENUFONT.MMP"}) {
+                sk::GameCells before, after;
+                CHECK(sk::ReadFontCells("F", files.at(name), &before, &error) && sk::ReadFontCells("F", composed.at(name), &after, &error));
+                CHECK(before.size() == after.size());
+                for (const auto& [key, cell] : before) CHECK(!(after.at(key) != cell));
+            }
+            for (const char* name : {"COMPASS.MSP", "BOOK.MSP"}) {
+                sk::GameCells before, after;
+                CHECK(sk::ReadSpriteCells("S", files.at(name), &before, &error) && sk::ReadSpriteCells("S", composed.at(name), &after, &error));
+                CHECK(before.size() == after.size());
+                for (const auto& [key, cell] : before) CHECK(!(after.at(key) != cell));
+            }
+        }
+    }
+
+    for (const std::string& choice : sk::LanguageChoices()) {
+        if (choice == sk::kOriginalLanguage) continue;
+        sk::EmbeddedText text;
+        sk::ComposedFile composed;
+        sk::VoicesTextResult result;
+        std::string target_font;
+        CHECK(sk::LoadEmbeddedText(choice, &text, &error));
+        CHECK(sk::ComposeVoices(voices, file, text.pack, &composed, &result, &error));
+        CHECK(result.replaced == 1369 && result.kept == 0 && result.unencodable.empty());
+        CHECK(sk::ApplyGlyphCells(installed_font, text.glyphs, &target_font, &error) && target_font.size() == installed_font.size());
+        const uint64_t grown = id == "gog-fr" ? 7607 : 0;
+        std::ifstream base(voices, std::ios::binary);
+        std::string index(file.first_entry, '\0');
+        CHECK(composed.Read(base, 0, index.data(), index.size()) == index.size());
+        CHECK(Get32(index, 0) == 1369);
+        if (choice == own) CHECK(composed.size == file.size + grown);
+        std::ifstream original(voices, std::ios::binary);
+        for (size_t i = 0; i < file.entries.size(); ++i) {
+            const sk::VoicesEntry& old = file.entries[i];
+            const uint32_t at = Get32(index, 0x8000 + 4 * static_cast<uint32_t>(i));
+            std::string header(24, '\0');
+            CHECK(composed.Read(base, at, header.data(), 24) == 24);
+            CHECK(Get32(header, 4) == old.header[1] && Get32(header, 8) == old.header[2] && Get32(header, 12) == old.header[3]);
+            const uint32_t text_bytes = Get32(header, 16), pcm_at = Get32(header, 0);
+            std::string lips(static_cast<size_t>(pcm_at - at - 24 - text_bytes), '\0');
+            std::string old_lips(lips.size(), '\0');
+            CHECK(lips.size() == old.header[0] - old.offset - 24 - old.header[4]);
+            CHECK(composed.Read(base, at + 24 + text_bytes, lips.data(), lips.size()) == lips.size());
+            original.seekg(old.offset + 24 + old.header[4]);
+            original.read(old_lips.data(), static_cast<std::streamsize>(old_lips.size()));
+            CHECK(lips == old_lips);
+            for (const uint64_t from : {uint64_t(0), uint64_t(old.header[1] > 4096 ? old.header[1] - 4096 : 0)}) {
+                const size_t n = static_cast<size_t>(std::min<uint64_t>(4096, old.header[1] - from));
+                std::string now(n, '\0'), then(n, '\0');
+                CHECK(composed.Read(base, pcm_at + from, now.data(), n) == n);
+                original.clear();
+                original.seekg(old.header[0] + from);
+                original.read(then.data(), static_cast<std::streamsize>(n));
+                CHECK(now == then);
+            }
+        }
+    }
+}
+
 void TestRealReleases() {
     const char* env = std::getenv("STONEKEEP_L10N_PREPARED");
     if (!env || !*env) {
@@ -1389,126 +1516,7 @@ void TestRealReleases() {
         std::error_code ec;
         if (!fs::is_directory(edition, ec)) continue;
         ++editions;
-        const std::string own = sk::EditionLanguage(id);
-        const fs::path voices = sk::ResolveNoCase(edition, "CD/DATA/VOICES");
-        sk::VoicesFile file;
-        std::string subtitles, installed_font, font, error;
-        CHECK(sk::ReadVoices(voices, &file, &error) && file.entries.size() == 1369);
-        CHECK(sk::ExtractTextPack(sk::ResolveNoCase(edition, "CD"), own, &subtitles, &installed_font, &error));
-        sk::EmbeddedText embedded;
-        CHECK(sk::LoadEmbeddedText(own, &embedded, &error));
-        sk::TextPack extracted;
-        CHECK(sk::ParseSubtitles(subtitles, own, &extracted, &error) && extracted.pages == embedded.pack.pages);
-        sk::GlyphCells installed_cells, own_cells;
-        CHECK(sk::ApplyGlyphCells(installed_font, embedded.glyphs, &font, &error));
-        CHECK(sk::ReadGlyphCells(installed_font, &installed_cells, &error) && sk::ReadGlyphCells(font, &own_cells, &error));
-        sk::AddGlyphSupplements(own, &installed_cells);
-        CHECK(own_cells == installed_cells);
-
-        sk::ExtractedGameText game;
-        sk::EmbeddedGameText own_text;
-        CHECK(sk::ExtractGameText(sk::ResolveNoCase(edition, "CD"), own, &game, &error));
-        CHECK(sk::LoadEmbeddedGameText(own, &own_text, &error));
-        CHECK(game.book.size() == own_text.book.size());
-        for (size_t i = 0; i < game.book.size(); ++i) CHECK(game.book[i].label == own_text.book[i].label && game.book[i].pieces == own_text.book[i].pieces);
-        for (const auto& [key, cell] : own_text.fonts) CHECK(!(game.fonts.at(key) != cell));
-        for (const auto& [key, cell] : own_text.sprites) CHECK(!(game.sprites.at(key) != cell));
-        sk::VideoSubtitles video, own_video;
-        CHECK(sk::ExtractVideoSubtitles(sk::ResolveNoCase(edition, "CD"), own, &video, &error));
-        CHECK(sk::HasEmbeddedVideo(own));
-        if (!video.empty()) {
-            CHECK(sk::LoadEmbeddedVideo(own, &own_video, &error));
-            CHECK(sk::FormatVideoPack(video) == sk::FormatVideoPack(BaseVideoSections(own_video)));
-        }
-        std::map<std::string, std::string> files;
-        const fs::path group = sk::ResolveNoCase(edition, "CD/DATA/GROUP24");
-        for (const char* name : {"BOOKINT.ENC", "BOOKFONT.MMP", "MENUFONT.MMP", "COMPASS.MSP", "BOOK.MSP"})
-            CHECK(sk::ReadGroupResource(group, name, &files[name], nullptr, &error));
-        for (const std::string& choice : sk::LanguageChoices()) {
-            if (choice == sk::kOriginalLanguage) continue;
-            sk::EmbeddedGameText target;
-            std::map<std::string, std::string> composed;
-            sk::GameTextResult result;
-            CHECK(sk::LoadEmbeddedGameText(choice, &target, &error));
-            CHECK(sk::ComposeGameFiles(choice, target, files, &composed, &result, &error));
-            CHECK(result.replaced > 0 && result.replaced + result.kept == (own == "fr" || own == "de" ? 388 : 389));
-            CHECK(composed.at("BOOKFONT.MMP").size() > 0 && composed.at("MENUFONT.MMP").size() > 0);
-            CHECK(composed.at("BOOKFONT.MMP").size() <= 13000 && composed.at("MENUFONT.MMP").size() <= 13000);
-            CHECK(composed.at("BOOKINT.ENC").size() >= 1000);
-            std::vector<sk::BookRecord> raw, text;
-            CHECK(sk::ParseBookScript(sk::BookCipher(composed.at("BOOKINT.ENC")), &raw, &error));
-            CHECK(sk::BookToUtf8(choice, raw, &text, &error) && text.size() == raw.size());
-            for (size_t i = 0, at = 0; i < text.size(); ++i) {
-                const auto fallback = std::find_if(target.book_fallback.begin(), target.book_fallback.end(),
-                                                   [&](const sk::BookRecord& r) { return r.label == text[i].label; });
-                if (fallback != target.book_fallback.end()) {
-                    CHECK(text[i].pieces == fallback->pieces);
-                    continue;
-                }
-                while (at < target.book.size() && target.book[at].label != text[i].label) ++at;
-                CHECK(at < target.book.size());
-                CHECK(text[i].pieces == target.book[at].pieces);
-                ++at;
-            }
-            if (choice == own) {
-                CHECK(result.kept == 0);
-                for (const char* name : {"BOOKFONT.MMP", "MENUFONT.MMP"}) {
-                    sk::GameCells before, after;
-                    CHECK(sk::ReadFontCells("F", files.at(name), &before, &error) && sk::ReadFontCells("F", composed.at(name), &after, &error));
-                    CHECK(before.size() == after.size());
-                    for (const auto& [key, cell] : before) CHECK(!(after.at(key) != cell));
-                }
-                for (const char* name : {"COMPASS.MSP", "BOOK.MSP"}) {
-                    sk::GameCells before, after;
-                    CHECK(sk::ReadSpriteCells("S", files.at(name), &before, &error) && sk::ReadSpriteCells("S", composed.at(name), &after, &error));
-                    CHECK(before.size() == after.size());
-                    for (const auto& [key, cell] : before) CHECK(!(after.at(key) != cell));
-                }
-            }
-        }
-
-        for (const std::string& choice : sk::LanguageChoices()) {
-            if (choice == sk::kOriginalLanguage) continue;
-            sk::EmbeddedText text;
-            sk::ComposedFile composed;
-            sk::VoicesTextResult result;
-            std::string target_font;
-            CHECK(sk::LoadEmbeddedText(choice, &text, &error));
-            CHECK(sk::ComposeVoices(voices, file, text.pack, &composed, &result, &error));
-            CHECK(result.replaced == 1369 && result.kept == 0 && result.unencodable.empty());
-            CHECK(sk::ApplyGlyphCells(installed_font, text.glyphs, &target_font, &error) && target_font.size() == installed_font.size());
-            const uint64_t grown = std::string(id) == "gog-fr" ? 7607 : 0;
-            std::ifstream base(voices, std::ios::binary);
-            std::string index(file.first_entry, '\0');
-            CHECK(composed.Read(base, 0, index.data(), index.size()) == index.size());
-            CHECK(Get32(index, 0) == 1369);
-            if (choice == own) CHECK(composed.size == file.size + grown);
-            std::ifstream original(voices, std::ios::binary);
-            for (size_t i = 0; i < file.entries.size(); ++i) {
-                const sk::VoicesEntry& old = file.entries[i];
-                const uint32_t at = Get32(index, 0x8000 + 4 * static_cast<uint32_t>(i));
-                std::string header(24, '\0');
-                CHECK(composed.Read(base, at, header.data(), 24) == 24);
-                CHECK(Get32(header, 4) == old.header[1] && Get32(header, 8) == old.header[2] && Get32(header, 12) == old.header[3]);
-                const uint32_t text_bytes = Get32(header, 16), pcm_at = Get32(header, 0);
-                std::string lips(static_cast<size_t>(pcm_at - at - 24 - text_bytes), '\0');
-                std::string old_lips(lips.size(), '\0');
-                CHECK(lips.size() == old.header[0] - old.offset - 24 - old.header[4]);
-                CHECK(composed.Read(base, at + 24 + text_bytes, lips.data(), lips.size()) == lips.size());
-                original.seekg(old.offset + 24 + old.header[4]);
-                original.read(old_lips.data(), static_cast<std::streamsize>(old_lips.size()));
-                CHECK(lips == old_lips);
-                for (const uint64_t from : {uint64_t(0), uint64_t(old.header[1] > 4096 ? old.header[1] - 4096 : 0)}) {
-                    const size_t n = static_cast<size_t>(std::min<uint64_t>(4096, old.header[1] - from));
-                    std::string now(n, '\0'), then(n, '\0');
-                    CHECK(composed.Read(base, pcm_at + from, now.data(), n) == n);
-                    original.clear();
-                    original.seekg(old.header[0] + from);
-                    original.read(then.data(), static_cast<std::streamsize>(n));
-                    CHECK(now == then);
-                }
-            }
-        }
+        CheckRelease(id, sk::ResolveNoCase(edition, "CD"));
     }
     CHECK(editions > 0);
     std::printf("l10n: %d real releases checked against the embedded text\n", editions);
@@ -1540,7 +1548,59 @@ void TestVoicesIndexIsPerLanguage() {
 
 }  // namespace
 
-int main() {
+// The French CD's own text, movie subtitles and glyphs, against what the player's original CD showed.
+int TestFrenchCd() {
+    const fs::path cd = french_release::Cd(sk::PathFromUtf8(STONEKEEP_SOURCE_DIR));
+    if (cd.empty()) {
+        std::printf("BLOCKED: neither STONEKEEP_EDITIONS nor game/prepared holds the French release\n");
+        return 1;
+    }
+    CheckRelease("gog-fr", cd);
+
+    std::string error;
+    sk::VideoSubtitles pack;
+    CHECK(sk::LoadEmbeddedVideo("fr", &pack, &error) && pack.size() == french_release::kSubtitleMovies);
+    size_t cues = 0;
+    for (const auto& [movie, list] : pack) cues += list.size();
+    CHECK(cues == french_release::kSubtitleCues);
+    CHECK(fs::is_regular_file(sk::ResolveNoCase(cd, "MOVIES/SKINTROH.MVE")));
+    const sk::VideoCues* intro = sk::FindVideoCues(pack, "MOVIES\\SKINTROH.MVE");
+    CHECK(intro && intro->size() == french_release::kIntroCues);
+    for (const sk::VideoCue& cue : *intro) {
+        if (cue.text.empty()) continue;
+        CHECK(cue.frame == french_release::kIntroFirstFrame && cue.text == french_release::kIntroFirstLine);
+        break;
+    }
+
+    // Every letter of every dialogue has a picture in the caption font as the program serves it and in the HD captions.
+    sk::VoicesFile voices;
+    std::string subtitles, font;
+    sk::GlyphCells cells;
+    CHECK(sk::ReadVoices(sk::ResolveNoCase(cd, "DATA/VOICES"), &voices, &error));
+    CHECK(sk::ExtractTextPack(cd, "fr", &subtitles, &font, &error) && sk::ReadGlyphCells(font, &cells, &error));
+    std::set<unsigned char> used;
+    for (const sk::VoicesEntry& entry : voices.entries)
+        for (size_t i = 0; i < entry.text.size(); ++i) {
+            const unsigned char c = static_cast<unsigned char>(entry.text[i]);
+            if (c == '\\') ++i;  // a colour code
+            else if (c > ' ') used.insert(c);
+        }
+    sk::AddGlyphSupplements("fr", &cells);
+    std::string blank;
+    for (const unsigned char byte : used) {
+        if (cells[byte].find('2') == std::string::npos) blank += std::to_string(byte) + " ";
+        const uint32_t letter = sk_l10n_decode("fr", byte);
+        const char* const body = caption_letter(letter).body;
+        CHECK(letter && body && *body);
+    }
+    if (!blank.empty()) std::fprintf(stderr, "bytes without a picture in the release's caption font: %s\n", blank.c_str());
+    CHECK(blank.empty());
+    std::printf("french cd: %d checks passed, %zu characters in its dialogues\n", g_checks, used.size());
+    return 0;
+}
+
+int main(int argc, char** argv) {
+    if (argc > 1 && !std::strcmp(argv[1], "--french")) return TestFrenchCd();
     TestLanguageTable();
     TestCaptionFontEncodings();
     TestSubtitlesFile();

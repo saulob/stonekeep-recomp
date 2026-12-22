@@ -2,8 +2,9 @@
 # The headless tests on Linux, the counterpart of tools/test.ps1. It never opens a window, plays a sound or starts the game, and it
 # builds only test targets (CMake preset linux-clang-tests, build/cmake/linux-tests). Every group reads synthetic data made by the
 # tests themselves: no original game file, installer, save or personal folder is needed or looked for. The one exception is a
-# focus that names real-data groups (ally-health, save-crash, persistence, german-text, npc-animation, journal): they read the original game of game/prepared (read only, never started; save_load_flow also copies the saves of user/saves), run
-# only when that focus or the group is asked for, and are never part of the default focus or --full. A real-data group whose files
+# focus that names real-data groups (ally-health, save-crash, persistence, german-text, french, npc-animation, journal): they read the original game of game/prepared (read only, never started; save_load_flow also copies the saves of user/saves), run
+# only when that focus or the group is asked for, and are never part of the default focus or --full, except the French release
+# groups, which those also run when the release is available (SKIPPED otherwise). A real-data group whose files
 # or Python packages are missing is BLOCKED, never a pass, and the run ends INCOMPLETE (exit code 2). The groups are in
 # tools/test_groups.json, the same list tools/test.ps1 runs on Windows.
 #
@@ -20,7 +21,10 @@
 #                                           edition-diagnostics (the diagnostics of an unknown edition; synthetic media only),
 #                                           npc-animation (which way creatures look while they walk, issue 5; real data, read only),
 #                                           german-text (the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds
-#                                           the original German release; real data, read only)
+#                                           the original German release; real data, read only),
+#                                           french (the French edition, imported from its CD and played headless; STONEKEEP_EDITIONS
+#                                           names the CD or a folder with the French release; real data, read only)
+#   bash tools/test.sh --releases DIR       the folder of an original release (sets STONEKEEP_EDITIONS), with any selection
 #   bash tools/test.sh --groups a,b         exactly these groups
 #   bash tools/test.sh --platform | --localization | --navigation | --bug-report | --save-editor | --noclip | --updater
 #                                           the focus of that name (the earlier spelling of --focus)
@@ -51,6 +55,7 @@ mode=focus
 focus=
 groups_arg=
 editions_root=
+releases=
 research_game=
 scene_captures=
 audio_blocks=
@@ -77,6 +82,7 @@ while (($#)); do
         --scenario) scenario=${2:?--scenario needs a name}; shift ;;
         --appimage) appimage=${2:?--appimage needs a file}; shift ;;
         --scene-parity) mode=scene_parity ;;
+        --releases) releases=${2:?--releases needs the folder of an original release}; shift ;;
         --editions) mode=research; editions_root=${2:?--editions needs the folder with the installations}; shift ;;
         --editions-only) editions_only+=(--only "${2:?--editions-only needs a text}"); shift ;;
         --research-game) mode=research; research_game=${2:?--research-game needs a prepared edition folder}; shift ;;
@@ -84,7 +90,7 @@ while (($#)); do
         --audio-blocks) audio_blocks=${2:?--audio-blocks needs a file}; shift ;;
         --jobs) jobs=${2:?--jobs needs a number}; shift ;;
         --verbose) verbose=1 ;;
-        -h|--help) sed -n '2,42p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '2,45p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
     shift
@@ -96,6 +102,10 @@ fi
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "--jobs needs a positive number" >&2; exit 2; }
 
 cd "$root"
+if [[ -n $releases ]]; then
+    [[ -d $releases ]] || { echo "--releases is not a folder: $releases" >&2; exit 2; }
+    export STONEKEEP_EDITIONS=$releases
+fi
 . "$root/tools/_linux_env.sh"
 python=$sk_python
 groups_py=("$python" -I "$root/tools/test_groups.py")
@@ -107,7 +117,7 @@ if ((list_only)); then
         selection+=(--focus "$focus")
     fi
     printf 'Mode: %s\n' "${focus:-$mode}"
-    "${groups_py[@]}" groups "${selection[@]}" | while IFS='|' read -r name kind lane _ _ _ _ _ _ _ _ _ _ title; do
+    "${groups_py[@]}" groups "${selection[@]}" | while IFS='|' read -r name kind lane _ _ _ _ _ _ _ _ _ _ _ title; do
         printf '%-28s %-8s lane %-4s %s\n' "$name" "$kind" "$lane" "$title"
     done
     exit 0
@@ -259,11 +269,11 @@ parallel=0
 [[ $mode == full ]] && parallel=1
 
 g_name=() g_kind=() g_lane=() g_timing=() g_nominal=() g_tests=() g_targets=() g_modules=() g_dir=() g_command=() g_title=()
-g_real=() g_essential=() g_interp=()
-while IFS='|' read -r name kind lane timing nominal tests targets modules dir command real essential interp title; do
+g_real=() g_essential=() g_interp=() g_optional=()
+while IFS='|' read -r name kind lane timing nominal tests targets modules dir command real essential interp optional title; do
     g_name+=("$name") g_kind+=("$kind") g_lane+=("$lane") g_timing+=("$timing") g_nominal+=("$nominal") g_tests+=("$tests")
     g_targets+=("$targets") g_modules+=("$modules") g_dir+=("$dir") g_command+=("$command") g_title+=("$title")
-    g_real+=("$real") g_essential+=("$essential") g_interp+=("$interp")
+    g_real+=("$real") g_essential+=("$essential") g_interp+=("$interp") g_optional+=("$optional")
 done < <("${groups_py[@]}" groups "${selection[@]}")
 total=${#g_name[@]}
 ((total > 0)) || die 'no group selected'
@@ -315,6 +325,13 @@ done
 if [[ $mode == full || $mode == full-sequential ]]; then
     step "Building all test targets, $jobs jobs"
     build
+    # The preset leaves out what only real-data groups need.
+    runnable=
+    for ((i = 0; i < total; i++)); do
+        [[ ${g_real[i]} == 1 && -z ${unmet[${g_name[i]}]:-} ]] && runnable+=${runnable:+,}${g_name[i]}
+    done
+    mapfile -t targets < <([[ -z $runnable ]] || "${groups_py[@]}" targets --platform linux --names "$runnable")
+    ((${#targets[@]} == 0)) || build "${targets[@]}"
 else
     mapfile -t targets < <("${groups_py[@]}" targets "${selection[@]}" --exclude "$unmet_names")
     if ((${#targets[@]})); then
@@ -344,7 +361,11 @@ run_group() { # index: runs one group, leaving its log and name.res in $work
     limit=$((g_nominal[i] * 6))
     ((limit >= 300)) || limit=300
     if [[ -n ${unmet[$name]:-} ]]; then
-        printf 'BLOCKED|0||essential group did not run: %s\n' "${unmet[$name]}" > "$work/$name.res"
+        if [[ ${g_optional[i]} == 1 ]]; then
+            printf 'SKIPPED|0||not available here: %s\n' "${unmet[$name]}" > "$work/$name.res"
+        else
+            printf 'BLOCKED|0||essential group did not run: %s\n' "${unmet[$name]}" > "$work/$name.res"
+        fi
         return
     fi
     case $kind in

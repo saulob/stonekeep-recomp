@@ -21,6 +21,7 @@ struct GameVersion {
     KeyFile variant_marker;
     std::string name;
     std::string edition;   // "GOG.com", "Retail CD-ROM"
+    std::string cd_name, cd_edition;  // the same release on its original CD, when its files are one's; empty when the names above cover it
     std::string version;   // the game's own release number, as the files prove it
     std::string prepared_version;  // what the prepared folder runs; `version` when it is the same
     bool supported = true; // false: identified only; `note` says why it cannot be imported
@@ -69,12 +70,14 @@ struct InstallCheck {
     std::filesystem::path exe_path;      // the executable found, whatever its state
     std::vector<std::string> differs;    // present but not the release's file
     std::string version_id;
-    std::string version_name;
+    std::string version_name;     // "GOG.com English v1.2"
+    std::string release_name;     // the same without the number
     std::string version_number;   // the original release the files come from
     std::string prepared_version; // the release the prepared folder runs
     bool patch_needed = false;    // a 1.2 script comes from the official patch archive, not from the installation
     bool cd_from_image = false;   // the CD's files come from a disc image
     bool hd_from_cd = false;      // DATA and CONFIG are made from the CD, as its installer makes them
+    bool original_cd = false;     // named as the original CD: a CD alone with nothing of GOG.com's beside it
     std::vector<std::string> scripts_derived;  // 1.2 scripts made from the release's own older ones
     std::string edition;
     std::string text_language;
@@ -106,5 +109,8 @@ InstallCheck ValidateSource(const std::filesystem::path& source);
 // "GOG.com English v1.2"
 std::string VersionLabel(const GameVersion& version);
 InstallCheck ValidateInstalled(const std::filesystem::path& install_dir);
+
+// The release the launcher names: "GOG.com French", "French CD-ROM".
+std::string ShownEdition(const InstallCheck& check);
 
 }

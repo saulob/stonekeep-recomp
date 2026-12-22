@@ -63,6 +63,8 @@ std::vector<GameVersion> ParseVersions(const std::string& text) {
         if (!version.variant_of.empty() && (!ParseKeyFile(ini.Get(id, "variant_marker"), &version.variant_marker) ||
                                             version.variant_marker.sha256.empty())) continue;
         version.edition = ini.Get(id, "edition", version.source);
+        version.cd_name = ini.Get(id, "cd_name");
+        version.cd_edition = ini.Get(id, "cd_edition", version.edition);
         version.version = ini.Get(id, "version");
         version.prepared_version = ini.Get(id, "prepared_version", version.version);
         version.supported = ini.GetBool(id, "supported", true);
@@ -165,6 +167,7 @@ namespace {
 void Describe(const GameVersion& version, InstallCheck* check) {
     check->version_id = version.id;
     check->version_name = VersionLabel(version);
+    check->release_name = version.name;
     check->version_number = version.version;
     check->prepared_version = version.prepared_version;
     check->edition = version.edition;
@@ -173,6 +176,24 @@ void Describe(const GameVersion& version, InstallCheck* check) {
     check->exe = version.exe;
     check->run_as = version.run_as;
     check->code_sha256 = version.code_sha256;
+}
+
+void DescribeOriginalCd(const GameVersion& version, InstallCheck* check) {
+    if (version.cd_name.empty()) return;
+    check->original_cd = true;
+    check->release_name = version.cd_name;
+    check->version_name = version.version.empty() ? version.cd_name : version.cd_name + " v" + version.version;
+    check->edition = version.cd_edition;
+}
+
+// GOG.com's files stand beside the CD folder it ships.
+bool IsGogFolder(const std::filesystem::path& folder) {
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(folder, ec), last; !ec && it != last; it.increment(ec)) {
+        const std::string name = Lower(PathToUtf8(it->path().filename()));
+        if (name.rfind("goggame-", 0) == 0 || name == "goglog.ini" || name == "gog.ico" || name == "gog.bat") return true;
+    }
+    return false;
 }
 
 bool HasPrefixNoCase(const std::string& text, const char* prefix) {
@@ -358,6 +379,7 @@ InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
                 note_exe(*exe);
                 note_sources(*version);
                 check.hd_from_cd = roots.cd_only;
+                if (roots.cd_only && !IsGogFolder((roots.disc.empty() ? roots.cd : roots.disc).parent_path())) DescribeOriginalCd(*version, &check);
                 check.ok = note_scripts(*version);
                 return check;
             }
@@ -456,6 +478,8 @@ InstallCheck ValidateRoots(const InstallRoots& roots, SourceSet* shared) {
 
 InstallCheck ValidateSource(const std::filesystem::path& source) { return ValidateRoots(RootsOf(source)); }
 
+std::string ShownEdition(const InstallCheck& check) { return check.release_name.empty() ? check.edition : check.release_name; }
+
 InstallCheck ValidateInstalled(const std::filesystem::path& install_dir) {
     InstallCheck check = ValidateSource(install_dir);
     if (!check.ok) return check;
@@ -467,6 +491,9 @@ InstallCheck ValidateInstalled(const std::filesystem::path& install_dir) {
             check.ok = false;
             check.error = "the installed version does not match its manifest";
         }
+        // Folders prepared before `original_cd` was written only say that they came from a CD alone.
+        const GameVersion* version = FindVersion(check.version_id);
+        if (version && manifest.GetBool("install", "original_cd", manifest.GetBool("install", "hd_from_cd", false))) DescribeOriginalCd(*version, &check);
     }
     return check;
 }

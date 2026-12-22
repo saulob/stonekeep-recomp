@@ -986,7 +986,7 @@ void TestPlayPageIsShortAndListsTheSupportedVersions() {
           "an import's outcome shows at the top of the Play page, where its failures show");
     Check(pages.find("Import Game File") != std::string::npos && pages.find("Import Game Folder") != std::string::npos,
           "Play offers both a game file and a folder");
-    for (const char* name : {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese", "Original CD-ROM - English",
+    for (const char* name : {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese", "Original CD-ROM - English", "Original CD-ROM - French",
                              "\"Russian\""})
         Check(pages.find(name) != std::string::npos, (std::string("the supported versions list names ") + name).c_str());
     for (const char* gone : {"five levels", "fingerprint", "SK_P12.ZIP", "BIN/CUE", "game/prepared/<edition>", "AppData", "migrat"})

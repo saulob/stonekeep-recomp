@@ -63,6 +63,11 @@ CD's executable: a copied CD above a hard-disk install (`CD\` beside `C\STONEK\`
 holds only the CD (no `CONFIG`, no `DATA` of its own) is the CD alone. `stonekeep_validate --cd-alone` also offers the `CD`
 folder of an installation, and an image an installation uses, as a CD alone.
 
+Selecting the CD's own `INSTALL.EXE`, or any other program that is no Inno Setup installer and has `DATA\SK.EXE` and
+`DATA\MASTER` beside it, is the same as selecting its folder. The program is never run. An edition whose CD is also sold by
+GOG.com (French) is named as the CD when only the CD was imported (`cd_name` in the catalog, `original_cd` in `install.ini`);
+its id, folder and saves do not change.
+
 The CD folder (`DATA`, `MOVIES`, HMI drivers, `VOICES`) is the `CD` beside the executable, or the first `CD` that has a `DATA`
 folder in an ancestor, up to the selected folder (the C and CD structure of a pre-installed copy). Executable and data are
 always checked as one association: a French executable with German data is not an installation.

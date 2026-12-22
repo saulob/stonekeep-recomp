@@ -34,6 +34,8 @@ struct VoicesFile {
 
 bool ReadVoices(const std::filesystem::path& path, VoicesFile* out, std::string* error);
 std::vector<std::string> VoicesPages(const std::string& text);
+// The VOICES files of an installed game, in the order they are tried.
+std::vector<std::filesystem::path> InstalledVoices(const std::filesystem::path& game_dir);
 
 // A GROUPnn resource of a CD\DATA group (u16 count, 22-byte entries {char name[13]; u8; u32 offset; u32}).
 bool ReadGroupResource(const std::filesystem::path& group, const std::string& name, std::string* bytes, uint64_t* offset,

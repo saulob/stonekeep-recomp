@@ -507,8 +507,7 @@ private:
 
     // "GOG.com English": the edition and the language, without the release number About shows on its own.
     std::string Edition() const {
-        const sk::GameVersion* version = sk::FindVersion(installed_.version_id);
-        return version ? version->name : installed_.edition;
+        return sk::ShownEdition(installed_);
     }
 
     // The text in the language chosen in Gameplay; the voices always the release's own.

@@ -109,6 +109,16 @@
      "suite": "retail",
      "file": "tests/retail_tests.cpp",
      "pattern": "TestInstallerFiles"
+    },
+    {
+     "suite": "retail",
+     "file": "tests/retail_tests.cpp",
+     "pattern": "TestOriginalCdName"
+    },
+    {
+     "suite": "french_campaign",
+     "file": "tests/save_load_flow_tests.cpp",
+     "pattern": "TestFrenchStart"
     }
    ],
    "windows": {
@@ -409,6 +419,16 @@
      "suite": "speech",
      "file": "tests/speech_tests.cpp",
      "pattern": "TestAWholeClipPlaysOnceAndCompletes"
+    },
+    {
+     "suite": "french_speech",
+     "file": "tests/speech_tests.cpp",
+     "pattern": "TestFrenchVoices"
+    },
+    {
+     "suite": "french_speech_host",
+     "file": "tests/sos_host_tests.cpp",
+     "pattern": "--french"
     }
    ],
    "windows": {
@@ -1134,6 +1154,26 @@
      "suite": "present",
      "file": "tests/present_tests.cpp",
      "pattern": "CorrectGermanWords"
+    },
+    {
+     "suite": "french_text",
+     "file": "tests/french_text_tests.cpp",
+     "pattern": "TestInstalledEdition"
+    },
+    {
+     "suite": "present",
+     "file": "tests/present_tests.cpp",
+     "pattern": "CorrectFrenchWords"
+    },
+    {
+     "suite": "french_text",
+     "file": "tests/french_text_tests.cpp",
+     "pattern": "TestStartText"
+    },
+    {
+     "suite": "french_resources",
+     "file": "tests/l10n_tests.cpp",
+     "pattern": "TestFrenchCd"
     }
    ],
    "windows": {
@@ -1141,7 +1181,10 @@
     "evidence": [],
     "implementation": [
      "assets/translations/pt-BR.interface.txt",
-     "src/core/german_text.cpp"
+     "src/core/german_text.cpp",
+     "src/runtime/text_setup.cpp",
+     "src/core/french_text.cpp",
+     "src/core/book_slots.cpp"
     ],
     "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    },
@@ -1150,7 +1193,10 @@
     "evidence": [],
     "implementation": [
      "assets/translations/pt-BR.interface.txt",
-     "src/core/german_text.cpp"
+     "src/core/german_text.cpp",
+     "src/runtime/text_setup.cpp",
+     "src/core/french_text.cpp",
+     "src/core/book_slots.cpp"
     ],
     "reason": "Changed after the recorded runs (executable messages, book records, intro title card, German book text): the C++ exit_text, l10n, german_text and present tests await compilation; the Python checks pass against the four releases."
    }
@@ -1790,7 +1836,7 @@
   },
   {
    "id": "gog-fr",
-   "name": "GOG.com French 1.05 (plays the 1.2 code)"
+   "name": "GOG.com French and French CD-ROM 1.05 (plays the 1.2 code)"
   },
   {
    "id": "gog-de",

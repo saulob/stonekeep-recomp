@@ -14,6 +14,8 @@
 #include <thread>
 #include <vector>
 
+#include "support/french_release.h"
+
 extern "C" {
 #include "audio/sk_mixer.h"
 #include "audio/sk_speech.h"
@@ -1577,6 +1579,24 @@ void TestSoundFxReachesTheSpeechAfterALoad() {
 
 int main(int argc, char** argv) {
     const char* only = argc > 1 ? argv[1] : nullptr;
+    // The game's own speech routines on the French release's lines, mixed in memory.
+    if (only && !std::strcmp(only, "--french")) {
+        const std::filesystem::path cd = french_release::Cd(sk::PathFromUtf8(STONEKEEP_SOURCE_DIR));
+        if (cd.empty()) {
+            std::printf("BLOCKED: neither STONEKEEP_EDITIONS nor game/prepared holds the French release\n");
+            return 1;
+        }
+#ifdef _WIN32
+        _putenv_s("STONEKEEP_VOICES_EDITION", "gog-fr");
+#else
+        setenv("STONEKEEP_VOICES_EDITION", "gog-fr", 1);
+#endif
+        const std::string voices = sk::PathToUtf8(sk::ResolveNoCase(cd, "DATA/VOICES"));
+        TestSkipDialogueOnRealVoices(voices.c_str());
+        TestClockOnRealVoices(voices.c_str());
+        if (g_failures == 0) std::printf("French speech host tests passed\n");
+        return g_failures == 0 ? 0 : 1;
+    }
     RUN(TestInitDriverFollowsTheWatcomAbi);
     RUN(TestCapsDescribeTheConfiguredCard);
     RUN(TestServicePlaysFinishesAndCallsBack);

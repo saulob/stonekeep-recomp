@@ -40,7 +40,7 @@ constexpr char kGameFilesHelp[] =
     "saves and settings.";
 constexpr char kSupportedFormats[] = "ISO, BIN, CUE, ZIP, GOG.com installer (EXE) or the game folder";
 constexpr const char* kSupportedVersions[] = {"GOG - English", "GOG - French", "GOG - German", "GOG - Brazilian Portuguese",
-                                              "Original CD-ROM - English", "Russian"};
+                                              "Original CD-ROM - English", "Original CD-ROM - French", "Russian"};
 constexpr char kGameplayF10Help[] =
     "Press F10 in-game to open the settings menu. Compatible options can be changed there while you play.";
 constexpr char kDisplayModeHelp[] = "Borderless Fullscreen fills the monitor. F11 or Alt+Enter switches while playing.";

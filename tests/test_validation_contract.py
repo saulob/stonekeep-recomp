@@ -18,7 +18,7 @@ NEW_FILES = ("tools/_validation.ps1", "tools/_validation.sh", "tools/_test_runne
 OPTIONS = {"Full": "--full", "FullSequential": "--full-sequential", "List": "--list", "Focus": "--focus", "Groups": "--groups",
            "NavigationOnly": "--navigation", "LocalizationOnly": "--localization", "BugReportOnly": "--bug-report",
            "SaveEditorOnly": "--save-editor", "NoClipOnly": "--noclip", "UpdaterOnly": "--updater", "PlatformOnly": "--platform",
-           "UpdaterUI": "--updater-ui", "Scenario": "--scenario", "SceneParity": "--scene-parity", "EditionsRoot": "--editions",
+           "UpdaterUI": "--updater-ui", "Scenario": "--scenario", "SceneParity": "--scene-parity", "EditionsRoot": "--editions", "OriginalReleases": "--releases",
            "ResearchGame": "--research-game", "SceneCaptures": "--scene-captures", "AudioBlocks": "--audio-blocks", "Jobs": "--jobs"}
 
 
@@ -30,7 +30,7 @@ class ValidationContractTests(unittest.TestCase):
     def test_every_windows_option_has_its_linux_option(self):
         ps, sh = read("tools/test.ps1"), read("tools/test.sh")
         declared = set(re.findall(r"^\s+\[(?:switch|string|int|ValidateSet\([^\]]*\)\]\s*\[string)\]\$(\w+)", ps, re.M))
-        windows_only = {"SkipLinux", "BootGamePath", "BootExecutable", "Verbose"}
+        windows_only = {"SkipLinux", "WithLinux", "BootGamePath", "BootExecutable", "Verbose"}
         self.assertEqual(declared - windows_only - set(OPTIONS), set(), "a Windows option without a Linux twin in this table")
         for name, option in OPTIONS.items():
             self.assertIn("$" + name, ps, name)
@@ -63,6 +63,7 @@ class ValidationContractTests(unittest.TestCase):
         self.assertIn("$option = if ($Sequential) { '--full-sequential' } else { '--full' }", ps)
         self.assertIn("skipped with -SkipLinux", ps)
         self.assertEqual(len(re.findall(r"New-LinuxStep", ps)), 2, "defined once, used once")
+        self.assertIn("$runLinux = [bool]($Full -or $FullSequential -or $WithLinux)", ps)
 
     def test_the_markers_one_side_prints_are_the_ones_the_other_reads(self):
         sh, ps = read("tools/test.sh"), read("tools/_validation.ps1") + read("tools/_test_runner.ps1")

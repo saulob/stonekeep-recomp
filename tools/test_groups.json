@@ -37,7 +37,9 @@
       "l10n",
       "launcher",
       "python-edition-matrix",
-      "python-self-contained"
+      "python-self-contained",
+      "french_text",
+      "product_compile"
     ],
     "navigation": [
       "navigation",
@@ -170,6 +172,35 @@
       "storage",
       "inventory",
       "python-contracts"
+    ],
+    "french": [
+      "french_text",
+      "french_text_release",
+      "python-french-text",
+      "french_campaign",
+      "retail",
+      "discovery",
+      "edition_diagnostics",
+      "inventory",
+      "journal_flow",
+      "save_flow",
+      "save_load_flow",
+      "persistence",
+      "l10n",
+      "storage",
+      "core",
+      "launcher",
+      "python-contracts",
+      "french_resources",
+      "french_speech",
+      "product_compile",
+      "german_text",
+      "german_text_release",
+      "python-german-text",
+      "speech",
+      "sos_host",
+      "present",
+      "journal"
     ],
     "npc-animation": [
       "npc_animation",
@@ -936,6 +967,130 @@
       "lane": "main",
       "nominal": 75,
       "title": "the German text of issue 1 in the 1.2 and German 1.1 executables under Unicorn, before and after (real data)"
+    },
+    {
+      "name": "french_text",
+      "kind": "ctest",
+      "tests": [
+        "french_text"
+      ],
+      "targets": [
+        "stonekeep_french_text_tests"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the French book text corrected: every character, commands, words, fonts, damaged files, an installed edition"
+    },
+    {
+      "name": "product_compile",
+      "kind": "ctest",
+      "tests": [
+        "product_compile"
+      ],
+      "targets": [
+        "stonekeep_product_objects"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the game's and the launcher's main sources compile (objects only, nothing is linked or run)"
+    },
+    {
+      "name": "french_text_release",
+      "kind": "ctest",
+      "tests": [
+        "french_text_release"
+      ],
+      "targets": [
+        "stonekeep_french_text_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "default_when_available": true,
+      "requires": [
+        "french_release"
+      ],
+      "lane": "main",
+      "nominal": 2,
+      "title": "the French release corrected, byte for byte what the original executables proved (real data)"
+    },
+    {
+      "name": "python-french-text",
+      "kind": "python",
+      "modules": [
+        "test_french_text"
+      ],
+      "real_data": true,
+      "essential": true,
+      "default_when_available": true,
+      "interpreter": "unicorn",
+      "requires": [
+        "original_exe",
+        "french_release",
+        "unicorn"
+      ],
+      "lane": "main",
+      "nominal": 75,
+      "title": "the French menus, book and fonts in the 1.2 and French executables under Unicorn, before and after (real data)"
+    },
+    {
+      "name": "french_campaign",
+      "kind": "ctest",
+      "tests": [
+        "french_campaign"
+      ],
+      "targets": [
+        "stonekeep_save_load_flow_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "default_when_available": true,
+      "requires": [
+        "lifted",
+        "french_release"
+      ],
+      "lane": "d",
+      "nominal": 120,
+      "title": "the French CD folder imported by the product and played by the recompiled program: first run, lesson, inventory, journal, every floor, saves and loads in separate processes (real data)"
+    },
+    {
+      "name": "french_resources",
+      "kind": "ctest",
+      "tests": [
+        "french_resources"
+      ],
+      "targets": [
+        "stonekeep_l10n_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "default_when_available": true,
+      "requires": [
+        "french_release"
+      ],
+      "lane": "main",
+      "nominal": 10,
+      "title": "the French names, subtitles, voices index and caption glyphs of the release (real data)"
+    },
+    {
+      "name": "french_speech",
+      "kind": "ctest",
+      "tests": [
+        "french_speech",
+        "french_speech_host"
+      ],
+      "targets": [
+        "stonekeep_speech_tests",
+        "stonekeep_sos_tests"
+      ],
+      "real_data": true,
+      "essential": true,
+      "default_when_available": true,
+      "requires": [
+        "french_release"
+      ],
+      "lane": "b",
+      "nominal": 30,
+      "title": "the French voices read and mixed by the speech and SOS hosts, no audio device (real data)"
     },
     {
       "name": "python-save-crash",

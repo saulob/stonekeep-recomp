@@ -607,6 +607,12 @@ static DiscoveryResult DiscoverSelection(const fs::path& selected_input, const D
             std::string problem;
             std::vector<InnoInstaller> installers = FindInstallers(std::vector<fs::path>{path}, &problem);
             if (installers.empty() && problem.empty()) {
+                const fs::path cd = path.parent_path();
+                if (fs::is_regular_file(ResolveNoCase(cd, "DATA/SK.EXE"), ec) && fs::is_regular_file(ResolveNoCase(cd, "DATA/MASTER"), ec)) {
+                    result = DiscoverFolder(cd, options, false);
+                    result.selected = selected_input;
+                    return result;
+                }
                 result.error = "This program is not a Stonekeep installer. Select the game's GOG.com installer, a CD image, a ZIP file or the game folder.";
                 return result;
             }

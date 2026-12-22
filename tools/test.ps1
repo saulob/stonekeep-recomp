@@ -2,9 +2,10 @@
 .SYNOPSIS
   The headless tests. It never opens a window, plays a sound or starts the game, and it builds only test targets.
   Every group reads synthetic data made by the tests themselves: no original game file, installer, save or personal folder is
-  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, persistence, german-text, npc-animation, journal): they read the original game
+  needed or looked for. The one exception is a focus that names real-data groups (ally-health, save-crash, persistence, german-text, french, npc-animation, journal): they read the original game
   of game\prepared (read only, never started; save_load_flow also copies the saves of user\saves), run only when that focus or the group is asked for, and are never part of the
-  default focus or -Full. A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
+  default focus or -Full, except the French release groups, which those also run when the release is available (SKIPPED
+  otherwise). A real-data group whose files or Python packages are missing is BLOCKED, never a pass; the run then
   ends INCOMPLETE (exit code 2). The groups are in tools/test_groups.json, the same list tools/test.sh runs on Linux.
 
   .\tools\test.ps1                  the current focus (the importer and its test infrastructure) and the quick shared checks
@@ -19,14 +20,19 @@
   .\tools\test.ps1 -Focus journal -Jobs 4       the journal of SK-22U4S5 and the DOS file seeks (real data, read only)
   .\tools\test.ps1 -Focus german-text -Jobs 4  the German text of issue 1; STONEKEEP_EDITIONS names the folder that holds the original
                                     German release (real data, read only)
+  .\tools\test.ps1 -Focus french -Jobs 4       the French edition: imported from its CD and played headless through the first lesson, the
+                                    inventory, the journal, every floor, saves and loads; -OriginalReleases names the CD (D:\)
+                                    or a folder with the French release (real data, read only)
 .PARAMETER Verbose
   Prints every build and test line in the terminal, with the animated progress line. Without it the terminal shows one progress
   area and a report; the complete output is under build\logs\validation (latest\summary.txt, latest\validation.log).
 .PARAMETER SkipLinux
   With -Full or -FullSequential, does not run the Linux tests through WSL (tools/test.sh --full in the UbuntuBuild distribution).
+.PARAMETER WithLinux
+  With -Focus or -Groups, also runs that selection on Linux through WSL, before the Windows groups.
 .PARAMETER Focus
   A named selection of groups (importer, navigation, inventory, localization, persistence, bug-report, edition-diagnostics, save-editor,
-  noclip, updater, platform, renderer, music, test-infra, ally-health, save-crash, german-text, npc-animation, journal).
+  noclip, updater, platform, renderer, music, test-infra, ally-health, save-crash, german-text, french, npc-animation, journal).
 .PARAMETER Groups
   Exactly these groups, by name.
 .PARAMETER NavigationOnly
@@ -39,6 +45,10 @@
   update; -Scenario picks success (default), no-release, up-to-date, server-error, bad-checksum, interrupted, cancel or rollback.
 .PARAMETER SceneParity
   The graphics tests, keeping their pixels to compare with those of tools/test.sh --scene-parity (build/logs/test/scene).
+.PARAMETER OriginalReleases
+  The folder of an original release (its CD, or folders holding releases) for the groups that read one; read only. It sets
+  STONEKEEP_EDITIONS. The default focus and -Full run the French groups when it, or game\prepared\gog-fr, holds that release, and
+  report them SKIPPED otherwise.
 .PARAMETER EditionsRoot
   Real-media validation, only when asked: imports every installation found under this folder (read only) into a temporary folder,
   validates and hashes it, and runs the real-data checks on each import (tools/edition_matrix.py). Nothing else looks for the folder.
@@ -53,6 +63,7 @@
 [CmdletBinding()]
 param(
     [switch]$SkipLinux,
+    [switch]$WithLinux,
     [switch]$Full,
     [switch]$FullSequential,
     [switch]$List,
@@ -70,6 +81,7 @@ param(
     [string]$Scenario = 'success',
     [switch]$SceneParity,
     [string]$EditionsRoot,
+    [string]$OriginalReleases,
     [string[]]$EditionsOnly,
     [string]$ResearchGame,
     [string]$SceneCaptures,
@@ -95,6 +107,10 @@ $root = $script:RepoRoot
 $env:PATH = "C:\msys64\clang64\bin;$env:PATH"
 $env:MSYSTEM = 'CLANG64'
 $testBuildDir = Join-Path $root 'build\cmake\tests'
+if ($OriginalReleases) {
+    if (-not (Test-Path -LiteralPath $OriginalReleases -PathType Container)) { Stop-Tool "-OriginalReleases is not a folder: $OriginalReleases" }
+    $env:STONEKEEP_EDITIONS = (Resolve-Path -LiteralPath $OriginalReleases).Path
+}
 $manifest = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'test_groups.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $script:ScrubbedEnvironment = @($manifest.data_environment)
 if (-not $PSBoundParameters.ContainsKey('Jobs') -and $env:STONEKEEP_TEST_JOBS -match '^[1-4]$') { $Jobs = [int]$env:STONEKEEP_TEST_JOBS }
@@ -161,12 +177,15 @@ function Select-Groups([string]$FocusName) {
         if ($unknown.Count) { Stop-Tool "unknown group: $($unknown -join ', ')" }
         return @($all | Where-Object { $Groups -contains $_.name })
     }
-    $selfContained = @($all | Where-Object { -not (Get-Option $_ 'real_data' $false) })
-    if ($Full -or $FullSequential) { return $selfContained }
+    $defaults = @($all | Where-Object { -not (Get-Option $_ 'real_data' $false) -or (Get-Option $_ 'default_when_available' $false) })
+    if ($Full -or $FullSequential) { return $defaults }
     $wanted = Get-Option $manifest.focus $FocusName
     if (-not $wanted) { Stop-Tool "unknown focus '$FocusName'; known: $(@($manifest.focus.PSObject.Properties.Name) -join ', ')" }
-    $pool = if ($FocusName -eq $manifest.default_focus) { $selfContained } else { $all }
-    $picked = @($pool | Where-Object { @($wanted) -contains $_.name })
+    $picked = if ($FocusName -eq $manifest.default_focus) {
+        @($defaults | Where-Object { @($wanted) -contains $_.name -or (Get-Option $_ 'real_data' $false) })
+    } else {
+        @($all | Where-Object { @($wanted) -contains $_.name })
+    }
     return @($picked + @($all | Where-Object { Get-Option $_ 'always' $false }))
 }
 
@@ -196,6 +215,11 @@ function Get-UnmetRequirements($Selected, [string]$Python, [string]$UnicornPytho
         }
     }
     return $unmet
+}
+
+# A real-data group that the default focus and -Full take: without its files it is skipped there, blocked when asked for.
+function Test-OptionalGroup($Group) {
+    return [bool]((Get-Option $Group 'default_when_available' $false) -and -not $Groups -and $focusName -in $null, '', $manifest.default_focus)
 }
 
 # The commands are closures over locals only: a step's command runs later, in the runner.
@@ -242,7 +266,11 @@ function New-GroupStep($Group, [string]$Python, [string]$BuildDir, [bool]$Parall
         }
         default { Stop-Tool "group $($Group.name) has the unknown kind $($Group.kind)" }
     }
-    if ($reason) {
+    if ($reason -and (Test-OptionalGroup $Group)) {
+        $unavailable = "not available here: $reason"
+        $command = { [pscustomobject]@{ Code = 0; Skip = $unavailable; Lines = @() } }.GetNewClosure()
+    }
+    elseif ($reason) {
         $blocked = "blocked: essential group did not run: $reason"
         $command = { [pscustomobject]@{ Code = 0; Skip = $blocked; Lines = @(); Blocked = $true } }.GetNewClosure()
     }
@@ -262,7 +290,13 @@ function New-LinuxStep([bool]$Sequential) {
         if ($distro) { $linuxRoot = (& wsl.exe -d $distro --exec wslpath -u $root | Select-Object -First 1).Trim() }
         else { $skip = 'the WSL distribution UbuntuBuild is not registered' }
     }
+    $lane = if ($Full -or $FullSequential) { 'd' } else { 'main' }
     $option = if ($Sequential) { '--full-sequential' } else { '--full' }
+    if (-not ($Full -or $FullSequential)) { $option = if ($Groups) { "--groups $($Groups -join ',')" } else { "--focus $focusName" } }
+    if ($distro -and $env:STONEKEEP_EDITIONS -and (Test-Path -LiteralPath $env:STONEKEEP_EDITIONS -PathType Container)) {
+        $releases = (& wsl.exe -d $distro --exec wslpath -u $env:STONEKEEP_EDITIONS | Select-Object -First 1).Trim()
+        $option += " --releases '$($releases.Replace("'", "'\''"))'"
+    }
     $workers = $Jobs
     $command = {
         if ($skip) { return [pscustomobject]@{ Code = 0; Skip = $skip; Lines = @() } }
@@ -270,7 +304,7 @@ function New-LinuxStep([bool]$Sequential) {
                            Arguments = @('-d', $distro, '--exec', 'bash', '-c',
                                "cd '$linuxRoot' && STONEKEEP_VALIDATION_CHILD=1 STONEKEEP_TEST_PROGRESS=1 bash tools/test.sh $option --jobs $workers 2>&1") }
     }.GetNewClosure()
-    return Test-Step 'Linux tests (WSL: tools/test.sh --full; skipped with -SkipLinux or without WSL)' -Key 'Linux tests (WSL)' -Lane 'd' -Nominal 300 -Timeout 3600 -Command $command
+    return Test-Step "Linux tests (WSL: tools/test.sh $option; skipped with -SkipLinux or without WSL)" -Key 'Linux tests (WSL)' -Lane $lane -Nominal 300 -Timeout 3600 -Command $command
 }
 
 $focusName = Get-ManifestFocus
@@ -278,10 +312,10 @@ $useDefaultFocus = -not ($Full -or $FullSequential -or $Groups -or $focusName)
 if ($useDefaultFocus) { $focusName = $manifest.default_focus }
 $selected = @(Select-Groups $focusName)
 $parallel = [bool]($Full -and -not $FullSequential)
-$withLinux = [bool]($Full -or $FullSequential)
+$runLinux = [bool]($Full -or $FullSequential -or $WithLinux)
 $mode = if ($FullSequential) { 'full-sequential' } elseif ($Full) { 'full' } elseif ($Groups) { 'groups' } elseif ($useDefaultFocus) { 'default' } else { $focusName }
 if ($List) {
-    Write-Host "Mode: $mode ($($selected.Count) groups$(if ($withLinux) { ', and the Linux tests through WSL' }))"
+    Write-Host "Mode: $mode ($($selected.Count) groups$(if ($runLinux) { ', and the Linux tests through WSL' }))"
     foreach ($group in $selected) {
         Write-Host ('{0,-28} {1,-8} lane {2,-4} {3}' -f $group.name, $group.kind, (Get-Option $group 'lane' 'main'), $group.title)
     }
@@ -406,9 +440,11 @@ $script:Unmet = Get-UnmetRequirements $selected $python $script:UnicornPython
 
 $targets = @()
 foreach ($group in $selected) {
-    if ($script:Unmet.ContainsKey($group.name)) { continue }
+    if ($script:Unmet.ContainsKey($group.name) -or ($Full -and -not (Get-Option $group 'real_data' $false))) { continue }
     foreach ($target in @(Get-Option $group 'targets' @())) { if ($targets -notcontains $target) { $targets += $target } }
 }
+# The full run builds the preset, which leaves out what only real-data groups need.
+$realTargets = @(if ($Full) { $targets })
 if ($Full) { $targets = @() }
 
 $failed = New-Object System.Collections.Generic.List[string]
@@ -418,7 +454,10 @@ $exitCodes = @{}
 $buildFailed = $false
 if ($Full -or $targets.Count) {
     Write-Step "Building the test targets ($(if ($targets.Count) { $targets.Count } else { 'all' })), $Jobs jobs"
-    try { Build-TestTargets $targets $true } catch { $buildFailed = $true }
+    try {
+        Build-TestTargets $targets $true
+        if ($realTargets.Count) { Build-TestTargets $realTargets $true }
+    } catch { $buildFailed = $true }
 }
 if ($buildFailed) {
     Write-Host 'Test build failed: the groups of the targets that did not build are blocked.' -ForegroundColor Red
@@ -431,7 +470,7 @@ if ($buildFailed) {
 $script:BuildSeconds = $script:Clock.Elapsed.TotalSeconds
 
 $tests = @($selected | ForEach-Object { New-GroupStep $_ $python $testBuildDir $parallel })
-if ($withLinux) { $tests = @(New-LinuxStep ([bool]$FullSequential)) + $tests }
+if ($runLinux) { $tests = @(New-LinuxStep ([bool]$FullSequential)) + $tests }
 $script:History = New-TestHistory (Join-Path $root 'build\test-history\timings.json')
 $interactive = Test-InteractiveConsole
 $progressGroups = @($tests | ForEach-Object {

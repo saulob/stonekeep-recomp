@@ -43,11 +43,16 @@ def real_data(group):
     return bool(group.get("real_data"))
 
 
+def optional(manifest, group, focus=None, names=None):
+    """A real-data group that the default focus and the full run also take, and skip when its files are not there."""
+    return bool(real_data(group) and group.get("default_when_available") and not names and focus in (None, manifest["default_focus"]))
+
+
 def select(manifest, platform, focus=None, names=None):
     """The groups of one run, in manifest order: the self-contained suite, one focus, or the named groups."""
     groups = [group for group in manifest["groups"] if applies(group, platform)]
     if not names and (not focus or focus == manifest["default_focus"]):
-        groups = [group for group in groups if not real_data(group)]
+        groups = [group for group in groups if not real_data(group) or group.get("default_when_available")]
     if names:
         unknown = sorted(set(names) - {group["name"] for group in manifest["groups"]})
         if unknown:
@@ -57,7 +62,7 @@ def select(manifest, platform, focus=None, names=None):
         if focus not in manifest["focus"]:
             raise SystemExit("unknown focus %s; known: %s" % (focus, ", ".join(sorted(manifest["focus"]))))
         wanted = set(manifest["focus"][focus])
-        return [group for group in groups if group["name"] in wanted or group.get("always")]
+        return [group for group in groups if group["name"] in wanted or group.get("always") or optional(manifest, group, focus)]
     return groups
 
 
@@ -180,6 +185,13 @@ def unmet(group):
 
             if not german_text.release_folder():
                 reasons.append("STONEKEEP_EDITIONS names no folder that holds the original German release (CD/DATA with its GROUP24 and SK.EXE)")
+        elif need == "french_release":
+            sys.path.insert(0, os.path.join(ROOT, "tools"))
+            import french_text
+
+            if not french_text.release_exe():
+                reasons.append("neither STONEKEEP_EDITIONS nor game/prepared/gog-fr holds the original French release (DATA with its GROUP24 and SK.EXE of "
+                               "SHA-256 %s); STONEKEEP_EDITIONS may name the CD itself" % french_text.EXE_SHA256)
         elif need == "unicorn":
             missing = [name for name in ("unicorn", "capstone") if importlib.util.find_spec(name) is None]
             if missing:
@@ -239,7 +251,7 @@ def problems(manifest=None):
                 found.append("real-data group %s is not essential, so a skip would pass silently" % group["name"])
             if not any(group["name"] in members for focus, members in manifest["focus"].items() if focus != manifest["default_focus"]):
                 found.append("real-data group %s is in no focus" % group["name"])
-        elif group.get("requires") or group.get("essential") or group.get("interpreter"):
+        elif any(group.get(field) for field in ("requires", "essential", "interpreter", "default_when_available")):
             found.append("group %s declares real-data fields but is not real_data" % group["name"])
     tests_dir = os.path.join(ROOT, "tests")
     modules = {module.split(".")[0] for group in manifest["groups"] if group["kind"] == "python" for module in group["modules"]}
@@ -406,7 +418,8 @@ def main(argv=None):
                              str(group.get("nominal", 60)), ",".join(group.get("tests", ())), ",".join(group.get("targets", ())),
                              ",".join(group.get("modules", ())), group.get("directory", ""), command_of(group, args.platform),
                              "1" if real_data(group) else "0", "1" if group.get("essential") else "0",
-                             group.get("interpreter", ""), group["title"]]))
+                             group.get("interpreter", ""), "1" if optional(manifest, group, args.focus, names) else "0",
+                             group["title"]]))
         return 0
     if args.command == "needs":
         by_name = {group["name"]: group for group in manifest["groups"]}

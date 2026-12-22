@@ -295,6 +295,7 @@ bool BuildImportPlan(const InstallRoots& roots, ImportPlan* plan, std::string* e
     plan->patch_needed = check.patch_needed;
     plan->cd_from_image = check.cd_from_image;
     plan->hd_from_cd = check.hd_from_cd;
+    plan->original_cd = check.original_cd;
     plan->scripts_derived = check.scripts_derived;
     const GameVersion* version = FindVersion(check.version_id);
 
@@ -471,6 +472,7 @@ ImportResult ImportGame(const ImportOptions& options, const ImportProgress& prog
     manifest.Set("install", "official_patch_added", plan.patch_needed ? "1" : "0");
     manifest.Set("install", "cd_from_image", plan.cd_from_image ? "1" : "0");
     manifest.Set("install", "hd_from_cd", plan.hd_from_cd ? "1" : "0");
+    manifest.Set("install", "original_cd", plan.original_cd ? "1" : "0");
     std::string derived;
     for (const std::string& name : plan.scripts_derived) derived += (derived.empty() ? "" : "|") + name;
     manifest.Set("install", "scripts_derived", derived);

@@ -4,6 +4,7 @@
 #include <cstring>
 #include <system_error>
 
+#include "core/game_version.h"
 #include "core/paths.h"
 #include "core/save_guard.h"
 #include "core/storage_diagnostics.h"
@@ -73,6 +74,22 @@ FileClass ClassifyGameFile(const std::string& relative) {
     const std::string rest = path.substr(9);
     const size_t slash = rest.find('\\');
     return IsSlotFolder(rest.substr(0, slash)) ? FileClass::kPersistent : FileClass::kSession;
+}
+
+bool IsStartWrite(const std::filesystem::path& game, const std::string& program, const std::string& relative, PathOp op) {
+    const std::string path = TrimSeparators(Normalize(relative));
+    if (path.empty() || path.find('\\') != std::string::npos) return false;
+    if (op == PathOp::kDelete) return !Exists(ResolveNoCase(game, path));
+    if (op == PathOp::kMkdir) return path == "data" || path == "patch";
+    std::string marker = Normalize(program);
+    marker = marker.substr(marker.find_last_of('\\') + 1);
+    return (op == PathOp::kCreate || op == PathOp::kWrite) && path == marker.substr(0, marker.rfind('.')) + ".dat";
+}
+
+OwnWrite ClassifyOwnWrite(const std::filesystem::path& game, const std::string& program, const std::string& relative, PathOp op) {
+    if (relative.empty() || op == PathOp::kRead || op == PathOp::kFind || op == PathOp::kRenameFrom) return OwnWrite::kNone;
+    if (!IsStartWrite(game, program, relative, op)) return OwnWrite::kUnexpected;
+    return op == PathOp::kCreate || op == PathOp::kWrite ? OwnWrite::kFirstRunMarker : OwnWrite::kStartHousekeeping;
 }
 
 std::string RelativeToGame(const std::filesystem::path& game, const std::string& host_path) {

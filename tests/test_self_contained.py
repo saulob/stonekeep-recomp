@@ -212,7 +212,8 @@ class StartFromAnotherCheckoutTests(unittest.TestCase):
     def listing(self, platform):
         manifest_names = [group["name"] for group in MANIFEST["groups"] if platform in group.get("platforms", ("windows", "linux"))]
         focus = set(MANIFEST["focus"][MANIFEST["default_focus"]])
-        return [name for name in manifest_names if name in focus or any(g["name"] == name and g.get("always") for g in MANIFEST["groups"])]
+        focus |= {group["name"] for group in MANIFEST["groups"] if group.get("always") or group.get("default_when_available")}
+        return [name for name in manifest_names if name in focus]
 
     def test_the_windows_runner_lists_its_groups_from_another_checkout(self):
         shell = shutil.which("pwsh")

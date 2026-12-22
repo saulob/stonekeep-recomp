@@ -105,6 +105,8 @@ add_library(stonekeep_core STATIC
     src/core/storage_diagnostics.cpp
     src/core/text_language.cpp
     src/core/game_text.cpp
+    src/core/book_slots.cpp
+    src/core/french_text.cpp
     src/core/german_text.cpp
     src/core/ui_text.cpp
     src/core/video_text.cpp
@@ -354,6 +356,7 @@ if(STONEKEEP_BUILD_GAME)
         src/runtime/sprite_host.c
         src/runtime/host_calls.c
         src/runtime/menu_state.c
+        src/runtime/text_setup.cpp
         src/runtime/midi_out.c
         src/runtime/sk_audio.c
         src/runtime/sk_levels.c
@@ -386,7 +389,7 @@ if(STONEKEEP_BUILD_GAME)
     if(MSVC)
         set_source_files_properties(${STONEKEEP_GENERATED} PROPERTIES COMPILE_OPTIONS "/w")
     endif()
-    set_source_files_properties(src/runtime/main.cpp src/launcher/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
+    set_source_files_properties(src/runtime/main.cpp src/runtime/text_setup.cpp src/launcher/main.cpp PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
     if(NOT WIN32)
         set_source_files_properties(src/runtime/crash_guard_posix.c PROPERTIES COMPILE_OPTIONS "${STONEKEEP_WARNINGS}")
     endif()
@@ -581,9 +584,13 @@ if(STONEKEEP_BUILD_TESTS)
     add_test(NAME retail COMMAND stonekeep_retail_tests)
 
     add_executable(stonekeep_l10n_tests tests/l10n_tests.cpp)
+    target_include_directories(stonekeep_l10n_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
     target_link_libraries(stonekeep_l10n_tests PRIVATE stonekeep_core)
+    target_compile_definitions(stonekeep_l10n_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_l10n_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME l10n COMMAND stonekeep_l10n_tests)
+    # The French release's own files (read only), found under STONEKEEP_EDITIONS or game/prepared.
+    add_test(NAME french_resources COMMAND stonekeep_l10n_tests --french)
 
     add_executable(stonekeep_german_text_tests tests/german_text_tests.cpp)
     target_link_libraries(stonekeep_german_text_tests PRIVATE stonekeep_core)
@@ -591,6 +598,27 @@ if(STONEKEEP_BUILD_TESTS)
     add_test(NAME german_text COMMAND stonekeep_german_text_tests)
     # The German release itself, found under STONEKEEP_EDITIONS (read only).
     add_test(NAME german_text_release COMMAND stonekeep_german_text_tests --release)
+
+    # The game's and the launcher's main.cpp as the tests compile everything: objects only, nothing is linked or run.
+    add_library(stonekeep_product_objects OBJECT src/runtime/main.cpp src/runtime/text_setup.cpp src/launcher/main.cpp)
+    target_include_directories(stonekeep_product_objects PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
+                               "${CMAKE_SOURCE_DIR}/src/launcher" "${CMAKE_SOURCE_DIR}/third_party"
+                               "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_product_objects PRIVATE stonekeep_core stonekeep_present stonekeep_audio
+                          stonekeep_launcher_pages SDL3::SDL3)
+    target_compile_definitions(stonekeep_product_objects PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(stonekeep_product_objects PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME product_compile COMMAND ${CMAKE_COMMAND} -E md5sum $<TARGET_OBJECTS:stonekeep_product_objects>
+             COMMAND_EXPAND_LISTS)
+
+    add_executable(stonekeep_french_text_tests tests/french_text_tests.cpp src/runtime/text_setup.cpp)
+    target_include_directories(stonekeep_french_text_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime" "${PCRECOMP}/runtime/dos32")
+    target_link_libraries(stonekeep_french_text_tests PRIVATE stonekeep_core stonekeep_common)
+    target_compile_definitions(stonekeep_french_text_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
+    target_compile_options(stonekeep_french_text_tests PRIVATE ${STONEKEEP_WARNINGS})
+    add_test(NAME french_text COMMAND stonekeep_french_text_tests)
+    # The French release itself, found under STONEKEEP_EDITIONS or game/prepared (read only).
+    add_test(NAME french_text_release COMMAND stonekeep_french_text_tests --release)
 
     # The presenter, the overlay, the F10 menu, the hotkeys and the pad: compiled whole (each system's presenter
     # included) and tested headless; nothing opens a window, a device or a controller.
@@ -793,9 +821,11 @@ if(STONEKEEP_BUILD_TESTS)
 
     add_executable(stonekeep_speech_tests tests/speech_tests.cpp src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_speech_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/runtime")
-    target_link_libraries(stonekeep_speech_tests PRIVATE stonekeep_audio)
+    target_link_libraries(stonekeep_speech_tests PRIVATE stonekeep_audio stonekeep_core)
+    target_compile_definitions(stonekeep_speech_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_speech_tests PRIVATE ${STONEKEEP_WARNINGS})
     add_test(NAME speech COMMAND stonekeep_speech_tests)
+    add_test(NAME french_speech COMMAND stonekeep_speech_tests --french)
 
     add_executable(stonekeep_dialogue_skip_tests tests/dialogue_skip_tests.cpp src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_dialogue_skip_tests PRIVATE "${CMAKE_SOURCE_DIR}/src")
@@ -815,11 +845,13 @@ if(STONEKEEP_BUILD_TESTS)
                    src/runtime/dialogue_skip.c)
     target_include_directories(stonekeep_sos_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32")
-    target_link_libraries(stonekeep_sos_tests PRIVATE stonekeep_audio)
+    target_link_libraries(stonekeep_sos_tests PRIVATE stonekeep_audio stonekeep_core)
+    target_compile_definitions(stonekeep_sos_tests PRIVATE "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     if(WIN32)
         target_link_libraries(stonekeep_sos_tests PRIVATE winmm)
     endif()
     add_test(NAME sos_host COMMAND stonekeep_sos_tests)
+    add_test(NAME french_speech_host COMMAND stonekeep_sos_tests --french)
 
     add_executable(stonekeep_infinite_health_tests tests/infinite_health_tests.cpp src/runtime/infinite_health.c)
     target_include_directories(stonekeep_infinite_health_tests PRIVATE "${CMAKE_SOURCE_DIR}/src"
@@ -967,10 +999,12 @@ if(STONEKEEP_BUILD_TESTS)
         VERBATIM)
     add_executable(stonekeep_save_load_flow_tests tests/save_load_flow_tests.cpp tests/support/dos32_host.c src/runtime/menu_state.c
                    src/runtime/noclip.c src/runtime/noclip_policy.c src/runtime/floor_entry.c src/runtime/sprite_code.c src/runtime/sprite_host.c
+                   src/runtime/inventory.c src/runtime/inventory_hook.c src/runtime/journal_hook.c src/runtime/journal_state.c
+                   src/runtime/text_setup.cpp
                    "${STONEKEEP_RECOMP_DIR}/image_data.c" "${STONEKEEP_SAVE_LOAD_FLOW_LIFTED}")
     target_include_directories(stonekeep_save_load_flow_tests PRIVATE "${CMAKE_SOURCE_DIR}/src" "${CMAKE_SOURCE_DIR}/src/runtime"
                                "${PCRECOMP}/runtime/recomp32" "${PCRECOMP}/runtime/dos32" "${STONEKEEP_RECOMP_DIR}")
-    target_link_libraries(stonekeep_save_load_flow_tests PRIVATE stonekeep_core)
+    target_link_libraries(stonekeep_save_load_flow_tests PRIVATE stonekeep_core stonekeep_common)
     target_compile_definitions(stonekeep_save_load_flow_tests PRIVATE _CRT_SECURE_NO_WARNINGS "STONEKEEP_SOURCE_DIR=\"${CMAKE_SOURCE_DIR}\"")
     target_compile_options(stonekeep_save_load_flow_tests PRIVATE ${STONEKEEP_WARNINGS})
     # Most of the game in one file: unoptimized, it compiles in seconds.
@@ -983,6 +1017,9 @@ if(STONEKEEP_BUILD_TESTS)
     endif()
     add_test(NAME save_load_flow COMMAND stonekeep_save_load_flow_tests)
     set_tests_properties(save_load_flow PROPERTIES TIMEOUT 300)
+    # The original French release (read only): its CD imported by the product's importer into a temporary folder, then a campaign on it.
+    add_test(NAME french_campaign COMMAND stonekeep_save_load_flow_tests --french)
+    set_tests_properties(french_campaign PROPERTIES TIMEOUT 450)
     endif()
 
     add_executable(stonekeep_save_click_tests tests/save_click_tests.cpp src/runtime/menu_state.c)

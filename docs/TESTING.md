@@ -21,6 +21,7 @@ tests themselves.
 | Infinite Ally Health against the original executable | `-Focus ally-health -Jobs 4` | `--focus ally-health --jobs 4` |
 | Saving and loading: the crash of issue 4, whole saves, whole save and load cycles, and the saves a failed write keeps | `-Focus save-crash -Jobs 4` | `--focus save-crash --jobs 4` |
 | The German text of issue 1 (needs `STONEKEEP_EDITIONS`) | `-Focus german-text -Jobs 4` | `--focus german-text --jobs 4` |
+| The French edition: import from its CD, text, fonts, names, subtitles, voices, the first lesson, inventories, journal, every floor, saves and loads (`<folder>` holds the French CD or release, read only) | `-Focus french -OriginalReleases <folder> -Jobs 4` (`-WithLinux` runs both systems) | `--focus french --releases <folder> --jobs 4` |
 | Which way creatures look while they walk (issue 5) | `-Focus npc-animation -Jobs 4` | `--focus npc-animation --jobs 4` |
 | The journal (Tab): its state, the HUD over it, the files it reads each time it opens, and the original routines under Unicorn (bug reports SK-22U4S5, SK-3AHW7H, SK-JHNBLF) | `-Focus journal -Jobs 4` | `--focus journal --jobs 4` |
 | Every line of every group on the terminal | `-Verbose` | `--verbose` |
@@ -164,12 +165,13 @@ test as well. Editions whose files are identical (same manifest) are validated o
 the report says `taken from identical rows`, and a check is reused only for the same edition, manifest, test version and
 executable.
 
-### Real-data groups (`ally-health`, `save-crash`, `persistence`, `npc-animation`, `german-text`)
+### Real-data groups (`ally-health`, `save-crash`, `persistence`, `npc-animation`, `german-text`, `french`)
 
 A group marked `real_data` in `tools/test_groups.json` reads the original `SK.EXE` (`game/prepared/<edition>`, or
 `STONEKEEP_CODE_EXE`; read only, never started) and is selected only by a focus other than the default or by name: the default
-focus and `-Full` never run it, and every variable that hands game data to a test is still removed but that one and
-`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text`. `save_load_flow` also reads
+focus and `-Full` do not run it, except the groups of the French release marked `default_when_available`, which they run when
+that release is there and report SKIPPED when it is not. Every variable that hands game data to a test is still removed but that one and
+`STONEKEEP_EDITIONS`, which names the folder of the original releases for `german-text` and `french`. `save_load_flow` also reads
 the game data of every prepared edition and copies the saves in `user/saves` to its temporary folder. `ally-health` holds
 the Infinite Ally Health checks next to the groups that already cover its settings, launcher page, F10 menu and translations
 (`infinite_health`, `core`, `present`, `launcher`, `l10n`, `save_editor`, `python-contracts`):
@@ -186,6 +188,34 @@ the Infinite Ally Health checks next to the groups that already cover its settin
   in order, every guest byte changed, the caller's registers and stack, and the counters of absorbed hits. The same table
   drives consecutive hits, switching the cheats during play, recruiting and removing companions and a companion dead before
   the cheat is switched on.
+
+`french` holds the checks of the French edition (issue 6) next to `retail`, `discovery`, `edition_diagnostics`, `inventory`,
+`journal_flow`, `save_flow`, `save_load_flow`, `persistence`, `l10n`, `storage`, `core`, `launcher` and `python-contracts`:
+
+- `french_campaign` (`tests/save_load_flow_tests.cpp --french`, CTest, needs the generated recompilation): the product's own
+  discovery and importer bring the French CD folder into a temporary folder, selected both by its folder and by its `INSTALL.EXE`,
+  and a whole GOG installation is recognized as such; the SHA-256 of every file of the source is compared before and after.
+  The recompiled program then plays that import in separate processes, with the game's own text setup (`src/runtime/text_setup.cpp`):
+  first start, first lesson, Classic and Modern Inventory and the switch between them, closing Modern Inventory by key and
+  by gamepad without opening the journal, the journal, every floor and the stairs between them, and saves and loads.
+- `french_resources` (`tests/l10n_tests.cpp --french`): the release's item names, subtitles, voices index and the caption
+  glyph of every character its dialogue uses.
+- `french_speech` (`tests/speech_tests.cpp --french` and `tests/sos_host_tests.cpp --french`): the French voices are found,
+  read, decoded and mixed by the game's speech and SOS hosts into memory; no audio device is opened.
+- `french_text`, `french_text_release` (`tests/french_text_tests.cpp`) and `python-french-text` (`tests/test_french_text.py`,
+  the Python with `unicorn` and `capstone`): the corrected book text and fonts, on made-up files, on the release's files, and
+  drawn by the 1.2 executable and the French one.
+
+`-OriginalReleases` (`--releases`) sets `STONEKEEP_EDITIONS`; without it the groups use `game/prepared/gog-fr` when it exists.
+Without either they are BLOCKED in `french` or by name, and SKIPPED in the default focus and `-Full`, never a pass. The focus
+also runs the German text groups, which share the text setup and need the German release under the same folder.
+
+The default focus also runs `french_text` and `product_compile`, which compiles the game's and the launcher's `main.cpp` as
+objects without linking or running them.
+
+What these groups cannot show: that the player's own 1995 CD is byte for byte the CD files read here beyond the fingerprints
+it reported (`SK.EXE` and code SHA-256, file count and size, voices entries, first voice line), and anything seen or heard,
+since screen, window, sound device and controller are stand-ins.
 
 `npc-animation` holds the checks of the side creatures look to (issue 5) next to `gfx_scene`, `sprite_code`, `inventory` and
 `python-contracts`:
@@ -235,6 +265,8 @@ builds the test targets, so no separate build is needed. The checks, by what the
   a campaign on floor 12 in four slots of an earlier version, saved over and saved anew (SK-XWQ7R8), four kinds of folder names, saves
   written straight into the slot (0.1.0 and 0.1.1) and refused (0.1.2), a program that ends during a save, missing, cut and wrong files,
   slots and editions side by side, and copies of the saves in `user/saves`, when there are any.
+  A session that has not ended after 30 s fails. In WSL, prepared data on a Windows drive is copied to the test's temporary folder
+  first (about 580 MB per edition), because the file lookups of a session take longer than that limit through the drive's mount.
   Values made wrong on purpose, in memory and in the files, must each be reported by name.
   Stand-ins: the mouse, sound, movies, the dungeon picture, the question box (it answers No), the frame limiter and the creatures' own
   turns. The heap addresses in the records, given anew by every run, are left out of the comparison. An address nothing resolves ends

@@ -223,6 +223,28 @@ void TestClassification() {
         CHECK(sk::ClassifyGameFile(original) == FileClass::kOriginal);
 }
 
+void TestStartWrites() {
+    using sk::PathOp;
+    TempRoot root;
+    const fs::path game = root.path() / "game";
+    Write(game / "CONFIG", "config");
+    Write(game / "SK.EXE", "program");
+    const auto expected = [&](const char* path, PathOp op, const char* program = "PATCH/SK_V12.EXE") { return sk::IsStartWrite(game, program, path, op); };
+    CHECK(expected("SK_V12.DAT", PathOp::kCreate) && expected("\\sk_v12.dat", PathOp::kWrite) && expected("SK.DAT", PathOp::kCreate, "SK.EXE"));
+    CHECK(expected("GROUP01", PathOp::kDelete) && expected("PATCH", PathOp::kMkdir) && expected("DATA", PathOp::kMkdir));
+    // Anything that would change a file of the release, or is somewhere else, is not.
+    CHECK(!expected("SK.EXE", PathOp::kDelete) && !expected("config", PathOp::kDelete) && !expected("SK.DAT", PathOp::kCreate) && !expected("SK_V12.DAT", PathOp::kRead));
+    CHECK(!expected("DATA\\GROUP01", PathOp::kDelete) && !expected("DATA\\SK_V12.DAT", PathOp::kCreate) && !expected("OTHER", PathOp::kMkdir) && !expected("", PathOp::kCreate));
+    CHECK(sk::ClassifyGameFile("SK_V12.DAT") == sk::FileClass::kOriginal);
+
+    // What the program logs for it.
+    const auto kind = [&](const char* path, PathOp op) { return sk::ClassifyOwnWrite(game, "PATCH/SK_V12.EXE", path, op); };
+    CHECK(kind("SK_V12.DAT", PathOp::kCreate) == sk::OwnWrite::kFirstRunMarker && kind("GROUP01", PathOp::kDelete) == sk::OwnWrite::kStartHousekeeping);
+    CHECK(kind("DATA", PathOp::kMkdir) == sk::OwnWrite::kStartHousekeeping && kind("SK.EXE", PathOp::kDelete) == sk::OwnWrite::kUnexpected);
+    CHECK(kind("CONFIG", PathOp::kWrite) == sk::OwnWrite::kUnexpected && kind("CONFIG", PathOp::kRead) == sk::OwnWrite::kNone);
+    CHECK(kind("", PathOp::kWrite) == sk::OwnWrite::kNone && kind("SK.EXE", PathOp::kRenameFrom) == sk::OwnWrite::kNone);
+}
+
 sk::SaveRoots Roots(const TempRoot& root) {
     return {root.path() / "game" / "prepared" / "gog-en", root.path() / "user" / "config" / "gog-en",
             root.path() / "user" / "saves" / "gog-en", root.path() / "user" / "cache" / "gog-en", {}};
@@ -838,6 +860,7 @@ int main() {
     TestLinuxLayout();
     TestEditionsAreSeparate();
     TestClassification();
+    TestStartWrites();
     TestRelativeToGame();
     TestSaveRedirect();
     TestSavePreviews();

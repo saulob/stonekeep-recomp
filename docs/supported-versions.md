@@ -12,6 +12,7 @@ releases. The catalog is `config/game_versions.ini`; how a folder is searched is
 | GOG.com English | English / English | `SK.EXE` | 1,203,449 | `5517ddeb...cdbdddd2` | 1.2 | supported |
 | Retail CD-ROM, English (1995) | English / English | `DATA\SK.EXE` on the CD | 1,203,009 | `a9ef6071...eba1d63a` | 1.05 | supported: installed copy plus its CD, or the CD alone |
 | GOG.com French | French / English | `CD\DATA\SK.EXE` | 1,216,333 | `61fb6be3...483dcb09` | README 1.05, executable 1.3 | supported |
+| French CD-ROM (1995) | French / English | `DATA\SK.EXE` on the CD | 1,216,333 | `61fb6be3...483dcb09` | as GOG.com French | supported: the CD alone ([details](#the-french-cd-rom)) |
 | GOG.com German | German / German | `CD\DATA\SK.EXE` | 1,201,945 | `dc729e4f...5b772416` | README 1.1, executable 1.3 | supported |
 | GOG.com Brazilian Portuguese | Brazilian Portuguese / English | `CD\DATA\SK.EXE` | 1,214,833 | `e9def6e1...c1a79acd` | README 1.05, executable 1.3 | supported |
 | Russian v1.05, an unofficial third-party compilation ([details](#russian)) | English / Russian | `CD\DATA\SK.EXE` of its CD | 1,203,009 | `a9ef6071...eba1d63a` | 1.05 | supported: its ISO |
@@ -21,8 +22,7 @@ The full hashes are in the catalog. GOG.com English's `SK.EXE` is byte for byte 
 folders also hold the patch's three files in `PATCH`, which their menu's "1.2" option starts; the port no longer needs that
 folder, and a folder prepared by an earlier version, which kept it, stays valid.
 
-Not available to this project, so nothing is claimed about them: a retail CD in another language (the 1995 French retail
-CD of [issue #6](https://github.com/saulob/stonekeep-recomp/issues/6) among them), the 1.0 and 1.1 executables of the
+Not available to this project, so nothing is claimed about them: a retail CD in another language, the 1.0 and 1.1 executables of the
 patch notes as separate releases, and any other commercial edition. Of the files at hand, the English
 CD's executable calls itself 1.05, the German release's README says 1.1 while its executable marks saves 1.3 like the
 French and Brazilian Portuguese ones, and no executable identifies itself as 1.0 or 1.1. The demos and the interactive
@@ -41,8 +41,18 @@ that report, the executable's SHA-256 and size, the `MASTER`, `GROUP01`, `GROUP0
 voice languages; then a check that the 1.2 code plays the edition's data. Nothing is added from a name, a language or a
 size alone.
 
-**The 1995 French retail CD** is such an edition: no copy was available, so it is not catalogued and nothing is claimed
-about it. Only GOG.com French is. The first step is its diagnostics, taken by the player who has the CD.
+## The French CD-ROM
+
+The CD that GOG.com's French release ships is the French CD, and the original of a player
+([issue #6](https://github.com/saulob/stonekeep-recomp/issues/6)) matched its fingerprints: `SK.EXE`, `MASTER`, both HMI
+drivers, `IPLOGOH.MVE`, `GROUP01` and `GROUP24` by SHA-256, `VOICES` by size, and the whole import by its 200 files and
+606,256,998 bytes. Both therefore use the same catalog entry, `gog-fr`, with the same folder and saves. The launcher calls it
+**French CD-ROM** when the CD was imported alone and **GOG.com French** when GOG.com's own files are there; a `CD` folder
+copied out of a GOG.com installation cannot be told from the original CD.
+
+Not verified, for lack of a copy of the CD: the SHA-256 of its `VOICES`, of the other groups and movies, of `INSTALL.EXE`
+and of `README`. The automated checks play the CD folder of the GOG.com release; `STONEKEEP_EDITIONS` can name the drive
+of an original CD to run the same checks on it ([TESTING.md](TESTING.md)).
 
 ## Russian
 

@@ -36,7 +36,6 @@ enum : unsigned { VK_RETURN = 0x0D, VK_ESCAPE = 0x1B, VK_LEFT = 0x25, VK_UP = 0x
 #include "core/game_config.h"
 #include "core/game_text.h"
 #include "core/game_version.h"
-#include "core/german_text.h"
 #include "core/ini.h"
 #include "core/instance.h"
 #include "core/log.h"
@@ -96,6 +95,7 @@ extern "C" {
 #include "sk_levels.h"
 #include "sos_host.h"
 #include "sprite_code.h"
+#include "text_setup.h"
 #include "waypoint.h"
 
 extern "C" {
@@ -170,8 +170,8 @@ double g_route_seconds = 0.0, g_route_worst = 0.0;
 ob_lang_t g_ob_lang = OB_LANG_EN;
 std::string g_edition_language = SK_L10N_ENGLISH;  // the release's own text
 std::string g_text_language = SK_L10N_ENGLISH;     // the text this session shows
-sk::VirtualFileTable g_text_files;                 // the files the game reads in another language
 std::string g_composed_book;                       // its BOOKINT.ENC, when the text language composed one
+std::string g_program;                             // the executable the game believes it is (InstallCheck::run_as)
 ob_view_t g_ob_view{};    // the presenter thread's copy
 ob_aim_t g_ob_aim{};      // where the current objective leads on this floor
 const ob_goal_t& g_ob_goal = g_ob_aim.goal;
@@ -240,124 +240,6 @@ void SaveSettings() {
     if (!g_settings.Save(g_settings_path, &error)) sk::ReportStorageFailure("settings were not saved", error);
 }
 
-// ---- the text language (core/text_language.h)
-
-void* TextFileOpen(const char* path, uint64_t* size) { return g_text_files.Open(path, size); }
-
-long TextFileRead(void* file, uint64_t offset, void* buf, uint32_t n) {
-    return sk::VirtualFileTable::Read(static_cast<sk::VirtualFileTable::Handle*>(file), offset, buf, n);
-}
-
-void TextFileClose(void* file) { sk::VirtualFileTable::Close(static_cast<sk::VirtualFileTable::Handle*>(file)); }
-
-int TextFileSize(const char* path, uint64_t* size) { return g_text_files.Size(path, size); }
-
-int TextFileList(const char* dir, unsigned index, char name[16], uint64_t* size) {
-    std::string listed;
-    if (!g_text_files.List(dir, index, &listed, size) || listed.size() > 12) return 0;
-    std::memcpy(name, listed.c_str(), listed.size() + 1);
-    return 1;
-}
-
-const dos32_virtual_files kTextFiles = {TextFileOpen, TextFileRead, TextFileClose, TextFileSize, TextFileList};
-
-const char* LanguageName(const std::string& code) {
-    const sk_l10n_language_t* language = sk_l10n_language(code.c_str());
-    return language ? language->name : code.c_str();
-}
-
-// The book script, book fonts and sprites of a language, composed from the release's own GROUP24 resources; the game finds
-// them as loose PATCH files.
-bool ComposeGameText(const std::filesystem::path& game_dir, const std::string& language,
-                     std::map<std::string, std::string>* files, sk::GameTextResult* result, std::string* error) {
-    sk::EmbeddedGameText text;
-    std::map<std::string, std::string> installed;
-    std::vector<std::string> names = {sk::kBookResource};
-    for (const char* name : sk::kFontResources) names.push_back(name);
-    for (const char* name : sk::kSpriteResources) names.push_back(name);
-    const std::filesystem::path group = sk::ResolveNoCase(game_dir, "CD/DATA/GROUP24");
-    if (!sk::LoadEmbeddedGameText(language, &text, error)) return false;
-    for (const std::string& name : names)
-        if (!sk::ReadGroupResource(group, name, &installed[name], nullptr, error)) return false;
-    return sk::ComposeGameFiles(language, text, installed, files, result, error);
-}
-
-void AddPatchFiles(const std::filesystem::path& game_dir, std::map<std::string, std::string>* contents, sk::VirtualFileTable* files) {
-    for (auto& [resource, bytes] : *contents) {
-        sk::ComposedFile loose;
-        loose.AddBytes(std::move(bytes));
-        files->Add(sk::PathToUtf8(game_dir / "PATCH" / resource), std::move(loose));
-    }
-}
-
-// The German release's own book text as the 1.2 code can draw it, in place of the files on disk, which stay as they are.
-void ServeCorrectedGermanText(const std::filesystem::path& game_dir) {
-    std::map<std::string, std::string> contents;
-    sk::GermanTextResult result;
-    std::string error;
-    if (!sk::ReadCorrectedGermanText(game_dir, &contents, &result, &error)) {
-        sk::Log().Warn("text: the German book text is not corrected (" + error + "); the installed files are used as they are");
-        return;
-    }
-    sk::VirtualFileTable files;
-    AddPatchFiles(game_dir, &contents, &files);
-    g_text_files = std::move(files);
-    dos32_virtual = &kTextFiles;
-    sk::Log().Info("text: German book text corrected, " + std::to_string(result.records) + " records, " +
-                   std::to_string(result.characters) + " characters, " + std::to_string(result.words) + " words");
-}
-
-// The text and caption font of the chosen language, given to the game in place of the release's own: the files on disk
-// stay as they are, and the voices, the lip-sync and the videos remain the release's. Every piece is checked before
-// anything is changed, so a failure leaves the release's own text.
-bool ComposeTextFiles(const std::filesystem::path& game_dir, const std::string& language) {
-    sk::EmbeddedText text;
-    sk::VoicesFile voices;
-    sk::VoicesTextResult result;
-    sk::VirtualFileTable files;
-    std::string font, installed_font, error;
-    const std::filesystem::path voices_path = sk::ResolveNoCase(game_dir, "CD/DATA/VOICES");
-    sk::ComposedFile composed;
-    bool ok = sk::LoadEmbeddedText(language, &text, &error) && sk::ReadVoices(voices_path, &voices, &error) &&
-              sk::ComposeVoices(voices_path, voices, text.pack, &composed, &result, &error) &&
-              sk::ReadGroupResource(sk::ResolveNoCase(game_dir, "CD/DATA/GROUP24"), "CCFONT.SCX", &installed_font, nullptr, &error) &&
-              sk::ApplyGlyphCells(installed_font, text.glyphs, &font, &error);
-    if (ok) files.Add(sk::PathToUtf8(voices_path), std::move(composed));
-    sk::GameTextResult game_result;
-    std::map<std::string, std::string> game_files;
-    if (ok && sk::HasEmbeddedGameText(language)) ok = ComposeGameText(game_dir, language, &game_files, &game_result, &error);
-    const size_t game_file_count = game_files.size();
-    const auto book = game_files.find(sk::kBookResource);
-    std::string composed_book = book != game_files.end() ? book->second : std::string();
-    sk::GermanTextResult german;
-    if (ok && language == "de" && game_file_count) ok = sk::CorrectGermanFiles(&game_files, &german, &error);
-    AddPatchFiles(game_dir, &game_files, &files);
-    for (const char* relative : {"DATA/GROUP24", "CD/DATA/GROUP24"}) {
-        const std::filesystem::path group = sk::ResolveNoCase(game_dir, relative);
-        std::error_code ec;
-        if (!ok || !std::filesystem::is_regular_file(group, ec)) continue;
-        sk::ComposedFile with_font;
-        ok = sk::ComposeFont(group, installed_font, font, &with_font, &error);
-        if (ok) files.Add(sk::PathToUtf8(group), std::move(with_font));
-    }
-    if (!ok) {
-        sk::Log().Error("text: the " + std::string(LanguageName(language)) + " text cannot be used (" + error + "); the release's own text stays");
-        return false;
-    }
-    sk::Log().Info("text: " + std::string(LanguageName(language)) + ", " + std::to_string(result.replaced) + " of " +
-                   std::to_string(voices.entries.size()) + " dialogue entries; original audio retained");
-    if (game_file_count)
-        sk::Log().Info("text: " + std::to_string(game_result.replaced) + " book records (" + std::to_string(game_result.kept) +
-                       " keep the release's text), " + std::to_string(game_file_count) + " PATCH files");
-    if (result.kept) sk::Log().Warn("text: " + std::to_string(result.kept) + " entries keep the release's own text");
-    for (const std::string& name : result.unencodable) sk::Log().Warn("text: entry " + name + " holds a character its font lacks");
-    g_text_files = std::move(files);
-    g_composed_book = std::move(composed_book);
-    dos32_virtual = &kTextFiles;
-    g_save_roots.voices_index = "voiceshd." + language;
-    return true;
-}
-
 // The farewell the executable writes goes to the console in its code page; its message boxes draw with the caption font of
 // the text language.
 size_t ConsoleText(const char* english, char* out, size_t capacity) {
@@ -387,23 +269,14 @@ size_t DialogText(const char* english, char* out, size_t capacity) {
 }
 
 void SetUpTextLanguage(const sk::InstallCheck& check, const std::filesystem::path& game_dir) {
-    g_edition_language = sk::EditionLanguage(check.version_id);
-    const std::string chosen = Setting(keys::kLanguage);
-    g_text_language = sk::ResolveLanguage(chosen, g_edition_language);
-    if (!chosen.empty() && chosen != sk::kOriginalLanguage && !sk::HasEmbeddedText(chosen))
-        sk::Log().Warn("text: " + chosen + " is not available; the release's own text is shown");
-    if (g_text_language != g_edition_language && !ComposeTextFiles(game_dir, g_text_language)) g_text_language = g_edition_language;
-    if (g_text_language == g_edition_language) {
-        sk::Log().Info(std::string("text: ") + LanguageName(g_text_language) + ", the release's own");
-        if (g_text_language == "de") ServeCorrectedGermanText(game_dir);
-    }
-    std::string book, error;
-    std::vector<sk::BookRecord> records;
-    if (sk::EmbeddedTranslation(g_text_language + ".book.txt", &book) && sk::ParseBookPack(book, &records, &error)) {
-        if (g_text_language == "de") sk::CorrectGermanWords(&records);
-        g_menu_pages = menu_hd::layouts(records);
-    }
-    if (g_menu_pages.empty()) sk::Log().Warn("video: no vector menu labels for " + g_text_language + " " + error);
+    sk::TextSetup setup = sk::SetUpText(check.version_id, Setting(keys::kLanguage), game_dir);
+    g_edition_language = setup.edition_language;
+    g_text_language = setup.language;
+    g_composed_book = std::move(setup.composed_book);
+    if (setup.files) dos32_virtual = setup.files;
+    if (!setup.voices_index.empty()) g_save_roots.voices_index = setup.voices_index;
+    g_menu_pages = menu_hd::layouts(setup.menu_labels);
+    if (g_menu_pages.empty()) sk::Log().Warn("video: no vector menu labels for " + g_text_language + " " + setup.menu_error);
     for (int i = 0; i < 256; ++i)
         g_caption_chars[i] = sk_l10n_decode(g_text_language.c_str(), static_cast<unsigned char>(i));
 }
@@ -1626,21 +1499,6 @@ void LogHealth() {
 std::unordered_map<std::string, std::string> g_item_names; // lowercase OBJTYPE code -> the book's item text, UTF-8
 bool g_item_names_loaded = false;
 
-std::string BookItemText(const std::vector<std::string>& pieces) {
-    std::string text;
-    for (const std::string& piece : pieces) text += piece;
-    std::string out;
-    int depth = 0;
-    for (char c : text) {
-        if (c == '[') ++depth;
-        else if (c == ']' && depth > 0) --depth;
-        else if (!depth) out += c;
-    }
-    while (!out.empty() && (out.back() == ' ' || out.back() == '.')) out.pop_back();
-    while (!out.empty() && out.front() == ' ') out.erase(out.begin());
-    return out;
-}
-
 // A resource as the game finds it: a loose file in PATCH first, else group 24 of the CD or the install.
 bool ReadGameResource(const std::string& name, std::string* bytes, std::string* error) {
     std::error_code ec;
@@ -1704,24 +1562,13 @@ void LoadInventoryPictures(const inv_snapshot_t& s) {
     g_inventory_palette_ok = dos32_frame_indexed(indices, GS_W, GS_H, g_inventory_palette) != 0;
 }
 
-// The item names the game's own book gives (item_<code> { "A dwarf sword." }), in the text language it shows.
 void LoadItemNames() {
     if (g_item_names_loaded) return;
     g_item_names_loaded = true;
     std::string bytes, error;
-    std::vector<sk::BookRecord> raw, text;
-    if (!ReadBook(&bytes, &error) || !sk::ParseBookScript(sk::BookCipher(bytes), &raw, &error)) {
+    if (!ReadBook(&bytes, &error) || !sk::ReadBookItemNames(bytes, g_text_language, &g_item_names, &error)) {
         sk::Log().Warn("inventory: no item names (" + (error.empty() ? std::string("no book text") : error) + "); codes are shown");
         return;
-    }
-    const bool utf8 = sk::HasBookEncoding(g_text_language) && sk::BookToUtf8(g_text_language, raw, &text, &error);
-    for (const sk::BookRecord& r : utf8 ? text : raw) {
-        if (r.label.size() <= 5 || r.label.compare(0, 5, "item_") != 0) continue;
-        std::string name = BookItemText(r.pieces);
-        if (!utf8 && std::any_of(name.begin(), name.end(), [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) continue;
-        std::string code = r.label.substr(5);
-        for (char& c : code) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (!name.empty()) g_item_names[code] = name;
     }
     sk::Log().Info("inventory: " + std::to_string(g_item_names.size()) + " item names from the book (" + g_text_language + ")");
 }
@@ -3235,7 +3082,9 @@ extern "C" const char* MapSavePath(const char* path, dos32_path_op op, char* buf
     if (op == DOS32_PATH_READ) NoteSlotRead(sk::RelativeToGame(g_save_roots.game, path), mapped.redirected);
     if (!mapped.redirected && op != DOS32_PATH_READ && op != DOS32_PATH_FIND && op != DOS32_PATH_RENAME_FROM && unclassified.load() < 16) {
         const std::string relative = sk::RelativeToGame(g_save_roots.game, path);
-        if (!relative.empty() && ++unclassified <= 16) sk::Log().Warn("files: the game writes " + relative + " in its own folder");
+        const sk::OwnWrite kind = sk::ClassifyOwnWrite(g_save_roots.game, g_program, relative, static_cast<sk::PathOp>(op));
+        if (kind == sk::OwnWrite::kFirstRunMarker) sk::Log().Info("files: first run of this folder, the game leaves its empty marker " + relative);
+        if (kind == sk::OwnWrite::kUnexpected && ++unclassified <= 16) sk::Log().Warn("files: the game writes " + relative + " in its own folder");
     }
     return mapped.path;
 }
@@ -3377,10 +3226,8 @@ void SwitchMusic() {
 // Character speeches are played whole by SDL3_mixer from the VOICES resource; without it the game's own stream is heard.
 void StartSpeech(const std::filesystem::path& game_dir) {
     if (!sk_speech_start()) return sk::Log().Error(std::string("speech: SDL3_mixer could not start, the game's own stream is used: ") + sk_speech_error());
-    for (const char* candidate : {"CD/DATA/VOICES", "DATA/VOICES", "CD/VOICES"}) {
-        const std::filesystem::path voices = sk::ResolveNoCase(game_dir, candidate);
-        std::error_code ec;
-        if (std::filesystem::is_regular_file(voices, ec) && sk_speech_open_voices(sk::PathToUtf8(voices).c_str()))
+    for (const std::filesystem::path& voices : sk::InstalledVoices(game_dir)) {
+        if (sk_speech_open_voices(sk::PathToUtf8(voices).c_str()))
             return sk::Log().Info("speech: SDL3_mixer " + std::string(sk_speech_version()) + " plays the speeches of " + sk::PathToUtf8(voices));
     }
     sk::Log().Warn("speech: no VOICES file found, the game's own stream is used");
@@ -3566,6 +3413,7 @@ int main(int argc, char** argv) {
     g_edition = sk::EditionFolder(check.version_id);
     g_subtitle_audio = sk::VideoAudioVariant(check.voice_language);
     g_original_build = check.version_name + " (" + check.version_id + "), SK.EXE SHA-256 " + check.exe_sha256;
+    g_program = check.run_as;
     g_save_roots = {game_dir, sk::GameConfigDirFor(check.version_id), sk::SavesDirFor(check.version_id), sk::SessionDirFor(check.version_id), {}};
     {
         const sk::Layout& layout = sk::CurrentLayout();

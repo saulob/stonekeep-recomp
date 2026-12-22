@@ -100,6 +100,16 @@ bool ReadVoices(const std::filesystem::path& path, VoicesFile* out, std::string*
     return true;
 }
 
+std::vector<std::filesystem::path> InstalledVoices(const std::filesystem::path& game_dir) {
+    std::vector<std::filesystem::path> found;
+    for (const char* candidate : {"CD/DATA/VOICES", "DATA/VOICES", "CD/VOICES"}) {
+        const std::filesystem::path voices = ResolveNoCase(game_dir, candidate);
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(voices, ec)) found.push_back(voices);
+    }
+    return found;
+}
+
 std::vector<std::string> VoicesPages(const std::string& text) {
     std::vector<std::string> pages;
     size_t begin = 0;

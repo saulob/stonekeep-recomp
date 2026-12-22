@@ -74,7 +74,8 @@ all cells but 21 are identical in the four releases. English has only ASCII glyp
 text is kept in UTF-8 and drawn with the cells of its own release, so every character it uses has a glyph; only the 21
 cells that differ, and the ï cell below, are embedded. A character a font lacks is never replaced by an approximation: that entry keeps the
 installed text and the log names it. The French text uses 8Bh (ï) once, a cell the release's font draws empty; the program adds a drawn ï to the French cells
-(`AddGlyphSupplements`, 22 cells in the English file), so the text shows it in every release.
+(`AddGlyphSupplements`, 22 cells in the English file), so the text shows it in every release, the French one's own included
+(its font is completed in memory, `src/runtime/text_setup.cpp`).
 
 Enhanced follows the dialogue page at `0x4108C0` and its character draws at `0x4106F0`. It decodes each
 cell with the active caption encoding. When the cell matches the displayed frame, the renderer restores
@@ -134,8 +135,21 @@ The three files are made in memory at every start and served as `PATCH\` files, 
 over another edition. A file the player keeps in PATCH wins, and text that is damaged or converted already is
 refused as a whole: the installed files are then used and the log says why.
 
-The French script has bytes from 80h to 87h too (é, è, ê, ç among them), and the 1.2 code loses those letters in the same way.
-That is not corrected yet.
+### The French release
+
+`src/core/french_text.cpp`, with the script and font code both languages share in `src/core/book_slots.cpp`. The French fonts
+are laid out like a French keyboard, and the French `SK.EXE` converted the text and the numbers it drew; the 1.2 code has no
+such step and takes é, à, ç and the other bytes from 80h to 87h for cursor commands. Here the fonts are put back in the 1.2
+code's order, so that numbers and names the game writes by itself are drawn right too, and the accented letters go to slots
+of characters the French text does not use.
+
+| Character | é | è | ê | à | â | ç, Ç | î | ô | ù | û | ï |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Slot | `{` | `}` | `^` | `\` | `\|` | `#` | `<` | `$` | `@` | `>` | i |
+
+`CorrectFrenchWords` repairs two things in the script itself: the fighting skill, whose list has three words where the game
+chooses among five, and the states `Ivre` and `Inconscient`, which stood in each other's place. As in German, the files are
+made in memory at every start, a file in PATCH wins, and damaged or converted text is refused as a whole.
 
 The composition is checked structurally (counts, offsets, sizes) and refuses a resource it cannot read: the installed
 file is then used as it is and the log says why. Whether the 1.2 executable reads each `PATCH\` override has to be
