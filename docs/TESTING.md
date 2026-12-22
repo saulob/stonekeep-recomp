@@ -232,8 +232,9 @@ builds the test targets, so no separate build is needed. The checks, by what the
   redirect, save hook and `save_guard.cpp`. It compares, before the save and after the load in another process: level, position,
   facing, party records (health, attributes, skills), companions, items and quantities, hand and backpack, equipment, keyrings, runes,
   journal, campaign events, creatures, map cells and level objects; then the party walks. Cases: new and overwritten slots, every floor,
-  four kinds of folder names, saves written straight into the slot (0.1.0 and 0.1.1) and refused (0.1.2), a program that ends during a
-  save, missing, cut and wrong files, slots and editions side by side, and copies of the saves in `user/saves`, when there are any.
+  a campaign on floor 12 in four slots of an earlier version, saved over and saved anew (SK-XWQ7R8), four kinds of folder names, saves
+  written straight into the slot (0.1.0 and 0.1.1) and refused (0.1.2), a program that ends during a save, missing, cut and wrong files,
+  slots and editions side by side, and copies of the saves in `user/saves`, when there are any.
   Values made wrong on purpose, in memory and in the files, must each be reported by name.
   Stand-ins: the mouse, sound, movies, the dungeon picture, the question box (it answers No), the frame limiter and the creatures' own
   turns. The heap addresses in the records, given anew by every run, are left out of the comparison. An address nothing resolves ends

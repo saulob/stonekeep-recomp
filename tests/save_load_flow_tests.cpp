@@ -316,8 +316,12 @@ int BeginSave(int slot) {
 }
 int FinishSave(int slot, int written) {
     if (g_session->abandon) EndProcess(kExitPassed, "ended during a save");
-    return sk::FinishSlotSave(g_session->roots.saves_dir, slot, &g_session->slot_save, written != 0 && !g_session->refuse, dos32_file_errors(),
-                              &g_session->refused_because);
+    const bool saved = sk::FinishSlotSave(g_session->roots.saves_dir, slot, &g_session->slot_save, written != 0 && !g_session->refuse,
+                                          dos32_file_errors(), &g_session->refused_because);
+    if (!saved)
+        g_session->answer += "slot " + std::to_string(slot) + " was not saved (" + std::to_string(g_session->slot_save.failures) +
+                             " failed file operations): " + g_session->refused_because + "\n";
+    return saved;
 }
 
 void Return(uint32_t value) {
@@ -1003,6 +1007,49 @@ void TestDamagedSaves(const Player& player) {
     Check(Tree(player.Slot(0)) == good, player.who + ": the good slot is as it was");
 }
 
+// SK-XWQ7R8: slots 0 to 3 of an earlier version, a campaign on floor 12, saved over and saved anew. A save holds seven files and one
+// for each floor visited, all of them new in the pending folder.
+void TestALateCampaign(const Player& player) {
+    constexpr int kFloor12 = 12, kLevel12 = 15; // positions in the progression
+    constexpr size_t kAtFloor12 = 7 + kFloor12 + 1, kAtLevel12 = 7 + kLevel12 + 1;
+    const auto visit = [](Steps& steps, int from, int to, const char* then) {
+        for (int i = from; i <= to; ++i) steps.insert(steps.end(), {"floor", std::to_string(fe_progression_at(i)), then});
+    };
+    const auto files = [&](int slot, size_t expected) {
+        const size_t found = Tree(player.Slot(slot)).size();
+        Check(found == expected, player.who + ": slot " + std::to_string(slot) + " holds " + std::to_string(found) + " files, not " + std::to_string(expected));
+    };
+
+    Steps play = {"unguarded", "first", "adventure items", "0", "mark"};
+    visit(play, 1, kFloor12, "mark");
+    play.insert(play.end(), {"shot", "floor 12"});
+    for (int slot = 0; slot < 4; ++slot) play.insert(play.end(), {"save", std::to_string(slot), "Slot" + std::to_string(slot)});
+    Play(player, "a campaign down to floor 12, saved as 0.1.1 wrote it", play);
+    for (int slot = 0; slot < 4; ++slot) files(slot, kAtFloor12);
+    const Files second = Tree(player.Slot(2)), third = Tree(player.Slot(3));
+
+    Play(player, "an overwrite after a restart", {"load", "0", "shot", "floor 12 loaded", "save", "0", "Again"});
+    Same(player, "floor 12", "floor 12 loaded", "the campaign on floor 12");
+    Check(NameIn(player.Slot(0)) == "Again", player.who + ": the slot was saved over");
+    files(0, kAtFloor12);
+
+    Steps further = {"load", "0", "save", "4", "New"};
+    visit(further, kFloor12 + 1, kLevel12, "mark");
+    further.insert(further.end(), {"shot", "level12", "save", "1", "Over"});
+    Play(player, "a new slot, then further down", further);
+    files(4, kAtFloor12);
+    files(1, kAtLevel12);
+    Check(Tree(player.Slot(2)) == second && Tree(player.Slot(3)) == third, player.who + ": the other slots are byte for byte as they were");
+
+    Steps back = {"load", "1", "shot", "level12 loaded"};
+    visit(back, 0, kLevel12, "marked");
+    back.insert(back.end(), {"load", "4", "shot", "new slot", "load", "3", "shot", "other slot"});
+    Play(player, "both campaigns after another restart", back);
+    Same(player, "level12", "level12 loaded", "the slot saved over further down");
+    Same(player, "floor 12", "new slot", "the new slot");
+    Same(player, "floor 12", "other slot", "a slot of the earlier version");
+}
+
 // One wrong value at a time, in memory and in the files, must be told by its name.
 void TestWrongStatesAreSeen(const Player& player) {
     Play(player, "a save to damage", {"first", "adventure items", "0", "save", "0", "True", "walk", "U", "adventure items", "1", "save", "1", "Other"});
@@ -1121,6 +1168,7 @@ int main(int argc, char** argv) {
     std::deque<std::function<void()>> tests;
     const Edition& main_edition = editions.front();
     tests.push_back([&] { TestEveryFloor(player("every floor", main_edition)); });
+    tests.push_back([&] { TestALateCampaign(player("late campaign", main_edition)); });
     tests.push_back([&] { TestDamagedSaves(player("damaged", main_edition)); });
     tests.push_back([&] { TestTheWholeCycle(player("plain", main_edition)); });
     const char* const folders[] = {"with several  spaces", "K\xC3\xB6nig stra\xC3\x9Fzug", "\xD0\x9F\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82 \xE6\xB5\x8B\xE8\xAF\x95"};
