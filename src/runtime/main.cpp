@@ -450,13 +450,15 @@ void LogNavigationMap(const nav_snapshot_t& s) {
 
 ob_source_t g_ob_source; // the guest thread's
 
+std::filesystem::path SavedFloorPath(const char* name) { return sk::ResolveNoCase(g_save_roots.session_dir, std::string("savegame/") + name); }
+
 int SavedFloorExists(void*, const char* name) {
     std::error_code error;
-    return std::filesystem::is_regular_file(g_save_roots.session_dir / "savegame" / name, error) ? 1 : 0;
+    return std::filesystem::is_regular_file(SavedFloorPath(name), error) ? 1 : 0;
 }
 
 uint32_t ReadSavedFloor(void*, const char* name, uint8_t* out, uint32_t capacity) {
-    std::ifstream file(g_save_roots.session_dir / "savegame" / name, std::ios::binary);
+    std::ifstream file(SavedFloorPath(name), std::ios::binary);
     file.read(reinterpret_cast<char*>(out), capacity);
     const auto count = static_cast<uint32_t>(file.gcount());
     return count == capacity && file.peek() != std::char_traits<char>::eof() ? 0 : count;

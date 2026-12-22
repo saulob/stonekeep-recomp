@@ -330,9 +330,7 @@ void SaveEditorPage::ImportSelected(trg::Ui& ui) {
     const Edition& edition = editions_[size_t(edition_)];
     const save::SlotInfo& source = import_slots_[size_t(import_pick_)];
     const std::string target_name = save::SlotFolderName(import_target_);
-    std::filesystem::path target = save::SlotRoot(edition.saves_dir) / target_name;
-    for (const save::SlotInfo& slot : slots_)
-        if (slot.number == import_target_) target = slot.folder;
+    const std::filesystem::path target = ResolveNoCase(edition.saves_dir, "savegame/" + target_name);
     const std::string where = edition.id + "/" + target_name;
     std::error_code ec;
     if (std::filesystem::equivalent(source.folder, target, ec)) {

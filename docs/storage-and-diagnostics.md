@@ -60,6 +60,8 @@ tools (a folder with `SK.EXE`).
 | `savegame\voiceshd` while another language's text is shown | session | `user\cache\<edition>\savegame\voiceshd.<language>` (never the release's copy) |
 
 A read uses the redirected file when it exists and the original otherwise; a delete touches only the player's copy.
+Names are matched without regard to case, as under DOS: a save brought over in upper case is read and written under its own
+name on Linux too.
 Editions never share a tree: `gog-en`, `gog-fr`, `gog-de` and `gog-ptbr` each have their own config, saves and cache, so
 incompatible saves are never mixed.
 

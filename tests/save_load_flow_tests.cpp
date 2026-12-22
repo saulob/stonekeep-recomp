@@ -5,6 +5,7 @@
 // The text a start prepares, what a write in the game's folder means and the inventory panel's input are the program's own code.
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -14,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <set>
@@ -1104,12 +1106,68 @@ void TestEveryFloor(const Player& player) {
 void TestSavesOfEarlierVersions(const Player& player) {
     Play(player, "a save as 0.1.0 and 0.1.1 wrote it", {"unguarded", "first", "adventure items", "0", "shot", "old", "save", "3", "Old"});
     const Files old = Tree(player.Slot(3));
+    // SK-R9HXME: eight files, each new in the pending folder, made 0.1.2 count "8 failed file operations".
+    Check(old.size() == 8, player.who + ": a save before the first stairs holds " + std::to_string(old.size()) + " files");
     Play(player, "a save refused as in 0.1.2", {"load", "3", "shot", "old loaded", "word", "69A325", "77", "refuse", "1", "save", "3", "Refused", "refuse", "0", "close", "walk", "U"});
     Same(player, "old", "old loaded", "a save of 0.1.0 and 0.1.1");
     Check(Tree(player.Slot(3)) == old, player.who + ": a refused save leaves the earlier one byte for byte");
     Play(player, "the load after it", {"load", "3", "shot", "old kept", "save", "3", "New", "load", "3", "shot", "converted"});
     Same(player, "old", "old kept", "the earlier save after a refused one");
     Same(player, "old", "converted", "an earlier version's save, saved again");
+    Check(NameIn(player.Slot(3)) == "New" && Tree(player.Slot(3)).size() == old.size(), player.who + ": the existing slot was saved over");
+}
+
+size_t Entries(const fs::path& folder) {
+    std::error_code ec;
+    return static_cast<size_t>(std::distance(fs::directory_iterator(folder, ec), fs::directory_iterator()));
+}
+
+// No two entries that DOS would take for one.
+bool NoTwinNames(const fs::path& folder) {
+    std::set<std::string> names;
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(folder, ec))
+        if (!names.insert(Lower(sk::PathToUtf8(entry.path().filename()))).second) return false;
+    return !ec;
+}
+
+void Rename(const fs::path& from, const fs::path& to) {
+    const fs::path aside = from.parent_path() / "renaming";
+    fs::rename(from, aside);
+    fs::rename(aside, to);
+}
+
+// Saves brought in under other names: upper case as a DOS installation's, lower case as the Save Editor imports them.
+void TestSavesWithOtherCasing(const Player& player) {
+    Play(player, "a save to bring in", {"first", "floor", "1", "floor", "2", "mark", "adventure items", "0", "save", "0", "Mine"});
+    Play(player, "the save as it is", {"load", "0", "shot", "own", "floor", "1", "shot", "own floor"});
+    const std::pair<int, bool> brought[] = {{1, true}, {2, false}};
+    for (const auto& [slot, upper] : brought) {
+        fs::create_directories(player.Slot(slot));
+        for (const auto& entry : fs::directory_iterator(player.Slot(0))) {
+            std::string name = sk::PathToUtf8(entry.path().filename());
+            for (char& c : name) c = static_cast<char>(upper ? std::toupper(static_cast<unsigned char>(c)) : std::tolower(static_cast<unsigned char>(c)));
+            fs::copy_file(entry.path(), player.Slot(slot) / sk::PathFromUtf8(name));
+        }
+    }
+    for (const auto& [slot, upper] : brought) {
+        const std::string number = std::to_string(slot), what = upper ? "upper-case names" : "lower-case names";
+        Play(player, "a save with " + what, {"load", number, "shot", "brought", "floor", "1", "shot", "brought floor", "load", number, "save", number, "Again",
+                                              "load", number, "shot", "brought again"});
+        Same(player, "own", "brought", "a save with " + what);
+        Same(player, "own floor", "brought floor", "another floor of a save with " + what);
+        Same(player, "own", "brought again", "a save with " + what + ", saved over");
+        Check(Entries(player.Slot(slot)) == Entries(player.Slot(0)) && NameIn(player.Slot(slot)) == "Again",
+              player.who + ": " + what + " saved over leave one file of each name");
+    }
+    Rename(player.Slot(1), player.Slot(1).parent_path() / "GAME01");
+    Rename(player.Saves() / "savegame", player.Saves() / "SAVEGAME");
+    Play(player, "a whole SAVEGAME folder brought in", {"load", "1", "shot", "folders", "save", "1", "Third", "load", "1", "shot", "folders again"});
+    Same(player, "own", "folders", "a save in upper-case folders");
+    Same(player, "own", "folders again", "a save in upper-case folders, saved over");
+    const fs::path savegame = sk::ResolveNoCase(player.Saves(), "savegame");
+    Check(NoTwinNames(player.Saves()) && NoTwinNames(savegame) && NameIn(sk::ResolveNoCase(savegame, "game01")) == "Third",
+          player.who + ": no second folder is made beside an upper-case one");
 }
 
 void TestInterruptedSaves(const Player& player) {
@@ -1276,6 +1334,9 @@ void TestSavesOfThisComputer(const Player& player, const std::vector<fs::path>& 
         Play(player, "save " + slot + " made in play", {"load", slot, "shot", "real " + slot, "save", copy, "Copy", "shot", "after " + slot, "load", copy, "shot", "copy " + slot});
         Same(player, "real " + slot, "after " + slot, "saving save " + slot + " made in play");
         Same(player, "real " + slot, "copy " + slot, "save " + slot + " made in play, saved again");
+        Play(player, "save " + slot + " saved over", {"load", slot, "save", slot, "Over", "load", slot, "shot", "over " + slot});
+        Same(player, "real " + slot, "over " + slot, "save " + slot + " made in play, saved over");
+        Check(NameIn(player.Slot(static_cast<int>(i))) == "Over", player.who + ": save " + slot + " made in play was saved over");
     }
 }
 
@@ -1568,6 +1629,7 @@ int main(int argc, char** argv) {
         for (size_t i = 0; i < std::max<size_t>(3, editions.size() - 1); ++i)
             tests.push_back([&, i] { TestTheWholeCycle(player(folders[i % 3], editions[(i + 1) % editions.size()])); });
         tests.push_back([&] { TestSavesOfEarlierVersions(player("earlier versions", main_edition)); });
+        tests.push_back([&] { TestSavesWithOtherCasing(player("other casing", main_edition)); });
         tests.push_back([&] { TestInterruptedSaves(player("interrupted", main_edition)); });
         tests.push_back([&] { TestWrongStatesAreSeen(player("wrong on purpose", main_edition)); });
         Edition beside = editions.size() > 1 ? editions[1] : main_edition;

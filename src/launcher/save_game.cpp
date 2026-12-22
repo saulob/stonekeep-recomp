@@ -303,7 +303,7 @@ bool GameInfo::EditableByte(size_t offset) {
     return in_member >= kCompanionFirst && in_member < kCompanionSecond + 2;
 }
 
-std::filesystem::path SlotRoot(const std::filesystem::path& saves_dir) { return saves_dir / "savegame"; }
+std::filesystem::path SlotRoot(const std::filesystem::path& saves_dir) { return FileNoCase(saves_dir, "savegame"); }
 
 std::string SlotFolderName(int number) {
     char name[16];

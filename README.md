@@ -14,12 +14,11 @@
 
 <img width="1163" height="926" alt="2026-12-15_22-26_1" src="https://github.com/user-attachments/assets/bdc4fe97-f1f9-45e7-8dd8-b6ad2e7af9b0" />
 
-> **Version 0.1.2**, for Windows (ZIP) and Linux (AppImage), adds the **Original FM (OPL3)** music (the
-> game's songs synthesized as on a Sound Blaster, from your own copy's instrument banks), a **Modern Inventory**,
-> **Item Highlight** and **Infinite Ally Health**, and makes saves and settings safer. Windows is the primary
-> platform and the port is still being play-tested. **Linux and Steam Deck are experimental**: the Linux build passes
-> its headless tests, but the game has not been run on a Linux desktop or on Steam Deck hardware. See the
-> [release notes](docs/RELEASE_NOTES_v0.1.2.md).
+> **Version 0.1.3**, for Windows (ZIP) and Linux (AppImage), fixes **saving**, which v0.1.2 refused with "Unable to
+> save game.", adds the **French CD-ROM**, corrects the French text and fixes the closing of the **Modern Inventory**.
+> Windows is the primary platform and the port is still being play-tested. **Linux and Steam Deck are experimental**:
+> the Linux build passes its headless tests, but the game has not been run on a Linux desktop or on Steam Deck hardware.
+> See the [release notes](docs/RELEASE_NOTES_v0.1.3.md).
 
 ## Highlights
 
@@ -304,6 +303,10 @@ The corrections of the 1.2 patch that the retail CD lacks are made during the im
 needed**. Other files and releases are refused, whatever their name. Versions, hashes and differences:
 [docs/supported-versions.md](docs/supported-versions.md).
 
+The French CD-ROM is recognised by the files that a player's original disc shares with the CD folder of the GOG.com French
+release. No original disc was available to the project, so not all of its files could be verified
+([details](docs/supported-versions.md#the-french-cd-rom)).
+
 On the **Play** page open **Import Game File or Folder...**:
 
 - **Import Game File**: an ISO, BIN, CUE, ZIP or GOG.com offline installer (`setup_stonekeep_*.exe` with its `-1.bin`)
@@ -329,7 +332,7 @@ Reinstalling an edition keeps your saves and settings.
 
 ### Windows
 
-1. Download **Stonekeep-Recompiled-v0.1.2-windows-x64.zip** from the
+1. Download **Stonekeep-Recompiled-v0.1.3-windows-x64.zip** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
 2. Unpack it to a folder you can write to (not `Program Files`).
 3. Start `stonekeep.exe`. The launcher opens.
@@ -340,9 +343,9 @@ Reinstalling an edition keeps your saves and settings.
 
 **Experimental.** A native x86_64 program in one AppImage.
 
-1. Download **Stonekeep-Recompiled-v0.1.2-x86_64.AppImage** from the
+1. Download **Stonekeep-Recompiled-v0.1.3-x86_64.AppImage** from the
    [latest release](https://github.com/saulob/stonekeep-recomp/releases/latest) and check it against its `.sha256`.
-2. `chmod +x Stonekeep-Recompiled-v0.1.2-x86_64.AppImage` (or Properties > Permissions) and start it.
+2. `chmod +x Stonekeep-Recompiled-v0.1.3-x86_64.AppImage` (or Properties > Permissions) and start it.
 3. Import your game from the **Play** page, as on Windows.
 
 Without FUSE the AppImage extracts itself to a temporary folder and runs from there (`APPIMAGE_EXTRACT_AND_RUN=1`
@@ -357,7 +360,7 @@ in [docs/LINUX.md](docs/LINUX.md) and [docs/LINUX_PARITY.md](docs/LINUX_PARITY.m
 
 Windows may warn the first time the program starts, because the release is not code-signed. If you downloaded it from
 this repository's releases page, choose **More info**, then **Run anyway**. The SHA-256 of every release file is
-published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.2.md#checksums).
+published beside it (`.sha256`) and in the [release notes](docs/RELEASE_NOTES_v0.1.3.md#checksums).
 
 ## Saves and settings
 

@@ -249,7 +249,7 @@ bool MapPendingSave(const fs::path& saves, int slot, const std::string& relative
         const std::string leaf = relative.substr(folder.size() + 1);
         if ((relative[folder.size()] != '\\' && relative[folder.size()] != '/') || leaf.find_first_of("\\/") != std::string::npos || leaf == "..")
             return false;
-        path /= PathFromUtf8(leaf);
+        path = ResolveNoCase(path, leaf);
     }
     *out = PathToUtf8(path);
     return true;

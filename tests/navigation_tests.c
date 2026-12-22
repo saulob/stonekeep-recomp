@@ -568,7 +568,7 @@ static void test_source(void) {
               nav_edge(nav_cell(&s.snap, 2, 2)->walls, NAV_EAST) == NAV_EDGE_DOOR_CLOSED,
           "a loaded save: its own exploration and doors, nothing kept from the other");
     {
-        const cp_scene_t loaded = { 1, 0, 0, 0, s.snap.valid };
+        const cp_scene_t loaded = { 1, 0, 0, 0, s.snap.valid, 0 };
         cp_configure(1, 1, 0);
         CHECK(cp_compass_allowed(&loaded) && cp_minimap_allowed(&loaded), "after the load both are back on their own");
         cp_configure(0, 0, 0);
@@ -580,7 +580,7 @@ static void test_source(void) {
     cell_at(&m, GRID_VA + 0x1000, 6, 4, 2)[0] |= NAV_CELL_VISITED;
     CHECK(nav_source_update(&s, &mem) && !s.snap.valid && s.snap.reason == NAV_INVALID_SETTLING, "a floor change invalidates");
     {
-        const cp_scene_t loading = { 1, 0, 0, 0, s.snap.valid };
+        const cp_scene_t loading = { 1, 0, 0, 0, s.snap.valid, 0 };
         cp_configure(1, 1, 0);
         CHECK(!cp_hud_allowed(&loading), "nothing is shown while the new floor settles");
         cp_configure(0, 0, 0);
@@ -790,7 +790,7 @@ static void test_settings(void) {
     cp_configure(0, 0, 1);
     CHECK(cp_reveal_map() && !cp_compass_enabled() && !cp_minimap_enabled(), "Reveal alone draws nothing");
     {
-        cp_scene_t play = { 1, 0, 0, 0, 1 };
+        cp_scene_t play = { 1, 0, 0, 0, 1, 0 };
         cp_configure(1, 0, 0);
         CHECK(cp_compass_allowed(&play) && !cp_minimap_allowed(&play), "Compass On, Minimap Off");
         cp_configure(0, 1, 1);

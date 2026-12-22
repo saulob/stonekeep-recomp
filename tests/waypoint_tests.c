@@ -501,7 +501,7 @@ static void test_settings(void) {
     cp_configure_objective_text(1);
     CHECK(cp_objective_text_enabled() && !cp_waypoints_enabled() && cp_route_enabled(), "Show Objective Text changes only itself");
     {
-        cp_scene_t play = { 1, 0, 0, 0, 1 };
+        cp_scene_t play = { 1, 0, 0, 0, 1, 0 };
         cp_configure(0, 0, 0);
         cp_configure_waypoints(0, 0);
         cp_configure_objective_text(0);

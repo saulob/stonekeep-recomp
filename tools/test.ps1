@@ -126,17 +126,21 @@ function Initialize-TestBuild {
     $configured = (Test-Path -LiteralPath (Join-Path $testBuildDir 'build.ninja')) -and (Test-Path -LiteralPath $cache) -and
         (Select-String -LiteralPath $cache -SimpleMatch 'STONEKEEP_BUILD_TESTS:BOOL=ON' -Quiet)
     if ($configured) { Write-Host 'CMake configuration reused'; return }
-    & cmake --preset windows-clang64-tests
+    Push-Location -LiteralPath $root
+    try { & cmake --preset windows-clang64-tests } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw 'CMake configure failed' }
 }
 
 # KeepGoing builds every target that can be built, so a failed one blocks only the groups that need it.
 function Build-TestTargets([string[]]$Targets, [bool]$KeepGoing = $false) {
     Initialize-TestBuild
-    $extra = if ($KeepGoing) { @('--', '-k', '0') } else { @() }
-    if ($Targets.Count) { & cmake --build --preset windows-clang64-tests --parallel $Jobs --target @Targets @extra }
-    else { & cmake --build --preset windows-clang64-tests --parallel $Jobs @extra }
-    if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+    Push-Location -LiteralPath $root
+    try {
+        $extra = if ($KeepGoing) { @('--', '-k', '0') } else { @() }
+        if ($Targets.Count) { & cmake --build --preset windows-clang64-tests --parallel $Jobs --target @Targets @extra }
+        else { & cmake --build --preset windows-clang64-tests --parallel $Jobs @extra }
+        if ($LASTEXITCODE -ne 0) { throw 'CMake build failed' }
+    } finally { Pop-Location }
 }
 
 function Get-PythonCommand {

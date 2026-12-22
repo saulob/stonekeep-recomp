@@ -282,13 +282,17 @@ class PackagingTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertGreater(len(self.SCRIPTS), 5)
 
+    def test_the_files_the_appimage_copies_have_lf_endings(self):
+        for path in (*(ROOT / "packaging" / "linux").iterdir(), ROOT / "packaging" / "README-linux.txt"):
+            self.assertNotIn(b"\r", path.read_bytes(), path.name)
+
     def test_release_names(self):
         release = json.loads(read("config", "release.json"))
         version = read("VERSION").strip()
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['windows_suffix']}.zip",
-                         "Stonekeep-Recompiled-v0.1.2-windows-x64.zip")
+                         "Stonekeep-Recompiled-v0.1.3-windows-x64.zip")
         self.assertEqual(f"{release['asset_prefix']}-v{version}-{release['linux_suffix']}.AppImage",
-                         "Stonekeep-Recompiled-v0.1.2-x86_64.AppImage")
+                         "Stonekeep-Recompiled-v0.1.3-x86_64.AppImage")
         self.assertIn("name=Stonekeep-Recompiled-v$version-x86_64", read("tools", "package-linux.sh"))
 
     def test_the_appimage_carries_validated_appstream_metadata(self):
@@ -421,7 +425,7 @@ class ParityContractTests(unittest.TestCase):
         readme = read("README.md")
         self.assertIn("platforms-Windows%20%7C%20Linux%20experimental%20%7C%20Steam%20Deck%20experimental", readme)
         self.assertNotRegex(readme, r"(?i)deck(%20|-)verified|virustotal-(clean|passed|0)")
-        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"), ("docs", "RELEASE_NOTES_v0.1.2.md"),
+        for parts in (("README.md",), ("docs", "LINUX.md"), ("docs", "RELEASE_NOTES_v0.1.0.md"), ("docs", "RELEASE_NOTES_v0.1.1.md"), ("docs", "RELEASE_NOTES_v0.1.2.md"), ("docs", "RELEASE_NOTES_v0.1.3.md"),
                       ("packaging", "README-linux.txt")):
             text = read(*parts)
             self.assertIn("xperimental", text, parts)

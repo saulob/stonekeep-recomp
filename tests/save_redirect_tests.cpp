@@ -26,6 +26,7 @@
 #endif
 
 #include "dos32.h"
+#include "core/game_version.h"
 #include "core/log.h"
 #include "core/paths.h"
 #include "core/save_vfs.h"
@@ -467,6 +468,45 @@ void TestFilesMadeTheCLibrarysWay(World& world) {
     CHECK(dos_host_file_errors() == before + 1); // refused by the redirect, not merely missing
 }
 
+// How many files of a folder have that name, whatever its casing.
+int Named(const fs::path& folder, const std::string& name) {
+    int count = 0;
+    std::error_code ec;
+    for (fs::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec))
+        count += Lower(sk::PathToUtf8(it->path().filename())) == Lower(name);
+    return count;
+}
+
+// Saves of a DOS installation are upper case and imported ones lower case: the game asks by its own casing.
+void TestAnotherCasing(World& world) {
+    const fs::path slot = world.roots.saves_dir / "savegame" / "game01";
+    WriteAll(slot / "GAMEINFO.SAV", "player slot one");
+    WriteAll(slot / "level01a.sav", "player floor");
+    WriteAll(world.Session("savegame/BMAP.DAT"), "player map");
+    WriteAll(world.roots.config_dir / "config", "player config");
+    Begin(world);
+
+    int file = Open("\\savegame\\game01\\gameinfo.sav", kOpenRead);
+    CHECK(file >= 0 && Get(file) == "player slot one" && Close(file));
+    file = Open("\\savegame\\game01\\level01a.SAV", kOpenRead);
+    CHECK(file >= 0 && Get(file) == "player floor" && Close(file));
+    file = Open("\\SAVEGAME\\bmap.dat", kOpenRead);
+    CHECK(file >= 0 && Get(file) == "player map" && Close(file));
+    file = Open("\\CONFIG", kOpenRead);
+    CHECK(file >= 0 && Get(file) == "player config" && Close(file));
+
+    file = Open("\\savegame\\game01\\gameinfo.sav", kOpenWrite);
+    CHECK(file >= 0 && Put(file, "PLAYER") && Close(file));
+    CHECK(ReadAll(sk::ResolveNoCase(slot, "gameinfo.sav")) == "PLAYER slot one");
+    file = Open("\\savegame\\game01\\level01a.SAV", kCreate);
+    CHECK(file >= 0 && Put(file, "new floor") && Close(file));
+    CHECK(ReadAll(sk::ResolveNoCase(slot, "level01a.SAV")) == "new floor");
+    CHECK(Named(slot, "gameinfo.sav") == 1 && Named(slot, "level01a.sav") == 1);
+    CHECK(Find("\\savegame\\game01\\*.sav") == (std::vector<std::string>{"gameinfo.sav", "level01a.sav"}));
+    CHECK(Delete("\\savegame\\game01\\level01a.SAV") && Named(slot, "level01a.sav") == 0);
+    CHECK(world.GameUntouched());
+}
+
 void TestTheFailureIsLogged(const fs::path& base, World& world) {
     const fs::path logs = base / "logs";
     CHECK(sk::Log().Open("stonekeep", logs));
@@ -506,7 +546,8 @@ void RunWorld(const fs::path& base, const char* name) {
         TestTheLimitOfEveryOperation(world);
     }
     for (void (*test)(World&) : std::initializer_list<void (*)(World&)>{TestAPathThatFits, TestTheLimitThroughDos, TestChangesThatDoNotFitFail,
-                                                                       TestReadsAndSearchesThatDoNotFit, TestAPendingSave, TestFilesMadeTheCLibrarysWay}) {
+                                                                       TestReadsAndSearchesThatDoNotFit, TestAPendingSave, TestFilesMadeTheCLibrarysWay,
+                                                                       TestAnotherCasing}) {
         World world = fresh();
         test(world);
     }

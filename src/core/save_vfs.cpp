@@ -105,33 +105,20 @@ std::string RelativeToGame(const std::filesystem::path& game, const std::string&
     return TrimSeparators(tail);
 }
 
-// A relative DOS path as a native one.
-std::filesystem::path ToPath(const std::string& relative) {
-    std::filesystem::path out;
-    size_t begin = 0;
-    const std::string path = TrimSeparators(relative);
-    while (begin <= path.size()) {
-        size_t end = path.find_first_of("\\/", begin);
-        if (end == std::string::npos) end = path.size();
-        if (end > begin) out /= PathFromUtf8(path.substr(begin, end - begin));
-        begin = end + 1;
-    }
-    return out;
-}
-
 bool IsVoicesIndex(const SaveRoots& roots, const std::string& relative) {
     return !roots.voices_index.empty() && TrimSeparators(Normalize(relative)) == "savegame\\voiceshd";
 }
 
+// A file that is there under another casing is the same DOS file: saves of a DOS installation are upper case, imported ones lower.
 std::filesystem::path StorageFor(const SaveRoots& roots, const std::string& relative) {
-    if (IsVoicesIndex(roots, relative)) return roots.session_dir / "savegame" / PathFromUtf8(roots.voices_index);
+    if (IsVoicesIndex(roots, relative)) return ResolveNoCase(roots.session_dir, "savegame/" + roots.voices_index);
     switch (ClassifyGameFile(relative)) {
     case FileClass::kConfig:
-        return roots.config_dir / "CONFIG";
+        return ResolveNoCase(roots.config_dir, "CONFIG");
     case FileClass::kPersistent:
-        return roots.saves_dir / ToPath(relative);
+        return ResolveNoCase(roots.saves_dir, relative);
     case FileClass::kSession:
-        return roots.session_dir / ToPath(relative);
+        return ResolveNoCase(roots.session_dir, relative);
     case FileClass::kOriginal:
         break;
     }
@@ -143,7 +130,7 @@ bool MapGamePath(const SaveRoots& roots, const std::string& host_path, PathOp op
     if (relative.empty()) return false;
     const std::filesystem::path target = StorageFor(roots, relative);
     if (target.empty()) return false;
-    const std::filesystem::path original = roots.game / ToPath(relative);
+    const std::filesystem::path original = ResolveNoCase(roots.game, relative);
     switch (op) {
     case PathOp::kRead:
     case PathOp::kRenameFrom:

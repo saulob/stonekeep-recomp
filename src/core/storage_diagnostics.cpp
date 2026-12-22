@@ -134,7 +134,7 @@ std::vector<std::string> DescribeStorage(const Layout& layout, const std::string
         const std::string folder = EditionFolder(version.id);
         const fs::path saves = layout.saves_dir / folder, config = layout.config_dir / folder / "CONFIG";
         size_t slots = 0;
-        const std::string list = SlotsOf(saves / "savegame", &slots);
+        const std::string list = SlotsOf(ResolveNoCase(saves, "savegame"), &slots);
         const size_t pending = EntriesOf(saves / "pending");
         const bool selected = !edition.empty() && edition == folder;
         if (!selected && slots == 0 && pending == 0 && !Present(config)) continue;
